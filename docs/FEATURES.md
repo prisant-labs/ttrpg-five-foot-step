@@ -277,11 +277,15 @@ A portcullis and a barred door let sight and light through when shut. A curtain 
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
+**Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
+
 ### Prebuilt rooms and scenes
 
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
+
+**Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
 ### Settings
 

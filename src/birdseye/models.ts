@@ -906,5 +906,63 @@ export const PROPS: Dict = {
   },
   // ---- end #96
   // ---- #46 objects for existing settings: append above the end marker
+  burial_niches(k: Loose) { // shelves cut in a thick wall, open to the front; one lies empty, as on the map
+    const S = RAMP.stone;
+    k.box(0.04, 0, 0.08, 1.92, 1.42, 0.2, C.shelfBack);
+    for (const x of [0.04, 0.95, 1.86]) k.box(x, 0, 0.1, 0.1, 1.42, 0.78, S[2]);
+    for (const [y, t] of [[0, 0.1], [0.46, 0.08], [0.9, 0.08]]) k.box(0.05, y, 0.11, 1.9, t, 0.75, S[3]);
+    k.box(0.01, 1.36, 0.05, 1.98, 0.1, 0.87, S[3]);
+    for (const x of [0.12, 1.06]) { // a shrouded figure carved on the top over each column, which is all the overview sees from behind
+      k.box(x, 1.46, 0.2, 0.82, 0.012, 0.56, S[4], { flat: true });
+      k.box(x + 0.4, 1.47, 0.39, 0.35, 0.05, 0.18, S[1], { small: true }); k.box(x + 0.24, 1.47, 0.33, 0.2, 0.06, 0.3, S[1], { small: true }); k.ball(x + 0.14, 1.48, 0.48, 0.1, S[1], { low: true, small: true });
+    }
+    for (const [x, y] of [[0.14, 0.1], [1.05, 0.1], [0.14, 0.54], [0.14, 0.98], [1.05, 0.98]]) {
+      k.mesh(GEO.lowball, C.cloth, x + 0.47, y + 0.1, 0.58, 0.3, 0.12, 0.17, { small: true }); k.ball(x + 0.13, y + 0.1, 0.58, 0.1, 0xddd5bf, { low: true, small: true });
+    }
+  },
+  ossuary_wall(k: Loose) { // two courses of skulls and one of bone ends on the face, and a last row along the top, which the overview sees
+    k.box(0.04, 0, 0.12, 1.92, 0.12, 0.76, RAMP.stone[3]); k.box(0.08, 0.12, 0.18, 1.84, 1, 0.5, 0x6b5b48);
+    for (const x of [0.02, 1.84]) k.box(x, 0, 0.12, 0.14, 1.16, 0.72, RAMP.stone[2]);
+    const skull = (x?: Loose, y?: Loose, z?: Loose) => { k.ball(x, y, z, 0.15, 0xddd5bf, { low: true, small: true }); for (const s of [-1, 1]) k.ball(x + s * 0.06, y + 0.025, z + 0.125, 0.036, C.dark, { low: true, small: true }); };
+    for (let i = 0; i < 5; i++) { const x = 0.32 + i * 0.34; skull(x, 0.29, 0.7); skull(x, 0.83, 0.7); skull(x, 1.23, 0.5); }
+    for (let i = 0; i < 9; i++) k.rod(0.24 + i * 0.19, 0.56, 0.6, 0.24 + i * 0.19, 0.56, 0.8, 0.07, 0xcbbf9f, { low: true, small: true });
+  },
+  open_sarcophagus(k: Loose, w: Loose, h: Loose) {
+    const S = RAMP.stone;
+    k.box(0.1, 0, 0.06, w - 0.2, 0.08, h - 0.12, S[3]); k.box(0.2, 0.08, 0.16, w - 0.4, 0.02, h - 0.32, C.dark, { flat: true });
+    for (const x of [0.1, w - 0.22]) k.box(x, 0.08, 0.06, 0.12, 0.4, h - 0.12, S[2]);
+    for (const z of [0.06, h - 0.18]) k.box(0.22, 0.08, z, w - 0.44, 0.4, 0.12, S[2]);
+    k.ball(0.42, 0.28, 0.38, 0.12, 0xddd5bf, { low: true, small: true }); k.rod(0.42, 0.2, 0.5, 0.42, 0.2, 1, 0.03, 0xddd5bf, { low: true, small: true });
+    for (const z of [0.58, 0.7]) k.rod(0.3, 0.22, z, 0.56, 0.22, z, 0.025, 0xddd5bf, { low: true, small: true });
+    const turned = (y?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, col?: Loose, o?: Loose) => { k.mesh(GEO.box, col, 0.54, y, 1.38, sx, sy, sz, o).rotation.y = -0.49; };
+    turned(0.53, 0.6, 0.1, 1.04, C.sand); turned(0.595, 0.4, 0.05, 0.82, 0xe6dfce, { small: true });
+  },
+  bier(k: Loose, w: Loose, h: Loose) {
+    for (const x of [0.2, w - 0.2]) k.rod(x, 0.36, 0.04, x, 0.36, h - 0.04, 0.035, C.wood, { low: true });
+    for (const z of [0.36, h - 0.36]) for (const s of [-1, 1]) k.rod(0.5 - s * 0.32, 0, z, 0.5 + s * 0.28, 0.36, z, 0.03, C.woodD, { low: true, small: true });
+    k.box(0.13, 0.2, 0.26, w - 0.26, 0.22, h - 0.52, 0x7a3d62);
+    k.mesh(GEO.lowball, C.cloth, 0.5, 0.44, 1.02, 0.23, 0.17, 0.62); k.ball(0.5, 0.5, 0.46, 0.13, C.cloth, { low: true });
+    for (const [z, r] of [[0.8, 0.95], [1.04, 1.02], [1.28, 0.93]]) k.mesh(GEO.lowhoop, C.gold, 0.5, 0.44, z, 0.23 * r, 0.5, 0.17 * r, { small: true }).rotation.x = Math.PI / 2;
+  },
+  censer(k: Loose) { // the bowl hangs from a crook that stands on the floor
+    k.cyl(0.2, 0, 0.5, 0.15, 0.05, C.iron); k.cyl(0.2, 0.05, 0.5, 0.032, 1.05, C.iron, { low: true });
+    k.rod(0.2, 1.08, 0.5, 0.36, 1.2, 0.5, 0.028, C.iron, { low: true, small: true }); k.rod(0.36, 1.2, 0.5, 0.58, 1.12, 0.5, 0.028, C.iron, { low: true, small: true });
+    for (const [x, z] of [[0.42, 0.42], [0.74, 0.42], [0.58, 0.68]]) k.rod(0.58, 1.12, 0.5, x, 0.56, z, 0.012, C.gold, { low: true, small: true });
+    k.lathe(0.58, 0.22, 0.5, [[0.1, 0], [0.05, 0.07], [0.17, 0.16], [0.2, 0.3], [0.16, 0.42], [0.06, 0.5], [0, 0.53]], C.gold, { seg: 10 });
+    k.cyl(0.58, 0.5, 0.5, 0.21, 0.035, 0xa97a16, { low: true, small: true });
+  },
+  sealed_slab(k: Loose) {
+    const S = RAMP.stone;
+    for (const x of [0, 0.85]) k.box(x, 0, 0.24, 0.15, 1.28, 0.44, S[2]);
+    k.box(-0.02, 1.26, 0.2, 1.04, 0.16, 0.52, S[3]); k.box(0.14, 0, 0.3, 0.72, 1.27, 0.28, 0xb4b3ad);
+    for (const s of [-1, 1]) k.rod(0.5 - s * 0.36, 0.2, 0.61, 0.5 + s * 0.36, 1.1, 0.61, 0.035, C.iron, { low: true });
+    k.rod(0.5, 0.65, 0.6, 0.5, 0.65, 0.66, 0.16, 0xc8323a, { small: true }); k.box(0.48, 0.55, 0.655, 0.04, 0.2, 0.015, 0x7d1820, { small: true }); k.box(0.42, 0.67, 0.655, 0.16, 0.04, 0.015, 0x7d1820, { small: true });
+  },
+  grave_goods(k: Loose) {
+    k.lathe(0.31, 0, 0.62, [[0.09, 0], [0.2, 0.13], [0.21, 0.24], [0.1, 0.38], [0.08, 0.44], [0.14, 0.49], [0, 0.49]], 0xb0683c, { seg: 8 });
+    k.lathe(0.71, 0, 0.7, [[0.09, 0], [0.08, 0.04], [0.21, 0.16], [0, 0.16]], C.gold, { seg: 10 }); k.cyl(0.71, 0.155, 0.7, 0.165, 0.01, 0xa97a16, { low: true, small: true });
+    for (const [x, z] of [[0.66, 0.66], [0.78, 0.7], [0.7, 0.77]]) k.cyl(x, 0.16, z, 0.055, 0.025, 0xffe391, { low: true, small: true });
+    k.rod(0.36, 0.03, 0.15, 0.9, 0.03, 0.43, 0.03, C.metal, { low: true, small: true }); k.rod(0.5, 0.04, 0.1, 0.4, 0.04, 0.3, 0.025, C.gold, { low: true, small: true });
+  },
   // ---- end #46
 };

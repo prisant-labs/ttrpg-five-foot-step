@@ -261,6 +261,14 @@ const CATALOG: CatalogEntry[] = [
   entry("pump_cylinder", "structure", "Pump cylinder", 1, 2, true, false, bb(0.8), ["sewer"]),
   entry("outfall_pipe", "structure", "Outfall pipe", 2, 1, true, false, bb(0.5), ["sewer"]),
   entry("silt_fan", "decor", "Silt fan", 2, 2, false, false, flat(), ["sewer"]),
+  // Crypts and catacombs. The five big ones stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
+  entry("burial_niches", "structure", "Burial niches", 2, 1, true, false, { ...bb(0.95), w: 1.7 }, ["crypt"]),
+  entry("ossuary_wall", "structure", "Wall of skulls", 2, 1, true, false, { ...bb(0.85), w: 1.7 }, ["crypt"]),
+  entry("open_sarcophagus", "furniture", "Open sarcophagus", 1, 2, true, false, bb(0.5), ["crypt"]),
+  entry("bier", "furniture", "Bier", 1, 2, true, false, bb(0.45), ["crypt"]),
+  entry("censer", "furniture", "Censer", 1, 1, false, false, bb(0.75), ["crypt"]),
+  entry("sealed_slab", "structure", "Sealed slab", 1, 1, true, false, { ...bb(0.95), w: 1.1 }, ["crypt"]),
+  entry("grave_goods", "decor", "Grave goods", 1, 1, false, false, bb(0.35), ["crypt"]),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
