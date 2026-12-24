@@ -235,7 +235,7 @@ An archway has no state, because it is always open.
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -568,6 +568,8 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | P | Embers and smoke on and off. |
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
+
+No key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all wait until you are back on the map. So do the keys for zoom, brush size, Grid and Below. A tool key, such as B for Brush, goes back to the map first. The buttons in the top bar and in the panel still work, and press Refresh to see what they changed. If you paste the text of a whole map, the editor asks first, as it does on the map.
 
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 

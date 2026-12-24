@@ -1565,7 +1565,7 @@ const UI: UISelf = (() => {
     const results = h("ul", { class: "checks" });
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no key changes the\u00a0map." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
       results,
@@ -1991,6 +1991,7 @@ const UI: UISelf = (() => {
       if (lk === "s") { ev.preventDefault(); IO.save(); return; }
       if (lk === "o") { ev.preventDefault(); IO.pickFile(); return; }
       if (typing) return; // leave native undo and copy alone inside fields
+      if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
@@ -2005,6 +2006,7 @@ const UI: UISelf = (() => {
     if (view3d && (lk === "l" || lk === "o" || lk === "p")) { if (!ev.repeat && !ev.altKey && !ev.shiftKey) send3d({ type: "gridwalk:key", key: lk }); ev.preventDefault(); return; } // the 3D light pools, soft shadows and particles: the page reads these keys itself, but after Refresh or the level list the keyboard is on the editor, so pass them on. Alt and Shift with one do nothing
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
+    if (view3d && !["Escape", "Tab", "?", " "].includes(lk)) return; // Bird's-eye covers the map and shows it as it was at the last Refresh, so no key may change the map, the selection or the map's view behind it. Its buttons and the panel's still do
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
@@ -2040,6 +2042,7 @@ const UI: UISelf = (() => {
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) return; // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
