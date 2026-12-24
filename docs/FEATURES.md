@@ -602,7 +602,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
+The editor writes the map to the browser's storage right after the first edit you make after a short pause (on a very large map, about a second later). While you keep working, it does so about every two seconds, and a moment after the last edit. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. Firefox may give a closing tab no time for that. When you made several edits in a row, the last second or two of them can then be missing. To be sure, wait about two seconds before you close the tab, or press Ctrl+S. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
