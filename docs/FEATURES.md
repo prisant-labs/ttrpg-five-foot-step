@@ -330,6 +330,23 @@ File, "Print at one inch a square…" prints the level you are looking at, true 
 
 The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
+### TV mode: a level on a screen that lies on the table
+
+File, "TV mode…" shows the level you are looking at on the whole screen, for a TV or monitor that lies flat on the table with miniatures on it. There is nothing else on the screen, and it is black around the level.
+
+**The card.** A browser does not know how big a screen is. So the first time, TV mode shows an outline and asks for a real bank card, because every bank card is 85.60 mm wide. Hold the card to the screen, and make the outline the same size with the buttons, the + and - keys (Shift takes bigger steps) or a drag. One square is then drawn as 25.4 of those 85.60 millimetres. The browser remembers the size, and the map does not. Browser zoom and the display scaling of the computer change the size of a pixel, so TV mode asks for the card again when one of them has changed, and says why. It cannot notice a second screen with the same scaling and other pixels: press C there. **Nobody has held a card or a ruler to a real screen yet.**
+
+**What the players see.** TV mode always draws the Player copy, by the same rules as the picture export: no secret doors, hidden traps, DM markers, labels or notes. The Creatures switch is off each time TV mode opens. When it is on, a creature you named shows its kind and a number, or nothing, as you chose in the picture export. The buttons say "Level 2" and never a name. As on every Player copy, a secret door with no wall drawn beside it shows as a wall on its own. TV mode does not warn about that, because the players would read the warning. The picture and print windows do.
+
+| Key or mouse | What happens |
+|---|---|
+| Drag, or the arrow keys | Moves the map. An arrow key moves it by one square. The middle of the screen always stays on the level. |
+| Page Up, Page Down | Goes to the level above or below in the list. The place stays the same, so stairs stay where they were. |
+| C | Asks for the card again. |
+| Escape | Goes back to the editor, with its view, selection, tool and level as they were. |
+
+The buttons go away after about 3 seconds without movement, and moving the mouse brings them back. A line marks the four edges of the screen for about 6 seconds at the start, because some TVs cut the edge of the picture off. No shortcut of the editor works in TV mode, so no key can change the map. If the browser refuses full screen, TV mode fills the window instead.
+
 ## 8. Levels and connectors
 
 A map holds one or more levels. Each level has its own size, floor, walls and objects.
@@ -707,6 +724,7 @@ The browser also remembers these without a dialog.
 | Sound in Walk and its volume | `gridwalk.ambience`, `gridwalk.ambienceVolume` | Off, 50 |
 | Reduce motion | `gridwalk.reduceMotion` | Follows the system |
 | Show speed readings | `gridwalk.readings` | Off |
+| TV mode: how wide a bank card is on this screen, and the pixel ratio it was matched at | `gridwalk.tvScale` | None: TV mode asks for a card |
 | Bird's-eye levels layout | `gridwalk.levels3d` | Stacked |
 | Bird's-eye light, shadows and particles | `gridwalk.b3d.light`, `gridwalk.b3d.shadows`, `gridwalk.b3d.particles` | On |
 | The map handed to Bird's-eye | `gridwalk.handoff3d` | None |
@@ -792,7 +810,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| A calibrated full-screen TV mode | [#39 (calibrated TV mode)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
 | Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
