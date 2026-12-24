@@ -1237,13 +1237,15 @@ const UI: UISelf = (() => {
   /* ---------------- modals ---------------- */
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
      pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
-     at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. */
+     at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. So does a press
+     anywhere else: that one is meant, and so are the presses after it. */
   const TWICE_MS = 700, TWICE_PX = 24;
   let press = { x: -99, y: -99 }, swappedAt = -TWICE_MS, ignored = false;
   window.addEventListener("keydown", () => { press.x = -99; }, true);
   for (const type of ["pointerdown", "click", "dblclick"] as const) window.addEventListener(type, (ev) => {
     if (type === "pointerdown") {
       ignored = performance.now() - swappedAt < TWICE_MS && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < TWICE_PX;
+      if (!ignored) swappedAt = -TWICE_MS;
       press = { x: ev.clientX, y: ev.clientY };
     }
     if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard

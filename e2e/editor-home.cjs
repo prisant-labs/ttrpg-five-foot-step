@@ -461,6 +461,11 @@ function switches(start) {
       report('19. A double click on Create blank map leaves the new map empty', (await drawnOn()) === '0,0', await drawnOn());
       await pause(600); await page.mouse.click(x, y);
       report('19. A click at that place a moment later draws', await until(async () => (await drawnOn()) === '1,1', 2000), await drawnOn());
+      // Only the second press on the button is dropped. A press on the map is meant, and so is the next one beside it.
+      await ev(page, () => { window.__presses = 0; document.getElementById('cv').addEventListener('pointerdown', () => window.__presses++); });
+      await page.click('#btnHelp'); await page.click('#modalRoot .foot button:has-text("Close")'); await closed(page);
+      await page.mouse.click(x - 200, y); await page.mouse.click(x - 200, y);
+      report('19. Two quick presses on the map right after a window closed both arrive', (await ev(page, () => window.__presses)) === 2, await ev(page, () => window.__presses));
     });
 
     /** Enter held down: the press, then the repeats once what the press opened has the keyboard. */
