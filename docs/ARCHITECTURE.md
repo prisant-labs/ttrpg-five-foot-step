@@ -189,16 +189,16 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,005 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 346 | 27,963 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 185 | 24,007 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `src/core/history.ts` (was `02-history.js`) | 134 | 6,155 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,733, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,024 | 66,134 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,858, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,048 | 67,511 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,616 | 240,467 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,393 | 116,420 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 434 | 41,242 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,191 | 194,473 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,191 | 194,560 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 977 | 72,637 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 291 | 22,307 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |

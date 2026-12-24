@@ -42,7 +42,7 @@ window.Spike.fly = { get on() { return !!flight; }, start: () => { if (!flight) 
 window.Spike.photo = { take: takePhoto, miniature, observeRaw(on: Loose) { S.observeRaw = on; S.rawCapture = null; }, get raw() { return S.rawCapture; },
   get reason() { return photoReason; }, failNext() { S.failCapture = true; }, get cached() { return !!photoWorld; },
   get stats() { return { buildMs, lookMs, captureCalls, ...renderer.info.memory }; },
-  bake(level: Loose, player: Loose) { return (player ? photoWorld : S.world)?.levels[level]?.bake?.cv.toDataURL(); } };
+  bake(level: Loose, player: Loose) { const b = (player ? photoWorld : S.world)?.levels[level]?.bake; if (!b) return undefined; const cv = document.createElement("canvas"); cv.width = b.w; cv.height = b.h; cv.getContext("2d")!.putImageData(new ImageData(Uint8ClampedArray.from(b.tex.image.data as Uint8Array), b.w, b.h), 0, 0); return cv.toDataURL(); } };
 // Test hooks for the screenshot script: switch effects and read particle state without clicking.
 // The lift's test hooks: play(view) starts it on the loaded map from an editor view { ox, oy, zoom }; at(t) pins its clock at t seconds; skip() ends it.
 // The floor check's hooks (test/every-object.cjs): the lowest point of one object's model built alone, in cells above its floor (null
@@ -63,7 +63,7 @@ window.Spike.stand = { now: standNow, TILT_CAP, BASE_TOP, info: () => (creatureI
 window.Spike.pins = () => S.world.levels.map((lv?: Loose) => (lv.pins ? { markers: lv.pins.at.length, shown: lv.pins.shown.slice(), drawn: lv.pins.heads.visible ? lv.pins.heads.count : 0 } : null));
 // The party's start (pins.ts): for each level, null without one, else whether its sign shows and the signs' places and turns.
 window.Spike.starts = () => S.world.levels.map((lv?: Loose) => (lv.starts ? { visible: lv.starts.visible, at: lv.starts.children.map((c?: Loose) => [c.position.x, c.position.z, c.rotation.y]) } : null));
-window.Spike.fx = { get light() { return FX.light; }, setLight: (on?: Loose) => setFX("light", on), table: () => LIGHTS, rays: (i?: Loose) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv?: Loose) => (lv.bake ? { w: lv.bake.cv.width, h: lv.bake.cv.height, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m?: Loose) => !!m.lightMap) } : null)),
+window.Spike.fx = { get light() { return FX.light; }, setLight: (on?: Loose) => setFX("light", on), table: () => LIGHTS, rays: (i?: Loose) => S.world.levels[i].bake && S.world.levels[i].bake.rays(), bake: () => S.world.levels.map((lv?: Loose) => (lv.bake ? { w: lv.bake.w, h: lv.bake.h, pending: lv.bake.pending, drawMs: +lv.bake.ms.toFixed(2), buildMs: +lv.bake.buildMs.toFixed(2), on: lv.floorMats.some((m?: Loose) => !!m.lightMap) } : null)),
   get shadows() { return FX.ao; }, get particles() { return FX.particles; }, get reduced() { return FX.reduced; }, setShadows: (on?: Loose) => setFX("ao", on), setParticles: (on?: Loose) => setFX("particles", on), setReduced: (on?: Loose) => setReduced(!!on),
   get clock() { return MOTION.time.value; }, // the time that water, lava and smoke are drawn at: moves every frame, or stays at STILL_TIME under Reduce motion
   lights: () => POOL.map((l) => l.intensity / LIGHT_UNITS), // the pooled torch lights' brightness this frame: they flicker with motion on and hold at the mean under Reduce motion
