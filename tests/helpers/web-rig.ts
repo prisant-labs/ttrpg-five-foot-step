@@ -10,7 +10,7 @@ import { webStorage } from "../../src/platform/web-storage";
 import { createWebFiles } from "../../src/platform/web-files";
 import { createWebKeptMaps } from "../../src/platform/web-kept-maps";
 import { createWebStartupLink, webLinks, webShare } from "../../src/platform/web-links";
-import { webApp, webBirdseyeWindow, webClipboard, webPointerLock } from "../../src/platform/web-misc";
+import { webApp, webBirdseyeWindow, webClipboard, webFullScreen, webPointerLock } from "../../src/platform/web-misc";
 import { memoryRig } from "./memory-platform";
 import type { WebStorageHost } from "./web-storage-rig";
 import { FILES_CHECKS, type WebFilesHost } from "./web-files-rig";
@@ -61,6 +61,7 @@ export function webRig(
     startupLink: linkPart,
     links: webLinks,
     pointerLock: webPointerLock,
+    fullScreen: webFullScreen,
   };
   const newLink = () => { link.dispose(); link = freshLink(); };
   return {
@@ -75,6 +76,7 @@ export function webRig(
     setInitialLink(raw) { misc.setAddressHash(raw); newLink(); },
     arriveLink: (raw) => misc.arriveHash(raw),
     setOnline: (on) => misc.setOnline(on),
+    endFullScreen: () => misc.endFullScreen(),
     readHandoffInOpenedWindow: async () => misc.readInOpenedWindow(webStorage.birdseye.handoff.key),
     async writeElsewhere(key, value) { host.put(key, value); host.fire(key, host.area); },
     async clearElsewhere() { host.clear(); host.fire(null, host.area); },

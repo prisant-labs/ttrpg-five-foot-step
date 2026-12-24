@@ -20,7 +20,7 @@ type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ?
 type Holds<T extends true> = T;
 type Stop = () => void;
 type InterfaceShape = [
-  Holds<Same<keyof Platform, "app" | "prefs" | "autosave" | "autosaveMark" | "keptMaps" | "files" | "birdseye" | "clipboard" | "share" | "startupLink" | "links" | "pointerLock" | "library" | "signIn">>,
+  Holds<Same<keyof Platform, "app" | "prefs" | "autosave" | "autosaveMark" | "keptMaps" | "files" | "birdseye" | "clipboard" | "share" | "startupLink" | "links" | "pointerLock" | "fullScreen" | "library" | "signIn">>,
   Holds<Same<Platform["app"], { readonly version: string; readonly target: "web" | "desktop"; online(): boolean; onOnlineChange(handler: (online: boolean) => void): Stop }>>,
   Holds<Same<Platform["prefs"], {
     get(key: PrefKey): string | null; set(key: PrefKey, value: string): void; remove(key: PrefKey): void;
@@ -53,6 +53,7 @@ type InterfaceShape = [
   }>>,
   Holds<Same<Platform["links"], { openExternal(url: string): boolean }>>,
   Holds<Same<Platform["pointerLock"], { readonly supported: boolean }>>,
+  Holds<Same<Platform["fullScreen"], { enter(elementId: string): Promise<boolean>; leave(): void; onChange(handler: (on: boolean) => void): Stop }>>,
   Holds<Same<Platform["library"], {
     list(): Promise<Omit<LibraryRecord, "doc">[]>; get(id: string): Promise<LibraryRecord | null>;
     put(record: LibraryRecord, expectRev: number | null): Promise<LibraryPutResult>; remove(id: string): Promise<void>;
@@ -68,7 +69,7 @@ type InterfaceShape = [
  * "download" is a file written or a download started. "save-prompt" is the host asking the person where to put it: the desktop's save dialog.
  * Where the host cannot remember a place (the web), every save starts a new file, and that counts as asking: it records both.
  */
-export type HostCallKind = "open-window" | "clipboard-write" | "file-picker" | "download" | "external-link" | "save-prompt";
+export type HostCallKind = "open-window" | "clipboard-write" | "file-picker" | "download" | "external-link" | "save-prompt" | "full-screen";
 export interface HostCall { kind: HostCallKind; detail: string }
 
 export interface ContractRig {
@@ -84,7 +85,7 @@ export interface ContractRig {
   readonly calls: HostCall[];
   /** While true, every write to the backing storage fails the way a full disk does (an error named QuotaExceededError). */
   setStorageFull(full: boolean): void;
-  /** While true, the host refuses that kind of call: a pop-up blocker, a denied clipboard, a blocked download, a refused outside link. */
+  /** While true, the host refuses that kind of call: a pop-up blocker, a denied clipboard, a blocked download, a refused outside link, a refused full screen. */
   setRefused(kind: Exclude<HostCallKind, "file-picker" | "save-prompt">, refused: boolean): void;
   /** What the next file picker gives: a file, or null for a cancel. */
   setNextPick(file: { name: string; text: string } | null): void;
@@ -100,6 +101,8 @@ export interface ContractRig {
   arriveLink(raw: string): Promise<void>;
   /** Flip the online state: online() gives it from now on, and every onOnlineChange handler hears it (web: navigator.onLine and the window's online and offline events). */
   setOnline(online: boolean): void;
+  /** The person ends full screen without the app (web: the Escape key). Resolves once the app could have heard. */
+  endFullScreen(): Promise<void>;
   /** What the window that openWindow() last opened reads from the hand-over slot, or null when it reads nothing or no window was opened. Resolves once it has read. */
   readHandoffInOpenedWindow(): Promise<string | null>;
   /** Called before every check: storage emptied and not full, no refusals, no calls, no watchers or subscriptions left. */
@@ -664,6 +667,38 @@ export const CHECKS: ContractCheck[] = [
   {
     id: "pointer-lock.flag", row: "Pointer lock in Walk", title: "pointerLock.supported is a boolean",
     run(rig) { expect(typeof rig.platform.pointerLock.supported === "boolean", "pointerLock.supported is " + json(rig.platform.pointerLock.supported)); },
+  },
+  {
+    id: "full-screen.enter-sync", row: "Full screen in TV mode", title: "enter() asks before it returns and resolves true; onChange hears it start, and hears the person or leave() end it, until it unsubscribes",
+    async run(rig) {
+      const f = rig.platform.fullScreen, heard: boolean[] = [];
+      const stop = f.onChange((on) => heard.push(on));
+      const p = f.enter("stage");
+      expect(json(callsOf(rig, "full-screen").map((c) => c.detail)) === '["stage"]', "full screen had not been asked for when enter() returned; browsers refuse a request that starts after an await");
+      expect((await within(p, 2000, "enter()")) === true, "a granted enter() must resolve true");
+      await tick();
+      expect(json(heard) === "[true]", "the handler heard " + json(heard) + " when full screen started; want [true]");
+      await rig.endFullScreen();
+      expect(json(heard) === "[true,false]", "the handler heard " + json(heard) + " after the person ended full screen; want [true,false]");
+      await within(f.enter("stage"), 2000, "enter()");
+      await tick(); f.leave(); await tick(); await tick();
+      expect(json(heard) === "[true,false,true,false]", "after leave() the handler heard " + json(heard));
+      stop(); stop();
+      await within(f.enter("stage"), 2000, "enter()");
+      await tick(); f.leave(); await tick();
+      expect(heard.length === 4, "the handler heard a change after it unsubscribed (" + json(heard) + ")");
+    },
+  },
+  {
+    id: "full-screen.refused", row: "Full screen in TV mode", title: "a refused enter() resolves false and neither throws nor rejects; leave() outside full screen does nothing",
+    async run(rig) {
+      rig.setRefused("full-screen", true);
+      const f = rig.platform.fullScreen;
+      let p: Promise<boolean>;
+      try { p = f.enter("stage"); } catch (e) { return fail("enter() threw: " + (e as Error).message); }
+      expect((await within(p, 2000, "enter()")) === false, "a refused enter() must resolve false");
+      try { f.leave(); } catch (e) { fail("leave() threw outside full screen: " + (e as Error).message); }
+    },
   },
   {
     id: "app.facts", row: "App facts", title: "the version, the target name and the online state",

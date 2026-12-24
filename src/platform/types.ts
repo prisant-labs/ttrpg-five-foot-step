@@ -22,13 +22,13 @@ export type Unsubscribe = () => void;
 export type StorageKey = `gridwalk.${string}`;
 
 /**
- * The browser preferences, one key each. The first fourteen are the editor's (ui.ts, StoreKey); the editor stores JSON text under them.
+ * The browser preferences, one key each. The first fifteen are the editor's (ui.ts, StoreKey); the editor stores JSON text under them.
  * gridwalk.style, gridwalk.reduceMotion and gridwalk.readings are also read by the Bird's-eye page. gridwalk.b3d.<name> are the Bird's-eye page's own
  * switches ("1" or "0"). Adding a preference is a new name here and a line in tests/platform-contract.test.ts (the frozen key list).
  */
 export type PrefKey =
   | "gridwalk.reduceMotion" | "gridwalk.ambienceVolume" | "gridwalk.fpDetail" | "gridwalk.fpMouse" | "gridwalk.levels3d" | "gridwalk.fpSmooth"
-  | "gridwalk.ambience" | "gridwalk.style" | "gridwalk.panel" | "gridwalk.collapsed" | "gridwalk.libOpen" | "gridwalk.newMapStarter" | "gridwalk.readings" | "gridwalk.namedCreatures"
+  | "gridwalk.ambience" | "gridwalk.style" | "gridwalk.panel" | "gridwalk.collapsed" | "gridwalk.libOpen" | "gridwalk.newMapStarter" | "gridwalk.readings" | "gridwalk.namedCreatures" | "gridwalk.tvScale"
   | `gridwalk.b3d.${string}`;
 
 /**
@@ -252,6 +252,22 @@ export interface PointerLockFlag {
   readonly supported: boolean;
 }
 
+/**
+ * Full screen for TV mode: one part of the page alone on the whole screen. The part is named by its element id.
+ * A refusal is ordinary (the browser's settings, a page inside a frame, a desktop with no host yet): the part then fills the window.
+ */
+export interface FullScreen {
+  /**
+   * Ask for full screen. The request starts before enter() returns, with no await first: browsers refuse one that does not come from a click
+   * or a key. Resolves true when the part has the whole screen, and false when it was refused. Never throws and never rejects.
+   */
+  enter(elementId: string): Promise<boolean>;
+  /** Leave full screen. Does nothing when the page is not in it. Never throws. */
+  leave(): void;
+  /** Called with true when full screen starts and with false when it ends, also when the person ends it (web: the browser takes the Escape key for that). */
+  onChange(handler: (on: boolean) => void): Unsubscribe;
+}
+
 export interface AppFacts {
   /** The app's version, as package.json gives it (e.g. "0.6.0"). */
   readonly version: string;
@@ -330,6 +346,8 @@ export interface Platform {
   readonly links: OutsideLinks;
   /** Pointer lock in Walk. */
   readonly pointerLock: PointerLockFlag;
+  /** Full screen in TV mode. */
+  readonly fullScreen: FullScreen;
   /** Map library: the accounts plan (proposed). Absent in every Run 1 adapter. */
   readonly library?: LibraryStore;
   /** Sign-in: the accounts plan (proposed). Absent in every Run 1 adapter. */

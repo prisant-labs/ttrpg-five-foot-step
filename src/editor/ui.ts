@@ -8,6 +8,8 @@ import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
 import { PLAYER_HINT, openPrintDialog, showCopy } from "./print-dialog";
+import { openTvMode } from "./tv-mode";
+import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
 import { platform } from "../platform/index";
@@ -47,7 +49,7 @@ interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; 
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
 /** The browser preferences kept under gridwalk.<key> in localStorage. */
-type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings" | "namedCreatures";
+type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings" | "namedCreatures" | "tvScale";
 /** The side panels the rail opens, besides a drawing tool's own panel. */
 type SidePanel = "levels" | "setting" | "map";
 type PanelKey = ToolId | SidePanel;
@@ -1976,6 +1978,7 @@ const UI: UISelf = (() => {
 
   /* ---------------- keyboard ---------------- */
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
+  let tvKeys: TvKeys | null = null; // TV mode takes every key while it is open, in every view, so no shortcut can change the map under it
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -2068,6 +2071,11 @@ const UI: UISelf = (() => {
     menuItem("btnExport", () => openExport(false)); menuItem("btnExportPlayer", () => openExport(true)); menuItem("btnStandees", openStandees);
     menuItem("btnMatSheet", openMatSheet);
     menuItem("btnPrintMap", () => openPrintDialog({ h, openModal, closeModal, toast, io: IO, namedPick, map: S().map, level: Editor.level(), showGrid: S().showGrid, showLight: S().showLight }));
+    menuItem("btnTvMode", () => {
+      const st = S(), v = st.view, cv = $("cv");
+      openTvMode({ h, openModal, closeModal, confirmBox, takeKeys: (keys) => { tvKeys = keys; }, fullScreen: platform.fullScreen, scale: { get: () => store.get("tvScale"), set: (s) => store.set("tvScale", s) }, named: namedPref(),
+        map: st.map, levelIndex: st.levelIndex, at: { x: (cv.clientWidth / 2 - v.ox) / v.zoom, y: (cv.clientHeight / 2 - v.oy) / v.zoom }, styleId: st.styleId, showGrid: st.showGrid, showLight: st.showLight });
+    });
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });
@@ -2132,6 +2140,7 @@ const UI: UISelf = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
+      if (tvKeys && tvKeys(ev)) { ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button

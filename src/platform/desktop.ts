@@ -70,5 +70,6 @@ export function createDesktopStub(): Platform {
     },
     links: { openExternal: () => false },
     pointerLock: { supported: false },
+    fullScreen: { enter: () => Promise.resolve(false), leave: none, onChange: () => none },
   };
 }
