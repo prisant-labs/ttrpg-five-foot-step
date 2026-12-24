@@ -390,24 +390,42 @@ function createKeeper(host: KeeperHost) {
     unseen = false; t.replaced = true; open = { track: newTrack(uid("kept")), recorded: false };
     if (t.worked) check(t); // from here on the store is what keeps it
   }
-  /** Say how the map on screen arrived. raw: for "continued", the slot text it was read from. */
+  /** This version writes the track's text as alias. Not while the store is still asked about an earlier text of it (a file that was edited at once): then the alias stays that one's. */
+  function writtenAs(t: Track, doc: string, alias: string) { if (!t.unplaced || t.unplaced.doc === doc) t.alias = alias; }
+  /** Say how the map on screen arrived. raw: the text it was read from, of a file or (for "continued") of the slot. */
   function arrived(how: Arrival, text: () => MapText, raw?: string) {
-    if (how === "blank" || how === "sample" || how === "file") return;
+    if (how === "blank" || how === "sample") return;
     const m = text();
+    if (how === "file") { void knownFile(open.track, m, raw === undefined ? m.doc : raw); return; }
     if (how === "continued" || how === "restored") {
       const s = look();
-      if (s.track && s.text === (raw === undefined ? m.doc : raw) && !newest(s.text)) { open = { track: s.track, recorded: true }; s.track.alias = m.doc; s.track.letGo = s.track.replaced = false; released = null; return; }
+      if (s.track && s.text === (raw === undefined ? m.doc : raw) && !newest(s.text)) { open = { track: s.track, recorded: true }; writtenAs(s.track, s.text!, m.doc); s.track.letGo = s.track.replaced = false; released = null; return; }
       if (how === "continued") return; // the slot changed in between: this is a map of its own from its first edit
       open.track.worked = true;
     }
     open.recorded = true;
     push(open.track, m, !open.track.worked);
   }
-  /** The map on screen was opened from the list. */
+  /** A file is on screen. When a kept map has the same text, this is that map, and it goes on as if it was opened from the list. Nothing is written for that. When the store
+      is slow, or this tab has something of that map still to save, the first save looks again (pump); a record that has moved on by then stays, and this is a map of its own. */
+  async function knownFile(t: Track, m: MapText, doc: string) {
+    t.unplaced = { doc, write: null }; t.alias = m.doc;
+    try {
+      const same = (await host.store.list()).find((r) => r.texts && r.texts[0] === sum(doc)), r = same && await host.store.get(same.id);
+      if (!r || r.doc !== doc || open.track !== t || t.want || t.busy || !t.unplaced) return;
+      const s = look().track;
+      if ([...loose, ...(s ? [s] : [])].some((x) => x.id === r.id && (x.want || x.busy || !holds(x, doc)))) return;
+      const edited = t.worked;
+      opened(r, m); open.track.filed = doc; // the file has this text, so the browser's is not the only copy
+      if (edited) touched(); // before the answer came
+      changed();
+    } catch (e) { /* the first save looks again, and says so when the store refuses */ }
+  }
+  /** The map on screen was opened from the list, or from a file with the text of a kept map. */
   function opened(from: KeptMap, m: MapText) {
     const known = [...loose, ...(slot.track ? [slot.track] : [])].find((t) => t.id === from.id), t = known || newTrack(from.id);
     if (!t.want) { t.rev = from.rev; t.kept = from.doc; t.keptUntouched = from.untouched; t.keptAt = from.changedAt; }
-    t.alias = m.doc; t.worked = !from.untouched; t.letGo = t.replaced = false;
+    writtenAs(t, from.doc, m.doc); t.worked = !from.untouched; t.letGo = t.replaced = false;
     open = { track: t, recorded: true };
     if (slot.track === t) released = null; // the DM came back to it, so the slot is not given away any more
   }

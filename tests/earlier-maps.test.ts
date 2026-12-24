@@ -842,6 +842,141 @@ describe("opening and removing a kept map", () => {
   });
 });
 
+describe("a file that a kept map already has", () => {
+  const sorted = async (b: ReturnType<typeof browser>) => (await b.docs()).sort(), docs = (...n: number[]) => n.map((x) => text("A", x).doc);
+  /** A map edited, stored and saved to a file with this text, and the page closed. */
+  async function filed(n = 1) { const b = browser(), t = b.tab(); t.show("starter", text("A")); t.edit(text("A", n)); await settle(); t.keeper.savedToFile(text("A", n).doc); t.close(); return b; }
+  it("the weekly habit, open the file, edit, save it, close: one record, week after week", async () => {
+    const b = await filed(), id = (await b.k.list())[0].id;
+    for (let n = 2; n <= 6; n++) {
+      const t = b.tab(); await settle();
+      t.show("file", text("A", n - 1)); await settle();
+      t.edit(text("A", n)); await settle(); t.keeper.savedToFile(text("A", n).doc); t.close();
+      expect([await sorted(b), (await b.k.list())[0].id, b.slot()]).toEqual([docs(n), id, text("A", n).doc]);
+    }
+    const next = b.tab(); await settle();
+    expect([next.goOn(), next.keeper.openId()]).toEqual([text("A", 6).doc, id]);
+  });
+  it("the same in one page, also when the map is still on screen, and with several edits before the store answers", async () => {
+    const b = browser(), t = b.tab(); t.show("starter", text("A")); t.edit(text("A", 1)); await settle();
+    t.show("file", text("A", 1)); await settle(); t.edit(text("A", 2)); await settle();
+    expect(await sorted(b)).toEqual(docs(2));
+    t.show("file", text("A", 2)); await settle(); b.s.hold = true; t.edit(text("A", 3)); await settle(); t.edit(text("A", 4)); await b.release();
+    expect([await sorted(b), b.slot()]).toEqual([docs(4), text("A", 4).doc]);
+  });
+  it("it is the open one in the list at once, so it cannot be removed there", async () => {
+    const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+    const [m] = await t.keeper.list();
+    expect([t.keeper.openId(), await t.keeper.remove(m.id), await sorted(b)]).toEqual([m.id, false, docs(1)]);
+  });
+  it("the page closes right after the first edit, before the store has it: the next start puts it in the same record", async () => {
+    const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+    b.s.hold = true; t.edit(text("A", 2)); t.close(); b.s.hold = false; b.s.held.length = 0;
+    const next = b.tab(); await settle();
+    expect([await sorted(b), next.goOn()]).toEqual([docs(2), text("A", 2).doc]);
+  });
+  it("the edit comes before the store's answer: the same record, and the slot and the list know it", async () => {
+    const b = await filed(), t = b.tab(); await settle();
+    b.s.hold = true; t.show("file", text("A", 1)); t.keeper.touched(); await b.release(); // the autosave has not run yet
+    t.save(text("A", 2)); await settle();
+    expect([await sorted(b), (await b.k.list())[0].untouched]).toEqual([docs(2), false]);
+  });
+  it("opening it writes nothing, and neither does another map that replaces it unedited", async () => {
+    const b = await filed(), t = b.tab(); await settle(); const puts = b.s.puts, slot = b.slot();
+    t.show("file", text("A", 1)); await settle(); t.keeper.keep(text("A", 1)); t.show("file", text("A", 9)); await settle(); t.show("blank", text("C")); await settle();
+    expect([b.s.puts, b.slot(), await sorted(b)]).toEqual([puts, slot, docs(1)]);
+  });
+  it("a file with another text is a map of its own: an older version of the map, or a newer one from another computer", async () => {
+    for (const n of [0, 9]) {
+      const b = await filed(), t = b.tab(); await settle();
+      t.show("file", text("A", n)); t.edit(text("A", 20 + n)); await settle();
+      expect(await sorted(b)).toEqual(docs(1, 20 + n));
+    }
+  });
+  it("this version writes the file's map differently: it is found by the file's own text, and an edit taken back writes nothing", async () => {
+    const b = await filed(), t = b.tab(); await settle();
+    t.show("file", { ...text("A", 1), doc: "other" }, text("A", 1).doc); await settle(); t.edit(text("A", 2)); await settle();
+    expect(await sorted(b)).toEqual(docs(2));
+  });
+  it("a map that nobody edited, saved to a file: the first edit makes it one the DM worked on", async () => {
+    const b = browser(), t = b.tab(); t.show("starter", text("A", 1)); await settle();
+    t.show("file", text("A", 1)); t.edit(text("A", 2)); await settle();
+    expect((await b.k.list()).map((m) => [m.untouched, m.rev])).toEqual([[false, 2]]);
+  });
+  it("another tab has the same map open and goes on: both versions are kept, whoever saves first", async () => {
+    for (const first of ["the file", "the other tab"]) {
+      const b = browser(), other = b.tab(); other.show("starter", text("A")); other.edit(text("A", 1)); await settle();
+      const t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+      const mine = () => t.edit(text("A", 2)), theirs = () => other.edit(text("A", 3));
+      if (first === "the file") { mine(); await settle(); theirs(); } else { theirs(); await settle(); mine(); }
+      await settle(); other.close(); t.close();
+      expect([first, await sorted(b)]).toEqual([first, docs(2, 3)]);
+    }
+  });
+  it("another tab saves the map between the look and the save: both versions are kept", async () => {
+    for (const slow of [false, true]) { // the store says which map it is before the edit, or only after it
+      const b = await filed(), t = b.tab(); await settle(); const puts = b.s.puts;
+      if (slow) b.s.hold = true;
+      t.show("file", text("A", 1)); await settle(); b.s.hold = true; t.edit(text("A", 2)); await settle();
+      while (b.s.puts === puts) await b.releaseOne();
+      expect([slow, await sorted(b)]).toEqual([slow, docs(1)]); // its save waits
+      const [m] = await b.k.list(); await b.k.put({ ...(await b.k.get(m.id))!, doc: text("A", 5).doc, texts: [checksum(text("A", 5).doc)] }, m.rev);
+      await b.release();
+      expect([slow, await sorted(b)]).toEqual([slow, docs(2, 5)]);
+    }
+  });
+  it("two tabs open the same file and both edit it: both versions are kept", async () => {
+    const b = await filed(), one = b.tab(), two = b.tab(); await settle();
+    one.show("file", text("A", 1)); two.show("file", text("A", 1)); await settle();
+    one.edit(text("A", 2)); two.edit(text("A", 3)); await settle();
+    expect(await sorted(b)).toEqual(docs(2, 3));
+  });
+  it("another tab removed the map: the edit is kept as a map of its own", async () => {
+    const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+    await b.k.remove((await b.k.list())[0].id); t.edit(text("A", 2)); await settle();
+    expect(await sorted(b)).toEqual(docs(2));
+  });
+  it("the autosave has a later text of the map that the store has not got: the file does not write over it", async () => {
+    const b = browser(), t = b.tab(); t.show("starter", text("A")); t.edit(text("A", 1)); await settle();
+    b.s.hold = true; t.edit(text("A", 2)); t.close(); b.s.hold = false; b.s.held.length = 0; // the page closed before the store had it
+    b.s.hold = true; const next = b.tab(); await settle();
+    next.show("file", text("A", 1)); next.edit(text("A", 3)); expect(b.slot()).toBe(text("A", 2).doc); // the only copy of it
+    await b.release(); next.save(text("A", 3)); await settle();
+    expect(await sorted(b)).toEqual(docs(2, 3));
+  });
+  it("a full or blocked store: the edit is in the autosave as before, and the kept map stays as it is", async () => {
+    for (const how of ["QuotaExceededError", "SecurityError"]) {
+      const b = await filed(), t = b.tab(); await settle();
+      t.show("file", text("A", 1)); await settle(); b.s.refuse = how;
+      t.edit(text("A", 2)); await settle();
+      expect([how, t.keeper.standing(text("A", 2).doc), t.keeper.unstored(), b.slot(), await sorted(b)]).toEqual([how, "refused", true, text("A", 2).doc, docs(1)]);
+      t.close(); b.s.refuse = null;
+      const next = b.tab(); await settle();
+      expect([how, next.goOn(), (await sorted(b)).includes(text("A", 2).doc)]).toEqual([how, text("A", 2).doc, true]);
+    }
+  });
+  it("the store does not answer, and the edited map is continued and left again before it does: the edit is kept", async () => {
+    const b = await filed(), t = b.tab(); await settle();
+    b.s.hold = true; t.show("file", text("A", 1)); await settle(); expect(t.edit(text("A", 2))).toBe(true); await settle();
+    expect(t.goOn()).toBe(text("A", 2).doc); t.show("starter", text("B")); await b.release();
+    expect(await sorted(b)).toEqual([...docs(2), text("B").doc]);
+  });
+  it("the store stops working after the file was opened: the next map may have the autosave, because the file has this one", async () => {
+    const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+    b.s.refuse = "SecurityError"; t.show("starter", text("B")); await settle();
+    expect([t.edit(text("B", 1)), t.keeper.leftBehind()]).toEqual([true, []]);
+  });
+  it("the autosave has no room for the edit: Continue opens the edited map, and it stays one record", async () => {
+    for (const mark of [false, true]) {
+      const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
+      b.s.slotFull = true; b.s.markFull = mark;
+      expect(t.edit(text("A", 2))).toBe(false); await settle(); t.close();
+      const next = b.tab(); await settle();
+      expect([mark, next.goOn(), await sorted(b)]).toEqual([mark, text("A", 2).doc, docs(2)]);
+    }
+  });
+});
+
 describe("the small helpers", () => {
   it("changedWords says when in plain words", () => {
     const now = new Date(2026, 11, 22, 15, 0).getTime(), ago = (min: number) => changedWords(now - min * 60000, now);

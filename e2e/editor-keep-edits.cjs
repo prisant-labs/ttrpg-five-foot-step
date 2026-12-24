@@ -724,6 +724,68 @@ function watchSlot(key) {
       report('22. The other tab\'s version is kept as well' + name, (await stored(again)).some((m) => m.doc === newer), await brief(again));
     });
 
+    /** Open this text as a file, with Ctrl+O and the browser's own chooser. */
+    async function openFile(page, text) {
+      await ev(page, () => { window.__was = Gridwalk.Editor.state.map; Gridwalk.UI.focusMap(); });
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+      await chooser.setFiles({ name: 'map.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+      await page.waitForFunction(() => Gridwalk.Editor.state.map !== window.__was);
+    }
+    add('23. The same file, week after week', async () => {
+      const page = await tab(await context());
+      await create(page, 'Weekly'); await place(page, 1); await recorded(page); const [first] = await stored(page), counts = [];
+      let text = await now(page);
+      for (let week = 1; week <= 2; week++) {
+        await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await closed(page);
+        await openFile(page, text); await place(page, 1, 0, 14 + week);
+        const file = await download(page, () => page.keyboard.press('Control+s')); await recorded(page);
+        counts.push((await stored(page)).length); text = file.text;
+      }
+      const [last] = await stored(page), list = await home(page);
+      report('23. A file that is opened, changed and saved twice stays one map in Home', counts.join() === '1,1' && last.id === first.id && last.doc === text && list.length === 1 && list[0].on, [counts, list]);
+      await page.keyboard.press('Escape'); await closed(page);
+      await openFile(page, text.replace('"name":"Weekly"', '"name":"Weekly two"')); await place(page, 1, 0, 19); await recorded(page);
+      report('23. A file with another text is a map of its own', (await stored(page)).length === 2 && (await stored(page)).some((m) => m.doc === text), await brief(page));
+    });
+
+    add('24. Tools that change nothing', async () => {
+      const page = await tab(await context());
+      await create(page, 'Still');
+      const text = await ev(page, () => { // one room of stone with a wall and a door, 6 to 9 across and 6 to 9 down, and nothing else
+        const M = Gridwalk.Model, L = M.makeLevel({ width: 30, height: 30 }), map = M.makeMap({ name: 'Nothing', settingId: 'dungeon', width: 30, height: 30 }); L.name = 'Level 1'; map.levels = [L];
+        for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) L.cells[y][x] = M.makeCell('stone');
+        for (let i = 6; i < 10; i++) { M.setEdge(L, i, 6, 'n', { type: 'wall' }); M.setEdge(L, i, 10, 'n', { type: 'wall' }); M.setEdge(L, 6, i, 'w', { type: 'wall' }); M.setEdge(L, 10, i, 'w', { type: 'wall' }); }
+        M.setEdge(L, 8, 8, 'n', { type: 'door', state: 'closed', variant: 'wood' });
+        return JSON.stringify(M.serialize(M.migrate(M.serialize(map))));
+      });
+      const before = (await stored(page)).length; await openFile(page, text);
+      const point = async (x, y) => at(page, x - 0.5, y - 0.5); // a place on the grid, not the middle of a square
+      const drag = async (a, b, held, esc) => { const p = await point(...a), q = await point(...b); if (held) await page.keyboard.down(held); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(...q, { steps: 4 }); if (esc) await page.keyboard.press('Escape'); await page.mouse.up(); if (held) await page.keyboard.up(held); };
+      await ev(page, () => { const E = Gridwalk.Editor; E.setOption('terrainId', 'stone'); E.setOption('doorTypeId', 'door_wood'); Gridwalk.UI.focusMap(); });
+      const acts = {
+        'a Brush press on the same floor': async () => { await page.keyboard.press('b'); await drag([7.5, 7.5], [7.5, 7.5]); },
+        'a Brush stroke over the same floor': () => drag([6.5, 7.5], [9.5, 7.5]),
+        'a Brush rectangle over the same floor': () => drag([6.5, 6.5], [9.5, 9.5], 'Shift'),
+        'erasing where nothing is': () => drag([15.5, 7.5], [17.5, 7.5], 'Alt'),
+        'a rectangle called off with Esc': () => drag([14.5, 6.5], [16.5, 9.5], 'Shift', true),
+        'the same room again': async () => { await page.keyboard.press('m'); await drag([6.5, 6.5], [9.5, 9.5]); },
+        'a room called off with Esc': () => drag([14.5, 6.5], [16.5, 9.5], null, true),
+        'the same wall again': async () => { await page.keyboard.press('w'); await drag([6.5, 6.02], [9.5, 6.02]); },
+        'the same door again': async () => { await page.keyboard.press('d'); await drag([8.5, 8.02], [8.5, 8.02]); },
+        'the Erase tool on an empty square': async () => { await page.keyboard.press('x'); await drag([15.5, 15.5], [15.5, 15.5]); },
+        'Delete on an empty square': async () => { await page.keyboard.press('v'); await drag([15.5, 15.5], [15.5, 15.5]); await page.keyboard.press('Delete'); },
+      }, wrong = [];
+      for (const [name, act] of Object.entries(acts)) {
+        await ev(page, () => Gridwalk.IO.markClean('Loaded')); await act();
+        if ((await now(page)) !== text) wrong.push(name + ': the map changed'); else if ((await status(page)) !== 'Loaded' || (await undos(page)) !== 0) wrong.push(name + ': ' + (await status(page)) + ', ' + (await undos(page)) + ' steps');
+      }
+      await pause(1100);
+      report('24. No unsaved changes and no Undo step after a tool that changed nothing', !wrong.length, wrong);
+      report('24. No new map in Home either', (await stored(page)).length === before, await brief(page));
+      await page.keyboard.press('b'); await drag([15.5, 7.5], [16.5, 7.5]);
+      report('24. A stroke that changes a square still counts', /^Unsaved changes/.test(await status(page)) && (await undos(page)) === 1 && !(await ev(page, () => document.getElementById('btnUndo').disabled)) && await recorded(page), await status(page));
+    });
+
     add('7. Undo and Redo by key in Walk', async () => {
       const page = await tab(await context());
       await create(page, 'Walk'); await place(page, 3); const all = await goblins(page);

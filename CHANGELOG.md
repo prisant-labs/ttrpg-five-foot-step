@@ -8,7 +8,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them, and so are pages that only repeat the edge of the page beside them. You can make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
 - **Home.** Choose **File**, then **Home…**, to see all your maps as pictures, newest first, with their settings and when you last changed them. **New map**, **Open a file** and pictures of the sample maps are beside them. Click a picture to open that map.
-- **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home.
+- **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home. If you open a file that holds the same version as a map in Home, you go on with that map, and Home does not get a second one.
 - **Remove** on a map in Home deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list. If another tab has changed the map on your screen and you then open something else, the version on your screen is kept as well. If the browser's storage is full or blocked, only one version may be kept, and a message asks you to save the map to a file.
 - Undo and Redo now work by key while you walk: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
@@ -89,6 +89,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
 - In Walk, letting go of W, or another walking key, while Ctrl is down now stops you. Before, you kept walking until you pressed the key again. You also stop when the window loses the keyboard.
 - On a large map shown whole, dragging a small creature with the Select tool moves it every time. Before, a second drag could stretch it over several squares. To resize it, drag the handle just outside its lower right corner, or zoom in first.
+- A tool that changes nothing no longer counts as a change. Painting stone over stone, drawing a wall or a door where the same one is, or calling off a room with Escape does not say "Unsaved changes" any more.
 
 ### For developers
 

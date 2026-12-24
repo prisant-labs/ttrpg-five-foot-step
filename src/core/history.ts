@@ -81,9 +81,12 @@ function createHistory(): HistoryApi {
       if (tx) tx.ops.push(op);
       else { undoStack.push({ label: label || "Edit", ops: [op] }); redoStack = []; trim(); }
     },
+    /** Close the transaction. True when it became an undo step: with no op in it, it is dropped. */
     commit() {
-      if (tx && tx.ops.length) { undoStack.push(tx); redoStack = []; trim(); }
+      const step = !!tx && tx.ops.length > 0;
+      if (step) { undoStack.push(tx!); redoStack = []; trim(); }
       tx = null;
+      return step;
     },
     /** Abandon the open transaction and roll its ops back. */
     cancel(map) {
