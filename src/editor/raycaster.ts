@@ -598,20 +598,29 @@ const Raycaster: RaycasterSelf = (() => {
   /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
       so the holes in a gate keep their size and a far fungus still glows. */
   function halve(t: Tex): Tex {
-    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
-    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
-      const i = y * 2 * S + x * 2; let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
-      for (const c of [t[i], t[i + 1], t[i + S], t[i + S + 1]]) {
-        const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
-        n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h), glows = !!t.glow; if (glows) out.glow = true;
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) { // no array and no closure for a texel: High makes these copies while the view waits
+      const i = y * 2 * S + x * 2, p = t[i], q = t[i + 1], u = t[i + S], v = t[i + S + 1];
+      if (!glows && (p & q & u & v) < 0) { // all four drawn, which is nearly every texel: add red and blue in one number
+        const rb = (p & 0xff00ff) + (q & 0xff00ff) + (u & 0xff00ff) + (v & 0xff00ff), gs = (p & 0xff00) + (q & 0xff00) + (u & 0xff00) + (v & 0xff00);
+        out[y * h + x] = (0xff000000 | ((rb >>> 2) & 0xff00ff) | ((gs >>> 2) & 0xff00)) >>> 0; continue;
       }
-      const lit = (all: number, glow: number) => (glow + (all - glow) * 0.4) / n; // a texel half on a glow is dimmer, so far fungus does not look larger. The rest counts at 0.4, as rock in a dim cave
-      out[y * h + x] = gn > 1 ? ((200 << 24) | (lit(b, gb) << 16) | (lit(g, gg) << 8) | lit(r, gr)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+      let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
+      for (let k = 0; k < 4; k++) {
+        const c = k === 0 ? p : k === 1 ? q : k === 2 ? u : v, a = c >>> 24; if (a < 128) continue;
+        const cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255;
+        n++; r += cr; g += cg; b += cb; if (glows && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+      }
+      // a texel half on a glow is dimmer (the rest counts at 0.4, as rock in a dim cave), so far fungus does not look larger
+      out[y * h + x] = gn > 1 ? ((200 << 24) | (((gb + (b - gb) * 0.4) / n) << 16) | (((gg + (g - gg) * 0.4) / n) << 8) | ((gr + (r - gr) * 0.4) / n)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
     }
     return out;
   }
   const smallOf = new WeakMap<Tex, Tex[]>(); // the smaller copies of a texture, made once: [itself, half size, quarter size]
   function shrink(t: Tex): Tex[] { let s = smallOf.get(t); if (!s) { const half = halve(t); s = [t, half, halve(half)]; smallOf.set(t, s); } return s; }
+  // The stamped floors of the level prepared last. A door or an Undo prepares the whole level again, and a stamp and its copies cost much to make. The key is the square and
+  // all of the object, and `under` must be the very texture it was stamped on. Each prepare() keeps only what it used, so the map never outgrows one level.
+  let stamps = new Map<string, { under: Tex; tex: Tex }>();
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
   function textureSet(setting: Setting, size: number): TexSet {
@@ -849,6 +858,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
     const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
+    const before = stamps; stamps = new Map();
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -857,11 +867,16 @@ const Raycaster: RaycasterSelf = (() => {
         if (en && en.blocksMovement) v.solid[i] = 1;
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
-        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
-          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
-          Render2D.stamp(dctx, o);
-          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture, unless the last prepare() made this very stamp
+          const under = v.tex[v.floor[i]], key = x + "," + y + JSON.stringify(o);
+          let hit = before.get(key);
+          if (hit?.under !== under) {
+            const base = new ImageData(new Uint8ClampedArray(under.buffer.slice(0)), TS, TS);
+            dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
+            Render2D.stamp(dctx, o);
+            hit = { under, tex: new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0)) };
+          }
+          stamps.set(key, hit); v.tex.push(hit.tex); v.floor[i] = v.tex.length - 1;
         }
       }
       if (kind === "billboard") {
@@ -1355,6 +1370,7 @@ const Raycaster: RaycasterSelf = (() => {
     locked = false; wrap!.hidden = true; ambQuiet();
     setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
+    stamps.clear();
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 

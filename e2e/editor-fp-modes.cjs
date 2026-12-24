@@ -113,6 +113,8 @@ const E2E = require('./browser.cjs');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 
   // ---- An object that blocks on the start square: the walker goes to the nearest open square of that room, or no key would move them.
+  const toolBefore = await G(() => Gridwalk.Editor.state.tool); // these blocks leave the tool and the detail as they found them
+  const detailBefore = await dbg();
   const room = (walled) => G((walled) => { // level 1: one click starts on (6, 6). Level 2: tables cover where the walker stands and its Player start
     const { Model: M, Editor } = Gridwalk, m = M.makeMap({ name: 'blocked start', settingId: 'dungeon', width: 14, height: 12 });
     m.levels.push(JSON.parse(JSON.stringify(m.levels[0]))); m.levels[1].id += 'b'; m.levels[1].name = 'Upper';
@@ -140,6 +142,28 @@ const E2E = require('./browser.cjs');
   const byStatue = await startOnObject();
   check('a statue against a wall: the walker stays in the statue\'s room', byStatue.free && byStatue.y > 6 && Math.hypot(byStatue.x - 6.5, byStatue.y - 6.5) <= 1.01, byStatue);
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+
+  // ---- High keeps a flat object's stamped floor from one prepare() to the next: a changed object, or a changed floor under it, must look as in a new walk.
+  const kept = await G(() => {
+    const { Model: M, Editor: E, Raycaster: R, History: H } = Gridwalk, m = M.makeMap({ name: 'stamps', settingId: 'dungeon', width: 14, height: 12 }), L = m.levels[0];
+    for (let y = 1; y < 11; y++) for (let x = 1; x < 13; x++) L.cells[y][x] = M.makeCell('stone');
+    L.objects = [M.makeObject('pit', 6, 5, 0)];
+    E.setMap(m); R.setReduceMotion(true); R.setDetail('high', { adapt: false, rows: 380 });
+    const frame = () => { // looking down at the square north of the walker
+      R.poke({ x: 6.5, y: 6.5, a: -Math.PI / 2, pitch: -80, vx: 0, vy: 0 }); R.__abPrep(); R.renderOnce();
+      const cv = document.getElementById('fp'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let h = 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return h;
+    };
+    const walk = () => { R.exit(); E.enterFirstPerson({ x: 6, y: 6 }); return frame(); };
+    const edit = (op) => { H.exec(m, op); E.syncWalk(); return frame(); };
+    const first = walk(), was = JSON.parse(JSON.stringify(L.objects[0]));
+    const swapped = edit({ t: 'obj', L: L.id, id: was.id, idx: 0, a: was, b: Object.assign({}, was, { typeId: 'spike_trap' }) }), swappedNew = walk();
+    const floored = edit({ t: 'cell', L: L.id, x: 6, y: 5, a: Object.assign({}, L.cells[5][6]), b: M.makeCell('grass') }), flooredNew = walk();
+    R.exit(); R.setReduceMotion(false);
+    return { first, swapped, swappedNew, floored, flooredNew };
+  });
+  check('High: a changed flat object, or floor under it, shows at once', kept.first !== kept.swapped && kept.swapped !== kept.floored && kept.swapped === kept.swappedNew && kept.floored === kept.flooredNew, kept);
+  await G(([tool, d]) => { Gridwalk.Editor.setTool(tool); Gridwalk.Raycaster.setDetail(d.detail, { adapt: d.adapt, rows: d.rows }); }, [toolBefore, detailBefore]);
 
   // ---- Sound: the choice by setting, then the preference with real clicks.
   const walkMap = async (id) => { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.keyboard.press('Tab'); return until(() => Gridwalk.Raycaster.isActive()); };

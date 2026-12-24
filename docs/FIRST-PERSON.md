@@ -60,6 +60,8 @@ Object sprites follow the same rule. At High each sprite is drawn at twice the s
 
 Each prepared level (`lv`) stores its own `ts` and `lr`. Everything that reads a texture or the light grid takes them from `lv`, so the buffers and the indices cannot disagree. Texture sets are cached per setting and size, and sprites per type and size. `spriteCanvas(typeId, size)`, which feeds the catalog contact sheet and the tests, returns the 64 px sprite, or the 128 px one when `size` is 128.
 
+A door, an Undo or an edit prepares the whole level again. The stamped floor of a flat object is taken from the last `prepare()` while its square, everything about the object and the very floor texture under it are the same, and its smaller copies come with it. Only the stamps of the level prepared last are held, and leaving Walk drops them.
+
 ### High-only texture detail (#45)
 
 A texture can draw detail that only High shows, such as mortar grain, wood grain, nail heads and worn edges. `textureSet()` calls `texFrom(..., size, true)`, and `texFrom` then hands the drawing function a second argument `h`: a seeded stream of its own, derived from the texture's seed, when the texture is 128 px, and `null` at 64 px. The detail is keyed to the texture size and not to the detail level, so the 128 px fallback (`hiTexFailed`) draws no detail either. The rules:
