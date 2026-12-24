@@ -87,6 +87,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
+- In Walk, letting go of W, or another walking key, while Ctrl is down now stops you. Before, you kept walking until you pressed the key again. You also stop when the window loses the keyboard.
 
 ### For developers
 

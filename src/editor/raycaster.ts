@@ -1155,17 +1155,20 @@ const Raycaster: RaycasterSelf = (() => {
   }
 
   /* ---------------- input and lifecycle ---------------- */
+  function hold(k: string, down: boolean) { if (k === "q") keys.q_turn = down; else keys[k] = down; }
+  /** Let go of every key: the window that lost the keyboard does not hear of a release. */
+  function dropKeys() { for (const k of Object.keys(keys)) keys[k] = false; }
   function onKey(ev: KeyboardEvent, down: boolean) {
     if (!active) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-    if (ev.ctrlKey || ev.metaKey) return;
+    if (ev.ctrlKey || ev.metaKey) { if (!down) hold(k, false); return; } // a browser or editor shortcut; but a key let go is let go, also with Ctrl down
     ev.stopPropagation(); // the editor's shortcuts must not fire while walking
     if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
     if (down && k === "e" && !ev.repeat) interact();
     if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
     if (down && k === "g" && !ev.repeat) toggleGhost();
     if (down && k === "m" && !ev.repeat) toggleMouse();
-    if (k === "q") keys.q_turn = down; else keys[k] = down;
+    hold(k, down);
     if (["w", "a", "s", "d", "q", "e", "f", "g", "m", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
   }
   const kd = (ev: KeyboardEvent) => onKey(ev, true), ku = (ev: KeyboardEvent) => onKey(ev, false);
@@ -1312,11 +1315,11 @@ const Raycaster: RaycasterSelf = (() => {
       setTNow(performance.now()); anims.length = 0;
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;
-      for (const k of Object.keys(keys)) keys[k] = false;
+      dropKeys();
       wrap!.hidden = false; active = true;
       ambResume();
       startSteps(); setResolution();
-      window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
+      window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true); window.addEventListener("blur", dropKeys);
       if (mouseMode === "lock") requestLock();
       last = performance.now(); raf = requestAnimationFrame(frame);
       return true;
@@ -1325,7 +1328,7 @@ const Raycaster: RaycasterSelf = (() => {
   function exit() {
     if (!active) return;
     active = false; cancelAnimationFrame(raf);
-    window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
+    window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true); window.removeEventListener("blur", dropKeys);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap!.hidden = true; ambQuiet();
     setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
