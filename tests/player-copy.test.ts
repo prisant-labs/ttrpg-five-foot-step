@@ -175,6 +175,54 @@ describe("playerView", () => {
         const line = (L: Level) => { for (let x = 2; x < 9; x++) setEdge(L, x, 5, "n", { type: "wall" }); };
         expect(shows(line, [5, 5, "n"])).toBe("wall"); expect(shows(line, [5, 5, "n"], [6, 5, "n"])).toBe("wall,wall");
       });
+      /** Every edge with floor on one side, drawn as the Room tool draws it. */
+      const outlined = (L: Level) => { for (let y = 0; y <= L.height; y++) for (let x = 0; x <= L.width; x++) for (const side of ["n", "w"] as const) if (!!L.cells[y]?.[x] !== !!(side === "n" ? L.cells[y - 1]?.[x] : L.cells[y]?.[x - 1])) setEdge(L, x, y, side, { type: "wall" }); };
+      /** Five squares in a row with walls between them and a door each to a corridor below them: no way along the outline gets past those walls. */
+      const cells = (L: Level) => { paint(L, 3, 5, 7, 6); for (let x = 4; x <= 7; x++) setEdge(L, x, 5, "w", { type: "wall" }); for (let x = 3; x <= 7; x++) setEdge(L, x, 6, "n", { type: "door" }); };
+      it("is left out when only an edge across the floor is drawn, and no wall of the outline", () => {
+        expect(shows(cells, [5, 5, "n"])).toBe("none");
+        expect(shows((L) => { paint(L, 1, 1, 9, 9); L.cells[5][5] = null; setEdge(L, 5, 9, "n", { type: "door" }); }, [5, 6, "n"])).toBe("none"); // a hole in a brushed floor, a door further on
+      });
+      it("is a wall on the same squares once the outline is drawn", () => {
+        expect(shows((L) => { cells(L); outlined(L); }, [5, 5, "n"])).toBe("wall");
+      });
+      it("is a wall in a drawn line across a brushed floor, where it passes a hole and leaving it out would show a gap", () => {
+        const hall = (L: Level) => { paint(L, 1, 1, 7, 7); L.cells[3][4] = null; for (let x = 1; x <= 7; x++) setEdge(L, x, 8, "n", { type: "door" }); };
+        const line = (to: number) => (L: Level) => { hall(L); for (let x = 1; x <= to; x++) setEdge(L, x, 4, "n", { type: "wall" }); };
+        expect(shows(line(7), [4, 4, "n"])).toBe("wall");
+        expect(shows((L) => { line(3)(L); setEdge(L, 5, 4, "w", { type: "wall" }); }, [4, 4, "n"])).toBe("wall"); // the line ends on a wall that crosses it
+      });
+    });
+    describe("on random floors", () => {
+      type E = [number, number, "n" | "w"];
+      /** Rooms of floor on 7 by 7 squares, walls and doors across the floor, and one secret door on the outline. drawn: every other edge of the outline is a wall, else none is. */
+      function* levels(count: number, drawn: boolean) {
+        let seed = 7; const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647, upTo = (n: number) => Math.floor(r() * n);
+        for (let k = 0; k < count; k++) {
+          const L = makeLevel({ width: 7, height: 7 }), outline: E[] = [];
+          for (let i = upTo(4); i >= 0; i--) { const x = 1 + upTo(5), y = 1 + upTo(5), w = 1 + upTo(3), h = 1 + upTo(2); for (let a = y; a < Math.min(6, y + h); a++) for (let b = x; b < Math.min(6, x + w); b++) L.cells[a][b] = makeCell("stone"); }
+          for (let y = 0; y <= 7; y++) for (let x = 0; x <= 7; x++) for (const side of ["n", "w"] as const) {
+            const a = !!L.cells[y]?.[x], b = !!(side === "n" ? L.cells[y - 1]?.[x] : L.cells[y]?.[x - 1]);
+            if (a !== b) { outline.push([x, y, side]); if (drawn) setEdge(L, x, y, side, { type: "wall" }); } else if (a && r() < 0.35) setEdge(L, x, y, side, { type: r() < 0.7 ? "wall" : "door" });
+          }
+          const at = outline[upTo(outline.length)]; setEdge(L, ...at, { type: "secret" });
+          yield { L, at };
+        }
+      }
+      /** Whether the next wall or gap along the door's own line, past doors, is a wall. */
+      const runsOn = (L: Level, [x, y, side]: E, step: 1 | -1) => {
+        for (let i = step; ; i += step) { const t = getEdge(L, side === "n" ? x + i : x, side === "n" ? y : y + i, side)?.type; if (t !== "door") return t === "wall"; }
+      };
+      it("never is a wall where no wall of the outline is drawn and no drawn wall runs on from it", () => {
+        const bad: string[] = [];
+        for (const { L, at } of levels(4000, false)) if (getEdge(playerView(L), ...at) && !runsOn(L, at, 1) && !runsOn(L, at, -1)) bad.push(JSON.stringify([at, L.edges]));
+        expect(bad.length, bad[0]).toBe(0);
+      });
+      it("is always a wall where the outline is drawn", () => {
+        const bad: string[] = [];
+        for (const { L, at } of levels(2000, true)) if (getEdge(playerView(L), ...at)?.type !== "wall") bad.push(JSON.stringify([at, L.edges]));
+        expect(bad.length, bad[0]).toBe(0);
+      });
     });
     it("stays a wall between two floors, where taking it out would open the way", () => {
       const L = floor(); setEdge(L, 4, 4, "n", { type: "secret" });

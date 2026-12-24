@@ -540,18 +540,21 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
 
 /** How many of the two squares beside an edge have floor. 1 is the outline of a floor, which counts as a wall whether one is drawn or not. */
 const floorSides = (L: Level, x: number, y: number, side: EdgeSide): number => Number(!!getCell(L, x, y)) + Number(!!(side === "n" ? getCell(L, x, y - 1) : getCell(L, x - 1, y)));
-/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other. */
-function wallAtEnd(L: Level, e: Edge, end: 0 | 1): boolean {
+/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other.
+    counts, when given, says which walls count. */
+function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boolean): boolean {
   for (let at: Edge | null = e; at;) {
     const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
-    if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall"; })) return true;
+    if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall" && (!counts || counts(o)); })) return true;
     at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
   }
   return false;
 }
 /** Whether a secret door on the outline of a floor stands in a drawn wall. From the door the outline is followed both ways, past doors, windows and other secret doors,
     to the first edge that says so: a wall, or an edge with nothing drawn. A way also ends, with no answer, where the outline turns into another part of the floor (a corridor
-    meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, the other side of the floor decides. */
+    meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, there must be an edge
+    on the other side of the floor, and one of two things: a wall of an outline touches an end of the door, or drawn walls touch both ends and one of them runs on in the door's
+    own line, where leaving the door out would show a gap. A wall across the floor alone is not enough, or the door could be the only wall drawn on its outline. */
 function inDrawnWall(L: Level, e: Edge): boolean {
   type V = [number, number];
   const plus = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1]], minus = (a: V): V => [-a[0], -a[1]], floor = (c: V) => !!getCell(L, c[0], c[1]);
@@ -573,7 +576,9 @@ function inDrawnWall(L: Level, e: Edge): boolean {
   }
   if (wall) return true;
   let c = home; while (!entry(c, minus(inward)) && floor(plus(c, inward))) c = plus(c, inward);
-  return !!entry(c, minus(inward));
+  if (!entry(c, minus(inward))) return false;
+  const outline = (w: Edge) => floorSides(L, w.x, w.y, w.side) === 1, inLine = (w: Edge) => w.side === e.side;
+  return ([0, 1] as const).some((end) => wallAtEnd(L, e, end, outline) || (wallAtEnd(L, e, end, inLine) && wallAtEnd(L, e, end ? 0 : 1)));
 }
 /** The secret doors a Player copy leaves out, because a wall drawn there would be the only one in the picture and show where the door is: those on the outline of a floor
     that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. */
