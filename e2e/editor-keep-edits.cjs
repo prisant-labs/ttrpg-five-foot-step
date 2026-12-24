@@ -130,10 +130,12 @@ function watchSlot(key) {
       const ctx = await context(); let page = await tab(ctx);
       await create(page, 'Quick'); await recorded(page);
       await place(page, 3); const text = await now(page);
+      // Firefox can show the next tab the closing page's text without its note. The editor then keeps both versions, and Continue below still has to open the newer one. Seen once in six CI runs.
+      const bothKept = how === 'closed' && E2E.name === 'firefox';
       report('1b. The edit was not saved yet when the page was ' + how, (await slot(page)) !== text);
       if (how === 'closed') { await page.close(); page = await tab(ctx); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
-      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return s.length === 1 && s[0].doc === text; }, 3000), await brief(page));
+      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return (s.length === 1 || (bothKept && s.length === 2)) && s.some((m) => m.doc === text); }, 3000), await brief(page));
       if (!(await page.locator('#modalRoot .picker-pair button:has-text("Continue")').count())) { report('1b. Continue brings it back: ' + how, false, 'no Continue'); return; }
       await goOn(page);
       report('1b. Continue brings it back: ' + how, (await now(page)) === text && (await goblins(page)) >= 3, await goblins(page));
@@ -646,6 +648,16 @@ function watchSlot(key) {
         await page.keyboard.press('Tab'); const o = await thing(page, 'Old');
         report('18. The creature is still there, with the whole name, in one step (' + button + ' button)', !!o && o.label === 'Zorbed' && (await undos(page)) === steps + 1, o);
       }
+      // Linux pastes the text selected last when the middle button is let go, in the same turn as the pointerup. The drag above meets the real one there.
+      // Here a real drag gets an imitated paste in that same turn, so every browser has the check.
+      const page = await tab(await context()); await board(page); await choose(page, 'Old'); await page.click('#prop-label');
+      await ev(page, () => {
+        window.__pastes = []; window.__paste = () => { const e = new Event('paste', { bubbles: true, cancelable: true }); document.getElementById('prop-label').dispatchEvent(e); window.__pastes.push(e.defaultPrevented); };
+        window.addEventListener('pointerup', () => window.__paste());
+      });
+      await dragOver(page, 20, 20, 23, 23, 'middle'); await settle(page); await ev(page, () => window.__paste()); await dragOver(page, 23, 23, 20, 20, 'right');
+      const pastes = await ev(page, () => window.__pastes.join());
+      report('18. Letting go of the middle button on the map pastes nothing, and an ordinary paste still works', pastes === 'true,false,false', pastes);
     });
 
     add('19. A number after Ctrl+S', async () => {

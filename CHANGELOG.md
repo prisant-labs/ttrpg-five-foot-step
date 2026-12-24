@@ -70,6 +70,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A name or a note that you are still typing is also kept when you close the page or open another map. A field you have emptied counts when you leave it, so the old text is still there if you close the page first.
 - In Firefox and Safari, a name you had just typed was lost when you clicked another object on the map. It is kept now. If you have changed a level's width or height, or emptied a field, press Tab first: a click on another object leaves the old value there.
 - When the browser's storage is almost full, **Continue** now opens your newest version of the map. Before, it could open an older one.
+- On Linux, moving the map with the middle mouse button no longer pastes text into the field you are typing in.
 - Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape.
 - If the browser cannot tell which of two versions of a map is newer, it keeps both. **Continue** opens one of them, and the other is in Home. This can happen when the browser's storage is full.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
@@ -103,6 +104,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Every pull request now has a licence check (`scripts/check-licences.mjs`, the third job in `.github/workflows/security.yml`). It fails when an installed package has a licence other than MIT, ISC, BSD or Apache-2.0. The owner approved two more licences for build tools only: MPL-2.0 for `lightningcss` and BlueOak-1.0.0 for `graceful-fs`. Neither tool is in the published editor. The approval covers later versions while the licence stays the same (#231).
 - A saved map now lists the object keys this version does not know in a fixed order, sorted by name, so equal maps give equal text. Nested values are sorted 100 levels deep. A key named `__proto__` is no longer lost (#297).
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
+- The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
 
 ## [0.7.1] - 2026-12-22
 
