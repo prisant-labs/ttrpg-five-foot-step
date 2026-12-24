@@ -143,6 +143,19 @@ const E2E = require('./browser.cjs');
   check('a statue against a wall: the walker stays in the statue\'s room', byStatue.free && byStatue.y > 6 && Math.hypot(byStatue.x - 6.5, byStatue.y - 6.5) <= 1.01, byStatue);
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
 
+  const landed = await G(() => { // stairs whose other end is covered by a table
+    const { Model: M, Editor } = Gridwalk, m = M.makeMap({ name: 'blocked stairs', settingId: 'dungeon', width: 14, height: 12 });
+    m.levels.push(JSON.parse(JSON.stringify(m.levels[0]))); m.levels[1].id += 'b'; m.levels[1].name = 'Upper';
+    for (const L of m.levels) for (let y = 1; y < 11; y++) for (let x = 1; x < 13; x++) L.cells[y][x] = M.makeCell('stone');
+    const up = M.makeObject('ladder', 6, 6, 0), down = M.makeObject('ladder', 6, 6, 0); up.props.linkedObjectId = down.id; down.props.linkedObjectId = up.id;
+    m.levels[0].objects = [up]; m.levels[1].objects = [down, M.makeObject('table', 6, 6, 0)];
+    Editor.setMap(m); Editor.setLevel(0); Editor.enterFirstPerson({ x: 6, y: 6 }); return Gridwalk.Raycaster.debug().level;
+  });
+  await page.keyboard.press('e'); await until(() => Gridwalk.Raycaster.debug().level === 1);
+  const after = await G(() => { const d = Gridwalk.Raycaster.debug(); return { level: d.level, x: d.x, y: d.y, free: Gridwalk.Raycaster.canStand(d.x, d.y) }; });
+  check('a table on the other end of a ladder: E puts the walker on open floor beside it', landed === 0 && after.level === 1 && after.free && Math.hypot(after.x - 6.5, after.y - 6.5) <= 2.01, after);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+
   // ---- High keeps a flat object's stamped floor from one prepare() to the next: a changed object, or a changed floor under it, must look as in a new walk.
   const kept = await G(() => {
     const { Model: M, Editor: E, Raycaster: R, History: H } = Gridwalk, m = M.makeMap({ name: 'stamps', settingId: 'dungeon', width: 14, height: 12 }), L = m.levels[0];

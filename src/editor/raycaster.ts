@@ -1107,6 +1107,7 @@ const Raycaster: RaycasterSelf = (() => {
     loadLevel(map.levels.indexOf(loc.level));
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
+    stepOffBlocked(); // something may stand on the other end of the stairs
     P.vx = P.vy = 0; setFade(1);
     Editor.setLevel(levelIndex, true); // the level button on the view names the level being walked
   }
