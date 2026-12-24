@@ -1,7 +1,7 @@
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, publicNumbers, serialize, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
-import { createHistory } from "../core/history";
+import { History, createHistory } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { UI } from "./ui";
@@ -61,6 +61,10 @@ interface IOSelf extends IOApi {
    ====================================================================== */
 const IO: IOSelf = (() => {
   let dirty = false, timer: ReturnType<typeof setTimeout> | null = null;
+  /** An edit is saved this long after the last one, and at the latest this long after the first one that is not saved yet. */
+  const REST_MS = 900, LATEST_MS = 2000;
+  /** When the first unsaved edit was made (null: none waits), and how long the last save by the timer took. */
+  let unsavedSince: number | null = null, saveCost = 0;
   /** Where the open map came from or was last saved, as the platform names it (OpenedFile.handle, SaveOutcome.handle). The web gives none, so this stays null there.
       The handle belongs to one map: it is dropped when New map, a link, a sample, an autosave or a file replaces the map (the "map" event, below), and save() uses it only while the map it was kept for is still open. A PNG never carries it. */
   let mapHandle: { map: GridMap; handle: string } | null = null;
@@ -93,7 +97,40 @@ const IO: IOSelf = (() => {
     }, "image/png");
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
-  function flushAutosave(force?: boolean): boolean { clearTimeout(timer!); timer = null; return dirty || force ? autosave() : true; }
+  function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force || halfTyped() ? autosave() : true; }
+  function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; }
+  /** Save soon. More edits put it off, but not for ever. */
+  function saveSoon() {
+    const t = performance.now();
+    if (unsavedSince === null) unsavedSince = t;
+    clearTimeout(timer!); timer = setTimeout(timedSave, Math.min(REST_MS, Math.max(0, unsavedSince + LATEST_MS - t)));
+  }
+  /** On a map so large that a save would show as a stutter, wait for the end of a brush stroke or a drag, for at most as long again. */
+  function timedSave() {
+    const t = performance.now();
+    if (saveCost > 25 && Editor.state.drag && unsavedSince !== null && t - unsavedSince < 2 * LATEST_MS) { timer = setTimeout(timedSave, 100); return; }
+    autosave(); saveCost = performance.now() - t;
+  }
+  /* ---- A save in the middle of typing ----
+     A field tells the map its text when the DM leaves it. A save cannot wait for that, so it reads the field as well. The map on screen, Undo, Redo and the
+     field know nothing of it. */
+  /** The field whose text the last save took in. The next key in it makes that save an old one (init). */
+  let took: Element | null = null;
+  /** The field that is typed in now, when a save takes it in. A number may be half typed, so only Ctrl+S takes one, and every save after that until the next key. */
+  function typed(numbers?: boolean) { const el = Editor.state.mode === "2d" ? UI.typing() : null; return el && (el.type !== "number" || numbers || el === took) ? el : null; }
+  /** The open map with that field's text in it. Null when the text changes nothing: the old name typed back, or a seed. */
+  const textWith = (el: NonNullable<ReturnType<typeof typed>>) => { const map = Editor.state.map; return Bus.hush(() => History.tentative(map, () => UI.tell(el), () => textOf(map))); };
+  /** The open map as the DM sees it, with the text that is still being typed. */
+  function textNow(numbers?: boolean) {
+    const el = typed(numbers), was = took, text = el && textWith(el);
+    took = text && el;
+    if (took && took !== was) markDirty();
+    return text || textOf(Editor.state.map);
+  }
+  /** Something is typed that no save has taken in yet. */
+  const halfTyped = () => { const el = typed(); return !!el && el !== took && !!textWith(el); };
+  /** The page is being hidden or closed, and may not come back: save what is not saved yet, with a name or a note that is still being typed. */
+  function leaving() { if (timer !== null || waitingForSlot || autosaveFailing || Keeper.onItsWay() || halfTyped()) autosave(); }
   let waiter: ((last: boolean) => void) | null = null, waitTimer: ReturnType<typeof setTimeout> | null = null;
   /** Go on with something that replaces the open map once the browser has a copy of it, and ask first when it cannot. A save on its way gets a moment
       to land, because until then the map is only on screen. In a healthy browser that is a few milliseconds. force: see flushAutosave. wanted: false once the DM
@@ -112,7 +149,7 @@ const IO: IOSelf = (() => {
   }
   function markDirty() {
     dirty = true; Keeper.touched(); showUnsaved();
-    clearTimeout(timer!); timer = setTimeout(autosave, 900);
+    saveSoon();
   }
   /** True from an autosave that failed until one works again. The status bar says so for as long as it lasts, and the banner shows once. */
   let autosaveFailing = false;
@@ -130,8 +167,8 @@ const IO: IOSelf = (() => {
       False when the DM would lose unsaved changes by replacing the map now: the slot was refused, or the earlier maps cannot take it. The DM hears of
       a refusal only while the map has unsaved changes, because a map just saved to a file is safe. */
   function autosave(): boolean {
-    if (!dirty && !Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited
-    const text = textOf(Editor.state.map);
+    const text = textNow(); stopTimer();
+    if (!Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited, or an older text of a map (Keeper, settle)
     lastText = text.doc;
     Keeper.keep(text);
     clearTimeout(slotTimer!); waitingForSlot = !Keeper.slotFree();
@@ -158,6 +195,7 @@ const IO: IOSelf = (() => {
     if (waitingForSlot && Keeper.slotFree()) autosave();
     tellRefusals();
     if (waiter) waiter(false);
+    if (goOn) goOn(false);
   }
   /** Tell the DM, once, when this browser cannot keep a map. A refused autosave has its own notice (autosave, above) and wins. */
   function tellRefusals() {
@@ -183,8 +221,8 @@ const IO: IOSelf = (() => {
   }
   /** What becomes of the open map when another one replaces it: kept under Earlier maps, unchanged (nothing of the DM's is in it), or lost. */
   function openMapFate(): "kept" | "unchanged" | "lost" {
-    if (!dirty && !Keeper.worthKeeping()) return "unchanged";
-    const text = textOf(Editor.state.map);
+    if (!Keeper.worthKeeping()) return "unchanged";
+    const text = textNow();
     Keeper.keep(text); // an edit may still be waiting for its autosave
     const now = autosaveFailing || Keeper.failing() ? "refused" : Keeper.standing(text.doc);
     return now === "kept" || (now === "pending" && Keeper.inSlot(text.doc)) ? "kept" : "lost"; // on its way and nowhere else: promise nothing yet
@@ -193,20 +231,36 @@ const IO: IOSelf = (() => {
     try {
       const raw = platform.autosave.read();
       if (!raw) return null;
-      const m = JSON.parse(raw);
-      return m && Array.isArray(m.levels) ? { name: String(m.name || "Untitled map"), raw } : null;
+      const m = JSON.parse(raw), newer = Keeper.newest(raw);
+      return m && Array.isArray(m.levels) ? { name: newer ? newer.name : String(m.name || "Untitled map"), raw } : null;
     } catch (e) { return null; }
   }
-  function restoreAutosave() {
+  const GONE = "That map is no longer in this browser. It may have been removed in another\u00a0tab.";
+  /** The Continue that waits for the store to say whether it has a newer text than the autosave. */
+  let goOn: ((last: boolean) => void) | null = null;
+  async function restoreAutosave(wanted?: () => boolean): Promise<void> {
     const a = peekAutosave();
-    if (a) loadText(a.raw, "autosave", "continued");
+    const gone = !a || await Keeper.namedGone();
+    if (wanted && !wanted()) return;
+    if (!a || gone) { UI.toast(GONE, "error"); void Keeper.refresh(); return; } // the list may be shorter too
+    const attempt = (last: boolean) => {
+      const newer = Keeper.newest(a.raw);
+      if (newer === undefined && !last) { goOn = attempt; return; }
+      goOn = null; clearTimeout(limit);
+      if (wanted && !wanted()) return;
+      UI.closeModal();
+      if (newer) loadText(newer.doc, "autosave", newer); else loadText(a.raw, "autosave", "continued");
+      if (newer === undefined) UI.toast("This browser is slow to answer. If your last changes are not on this map, look under File, then\u00a0Home.", "warn");
+    };
+    const limit = setTimeout(() => { if (goOn === attempt) attempt(true); }, PATIENCE_MS);
+    attempt(false);
   }
 
   async function save() {
-    const map = Editor.state.map, json = toJSON(map), name = fileName(map);
+    const map = Editor.state.map, text = textNow(true), json = text.doc, name = fileName(text);
     let verified = false;
     try { verified = JSON.stringify(serialize(migrate(JSON.parse(json)))) === json; } catch (e) { verified = false; }
-    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); if (toJSON(map) === json) Keeper.savedToFile(json); autosave(); };
+    const done = () => { markClean(verified ? "Saved, round trip verified" : "Saved"); UI.toast("Saved " + name + (verified ? ". Round-trip check passed." : ".")); if (textNow().doc === json) Keeper.savedToFile(json); autosave(); };
     const dump = (why: string) => UI.openTextDump("Copy your map", why + " Copy the JSON below and keep it in a file named " + name + ". To bring it back, use File, then Open with that file, or copy the JSON and press Ctrl+V on the map.", json);
     if (!verified) UI.toast("Round-trip check failed. The file is still written; please report this.", "error");
     // No await before this call: the platform starts the download inside the click, and browsers refuse one that starts later.
@@ -230,7 +284,7 @@ const IO: IOSelf = (() => {
     }
     Editor.setMap(map);
     if (typeof how === "string") mapArrived(how, text); else Keeper.opened(how, textOf(map));
-    if (typeof how !== "string" && Keeper.unstored()) { dirty = true; showUnsaved(); timer = setTimeout(autosave, 900); } // the store never took it, so its changes can still be lost
+    if (typeof how !== "string" && Keeper.unstored()) { dirty = true; showUnsaved(); saveSoon(); } // the store never took it, so its changes can still be lost
     else markClean(source === "autosave" ? "Restored autosave" : "Loaded");
     UI.toast("Loaded “" + map.name + "”: " + map.levels.length + " level" + (map.levels.length === 1 ? "" : "s") + ".");
     [...new Set(warnings)].slice(0, 3).forEach((w) => UI.toast(w));
@@ -243,7 +297,7 @@ const IO: IOSelf = (() => {
     let kept: KeptMap | null;
     try { kept = await Keeper.read(id); } catch (e) { UI.toast("This browser could not read that map just now. Try again, or reload the page.", "error"); return; }
     if (wanted && !wanted()) return;
-    if (!kept) { UI.toast("That map is no longer in this browser. It may have been removed in another tab.", "error"); return; }
+    if (!kept) { UI.toast(GONE, "error"); return; }
     const from = kept, name = "“" + from.name + "”";
     try { migrate(JSON.parse(from.doc)); } catch (e) { UI.toast("Could not open " + name + ". " + (e instanceof SyntaxError ? "It is damaged." : (e as Error).message) + " It stays in the list.", "error"); return; }
     const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
@@ -392,12 +446,16 @@ const IO: IOSelf = (() => {
       if (shown === Editor.state.map) return;
       shown = Editor.state.map; Keeper.replaced();
       // What was waiting belonged to the map before this one, which Keeper still has.
-      clearTimeout(timer!); clearTimeout(slotTimer!); timer = slotTimer = null; waitingForSlot = false; lastText = null;
+      stopTimer(); clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
       if (heldUp) autosaveFailing = heldUp = false;
       setTimeout(tellRefusals, PATIENCE_MS + 200); // a save of the map before this one may be taking too long
     });
     Keeper.onChange(keptChanged);
     Keeper.begin();
+    // A closed tab may say only the first of these, and a phone or a crash may say no more after it.
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leaving(); });
+    window.addEventListener("pagehide", leaving);
+    document.addEventListener("input", (ev) => { if (took && ev.target === took) { took = null; markDirty(); } }, true);
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;

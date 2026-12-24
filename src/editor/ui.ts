@@ -1011,6 +1011,27 @@ const UI: UISelf = (() => {
     input.addEventListener("change", () => set(input.value));
     bind(input, get); return row(label, input, id);
   }
+  /** The panel's field that was typed in and has not told the map yet: a field does that when it is left. */
+  let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null;
+  function noteTyping(ev: Event) {
+    const t = ev.target as HTMLElement;
+    if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
+    else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
+  }
+  /** Whether the editor may speak for a field that was not left. Not for a level's width or height: a 4 on the way to 40 would cut the level. Not for an emptied
+      field: a new text may be on its way, and until then the old one is worth keeping. */
+  const speaksFor = (el: NonNullable<typeof typedIn>) => !!el.value.trim() && !/^prop-level-[wh]$/.test(el.id);
+  /** That field, while the keyboard is in it. */
+  function typing() { const el = typedIn; return el && document.activeElement === el && speaksFor(el) ? el : null; }
+  function tell(el: NonNullable<typeof typedIn>) { el.dispatchEvent(new window.Event("change")); typedIn = el; }
+  /** A press on the map may select something else, and the panel is then drawn again. Firefox and Safari drop the field without a word when that happens, so it
+      tells the map here, once the press is over. A field that went away before the press stays silent: the map may show another level by now. */
+  function pressDropped(ev: Event) {
+    const el = typedIn;
+    if (!el || el.isConnected) return;
+    typedIn = null;
+    if (ev.type === "pointerup" && ev.target === $("cv") && speaksFor(el)) el.dispatchEvent(new window.Event("change"));
+  }
   function numInput(id: string, get: () => number | null | undefined, set: (v: number) => void, o?: { min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }) {
     o = o || {};
     const v0 = get(), input = h("input", { id, type: "number", value: v0 == null ? "" : v0, min: o.min, max: o.max, step: o.step || 1, placeholder: o.placeholder });
@@ -1351,8 +1372,12 @@ const UI: UISelf = (() => {
     Editor.setMap(Generators.sample(sm.id)); IO.mapArrived("sample"); IO.markClean("Sample map"); closeModal();
     toast(sm.name + ": " + sm.blurb + ". Press Tab on the map to walk it.");
   }
-  /** Show the picker's Earlier maps button only while there is something to list. */
+  /** Show the picker's Earlier maps button only while there is something to list, and name the map that Continue opens. With no map to continue, because
+      another tab removed it, that button goes. */
   function showEarlier() {
+    const go = document.getElementById("new-continue"), auto = go && IO.peekAutosave();
+    if (go && auto) { go.title = go.firstElementChild!.textContent = "Continue “" + auto.name + "”"; Keeper.continueNamed(); }
+    else if (go) { if (document.activeElement === go) $("new-create").focus({ preventScroll: true }); go.remove(); }
     const inPicker = document.getElementById("new-earlier"); if (!inPicker) return;
     inPicker.hidden = !Keeper.any();
     const row = inPicker.parentElement as HTMLElement; row.hidden = row.children.length === 1 && inPicker.hidden; // an empty row would leave a gap
@@ -1513,7 +1538,7 @@ const UI: UISelf = (() => {
           h("div", { class: "picker-make" }, createBtn),
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
-            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", title: "Continue “" + auto.name + "”", onclick: () => { closeModal(); IO.restoreAutosave(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
+            h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
               h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
             sample,
             btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
@@ -1822,6 +1847,7 @@ const UI: UISelf = (() => {
      The viewer is a separate page, so this file still loads no library and makes no requests itself. */
   const VIEWER_3D = "birdseye/index.html";
   let view3d: View3D | null = null;
+  let leaving: Window | null = null; // the frame that is playing its way back to the map; the wheel can still move the map under it
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => {
     if (!view3d) return;
     const fly = (ev.target as Partial<Element>).closest?.("#btnFly3d");
@@ -1899,16 +1925,23 @@ const UI: UISelf = (() => {
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
-    setTimeout(() => { if (view3d && view3d.frame === frame) try { frame.focus(); } catch (e) { /* optional */ } }, 50);
+    // It waits for the page itself: until then the keyboard stays in the editor, so Esc still goes back to the map.
+    const start = document.activeElement, hand = () => {
+      if (!view3d || view3d.frame !== frame) return;
+      const page = frame.contentDocument, at = document.activeElement;
+      if (!page || page.URL === "about:blank") setTimeout(hand, 50);
+      else if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
+    };
+    setTimeout(hand, 50);
   }
   /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
       frame that ignores the mouse; the first press or key removes it. */
   function close3d(now?: number | boolean) {
     if (!view3d) return;
-    const b = view3d.box, gone = () => b.remove();
+    const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; };
     if (now || reduceMotionOn()) gone();
     else {
-      send3d({ type: "gridwalk:leave", view: S().view });
+      send3d({ type: "gridwalk:leave", view: S().view }); leaving = win;
       b.className = "view3d-out"; setTimeout(gone, 550);
       for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
     }
@@ -1945,8 +1978,11 @@ const UI: UISelf = (() => {
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
-    if (st.mode === "fp") return; // the raycaster owns the keyboard while walking
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
+      if ((ev.ctrlKey || ev.metaKey) && !typing && (lk === "z" || lk === "y")) { ev.preventDefault(); if (lk === "y" || ev.shiftKey) Editor.redo(); else Editor.undo(); }
+      return;
+    }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
       if (lk === "s") { ev.preventDefault(); IO.save(); return; }
@@ -1963,7 +1999,7 @@ const UI: UISelf = (() => {
     if (view3d && (t === $("btnFly3d") || t === $("btnPhoto3d")) && (k === "Enter" || (k === " " && !ev.defaultPrevented))) return;
     if (typing) { if (k === "Escape") t!.blur(); return; }
     if (k === "Alt") { st.altDown = true; Editor.invalidate(); ev.preventDefault(); return; }
-    if (view3d && lk === "l") { if (!ev.repeat) send3d({ type: "gridwalk:key", key: "l" }); ev.preventDefault(); return; } // the 3D light pools: the page reads L itself, but after Refresh or the level list the keyboard is on the editor, so pass it on
+    if (view3d && (lk === "l" || lk === "o" || lk === "p")) { if (!ev.repeat && !ev.altKey && !ev.shiftKey) send3d({ type: "gridwalk:key", key: lk }); ev.preventDefault(); return; } // the 3D light pools, soft shadows and particles: the page reads these keys itself, but after Refresh or the level list the keyboard is on the editor, so pass them on. Alt and Shift with one do nothing
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
     switch (lk) {
@@ -2084,7 +2120,7 @@ const UI: UISelf = (() => {
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps();
     });
-    Bus.on("hover", renderStatus); Bus.on("view", renderStatus);
+    Bus.on("hover", renderStatus); Bus.on("view", () => { renderStatus(); if (leaving && location.origin !== "null") leaving.postMessage({ type: "gridwalk:leave", view: S().view } satisfies Msg3d, location.origin); }); // so the departing 3D view ends on the map as it is now
     Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
     // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
     window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
@@ -2110,6 +2146,8 @@ const UI: UISelf = (() => {
       // ? while walking: the walker ignores it, so open the cheat sheet here (the Walk bar says "? more keys"). Mouse lock gives the pointer back first.
       else if (S().mode === "fp" && ev.key === "?" && !menuEl && !ev.ctrlKey && !ev.metaKey) { Raycaster.releaseMouse(); openHelp(); ev.preventDefault(); ev.stopImmediatePropagation(); }
     }, true);
+    document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
+    window.addEventListener("pointerdown", pressDropped, true); document.addEventListener("pointerup", pressDropped);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
@@ -2120,7 +2158,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
 })();
 
 export { UI };
