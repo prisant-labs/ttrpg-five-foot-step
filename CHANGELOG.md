@@ -88,6 +88,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
 - In Walk, letting go of W, or another walking key, while Ctrl is down now stops you. Before, you kept walking until you pressed the key again. You also stop when the window loses the keyboard.
+- On a large map shown whole, dragging a small creature with the Select tool moves it every time. Before, a second drag could stretch it over several squares. To resize it, drag the handle just outside its lower right corner, or zoom in first.
 
 ### For developers
 

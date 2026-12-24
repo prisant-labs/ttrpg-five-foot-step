@@ -750,12 +750,15 @@ const Editor: EditorSelf = (() => {
     state.hover = { cx, cy, wx: w.wx, wy: w.wy, px: p.x, py: p.y, inside: inBounds(L, cx, cy), edge: nearestEdge(L, w.wx, w.wy) };
     return state.hover;
   }
+  const SMALL_PX = 16;
   /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. */
   function hitTest(h: Hover): HitTarget | null {
     const L = level(), hd = handles();
     if (hd) {
       if (Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= 9) return { kind: "handle", which: "rotate", id: hd.o.id };
-      if (Math.abs(h.px - hd.resize.x) <= 8 && Math.abs(h.py - hd.resize.y) <= 8) return { kind: "handle", which: "resize", id: hd.o.id };
+      // The handle reaches a little into the object's corner. Of a small object that is most of it, so a press inside one moves it, and only a press outside its corner resizes it.
+      const [ew, eh] = effSize(hd.o), small = Math.min(ew, eh) * state.view.zoom < SMALL_PX && h.wx >= hd.o.x && h.wx < hd.o.x + ew && h.wy >= hd.o.y && h.wy < hd.o.y + eh;
+      if (!small && Math.abs(h.px - hd.resize.x) <= 8 && Math.abs(h.py - hd.resize.y) <= 8) return { kind: "handle", which: "resize", id: hd.o.id };
     }
     const e = h.edge && h.edge.dist < 0.17 ? getEdge(L, h.edge.x, h.edge.y, h.edge.side) : null;
     if (e) return { kind: "edge", x: e.x, y: e.y, side: e.side };
