@@ -32,6 +32,13 @@ function fitNear() {
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
 }
+/** Doors swing, portcullises rise and curtains slide to the hinge side, each as far as it is open. */
+function poseDoors() {
+  for (const lv of S.world.levels) for (const d of lv.doors.values()) {
+    if (d.port) d.pivot.position.y = d.open * 1.42; else if (d.slide) d.pivot.scale.x = 1 - 0.78 * d.open;
+    else { d.pivot.rotation.y = -d.open * Math.PI / 2; if (d.pivot.userData.twin) d.pivot.userData.twin.rotation.y = d.open * Math.PI / 2; }
+  }
+}
 export let last = performance.now(), fps = 60, frames = 0;
 /** The editor's Preferences switch "Show speed readings" (gridwalk.readings, off unless set): frames each second, draw calls and triangles under the level's name. */
 const readReadings = () => { try { return JSON.parse(platform.prefs.get("gridwalk.readings")!) === "on"; } catch (e) { return false; } };
@@ -43,11 +50,11 @@ export function frame(now?: Loose) {
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   if (!S.world) return;
-  for (const lv of S.world.levels) for (const d of lv.doors.values()) { // doors swing, portcullises rise; under Reduce motion they are there at once
+  for (const lv of S.world.levels) for (const d of lv.doors.values()) { // under Reduce motion doors are there at once
     if (FX.reduced) d.open = d.target; else if (d.open !== d.target) d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 2.6);
-    if (d.port) d.pivot.position.y = d.open * 1.42; else { d.pivot.rotation.y = -d.open * Math.PI / 2; if (d.pivot.userData.twin) d.pivot.userData.twin.rotation.y = d.open * Math.PI / 2; }
   }
   beforeDioramaFrame(now);
+  poseDoors(); // after the player photo has put its own world in place, so its doors stand as the DM's do
   if (state.mode === "walk") { step(dt); const P = state.P; camera.position.set(P.x, P.y + EYE, P.z); camera.rotation.order = "YXZ"; camera.rotation.set(P.pitch, -P.a - Math.PI / 2, 0); }
   else { // orbit the chosen level; when exploded, frame the whole row
     const gp = S.world.levels[state.level].group.position, row = state.explode > 1, last = S.world.levels[S.world.levels.length - 1].group.position, dist = state.dist * (row ? 1.75 : 1);

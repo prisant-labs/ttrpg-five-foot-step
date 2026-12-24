@@ -528,6 +528,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - An orbit overview of the map, with a cutaway of the chosen level.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
+- Each kind of door in its own shape. A barred door is a grille that light passes through. A curtain is cloth that stops light and slides aside. A secret door looks like plain wall.
 - Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.

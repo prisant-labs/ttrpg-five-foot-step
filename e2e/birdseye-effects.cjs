@@ -230,10 +230,36 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(500);
     const opened = await px(4, 1); check('a door opened in Walk redraws the pool when the overview returns (beyond the door now ' + opened + ')', opened > 0);
     await page.context().close();
-    // a closed barred door is drawn as a solid panel here, so it stops the pool as a wood door does (the editor's own light passes it)
-    fs.writeFileSync(path.join(root, 'test', 'out', 'barred.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'barred' }], 12)));
-    page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'barred.json')); await page.waitForTimeout(1500);
-    const bBehind = await px(4, 1), bNear = await px(2, 1); check('a closed barred door stops the pool (beyond the door ' + bBehind + ', beside the torch ' + bNear + ')', bNear > 40 && bBehind === 0);
+    // A barred door lets the pool through while closed and a curtain stops it, as in the editor (#179), and each looks its part: rays through the leaf's own shape pass between the bars and never through the cloth.
+    // A secret door stays a plain stretch of wall, whatever else its record says: no leaf, no light and no prompt.
+    page = await open('/?embed=1');
+    const doorMap = async (type, variant, state) => {
+      const file = ['leaf', type, variant, state].join('-') + '.json'; // a new name each time: choosing the same file again is no change to the page
+      fs.writeFileSync(path.join(root, 'test', 'out', file), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type, state, variant }], 12)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', file)); await page.waitForFunction((v) => { const e = Spike.world.map.levels[0].edges[0]; return Spike.world.map.id === 'baked' && [e.type, e.variant, e.state].join() === v; }, [type, variant, state].join()); await page.waitForTimeout(300);
+      return Object.assign({ behind: await px(4, 1), near: await px(2, 1) }, await page.evaluate(() => {
+        const lv = Spike.world.levels[0], d = [...lv.doors.values()][0], blocked = lv.nav.bw[1 * 13 + 4]; if (!d) return { blocked, leaf: null };
+        lv.group.updateMatrixWorld(true); const rc = new THREE.Raycaster(); let hit = 0;
+        for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) { rc.set(new THREE.Vector3(3, 0.2 + j * 0.055, 1.17 + i * 0.034), new THREE.Vector3(1, 0, 0)); if (rc.intersectObject(d.pivot, true).length) hit++; }
+        return { blocked, leaf: hit / 400 };
+      }));
+    };
+    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed');
+    check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
+    check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
+    check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
+    await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
+    check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
+    { // the player photo builds its own doors; a curtain the DM opened while walking has to stand open there too
+      const json = JSON.stringify(mk([], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'curtain' }], 12));
+      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
+      await page.evaluate(() => { Spike.fx.setReduced(true); Spike.setMode('walk'); const P = Spike.state.P; P.x = 4.55; P.z = 1.5; P.a = Math.PI; }); await page.waitForTimeout(300);
+      const prompt = await page.textContent('#prompt'); await page.evaluate(() => { Spike.interact(); Spike.setMode('over'); }); await page.waitForTimeout(300);
+      const inPhoto = await page.evaluate(() => new Promise((res) => { const r = Spike.renderer, draw = r.render, dm = Spike.world; setTimeout(() => res(null), 15000);
+        r.render = function (s, c) { if (Spike.world !== dm) { const d = [...Spike.world.levels[0].doors.values()][0]; res({ width: d.pivot.scale.x }); } return draw.call(this, s, c); }; Spike.photo.take(); }));
+      check('a curtain is called a curtain (' + prompt + '), and one opened while walking is open in the player photo (' + JSON.stringify(inPhoto) + ')', prompt === 'E  Open curtain' && !!inPhoto && Math.abs(inPhoto.width - 0.22) < 1e-6);
+    }
     await page.context().close();
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
@@ -241,7 +267,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
-      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); for (const lv of map.levels) for (const e of lv.edges) if (e.variant === 'barred') e.variant = 'wood'; /* the viewer draws a barred door as a solid panel, so a closed one stops light here; as a wood door the editor's cast agrees with it, open or closed */ let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
+      const map = M.migrate(JSON.parse(fs.readFileSync(file, 'utf8'))); let n = 0, bad = 0; const dirs = await page.evaluate(() => Array.from({ length: 180 }, (_, j) => { const a = j / 180 * (Math.PI * 2) + 0.0123; return [Math.cos(a), Math.sin(a)]; })); // the page's own cos and sin, so only the ray cast is compared
       for (let i = 0; i < map.levels.length; i++) for (const src of (await page.evaluate((k) => Spike.fx.rays(k), i)) || []) for (let j = 0; j < 180; j++) { n++; if (M.castRay(map.levels[i], src.x, src.y, dirs[j][0], dirs[j][1], src.r) !== src.d[j]) bad++; }
       check('the light ray cast matches Model.castRay on ' + name + ' (' + n + ' rays, ' + bad + ' differ)', n > 0 && bad === 0);
       await page.context().close();

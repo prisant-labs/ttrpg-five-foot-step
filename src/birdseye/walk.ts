@@ -84,7 +84,7 @@ export function doorAhead() {
   }
   return null;
 }
-const doorName = (e?: Loose) => (e.variant === "portcullis" ? "portcullis" : e.variant + " door");
+const doorName = (e?: Loose) => (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door");
 const say = (s?: Loose) => { state.note = s; state.noteUntil = performance.now() + 1800; };
 export function interact() {
   const lv = S.world.levels[state.level], hit = doorAhead();

@@ -40,12 +40,14 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
       const DH = 1.5; piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H);
       if (e.variant === "archway") continue; // an archway is always open (the model keeps its state open): an opening framed by the wall, with no leaf, no doors entry and no prompt
       const frame = new THREE.Group(); frame.position.set(e.x, 0, e.y); if (e.side === "w") frame.rotation.y = -Math.PI / 2;
-      const pivot = new THREE.Group(), port = e.variant === "portcullis"; pivot.position.set(port ? 0.5 : 0.12, 0, 0); frame.add(pivot);
+      const pivot = new THREE.Group(), port = e.variant === "portcullis", slide = e.variant === "curtain"; pivot.position.set(port ? 0.5 : 0.12, 0, 0); frame.add(pivot);
       if (port) { const k = kit(pivot); for (let i = -2; i <= 2; i++) k.cyl(i * 0.16, 0, 0, 0.025, DH, C.iron); for (const yy of [0.25, 0.8, 1.3]) k.box(-0.38, yy, -0.02, 0.76, 0.04, 0.04, C.iron); }
+      else if (e.variant === "barred") { const k = kit(pivot); k.mesh(GEO.gate, C.iron, 0, 0, 0, 1, 1, 1); k.box(0.63, 0.62, -0.05, 0.1, 0.16, 0.1, C.gold, { small: true }); if (e.state === "locked") k.box(0.27, 0.6, 0.03, 0.16, 0.2, 0.03, C.gold); } // a grille on a hinge: you see through it, and so does the baked light (seesThrough in effects.ts)
+      else if (slide) { const k = kit(pivot); k.mesh(GEO.drape, 0x8a2f3d, 0, 0, 0, 1, 1, 1, { ds: true }); kit(frame).rod(0.12, 1.42, 0, 0.88, 1.42, 0, 0.025, C.gold, { low: true, small: true }); if (e.state === "locked") k.box(0.3, 0.6, 0.05, 0.16, 0.2, 0.03, C.gold); } // cloth on a brass rod: it slides to the side instead of swinging (poseDoors in frame.ts)
       else { const col = e.variant === "iron" ? C.metal : new THREE.Color(set.door).getHex(), k = kit(pivot); k.box(0, 0, -0.035, e.variant === "double" ? 0.37 : 0.76, DH, 0.07, col); k.ball(e.variant === "double" ? 0.3 : 0.66, 0.75, 0.06, 0.035, C.gold); if (e.state === "locked") k.box(0.3, 0.6, 0.035, 0.16, 0.2, 0.03, C.gold);
         if (e.variant === "double") { const p2 = new THREE.Group(); p2.position.set(0.88, 0, 0); frame.add(p2); const k2 = kit(p2); k2.box(-0.37, 0, -0.035, 0.37, DH, 0.07, col); pivot.userData.twin = p2; } }
       g.add(frame);
-      const d = { e, pivot, port, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
+      const d = { e, pivot, port, slide, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
       doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx();
     }
   }
