@@ -845,6 +845,21 @@ function watchSlot(key) {
       report('25. Ctrl+Z while carrying a creature puts it back and keeps the step before', (await state(page)) === before && before === '5 floor [goblin 3,8 1x1 r0] undo 1 redo 0', [before, await state(page)]);
       await hold(page, 3, 8, 3, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
       report('25. Ctrl+Z on a press that has moved nothing undoes the step before, as always', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
+      // A rectangle drag shows a preview. The press only calls it off, and neither the step before nor the step to redo is touched.
+      const wrong = [];
+      for (const [what, id, shift] of [['Room', 'room'], ['Wall', 'wall'], ['Erase', 'erase'], ['Brush rectangle', 'brush', true]]) {
+        for (const key of ['Control+z', 'Control+y']) {
+          await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await stroke(page, 2, 3, 6, 3); await page.keyboard.press('Control+z'); // one step done, one to redo
+          await tool(page, id); const was = await state(page);
+          if (shift) await page.keyboard.down('Shift');
+          await hold(page, 2, 2, 6, 5); if (shift) await page.keyboard.up('Shift'); // Shift with Ctrl+Z is Redo
+          await page.keyboard.press(key); await page.mouse.up();
+          if ((await state(page)) !== was || was !== '5 floor [goblin 3,8 1x1 r0] undo 1 redo 1') wrong.push([what, key, was, await state(page)]);
+        }
+      }
+      report('25. Ctrl+Z and Ctrl+Y in a Room, Wall, Erase or Brush rectangle only call the drag off', !wrong.length, wrong);
+      await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await tool(page, 'select'); await hold(page, 10, 10, 12, 12); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. In a box-select drag Ctrl+Z still undoes the step before', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
     });
 
     add('26. A press on a handle', async () => {

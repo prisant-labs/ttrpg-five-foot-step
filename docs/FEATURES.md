@@ -241,7 +241,7 @@ An archway has no state, because it is always open.
 
 Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
-Pressed while the mouse button is still down, in a drag that has already changed the map (a stroke, or a move, turn or resize), Undo and Redo only call that drag off. No step is undone or redone.
+Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 

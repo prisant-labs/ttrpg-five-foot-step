@@ -652,8 +652,9 @@ const Editor: EditorSelf = (() => {
   function undo() { stepHistory("undo"); }
   function redo() { stepHistory("redo"); }
   function stepHistory(dir: "undo" | "redo") {
+    const preview = ["rect", "wall", "erase"].includes(state.drag?.type ?? ""); // these show what letting go would do, and change nothing until then
     const drag = cancelDrag(); clearJustPlaced();
-    if (drag && drag.back) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
+    if (drag && (drag.back || preview)) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
     historyStep = dir;
     try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) syncAfterHistory(dir, was, at); } finally { historyStep = null; }
   }
