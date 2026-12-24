@@ -37,7 +37,7 @@ export const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "book
 // #96 lane C (nine new settings)
 ["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "briar_throne", "stocks", "great_lamp", "giant_clam", "fallen_column"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
 // #46 lane B (objects for existing settings)
-["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => BLOCKS.add(id));
+["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "sealed_slab"].forEach((id) => BLOCKS.add(id));
 export const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 export const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
 // The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
@@ -46,7 +46,7 @@ export const TALL: Dict = {"poison_gas": 0.9, "table": 0.4, "chair": 0.45, "benc
 // #96 lane C (nine new settings)
 Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_sheet: 0.4, grand_stair: 0.8, tall_clock: 0.9, harpsichord: 0.4, candelabra: 0.6, beached_hull: 0.7, contraband: 0.45, figurehead: 0.7, wind_bent_tree: 0.9, floating_rock: 0.4, mooring_post: 0.5, giant_table: 0.9, giant_chair: 1, giant_bed: 0.5, giant_tankard: 0.55, giant_hearth: 1, moonbloom: 0.2, wisp_light: 0.3, living_arch: 1, briar_throne: 0.8, plank_cot: 0.25, bucket: 0.2, key_rack: 0.6, stocks: 0.5, great_lamp: 0.8, signal_bell: 0.7, lobster_pots: 0.3, telescope: 0.6, coral: 0.4, kelp: 0.9, giant_clam: 0.35, fallen_column: 0.45 });
 // #46 lane B (objects for existing settings)
-Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5 });
+Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5, burial_niches: 0.95, ossuary_wall: 0.85, open_sarcophagus: 0.5, bier: 0.45, censer: 0.75, sealed_slab: 0.95, grave_goods: 0.35 });
 export const NAMES: Dict = { stairs_up: "Stairs up", stairs_down: "Stairs down", ladder: "Ladder", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
