@@ -69,10 +69,15 @@ function climb(low: Plan, raise: () => Plan, doors: (p: Plan) => void, way: Kind
 
 // ---- doors and windows ---------------------------------------------------------------------------------------------------
 const OPEN = ['feed', 'granary', 'hayloft', 'grainloft', 'millfloor', 'stones', 'hoist']
-/** A door from the first room to each room that touches it, from those to the next ones, and so on. */
+/** A door from the first room to each room that touches it, from those to the next ones, and so on. A corridor that is found leads on before any other room does.
+ *  Where something heavy stands along the whole wall between two rooms, such as an altar, another room gets the door. */
 function joinRooms(p: Plan, q: Stream) {
-  const inside = p.rooms.slice(1), done = inside.slice(0, 1); let left = inside.slice(1)
-  for (let i = 0; i < done.length; i++) { const next = left.filter((r) => p.shares(done[i], r)); for (const r of next) p.join(done[i], r, { type: 'door', variant: OPEN.includes(done[i].role) && OPEN.includes(r.role) ? 'archway' : 'wood', state: 'closed' }, q); done.push(...next); left = left.filter((r) => !next.includes(r)) }
+  const inside = p.rooms.slice(1), todo = inside.slice(0, 1); let left = inside.slice(1)
+  for (let r = todo.shift(); r; r = todo.shift()) {
+    const from = r, near = left.filter((o) => p.shares(from, o)), link = (rooms: Room[]) => rooms.filter((o) => p.join(from, o, { type: 'door', variant: OPEN.includes(from.role) && OPEN.includes(o.role) ? 'archway' : 'wood', state: 'closed' }, q))
+    const halls = from === inside[0] ? [] : link(near.filter((o) => o.role === 'passage')), done = halls.length ? halls : link(near)
+    left = left.filter((o) => !done.includes(o)); if (halls.length) todo.unshift(...halls, from); else todo.push(...done)
+  }
 }
 /** Things that are too tall to have a window behind them. */
 const TALL = ['bookshelf', 'wardrobe', 'fireplace', 'cupboard', 'keg_rack', 'forge', 'weapon_rack', 'tall_clock', 'altar', 'stairs_up', 'stairs_down', 'portrait', 'banner', 'throne', 'statue']

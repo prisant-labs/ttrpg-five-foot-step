@@ -92,6 +92,8 @@ describe("the battle map of a building", () => {
     const list: Inside[] = [];
     for (const door of DOORS) for (const angle of [0, 90, 200, -61]) list.push(plain(kind, { door, angle, id: kind + door + angle }));
     for (const length of [8, 11, 16, 21, 26, 33, 41, 52, 66]) for (const depth of [8, 13, 18, 24, 31, 44]) list.push(plain(kind, { length, depth, storeys: 1 + ((length + depth) % 6), id: `n${length}-${depth}`, door: DOORS[(length + depth) % 4] }));
+    // long ones, with a corridor behind the altar or the high table
+    for (const length of [90, 120, 160, 200, 240]) for (const depth of [35, 40, 48, 60]) list.push(plain(kind, { length, depth, storeys: 1 + (depth % 2), id: `l${length}-${depth}` }), plain(kind, { length: depth, depth: length, storeys: 2, id: `l${depth}-${length}` }));
     const q = stream("many:" + kind); for (let i = 0; i < 90; i++) list.push(plain(kind, { id: "b" + i, length: q.range(8, 90), depth: q.range(8, 70), storeys: q.int(1, 6), door: q.pick(DOORS), angle: q.range(-180, 180), roof: q.chance(.5) ? "none" : "tile" }));
     list.push(plain(kind, { length: 240, depth: 240, storeys: 2 }), plain(kind, { length: 240, depth: 8, storeys: 3, door: "e" }), plain(kind, { length: 8, depth: 240, storeys: 6 }));
     expect(list.flatMap((b) => faults(b)).slice(0, 8)).toEqual([]);
