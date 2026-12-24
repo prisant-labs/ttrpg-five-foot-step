@@ -28,6 +28,7 @@ const RECIPES: Record<string, string> = {
   children: 'round_rug floor min:9; bed corner far; bed far; chest by:bed; stool; candles',
   chamber: 'rug floor min:12; bed corner far; bed far min:16; chest by:bed; wardrobe min:9; table seat:stool:2 min:14; candles; spare',
   study: 'round_rug floor min:9; bookshelf; bookshelf; desk seat:chair:1; lectern min:12; chest locked label:Strongbox; candles',
+  passage: 'candles per:16 max:10; bench per:24 max:8; portrait per:20 max:8; urn odds:0.5; crate odds:0.5',
   landing: 'portrait odds:0.6; candles; spare min:14', gallery: 'banner per:14 max:6; portrait per:16 max:6; bench per:9 max:8; candelabra per:18 max:6',
   // ---- inns
   common: 'bar:Innkeeper; fireplace; round_table mid seat:stool:3 per:15 max:8; table seat:bench:1 per:26 max:4; barrel by:keg_rack; chandelier floor min:30; candles; lantern min:40',
@@ -38,7 +39,7 @@ const RECIPES: Record<string, string> = {
   kitchen: 'fireplace; cauldron by:fireplace; table mid seat:stool:1; cupboard; barrel; sacks; cupboard min:14; crate min:12; bucket; npc label:Cook min:9; table min:30; candles',
   pantry: 'sacks; barrel; crate; cupboard; barrel min:8; urn; sacks min:10; crate min:14; barrel min:16; spare', store: 'crate far; barrel far; crate far; crate mid min:20; barrel mid min:24; sacks; barrel min:8; crate min:10; sacks min:12; lantern; spare',
   // ---- shops and trades
-  shop: 'bar:Shopkeeper; cupboard; table mid min:16 label:Goods; crate; barrel; sacks; urn min:16; bookshelf min:24; cupboard min:26; lantern',
+  shop: 'bar:Shopkeeper; cupboard; table mid min:16 per:22 max:6 label:Goods; crate per:30 max:4; barrel per:30 max:4; sacks; urn min:16; bookshelf min:24; cupboard min:26; lantern',
   backroom: 'workbench seat:stool:1; chest far locked label:Strongbox; crate; crate; barrel; sacks min:10; desk seat:chair:1 min:14; lantern', workroom: 'workbench seat:stool:1; workbench min:12; crate; barrel; cupboard; stool; lantern',
   forge: 'forge corner far; anvil by:forge; trough by:anvil label:Quenching_trough; ore_pile by:forge label:Coal; workbench; weapon_rack; armor_stand min:16; npc label:Smith; barrel; crate; ore_pile by:forge min:20; workbench min:28; weapon_rack min:28; lantern',
   // ---- halls and temples

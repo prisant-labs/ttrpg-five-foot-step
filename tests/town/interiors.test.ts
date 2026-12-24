@@ -37,6 +37,13 @@ function reached(map: GridMap): Set<string> {
 }
 const box = (edges: Edge[]) => ({ x0: Math.min(...edges.map((e) => e.x)), y0: Math.min(...edges.map((e) => e.y)), x1: Math.max(...edges.map((e) => (e.side === "n" ? e.x + 1 : e.x))), y1: Math.max(...edges.map((e) => (e.side === "w" ? e.y + 1 : e.y))) });
 
+/** The rooms of a floor, found by walking inside their walls, each with the name in its note. `walk` gives the squares of a room that can be come to from one of them. */
+function roomsOf(L: Level) {
+  const edge = lines(L), rooms: { name: string; squares: Set<string> }[] = [], seen = new Set<string>();
+  const walk = (x: number, y: number, shut: Set<string>) => { const got = new Set<string>(), todo = [[x, y]]; for (let p = todo.pop(); p; p = todo.pop()) { const [a, c] = p; if (got.has(`${a},${c}`) || shut.has(`${a},${c}`) || !at(L, a, c)) continue; got.add(`${a},${c}`); for (const [dx, dy] of STEPS) if (!edge.has(between(a, c, dx, dy))) todo.push([a + dx, c + dy]); } return got; };
+  L.cells.forEach((row, y) => row.forEach((c, x) => { if (!c || seen.has(`${x},${y}`)) return; const squares = walk(x, y, new Set()); let name = ""; for (const k of squares) { seen.add(k); const [a, d] = k.split(",").map(Number); name ||= L.cells[d][a]!.note ?? ""; } rooms.push({ name, squares }); }));
+  return { rooms, walk };
+}
 /** What is wrong with a building's map, in words. */
 function faults(b: Inside, spoil?: (map: GridMap) => void): string[] {
   const map = buildingMap(b, "The Test House"); spoil?.(map);
@@ -126,9 +133,7 @@ describe("the battle map of a building", () => {
     for (const size of ["village", "town"] as const) list.push(...generateTown("stairs-" + size, { size }).town.buildings);
     let landings = 0;
     for (const [n, b] of list.entries()) for (const L of buildingMap(b).levels) {
-      const edge = lines(L), rooms: { name: string; squares: Set<string> }[] = [], seen = new Set<string>();
-      const walk = (x: number, y: number, shut: Set<string>) => { const got = new Set<string>(), todo = [[x, y]]; for (let p = todo.pop(); p; p = todo.pop()) { const [a, c] = p; if (got.has(`${a},${c}`) || shut.has(`${a},${c}`) || !at(L, a, c)) continue; got.add(`${a},${c}`); for (const [dx, dy] of STEPS) if (!edge.has(between(a, c, dx, dy))) todo.push([a + dx, c + dy]); } return got; };
-      L.cells.forEach((row, y) => row.forEach((c, x) => { if (!c || seen.has(`${x},${y}`)) return; const squares = walk(x, y, new Set()); let name = ""; for (const k of squares) { seen.add(k); const [a, d] = k.split(",").map(Number); name ||= L.cells[d][a]!.note ?? ""; } rooms.push({ name, squares }); }));
+      const { rooms, walk } = roomsOf(L);
       const landing = rooms.find((r) => /^(Landing|Gallery)$/.test(r.name)); if (!landing) continue;
       landings++;
       for (const o of L.objects) if (CATALOG_BY_ID[o.typeId].connector) {
@@ -138,6 +143,19 @@ describe("the battle map of a building", () => {
       }
     }
     expect(landings).toBeGreaterThan(400); expect(wrong).toEqual([]);
+  }, 60000);
+  // Without corridors, the rooms of a very large building would open only into one another.
+  it("has corridors when it is very large, so that nobody walks through a bedroom to reach another room", () => {
+    const through = /^(Passage|Landing|Gallery|Common room|Taproom|Living room|Shop floor|Great hall|Nave|Forge)$/;
+    for (const kind of ["inn", "tavern", "house", "shop", "hall", "temple", "smithy"] as const) for (const [length, depth] of [[150, 120], [120, 150], [200, 100], [240, 240]]) {
+      const map = buildingMap(plain(kind, { length, depth, storeys: 2 })), names = map.levels.map((L) => roomsOf(L).rooms.map((r) => r.name.replace(/ \d+$/, "")));
+      map.levels.forEach((L, l) => {
+        const { rooms } = roomsOf(L), of = new Map(rooms.flatMap((r) => [...r.squares].map((k) => [k, r] as const)));
+        const far = rooms.filter((r) => r.name && !through.test(r.name) && !L.edges.some((e) => { if (e.type !== "door") return false; const a = of.get(`${e.x},${e.y}`), b = of.get(e.side === "n" ? `${e.x},${e.y - 1}` : `${e.x - 1},${e.y}`); return (a === r && !!b && through.test(b.name)) || (b === r && !!a && through.test(a.name)); }));
+        expect([kind, length, depth, l, far.map((r) => r.name)]).toEqual([kind, length, depth, l, []]);
+      });
+      expect([kind, length, depth, new Set(names[0]).size > 5]).toEqual([kind, length, depth, true]);
+    }
   }, 60000);
   it("is the same every time, wherever the building stands, and another one for the next building", () => {
     for (const kind of kinds) {
