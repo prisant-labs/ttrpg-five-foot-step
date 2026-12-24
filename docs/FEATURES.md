@@ -62,7 +62,6 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - The Below button appears only on a map with two or more levels.
 - Nine new settings, each with its own objects and prebuilt rooms: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
-- Three crypt prebuilts (Robbed crypt, Crypt chapel and Sealed crypt) and seven crypt pieces: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
@@ -276,11 +275,15 @@ A portcullis and a barred door let sight and light through when shut. A curtain 
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
+**Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. None of them stops the party in Walk or in Bird's-eye. A wall behind a piece does.
+
 ### Prebuilt rooms and scenes
 
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
+
+**Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
 ### Settings
 
