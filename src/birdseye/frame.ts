@@ -10,8 +10,10 @@ import { FX } from "./materials.js";
 import { updateFX } from "./effects.js";
 import { inkDraw } from "./ink.js";
 import { standFrame } from "./standees.js";
+import { pinFrame } from "./pins.js";
 import { aimSun, hud, state, step, updateLights } from "./walk.js";
 import { liftFrame, lifting, unsettle } from "./lift.js";
+import { flight } from "./fly.js";
 import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
 
 /* ---------------- frame loop ---------------- */
@@ -52,6 +54,7 @@ export function frame(now?: Loose) {
     const tx = state.target.x + (row ? last.x / 2 : gp.x), tz = state.target.z, cy = row ? last.y / 2 : gp.y;
     if (!(lifting && liftFrame(now, tx, cy, tz, dist))) { camera.position.set(tx + dist * Math.cos(state.pitch) * Math.cos(state.yaw), cy + dist * Math.sin(state.pitch), tz + dist * Math.cos(state.pitch) * Math.sin(state.yaw)); camera.lookAt(tx, cy, tz); } }
   standFrame();
+  pinFrame(lifting || flight);
   fitNear();
   if (state.mode !== "walk") aimSun();
   updateLights(now / 1000); updateFX(now / 1000); hud(now);

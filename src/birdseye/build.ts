@@ -10,6 +10,7 @@ import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
 import { PROPS, kit } from "./models.js";
 import { cellOf, effSize } from "./worldstate.js";
 import { BAKE_GAIN, BAKE_GAINS, EMBERS, FLOATING, SMOKE, bakeLight, buildAO, buildParticles } from "./effects.js";
+import { buildPins } from "./pins.js";
 import { LEAN_TALL, WALL_CELLS, batchProps, buildStand, creatureInfo, creatureProp, setCreatures } from "./standees.js";
 
 export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
@@ -87,7 +88,7 @@ export function loadMap(map?: Loose, creatures?: Loose) {
   setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
   const set = (Object.hasOwn(SETTINGS, map.settingId) && SETTINGS[map.settingId]) || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L?: Loose) => buildLevel(map, L, set));
-  levels.forEach((lv?: Loose) => root.add(lv.group));
+  levels.forEach((lv?: Loose) => { root.add(lv.group); lv.pins = buildPins(lv); }); // the pins over hidden markers are added here and not in buildLevel, because the player photo builds its levels with buildLevel too and must not show them
   scene.add(root);
   S.world = { map, set, root, levels };
   S.state.level = Math.max(0, map.levels.findIndex((L?: Loose) => L.objects.some((o?: Loose) => o.typeId === "player_start")));

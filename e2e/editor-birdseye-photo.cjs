@@ -283,7 +283,15 @@ async function main() {
           assert.ok(await page.evaluate(raw => Gridwalk.IO.loadText(raw,'fixture'),raw));
         }
         frame = await open();
+        // A pin over a hidden marker (#179) belongs to the DM's view. The Player copy of Greywatch Keep keeps its five NPC markers, so the photo of it would show pins if they were built with the level.
+        // Every frame drawn is watched: which world it shows, and how many pin heads are visible in it.
+        await frame.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__pins = { dm: [], photo: [] };
+          r.render = function (s, c) { let heads = 0; s.traverse((o) => { if (o.userData.pin && o.visible && o.parent.visible) heads += o.count; });
+            const w = Spike.world; window.__pins[w === dm ? 'dm' : 'photo'].push({ heads, npcs: w.levels[0].L.objects.filter((o) => o.typeId === 'npc').length }); return draw.call(this, s, c); }; });
         await savePair('birdseye-' + name);
+        const drawn = await frame.evaluate(() => ({ dm: Math.max(...window.__pins.dm.map((f) => f.heads)), photo: window.__pins.photo }));
+        assert.ok(drawn.photo.length > 0 && drawn.photo.every((f) => f.heads === 0), name + ': a player photo shows no pin ' + JSON.stringify(drawn));
+        if (name === 'greywatch-keep') { assert.ok(drawn.dm >= 10 && drawn.photo[0].npcs === 5, 'control: the DM sees the pins (heads and stems) and the Player copy holds the five NPCs ' + JSON.stringify(drawn)); console.log('PASS the DM sees pins over hidden markers and the player photo of the same map shows none', JSON.stringify(drawn)); }
         await page.click('#btnView2d');
         await waitClosed();
       }

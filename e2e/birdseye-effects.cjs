@@ -167,6 +167,32 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   }
   page = await open('/'); await load(page, 'greywatch-keep');
   const levelsNow = () => page.evaluate(() => ({ vis: Spike.world.levels.map((l) => l.group.visible), at: Spike.state.level, inst: Spike.world.levels.map((l) => l.group.children.filter((c) => c.isInstancedMesh).length) }));
+  { // the pins over markers that a wall hides (#179): all five NPCs of Greywatch Keep can be found from its default view, and pins stay out of every other view
+    const settled = () => page.evaluate(() => new Promise((r) => { let i = 0; const f = () => (++i >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+    await settled();
+    // Each pin's head is measured on the picture itself: the view is drawn with and without the pins, and the 9 by 9 pixels at the head's middle have to differ.
+    const five = await page.evaluate(() => {
+      const r = Spike.renderer, lv = Spike.world.levels[0], W = 1280, H = 760, rt = new THREE.WebGLRenderTarget(W, H); let sc, cam;
+      const draw = r.render; r.render = function (s, c) { sc = s; cam = c; return draw.call(this, s, c); }; Spike.ink.draw(); r.render = draw;
+      const shot = () => { r.setRenderTarget(rt); draw.call(r, sc, cam); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, px); r.setRenderTarget(null); return px; };
+      const withPins = shot(); lv.pins.heads.visible = lv.pins.stems.visible = false; const without = shot(); lv.pins.heads.visible = lv.pins.stems.visible = true; rt.dispose();
+      const m = new THREE.Matrix4(), v = new THREE.Vector3(), shown = lv.pins.shown;
+      return lv.L.objects.filter((o) => o.typeId === 'npc').map((o) => {
+        const i = shown.indexOf(o.id); if (i < 0) return { at: o.x + ',' + o.y, pin: false, changed: 0 };
+        lv.pins.heads.getMatrixAt(i, m); v.set(0, 0.8, 0).applyMatrix4(m).project(cam); const px = Math.round((v.x + 1) * W / 2), py = Math.round((v.y + 1) * H / 2); let changed = 0;
+        for (let y = py - 4; y <= py + 4; y++) for (let x = px - 4; x <= px + 4; x++) { const k = (y * W + x) * 4; if (Math.abs(withPins[k] - without[k]) + Math.abs(withPins[k + 1] - without[k + 1]) + Math.abs(withPins[k + 2] - without[k + 2]) > 24) changed++; }
+        return { at: o.x + ',' + o.y, pin: true, changed };
+      });
+    });
+    check('all five NPCs of Greywatch Keep have a pin that shows at the default view (' + JSON.stringify(five) + ')', five.length === 5 && five.every((p) => p.pin && p.changed >= 60));
+    let pins = await page.evaluate(() => Spike.pins()); check('stacked, the level below shows no pins, which would stick up through the floor (' + JSON.stringify(pins.map((p) => p.drawn)) + ')', pins[0].drawn >= 5 && pins[1].markers > 0 && pins[1].drawn === 0);
+    await page.evaluate(() => { Spike.state.pitch = 1.5; }); await settled(); pins = await page.evaluate(() => Spike.pins()); check('from straight above every marker is in sight and no pin shows (' + pins[0].drawn + ')', pins[0].drawn === 0);
+    await page.evaluate(() => { Spike.state.pitch = 0.9; Spike.setMode('walk'); }); await settled(); check('walking shows no pin', (await page.evaluate(() => Spike.pins())).every((p) => p.drawn === 0));
+    await page.evaluate(() => { Spike.setMode('over'); Spike.fx.setReduced(false); }); await settled(); const back = await page.evaluate(() => Spike.pins()[0].drawn);
+    await page.evaluate(() => Spike.fly.start()); await settled(); const flying = await page.evaluate(() => ({ on: Spike.fly.on, drawn: Spike.pins()[0].drawn })); await page.evaluate(() => Spike.fly.stop());
+    check('the overview shows them again (' + back + ') and the fly-through shows none', back >= 5 && flying.on && flying.drawn === 0);
+    await page.evaluate(() => { Spike.world.levels[0].group.visible = true; Object.assign(Spike.state, { yaw: -0.7, pitch: 0.9 }); Spike.setMode('over'); }); await settled();
+  }
   let lv = await levelsNow(); check('a multi-level map starts on its first level, every level instanced', lv.at === 0 && lv.vis.every(Boolean) && lv.inst.every((n) => n > 0));
   await page.click('#levels button:nth-child(2)'); await page.waitForTimeout(400); lv = await levelsNow();
   check('picking the upper level hides the one below it', lv.at === 1 && !lv.vis[0] && lv.vis[1]);
