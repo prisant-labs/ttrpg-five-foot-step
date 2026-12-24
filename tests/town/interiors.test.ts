@@ -4,11 +4,12 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CATALOG_BY_ID, COUNTERPART, canonical, effSize, migrate } from "../../src/core/model";
 import type { Edge, GridMap, Level, MapObject } from "../../src/core/types";
-import { BUILDINGS } from "../../src/town/core";
+import { BUILDINGS, buildScene } from "../../src/town/core";
 import type { BuildingKind, DoorSide } from "../../src/town/core";
 import { stream } from "../../src/town/core/geometry";
 import { AROUND, FRONT, buildingMap, floorsOf, footprint } from "../../src/town/interiors";
 import type { Inside } from "../../src/town/interiors";
+import { openSample } from "./helpers";
 
 const kinds = Object.keys(BUILDINGS) as BuildingKind[], DOORS: DoorSide[] = ["s", "e", "n", "w"], CLOCKWISE: DoorSide[] = ["s", "w", "n", "e"];
 const plain = (kind: BuildingKind, more: Partial<Inside> = {}): Inside => ({ kind, id: kind + "-1", length: BUILDINGS[kind].length, depth: BUILDINGS[kind].depth, storeys: BUILDINGS[kind].storeys, door: "s", angle: 0, ...more });
@@ -97,6 +98,19 @@ describe("the battle map of a building", () => {
     expect(spoiled((m) => { L(m).edges.splice(L(m).edges.findIndex((e) => e.type === "window"), 1); })).toContain("gaps in its outer wall");
     expect(spoiled((m) => { const t = L(m).objects.find((o) => o.typeId === "counter")!; t.x -= 1; t.y -= 1; })).toMatch(/stands in/);
     expect(spoiled((m) => { m.levels[1].objects.push({ ...m.levels[1].objects[0] }); })).toContain("changes it");
+  });
+  // The check above follows the maker's own rule for turning. This one asks the town's drawing where the door and the corners of the building are.
+  it.each(DOORS)("has its door and its long side where the town draws them, for a door on side %s", (door) => {
+    const town = openSample();
+    for (const angle of [0, 90, 180, 270, -90, 30, -40, 100]) for (const [length, depth] of [[52, 28], [26, 46]]) {
+      const b = { ...town.buildings[0], kind: "house" as const, id: "h" + angle, x: 300, y: 200, length, depth, angle, door }, house = buildScene({ ...town, buildings: [b] }).buildings[0];
+      const [dx, dy] = [house.door.outX - house.door.x, house.door.outY - house.door.y], drawn = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "e" : "w") : dy > 0 ? "s" : "n";
+      const across = Math.abs(house.ridge[1][0] - house.ridge[0][0]) > Math.abs(house.ridge[1][1] - house.ridge[0][1]), G = buildingMap(b).levels[0], o = box(G.edges);
+      const front = G.edges.filter((e) => e.type === "door").map((e) => (e.side === "n" ? (e.y === o.y0 ? "n" : e.y === o.y1 ? "s" : "") : e.x === o.x0 ? "w" : e.x === o.x1 ? "e" : ""));
+      const start = G.objects.find((q) => q.typeId === "player_start")!, outside = start.y >= o.y1 ? "s" : start.y < o.y0 ? "n" : start.x < o.x0 ? "w" : "e";
+      expect([angle, outside, front.includes(drawn)]).toEqual([angle, drawn, true]);
+      expect([angle, o.x1 - o.x0, o.y1 - o.y0]).toEqual([angle, ...(across ? [length, depth] : [depth, length]).map((n) => Math.round(n / 5))]);
+    }
   });
   it("is the same every time, wherever the building stands, and another one for the next building", () => {
     for (const kind of kinds) {

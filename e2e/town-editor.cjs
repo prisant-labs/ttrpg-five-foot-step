@@ -598,6 +598,8 @@ async function battle() {
   // a browser that cannot keep the map
   await page.click('[data-tool="places"]'); await page.evaluate(() => { __set({ db: 'full' }); const S = FiveFootTown.S; S.sel = [{ list: 'buildings', id: FiveFootTown.store.doc.buildings.find((b) => b.kind === 'smithy' || b.kind === 'shop' || b.kind === 'house').id }] }); await page.click('[data-tool="select"]'); await make('#cardInside')
   ok('a full browser says that it cannot keep the map, and offers the file first', /cannot keep it for the battle map editor\. Save it as a file, and choose Load a file in the editor/.test(await said()) && await focus(page) === 'battleFile', await said()); await tidy(page, 'the window of a full browser'); ok('and the file is there', JSON.parse((await saves()).text).levels.length > 0)
+  await page.keyboard.press('Escape'); await page.evaluate(() => __set({ db: 'slow' })); await page.click('#cardInside'); ok('a store that never answers does not hold the map up: the file is offered', await until(() => page.locator('#battleFile.primary').isVisible(), 9000) && /cannot keep it/.test(await said()))
+  await page.keyboard.press('Escape'); await page.click('#cardInside'); ok('and the button works again after that', await until(() => page.locator('#battleFile.primary').isVisible(), 9000))
   await ctx.close()
 }
 

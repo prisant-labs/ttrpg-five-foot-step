@@ -10,6 +10,7 @@ import { handOver } from '../keep/battle-maps'
 import type { Handed } from '../keep/battle-maps'
 import type { Building } from '../core'
 
+const PATIENCE = 4000      // milliseconds
 let busy = false
 export async function makeBattleMap(b: Building): Promise<void> {
   if (busy) return
@@ -18,7 +19,8 @@ export async function makeBattleMap(b: Building): Promise<void> {
     const late = setTimeout(() => toast('Making the battle map…'), 400)
     const made = await import('../interiors').then(({ buildingMap }) => buildingMap(b, nameOf(b.id))).catch(() => null).finally(() => clearTimeout(late))
     if (!made) return toast('The battle map could not be made. Check your connection, load this page again and\u00a0try\u00a0again.')
-    const handed = await handOver(townPlatform.battleMaps, made, Date.now()).catch(() => null)
+    // a store that does not answer must not hold up the map: after a few seconds the file is offered. Should the map get there after all, it does no harm
+    const handed = await Promise.race([handOver(townPlatform.battleMaps, made, Date.now()).catch(() => null), new Promise<null>((r) => setTimeout(r, PATIENCE, null))])
     tell(made, handed)
   } finally { busy = false }
 }
