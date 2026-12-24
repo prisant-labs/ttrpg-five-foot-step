@@ -4,7 +4,7 @@ import { generateTown, settleChoices, fitsTogether, REASONS, SIZES, WATER_CHOICE
 import type { TownWishes } from "../../../src/town/generate";
 import { FAMILY, INN_FIRST, INN_LAST, RIVERS, TOWN_FIRST, TOWN_LAST, makeNamer } from "../../../src/town/generate/names";
 import { loadTown, saveTown, buildScene, BUILDINGS, OBJECTS } from "../../../src/town/core";
-import { nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
+import { lineLength, nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
 import published from "./published-names.json";
 import { checkTown } from "./rules";
 import { EVERY, missing, wishesOf } from "./wishes";
@@ -110,6 +110,12 @@ describe("the farmland slider", { timeout: 120_000 }, () => {
     } });
     expect(more).toBeGreaterThan(10);
   });
+
+  it("does not make a shrine come and go", () => {
+    // in each of these a shrine once stood at the end of a lane, until a field took its place
+    for (const [seed, wishes] of [["old oak s6", { size: "hamlet", reason: "mine", water: "river" }], ["old oak s13", { size: "village", reason: "mill", water: "river" }], ["old oak s49", { size: "village", reason: "harbour", water: "dry" }]] as [string, TownWishes][])
+      expect(new Set([0, 30, 60, 100].map((farmland) => JSON.stringify(generateTown(seed, { ...wishes, farmland }).town.objects.filter((o) => o.kind === "shrine").map((o) => [o.x, o.y])))).size, seed).toBe(1);
+  });
 });
 
 describe("what a town is made of", { timeout: 120_000 }, () => {
@@ -147,6 +153,11 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
     // three towns by the sea whose road once stopped among the houses. The sweep holds every town to the same rule
     for (const [seed, wishes] of [["far 4340", { size: "village", reason: "harbour", water: "coast", walls: "none", layout: "winding" }], ["gable 151", { size: "village", reason: "mill", water: "coast", walls: "walls", layout: "winding", farmland: 0 }], ["salt 135", { size: "village", reason: "market", water: "coast", walls: "walls", layout: "winding", farmland: 35 }]] as [string, TownWishes][])
       expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
+  });
+
+  it("cuts no lane down to a stub that is shorter than its own name", () => {
+    const { town } = generateTown("evening 193", { size: "town", reason: "mine", water: "river", walls: "none", layout: "winding", farmland: 0 }), called = new Map(town.names.map((n) => [n.of, n.text]));
+    for (const name of ["Cow Lane", "Long Lane"]) expect(lineLength(roundLine(town.roads.find((r) => called.get(r.id) === name)!.line, 4)), name).toBeGreaterThan(70);
   });
 
   it("has no door that opens against the wall of the graveyard", () => {

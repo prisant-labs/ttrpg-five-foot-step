@@ -15,7 +15,7 @@ import { saveTown } from "../../../src/town/core";
  * line, run `npx vitest run tests/town/generate/fingerprints.test.ts -u`, read the diff of fingerprints.json, look at the towns, paste the new SHA-256 of that
  * file over FROZEN_SHA256, restore the line, and add a CHANGELOG line.
  */
-const FROZEN_SHA256 = "e47719abee020298d8408d0a82c88570dffc11216fea4b80539018014ca1b57f";
+const FROZEN_SHA256 = "80fdb08c69166438ce7a2d15b94af64c98b405d776644811e382db4b2ffa689d";
 
 const TOWNS: [string, TownWishes][] = [
   ["first", {}], ["second", {}], ["42", {}],

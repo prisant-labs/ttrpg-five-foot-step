@@ -95,7 +95,8 @@ export function layFarmyard(seed: string, land: Land, ground: Ground, plots: Plo
 /** Does any of a building lie in an area? */
 const touches = (b: Sized, area: Point[]) => { if (area.some(([x, y]) => inRect(b, x, y, 1))) return true; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 6; j++) if (inPoly(area, ...toWorld(b, (i / 8 - .5) * (b.length + 1), (j / 6 - .5) * (b.depth + 1)))) return true; return false }
 
-/** A lane goes somewhere. Where one ends at no house, no field and no other road, it gets what people go there for: cut wood at the edge of a wood, and hay, hives, a fold or a shrine elsewhere. */
+/** A lane goes somewhere. Where one ends at no house, no field and no other road, it gets what people go there for: cut wood at the edge of a wood, and hay, hives or a fold elsewhere.
+ *  Nothing that a game master would build a scene on, such as a shrine, because more farmland can bring a field to the end of the lane, and then these things are not needed. */
 function laneEnds(seed: string, land: Land, ground: Ground, streets: Streets, net: RoadNet, plots: Plots, farmland: Farmland, out: Dressing, put: (kind: string, x: number, y: number, angle?: number, scale?: number) => void) {
   const [W, H] = land.size, lines = streets.ways.map((w) => ({ w, line: net.byId.get(w.road.id)!.line })), fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []), squares = [streets.middle, streets.quay].filter((o) => o !== null)
   for (const { w, line } of lines) if (w.role === 'farm' || w.role === 'street' || w.role === 'mill') for (const run of [line, line.slice().reverse()]) {
@@ -104,7 +105,7 @@ function laneEnds(seed: string, land: Land, ground: Ground, streets: Streets, ne
     if (plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < 45 + o.b.length / 2) || lines.some((o) => o.w !== w && nearest(o.line, x, y).d < o.w.hw + 4) || squares.some((s) => inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 12) || fields.some((f) => inPoly(f, x, y) || nearest(f, x, y).d < 25)) continue
     const q = stream(`${seed}/lane end/${w.road.id}`), l = hypot(x - back.x, y - back.y) || 1, a: Point = [(x - back.x) / l, (y - back.y) / l], angle = deg(atan2(a[1], a[0])), at = (s: number, t: number): Point => [x + a[0] * s - a[1] * t, y + a[1] * s + a[0] * t]
     const wooded = [[24, 0], [38, 0], [20, 22], [20, -22], [0, 30], [0, -30]].some(([s, t]) => (ground.at(...at(s, t)) & WOOD) !== 0)
-    const things: string[] = wooded ? ['woodpile', 'log', 'chopping-block', 'stump', 'stump'] : q.pick([['haystack', 'haystack', 'handcart'], ['beehives', 'beehives', 'bench'], ['sheepfold', 'trough'], ['shrine', 'bench']])
+    const things: string[] = wooded ? ['woodpile', 'log', 'chopping-block', 'stump', 'stump'] : q.pick([['haystack', 'haystack', 'handcart'], ['beehives', 'beehives', 'bench'], ['sheepfold', 'trough'], ['haystack', 'log', 'bench']])
     for (const kind of things) { const k = OBJECTS[kind], r = Math.max(k.length, k.depth) / 2; for (let i = 0; i < 24; i++) { const [px, py] = at(q.range(-6, r + 14), q.range(-1, 1) * (r + 12)); if (px > 10 && py > 10 && px < W - 10 && py < H - 10 && ground.free(px, py, r + .5, ANY & ~(ROAD | WOOD)) && land.dry(px, py, 8) && sample(net.grid!, px, py) > r * .8 + 1) { put(kind, px, py, angle + 90 + q.range(-12, 12)); break } } }
   }
 }

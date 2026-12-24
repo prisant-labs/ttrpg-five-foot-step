@@ -130,6 +130,8 @@ function joinRoads(streets: Streets, size: [number, number]): { roads: Road[]; n
   }
   return { roads, net }
 }
+/** What is left of a lane that is cut short, in feet and from the middle of the road that it leaves. A shorter stub would hardly be seen beside its own name. */
+const SHORTEST = 80
 /** A lane that runs on past the last house or field that it serves is cut short there. */
 function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [W, H], dry }: Land): boolean {
   const fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []); let any = false
@@ -141,7 +143,7 @@ function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [
       if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 14; break }
     }
     // where the lane cannot end just there, it ends a little further out
-    for (let cut = Math.min(s - 8, long - 45); cut >= 16; cut -= 9) {
+    for (let cut = Math.min(s - 8, long - SHORTEST); cut >= 16; cut -= 9) {
       // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
       const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
       const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
