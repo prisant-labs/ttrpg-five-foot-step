@@ -1264,11 +1264,11 @@ const Raycaster: RaycasterSelf = (() => {
   const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or on a coast, crackling near fire (nothing beyond 6 cells). Works with sound off. */
+  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or in a setting whose data lists it, crackling near fire (nothing beyond 6 cells). Works with sound off. */
   function ambTargets() {
     const z: Record<string, number> = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
-    const open = !!lv.sky, coast = ["coast", "cove"].includes(map.settingId);
+    const open = !!lv.sky, coast = !!getSetting(map.settingId).ambience?.includes("sea");
     if (open) z.wind = 1; else z.drip = 1;
     if (open || coast) {
       let dw = 99;

@@ -76,6 +76,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/prototypes/style-lab/` | The Style Lab |
 | `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string, for old links |
+| `/labs/` | Earlier versions, prototypes and work in progress. The files come from the [`labs` branch](https://github.com/prisant-labs/ttrpg-five-foot-step/tree/labs), not from `npm run build:site` |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
 
@@ -83,7 +84,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The repository has been public too since 2026-12-18.
 
-The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the unit tests, runs `npm run build:site` and deploys `_site/` to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not update the site until the workflow runs.
+The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) checks out the latest GitHub release, runs the unit tests and `npm run build:site`, adds `/labs/` from the `labs` branch, and deploys the result to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not change the editor on the site. Only a new release does.
 
 To publish on every merge instead, add a `push` trigger. The comment at the top of `pages.yml` shows the lines to add.
 
