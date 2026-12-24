@@ -185,11 +185,17 @@ describe("the names", { timeout: 120_000 }, () => {
     expect(generateTown("old mill 3", { size: "hamlet" }).town.name).toBe(makeNamer("old mill 3", settleChoices("old mill 3", { size: "hamlet" }).reason, settleChoices("old mill 3", { size: "hamlet" }).water).town);
   });
 
-  it("does not begin two lanes, or two roads, of a town with one word, nor a road like the town itself", () => {
+  it("takes a seed that ends in a number of any length", () => {
+    const name = (n: string) => makeNamer(`x ${n}`, "mill", "river").town;
+    for (const long of [16, 309, 5000]) expect(new Set([1, 2, 3, 4].map((last) => name("9".repeat(long) + last))).size, `${long} digits`).toBe(4);
+    expect(generateTown("x " + "9".repeat(309), { size: "hamlet" }).town.name).toBe(name("9".repeat(309)));
+  });
+
+  it("does not begin two streets or lanes, or two roads, of a town with one word, nor a road like the town itself", () => {
     const first = (n: string) => TOWN_FIRST.filter((w) => n.startsWith(w)).sort((a, b) => b.length - a.length)[0];
     for (let i = 0; i < 200; i++) {
       const n = makeNamer(i % 2 ? `lanes ${i}` : `lanes-${i}-`, REASONS[i % 5].id, "river"), some = (count: number, say: () => string) => Array.from({ length: count }, say);
-      const lanes = [...some(14, n.street), ...some(8, n.farmLane)].map((t) => t.replace(/ \S+$/, "")), roads = [n.town, ...some(7, n.awayRoad)].map(first);
+      const lanes = [i % 4 < 2 ? n.known("Bridge Street") : n.highStreet(), n.known("Mill Lane"), n.bridgeLane(), ...some(14, n.street), ...some(8, n.farmLane)].map((t) => t.split(" ")[0]), roads = [n.town, ...some(7, n.awayRoad)].map(first);
       expect(new Set(lanes).size, lanes.join(", ")).toBe(lanes.length);
       expect(new Set(roads).size, roads.join(", ")).toBe(roads.length);
     }

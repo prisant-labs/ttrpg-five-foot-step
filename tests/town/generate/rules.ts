@@ -129,6 +129,7 @@ const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.do
   if (alike) say("names fit what they name", alike.text);
   for (const n of called(/^The Warehouse$/)) { const b = doc.buildings.find((o) => o.id === n.of); if (!b || !quay || near(quay.area, b.x, b.y) > 60) say("names fit what they name", "The Warehouse is not at the quay"); }
   const texts = doc.names.map((n) => n.text); if (new Set(texts).size !== texts.length) say("no name comes twice", texts.filter((t, i) => texts.indexOf(t) !== i).join(", "));
+  const words = doc.roads.flatMap((r) => doc.names.filter((n) => n.of === r.id)).map((n) => n.text.split(" ")[0]); if (new Set(words).size !== words.length) say("no two roads begin with one word", words.filter((t, i) => words.indexOf(t) !== i).join(", "));
   if (!doc.name) say("the town has a name", "none");
   return { doc, scene, problems };
 }

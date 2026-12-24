@@ -67,9 +67,9 @@ function grow(seed: string, c: TownChoices): TownDocument {
   const count: Record<string, number> = {}, nth = (k: string) => (count[k] = (count[k] ?? 0) + 1)
   for (const w of streets.ways) {
     const n = nth(w.role), { id } = w.road
-    if (w.role === 'main') call(id, w.road.kind === 'highway' || c.size === 'hamlet' ? namer.awayRoad() : land.river && w.road.crossing === 'bridge' && c.size === 'town' ? 'Bridge Street' : c.reason === 'market' ? 'Market Street' : namer.highStreet())
-    else if (w.role === 'far') call(id, namer.awayRoad()); else if (w.role === 'bridge') call(id, w.road.crossing === 'ford' ? 'Ford Lane' : 'Bridge Lane')
-    else if (w.role === 'mill') call(id, 'Mill Lane'); else if (w.role === 'mine') call(id, 'Pit Lane'); else if (w.role === 'quay') call(id, 'Wharf Street'); else if (w.role === 'green') call(id, 'Green Lane')
+    if (w.role === 'main') call(id, w.road.kind === 'highway' || c.size === 'hamlet' ? namer.awayRoad() : land.river && w.road.crossing === 'bridge' && c.size === 'town' ? namer.known('Bridge Street') : c.reason === 'market' ? namer.known('Market Street') : namer.highStreet())
+    else if (w.role === 'far') call(id, namer.awayRoad()); else if (w.role === 'bridge') call(id, w.road.crossing === 'ford' ? namer.known('Ford Lane') : namer.bridgeLane())
+    else if (w.role === 'mill') call(id, namer.known('Mill Lane')); else if (w.role === 'mine') call(id, namer.known('Pit Lane')); else if (w.role === 'quay') call(id, namer.known('Wharf Street')); else if (w.role === 'green') call(id, namer.known('Green Lane'))
     else if (w.role === 'farm') call(id, namer.farmLane()); else if (w.role === 'street' && (n % 3 !== 0 || c.size !== 'town')) call(id, namer.street())
   }
   // the places that everyone knows are named first, then the taverns, the smithy and up to four shops. The map leaves out a name that has no room until somebody looks closer. A farm is named only where its name does not lie across another
