@@ -29,13 +29,13 @@ const HEAD = (() => { // a map pin turned on a lathe: the tip at the origin, a r
 })();
 const STEM = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
 const headMat = new THREE.MeshBasicMaterial({ vertexColors: true }), stemMat = new THREE.MeshBasicMaterial({ color: 0x14171c });
-/** The sign on the floor where the party begins, turned the way the party faces. It lies flat on the marker layer and shows in the overview, the lift and the fly-through, but not while walking, where the walker stands on it.
+/** The sign on the floor where the party begins, turned the way the party faces. It lies flat, just under the markers' rings, and shows in the overview, the lift and the fly-through, but not while walking, where the walker stands on it.
     Like the pins it is no part of buildLevel, so the player photo looks as it did before the sign existed. */
 export function buildStarts(lv?: Loose) {
   const list = lv.L.objects.filter((o?: Loose) => o.typeId === "player_start"); if (!list.length) return null;
   const g = new THREE.Group();
   for (const o of list) {
-    const [ew, eh] = effSize(o), one = new THREE.Group(); one.position.set(o.x + ew / 2, LAYER.marker, o.y + eh / 2); one.rotation.y = -o.rotation * Math.PI / 180; g.add(one);
+    const [ew, eh] = effSize(o), one = new THREE.Group(); one.position.set(o.x + ew / 2, LAYER.start, o.y + eh / 2); one.rotation.y = -o.rotation * Math.PI / 180; g.add(one);
     for (const [geo, col] of [[GEO.startRim, 0x1d2a22], [GEO.startDisc, 0x1f9d55], [GEO.startArrow, 0xf6f2e8]]) { const m = new THREE.Mesh(geo, mat(col, { flat: true, emissive: 0.25 })); m.position.set(-0.5, 0, -0.5); m.receiveShadow = true; one.add(m); }
   }
   g.userData.start = true; lv.group.add(g); return g;
