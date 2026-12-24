@@ -75,3 +75,15 @@ describe("run-suite shards", () => {
     expect(() => list("legacy")).toThrow();
   });
 });
+
+// The workflow writes Chromium's shard count in four places. A matrix shorter than the count would pass while running only part of the list.
+describe("e2e.yml Chromium shards", () => {
+  it("runs three shards, and the job name, E2E_SHARD and the step name say the same count", () => {
+    const workflow = fs.readFileSync(".github/workflows/e2e.yml", "utf8");
+    const job = /\n  chromium:\n([\s\S]*?)\n  [\w-]+:\n/.exec(workflow)![1];
+    const matrix = /\n {8}shard: \[([\d, ]+)\]/.exec(job)![1].split(",").map(Number);
+    expect(matrix).toEqual([1, 2, 3]);
+    const counts = [...job.matchAll(/\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
+    expect(counts).toEqual([3, 3, 3]);
+  });
+});
