@@ -1689,6 +1689,7 @@ const UI: UISelf = (() => {
       h("option", { value: "letter", text: "Letter (8.5 × 11 in)" }), h("option", { value: "a4", text: "A4" }));
     const player = h("input", { type: "checkbox", id: "mat-player" });
     const total = h("p", { id: "mat-total", "aria-live": "polite" });
+    const copy = h("p", { id: "mat-copy", class: "copy-line", "aria-live": "polite" });
     const inputs = map.levels.map(() => h("input", { type: "checkbox", checked: true }));
     const counts = inputs.map(() => h("small"));
     const rows = map.levels.map((l, i) => h("label", { class: "mat-level" }, inputs[i],
@@ -1711,6 +1712,9 @@ const UI: UISelf = (() => {
         ? ". Print handles up to 24 pages. Save the pages as PNG to print from another program, or tick fewer levels."
         : n >= 12 ? ". This is a large packet. Tick fewer levels for a shorter print run." : " selected.");
       print.disabled = !n || n > 24; png.disabled = !n;
+      // Only a lone wall needs saying: the hint above already says what a Player copy leaves off.
+      const lone = player.checked ? selected().reduce((a, i) => a + loneSecrets(map.levels[i]), 0) : 0;
+      copy.hidden = !lone; if (lone) showCopy(copy, true, true, lone); else copy.textContent = "";
     };
     const go = async (download: boolean) => {
       const dialog = total.closest(".mat-dialog");
@@ -1767,7 +1771,7 @@ const UI: UISelf = (() => {
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
       h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
-      h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
+      h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {

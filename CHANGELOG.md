@@ -122,6 +122,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Ctrl+V** with a whole map on the clipboard now asks whether to load it, also after you have copied or duplicated an object. Before, it pasted the old objects again, and the question did not come back until you reloaded the page.
 - In Bird's-eye, **Tab** no longer starts Walk after you close a window such as Preferences. It moves the keyboard on, as Tab does elsewhere.
 - **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
+- The **Print mat sheet** window now says when a Player copy shows a secret door as a lone wall, as the picture window does. Before, it printed the lone wall without a word.
 
 ### For developers
 

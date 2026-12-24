@@ -313,6 +313,19 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
           report('8c. At ' + w + ' px with ' + n + ' such door(s)' + (walls ? ' and walls beside it' : '') + ', the picture and the print window say what players see', got.join('|') === [DM_LINE, want, DM_LINE, want].join('|'), got);
         }
       }
+      // The mat sheet counts the doors of the ticked levels, and has a line only when a Player copy would show one.
+      await ev(page, () => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'X', width: 14, height: 9 }); map.levels.push(M.makeLevel({ name: 'Below', width: 14, height: 9 })); map.levels.forEach((L, i) => { for (const row of L.cells) for (let x = 0; x < 14; x++) row[x] = M.makeCell('stone'); for (let n = 0; n <= i; n++) M.setEdge(L, 3 + 4 * n, 4, 'n', { type: 'secret' }); }); Editor.setMap(map); });
+      const line = async () => plain(await ev(page, () => { const l = document.getElementById('mat-copy'); return l && !l.hidden ? l.textContent : ''; }));
+      for (const [w, h] of [[1440, 900], [390, 800]]) {
+        await page.setViewportSize({ width: w, height: h }); await file(page, '#btnMatSheet', '#mat-player');
+        const level = page.locator('.mat-level input'), got = [await line()];
+        await page.check('#mat-player'); got.push(await line()); await shot(page, 'lone-mat-' + w);
+        for (const [i, tick] of [[1, false], [0, false], [1, true]]) { await level.nth(i).setChecked(tick); got.push(await line()); }
+        await page.uncheck('#mat-player'); got.push(await line());
+        const THREE = 'This is the Player copy, but 3 secret doors show as lone walls. Draw walls beside them to hide them.';
+        report('8c. At ' + w + ' px the mat sheet window says it for the levels that are ticked, on a Player copy only', got.join('|') === ['', THREE, ONE, '', TWO, ''].join('|'), got);
+        await page.keyboard.press('Escape'); await closed(page);
+      }
     });
 
     add('9. Every width', async () => {
@@ -327,7 +340,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         ['Print at one inch a square', () => file(page, '#btnPrintMap', '#print-preview')], ['the same, Player copy', async () => { await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
         ['Export PNG, a lone secret door', async () => { await lone(1); await file(page, '#btnExportPlayer', '#exp-player'); }], ['Print, two lone secret doors', async () => { await lone(2); await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
         ['Creature standees', async () => { await fixture(page); await file(page, '#btnStandees', '#sb-named'); }], ['Creature standees, none', async () => { await fixture(page, []); await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('.modal'); }],
-        ['Mat sheet', () => file(page, '#btnMatSheet', '#mat-player')],
+        ['Mat sheet', () => file(page, '#btnMatSheet', '#mat-player')], ['Mat sheet, two lone secret doors', async () => { await lone(2); await file(page, '#btnMatSheet', '#mat-player'); await page.check('#mat-player'); }],
       ];
       for (const [what, show, only] of windows) {
         await page.setViewportSize({ width: 1440, height: 900 }); await show();
