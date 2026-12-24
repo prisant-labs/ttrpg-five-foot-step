@@ -9,6 +9,7 @@ import type { BuildingKind, DoorSide } from "../../src/town/core";
 import { stream } from "../../src/town/core/geometry";
 import { AROUND, FRONT, buildingMap, floorsOf, footprint } from "../../src/town/interiors";
 import type { Inside } from "../../src/town/interiors";
+import { generateTown } from "../../src/town/generate";
 import { openSample } from "./helpers";
 
 const kinds = Object.keys(BUILDINGS) as BuildingKind[], DOORS: DoorSide[] = ["s", "e", "n", "w"], CLOCKWISE: DoorSide[] = ["s", "w", "n", "e"];
@@ -116,6 +117,28 @@ describe("the battle map of a building", () => {
       expect([angle, o.x1 - o.x0, o.y1 - o.y0]).toEqual([angle, ...(across ? [length, depth] : [depth, length]).map((n) => Math.round(n / 5))]);
     }
   });
+  // Bedrooms are private: where a floor has a landing or a gallery, every stair of that floor stands there. In a town that was made, nobody
+  // has to cross the stair of a building with two floors to walk along its landing. In a few narrow inns, taverns and halls drawn by hand there is no such place.
+  it("has its stairs on the landing, and not in a bedroom", () => {
+    const list: Inside[] = [];
+    for (const kind of ["house", "shop", "inn", "tavern", "hall", "cottage", "smithy", "temple"] as const) for (let length = 15; length <= 70; length += 5) for (let depth = 15; depth <= 50; depth += 5) list.push(plain(kind, { length, depth, storeys: 2, id: `s${length}-${depth}` }));
+    const wrong: string[] = [], drawn = list.length;
+    for (const size of ["village", "town"] as const) list.push(...generateTown("stairs-" + size, { size }).town.buildings);
+    let landings = 0;
+    for (const [n, b] of list.entries()) for (const L of buildingMap(b).levels) {
+      const edge = lines(L), rooms: { name: string; squares: Set<string> }[] = [], seen = new Set<string>();
+      const walk = (x: number, y: number, shut: Set<string>) => { const got = new Set<string>(), todo = [[x, y]]; for (let p = todo.pop(); p; p = todo.pop()) { const [a, c] = p; if (got.has(`${a},${c}`) || shut.has(`${a},${c}`) || !at(L, a, c)) continue; got.add(`${a},${c}`); for (const [dx, dy] of STEPS) if (!edge.has(between(a, c, dx, dy))) todo.push([a + dx, c + dy]); } return got; };
+      L.cells.forEach((row, y) => row.forEach((c, x) => { if (!c || seen.has(`${x},${y}`)) return; const squares = walk(x, y, new Set()); let name = ""; for (const k of squares) { seen.add(k); const [a, d] = k.split(",").map(Number); name ||= L.cells[d][a]!.note ?? ""; } rooms.push({ name, squares }); }));
+      const landing = rooms.find((r) => /^(Landing|Gallery)$/.test(r.name)); if (!landing) continue;
+      landings++;
+      for (const o of L.objects) if (CATALOG_BY_ID[o.typeId].connector) {
+        const mine = covers(o).map(String), who = `${b.kind} ${b.id} ${b.length}x${b.depth} ${L.name}`;
+        if (!mine.every((k) => landing.squares.has(k))) wrong.push(`${who}: ${o.typeId} in ${rooms.find((r) => r.squares.has(mine[0]))?.name}`);
+        else if (n >= drawn && b.storeys === 2) { const [x, y] = [...landing.squares].find((k) => !mine.includes(k))!.split(",").map(Number); if (walk(x, y, new Set(mine)).size !== landing.squares.size - mine.length) wrong.push(`${who}: ${o.typeId} cuts the landing in two`); }
+      }
+    }
+    expect(landings).toBeGreaterThan(400); expect(wrong).toEqual([]);
+  }, 60000);
   it("is the same every time, wherever the building stands, and another one for the next building", () => {
     for (const kind of kinds) {
       const one = JSON.stringify(buildingMap(plain(kind))), place = { ...plain(kind), x: 5, y: 700, locked: true };
@@ -139,15 +162,15 @@ const PINS: Record<BuildingKind, string> = {
   barn: "00cfbbb776b8e280",
   cottage: "f18ba13f6922d090",
   granary: "2b9d5c8ea7cb775b",
-  hall: "dcea52db8f5b036c",
-  house: "29e7baa3b8bbdfee",
-  inn: "e4f48b1a4ff99a17",
-  mill: "038db2063d178b0c",
+  hall: "284cb9e56125fced",
+  house: "4f2e41bea29fb7fc",
+  inn: "aa67c8045c9373df",
+  mill: "6077d216d0e6ec98",
   ruin: "4afd506f1b411401",
   shed: "180bb7e321334a85",
-  shop: "e3599dd3681a1283",
+  shop: "13e1b6bd1a395c1a",
   smithy: "03a49a70e0aedc46",
-  tavern: "9663b5df1b614dff",
-  temple: "dfce9186bae3e31c",
+  tavern: "05a745bf8c1514da",
+  temple: "c0e9342f0fae481e",
   tower: "82ba825cd15ccb01",
 };

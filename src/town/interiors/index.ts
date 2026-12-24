@@ -31,26 +31,40 @@ export const floorsOf = (b: Pick<Inside, 'kind' | 'storeys'>) => b.kind === 'rui
 
 // ---- the ways up ---------------------------------------------------------------------------------------------------------
 const PUBLIC = ['landing', 'gallery', 'common', 'bar', 'living', 'shop', 'hall', 'nave', 'forge', 'barn', 'millfloor', 'granary', 'guardroom', 'shed']
-/** Links two floors with a stair in the same place on both. A stair stands beside a wall, in a room that everybody may enter, with a step free at both ends if it can. */
-function climb(low: Plan, high: Plan, way: KindSpec['way'], q: Stream) {
-  const found: { x: number; y: number; rot: number; score: number }[] = [], stairs = way === 'stairs' && low.house.x1 - low.house.x0 + deep(low.house) > 5
-  const [up, down] = stairs ? ['stairs_up', 'stairs_down'] : way === 'spiral' ? ['spiral_stairs', 'spiral_stairs'] : ['ladder', 'ladder']
-  const search = (type: string) => {
-    for (const rot of type === 'stairs_up' ? [0, 90, 180, 270] : [0]) for (const room of low.rooms) for (const [x, y] of room.id === OUTSIDE ? [] : room.squares) {
-      const [w, h] = sizeOf(type, rot), over = high.roomAt(x, y); if (over <= OUTSIDE || !low.fits(room, x, y, w, h) || !high.fits(high.rooms[over], x, y, w, h)) continue
+const FLIGHTS = { stairs: ['stairs_up', 'stairs_down'], spiral: ['spiral_stairs', 'spiral_stairs'], ladder: ['ladder', 'ladder'] }
+interface Spot { x: number; y: number; rot: number; types: string[]; score: number }
+/** The places for a stair between two floors, the best one first. It stands in rooms that everybody may enter, on both floors, and not where people would have to cross it to walk on.
+ *  Then it is beside a wall, with a step free at both ends, above all at the top, where a landing is narrow. Where a floor has no such place for a stair, a ladder is better than a stair that comes up in a bedroom. */
+function waysUp(low: Plan, high: Plan, way: KindSpec['way'], q: Stream): Spot[] {
+  const found: Spot[] = [], open = [low, high].map((p) => p.rooms.some((r) => PUBLIC.includes(r.role))), wide1 = low.house.x1 - low.house.x0 + deep(low.house) > 5
+  /** Whether what is left of the room still hangs together. In a large room it always does. */
+  const passes = (p: Plan, room: Room, x: number, y: number, w: number, h: number) => { if (room.squares.length > 120) return true; const at: number[] = []; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) at.push(p.at(i, j)); for (const k of at) p.blocked[k] = 1; const yes = p.whole(room); for (const k of at) p.blocked[k] = 0; return yes }
+  for (const kind of way === 'stairs' ? wide1 ? ['stairs', 'ladder'] as const : ['ladder'] as const : [way]) {
+    const types = FLIGHTS[kind]
+    for (const rot of kind === 'stairs' ? [0, 90, 180, 270] : [0]) for (const room of low.rooms) for (const [x, y] of room.id === OUTSIDE ? [] : room.squares) {
+      const [w, h] = sizeOf(types[0], rot), over = high.roomAt(x, y); if (over <= OUTSIDE || !low.fits(room, x, y, w, h) || !high.fits(high.rooms[over], x, y, w, h)) continue
       const [dx, dy] = STEP[({ 0: 'n', 90: 'e', 180: 's', 270: 'w' } as Record<number, Side>)[rot]], beyond: [number, number] = [dx > 0 ? x + w : x + dx, dy > 0 ? y + h : y + dy], before: [number, number] = [dx > 0 ? x - 1 : dx < 0 ? x + w : x, dy > 0 ? y - 1 : dy < 0 ? y + h : y]
-      const c = room.box; let score = q() + .4 * (Math.abs(x + (w - 1) / 2 - (c.x0 + c.x1) / 2) + Math.abs(y + (h - 1) / 2 - (c.y0 + c.y1) / 2)) + (PUBLIC.includes(room.role) ? 8 : 0) + (PUBLIC.includes(high.rooms[over].role) ? 8 : 0)
+      const c = room.box; let score = q() + .4 * (Math.abs(x + (w - 1) / 2 - (c.x0 + c.x1) / 2) + Math.abs(y + (h - 1) / 2 - (c.y0 + c.y1) / 2))
+      score += 80 * [room, high.rooms[over]].filter((r, i) => !open[i] || PUBLIC.includes(r.role)).length + (kind === 'ladder' && way === 'stairs' ? 0 : 40)
+      if (passes(low, room, x, y, w, h) && passes(high, high.rooms[over], x, y, w, h)) score += 20
       for (const [p, id, n] of [[low, room.id, 1.2], [high, over, .6]] as [Plan, number, number][]) for (const s of SIDES) { const [ax, ay] = STEP[s], i = ax > 0 ? x + w : x + ax, j = ay > 0 ? y + h : y + ay; if (p.roomAt(i, j) !== id && (w > 1 || h > 1 ? (w > 1 ? !!ay : !!ax) : true)) score += n }
-      if (w > 1 || h > 1) { if (low.roomAt(...before) === room.id && low.free(...before)) score += 3; if (high.roomAt(...beyond) === over && high.free(...beyond)) score += 3 }
-      found.push({ x, y, rot, score })
+      if (w > 1 || h > 1) { if (low.roomAt(...before) === room.id && low.free(...before)) score += 3; if (high.roomAt(...beyond) === over && high.free(...beyond)) score += 6 }
+      found.push({ x, y, rot, types, score })
     }
   }
-  search(up); let types = [up, down]
-  if (!found.length) { types = ['ladder', 'ladder']; search('ladder') }
-  const best = found.sort((a, b) => b.score - a.score)[0]; if (!best) return
-  const a = low.addStair(types[0], best.x, best.y, best.rot), b = high.addStair(types[1], best.x, best.y, best.rot); a.to = b; b.to = a
-  // the squares round a stair stay clear, as those at a door do
-  for (const p of [low, high]) for (const s of SIDES) { const x = STEP[s][0] > 0 ? best.x + a.w : best.x + STEP[s][0], y = STEP[s][1] > 0 ? best.y + a.h : best.y + STEP[s][1], along = a.w > 1 ? !!STEP[s][0] : !!STEP[s][1]; if (along && p.roomAt(x, y) === p.roomAt(best.x, best.y) && p.free(x, y)) p.keep(x, y) }
+  return found.sort((a, b) => b.score - a.score)
+}
+/** Makes the floor above and links it with a stair, in the same place on both. The stair comes before the doors of that floor, so that a short landing has room for both. */
+function climb(low: Plan, raise: () => Plan, doors: (p: Plan) => void, way: KindSpec['way'], q: Stream): Plan {
+  for (const s of waysUp(low, raise(), way, q).slice(0, 24)) {
+    const high = raise(), b = high.addStair(s.types[1], s.x, s.y, s.rot); doors(high)
+    if (high.rooms.some((r) => r.squares.some(([x, y]) => high.stair(x, y) && high.kept[high.at(x, y)]))) continue      // a door that found no other place opens onto the stair
+    const a = low.addStair(s.types[0], s.x, s.y, s.rot); a.to = b; b.to = a
+    // the squares round a stair stay clear, as those at a door do
+    for (const p of [low, high]) for (const d of SIDES) { const x = STEP[d][0] > 0 ? s.x + a.w : s.x + STEP[d][0], y = STEP[d][1] > 0 ? s.y + a.h : s.y + STEP[d][1], along = a.w > 1 ? !!STEP[d][0] : !!STEP[d][1]; if (along && p.roomAt(x, y) === p.roomAt(s.x, s.y) && p.free(x, y)) p.keep(x, y) }
+    return high
+  }
+  const alone = raise(); doors(alone); return alone
 }
 
 // ---- doors and windows ---------------------------------------------------------------------------------------------------
@@ -117,15 +131,16 @@ export function buildingMap(b: Inside, name = ''): GridMap {
   const seed = `${b.kind}:${b.id}`, q = (what: string) => stream(`inside:${what}:${seed}`), w = W + 2 * AROUND, h = D + AROUND + FRONT, house: Box = { x0: AROUND, y0: AROUND, x1: AROUND + W - 1, y1: AROUND + D - 1 }
   const strip: Area = { role: 'yard', boxes: [{ x0: 0, y0: 0, x1: w - 1, y1: AROUND - 1 }, { x0: 0, y0: house.y1 + 1, x1: w - 1, y1: h - 1 }, { x0: 0, y0: AROUND, x1: AROUND - 1, y1: house.y1 }, { x0: house.x1 + 1, y0: AROUND, x1: w - 1, y1: house.y1 }] }
   const ground = spec.ground(house, q('rooms')), plans: Plan[] = [], open = (b.roof ?? BUILDINGS[b.kind].roof) === 'none'
-  for (let i = 0; i <= top; i++) {
+  const raise = (i: number) => {
     const p = createPlan(w, h, house), areas = i ? spec.above(house, ground, i, top, q('rooms' + i)) : ground
     if (b.kind === 'tower' && i === top && top >= 2 && open) areas.splice(0, areas.length, { role: 'lookout', boxes: [house] })
     p.addRoom(i ? { role: 'yard', boxes: [] } : strip, spec.yard.base); for (const a of areas) p.addRoom(a, i ? spec.upper : a.role === 'kitchen' ? 'tile' : spec.floor)
     if (!i) p.door(doorColumn(house), house.y1, 's', { type: 'door', variant: spec.door, state: spec.door === 'archway' ? 'open' : 'closed' })
-    for (const r of p.rooms.slice(1)) centrepiece(p, r); joinRooms(p, q('doors' + i)); plans.push(p)
-  }
+    for (const r of p.rooms.slice(1)) centrepiece(p, r); return p
+  }, doors = (i: number) => (p: Plan) => joinRooms(p, q('doors' + i))
+  plans.push(raise(0)); doors(0)(plans[0])
   backDoor(plans[0], ['kitchen', 'feed', 'store', 'backroom', 'vestry'], q('back'))
-  for (let i = 0; i < top; i++) climb(plans[i], plans[i + 1], spec.way, q('stairs' + i))
+  for (let i = 1; i <= top; i++) plans.push(climb(plans[i - 1], () => raise(i), doors(i), spec.way, q('stairs' + (i - 1))))
   plans.forEach((p, i) => {
     if (b.kind === 'ruin') ruin(p, q('ruin')); else p.rooms.slice(1).forEach((r, k) => furnish(p, r, q(`things${i}:${k}`)))
     if (!i) yard(p, spec, q('yard'))
