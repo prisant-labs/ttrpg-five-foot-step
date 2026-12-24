@@ -581,8 +581,8 @@ describe("routeStartupLink", () => {
     expect(linkKeys("#=x&a=1&a=2&b&c=")).toEqual(["a", "c"]);
     expect(routeStartupLink("#garbage", [MAP])).toEqual({ kind: "unclaimed", raw: "#garbage", keys: [] });
   });
-  it("never throws, and gives back the text it was given", () => {
-    fc.assert(fc.property(fc.string(), (s) => {
+  it("never throws, and gives back the text it was given", async () => {
+    await fc.assert(fc.property(fc.string(), (s) => {
       const r = routeStartupLink(s, [SHARE, MAP]);
       if (s === "" || s === "#") return r.kind === "none";
       return r.kind !== "none" && r.raw === s;

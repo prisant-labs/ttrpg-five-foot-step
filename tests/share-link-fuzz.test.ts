@@ -76,17 +76,17 @@ function checkResult(text: string) {
 }
 
 describe("share link fuzzing", () => {
-  it("never throws on arbitrary text, and anything it accepts is valid", () => {
-    fc.assert(fc.property(anyText(200), (text) => checkResult(text)));
+  it("never throws on arbitrary text, and anything it accepts is valid", async () => {
+    await fc.assert(fc.property(anyText(200), (text) => checkResult(text)));
   });
-  it("never throws on link-shaped text, and anything it accepts is valid", () => {
-    fc.assert(fc.property(linkLike, (text) => checkResult(text)), { numRuns: 3000 });
+  it("never throws on link-shaped text, and anything it accepts is valid", async () => {
+    await fc.assert(fc.property(linkLike, (text) => checkResult(text)), { numRuns: 3000 });
   });
-  it("never throws on a damaged valid link, and anything it accepts is valid", () => {
-    fc.assert(fc.property(mutated, (text) => checkResult(text)), { numRuns: 2000 });
+  it("never throws on a damaged valid link, and anything it accepts is valid", async () => {
+    await fc.assert(fc.property(mutated, (text) => checkResult(text)), { numRuns: 2000 });
   });
-  it("round trips every valid link, and refuses to write the ones it could not read back", () => {
-    fc.assert(fc.property(params, (p) => {
+  it("round trips every valid link, and refuses to write the ones it could not read back", async () => {
+    await fc.assert(fc.property(params, (p) => {
       const text = G.encodeLink(p);
       const writable = p.seed.length <= 64 && !hasLoneSurrogate(p.seed);
       expect(text !== null, `encodeLink returned ${text === null ? "null" : "a link"} for seed ${JSON.stringify(p.seed)}`).toBe(writable);
