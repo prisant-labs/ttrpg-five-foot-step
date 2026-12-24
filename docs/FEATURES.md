@@ -588,7 +588,7 @@ You can press L, O, P or Tab once the view has begun to load, and Esc at any tim
 
 **Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room behind a secret door still shows from above, with its floor, furniture and lights, as it does in the editor's Player copy. If the browser has too little room for a photo, use Export with the Player copy. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
 
-A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
+A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. An edit in another editor tab stops the photo too. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
 
 The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
 
