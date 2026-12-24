@@ -258,18 +258,18 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     /** Keeps the picture on the TV under a name, or compares two kept ones: how many pixels differ by more than 6 of 255. */
     const keep = (name) => G((name) => { const cv = document.getElementById('tv-map'); (window.__tv = window.__tv || {})[name] = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; }, name);
     const differ = (a, b) => G(([a, b]) => { const p = window.__tv[a], q = window.__tv[b]; if (p.length !== q.length) return -1; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) > 6 || Math.abs(p[i + 1] - q[i + 1]) > 6 || Math.abs(p[i + 2] - q[i + 2]) > 6) n++; return n; }, [a, b]);
-    /** Two rooms with every kind of secret, or the same level with each secret taken out by hand: the hidden things gone, the secret door a wall, no word the DM wrote. */
+    /** Two rooms with every kind of secret, small enough to be on the screen as a whole, or the same level with each secret taken out by hand: the hidden things gone, the secret door a wall, no word the DM wrote. */
     const secrets = (clean) => G((clean) => {
-      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: clean ? 'Map' : 'Hidden Vault 8313', width: 40, height: 30 }), L = map.levels[0]; L.name = clean ? 'One' : 'Ambush cellar';
-      for (let y = 2; y < 28; y++) for (let x = 2; x < 38; x++) L.cells[y][x] = M.makeCell('stone', clean ? '' : x % 9 === 4 && y % 5 === 2 ? 'Safe behind the wall 5561' : '');
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: clean ? 'Map' : 'Hidden Vault 8313', width: 22, height: 14 }), L = map.levels[0]; L.name = clean ? 'One' : 'Ambush cellar';
+      for (let y = 1; y < 13; y++) for (let x = 1; x < 21; x++) L.cells[y][x] = M.makeCell('stone', clean ? '' : x % 5 === 4 && y % 4 === 3 ? 'Safe behind the wall 5561' : '');
       const edge = (x, y, side, type) => M.setEdge(L, x, y, side, { x, y, side, type, state: null, variant: null });
-      for (let y = 2; y < 28; y++) edge(20, y, 'w', y % 6 === 3 && !clean ? 'secret' : 'wall');
-      if (!clean) edge(10, 2, 'n', 'secret'); // on the outline, where it would be the only drawn wall
+      for (let y = 1; y < 13; y++) edge(11, y, 'w', y % 6 === 3 && !clean ? 'secret' : 'wall');
+      if (!clean) edge(5, 1, 'n', 'secret'); // on the outline, where it would be the only drawn wall
       const put = (type, x, y, label) => { const o = M.makeObject(M.CATALOG_BY_ID[type] ? type : 'chest', x, y); o.typeId = type; o.props.label = label; L.objects.push(o); };
-      if (!clean) M.CATALOG.filter((e) => e.dmOnly).forEach((e, i) => put(e.typeId, 3 + (i % 8) * 2, 4 + Math.floor(i / 8) * 3, 'Hidden ' + e.name));
-      if (!clean) put('lurker_from_a_newer_save', 16, 20, 'Lurker 9044');
-      put('chest', 12, 14, clean ? '' : 'Hoard 6612'); put('brazier', 24, 8, clean ? '' : 'Vault light');
-      if (clean !== 'without creatures') { put('goblin', 8, 12, 'Goblin 1'); put('goblin', 24, 14, clean ? 'Goblin 2' : 'Vault combination 4729'); put('ogre', 28, 18, clean ? 'Ogre 1' : 'Ambush 4730'); }
+      if (!clean) M.CATALOG.filter((e) => e.dmOnly).forEach((e, i) => put(e.typeId, 1 + (i % 5) * 2, 2 + Math.floor(i / 5) * 2, 'Hidden ' + e.name));
+      if (!clean) put('lurker_from_a_newer_save', 14, 11, 'Lurker 9044');
+      put('chest', 3, 11, clean ? '' : 'Hoard 6612'); put('brazier', 16, 3, clean ? '' : 'Vault light');
+      if (clean !== 'without creatures') { put('goblin', 6, 9, 'Goblin 1'); put('goblin', 13, 6, clean ? 'Goblin 2' : 'Vault combination 4729'); put('ogre', 17, 8, clean ? 'Ogre 1' : 'Ambush 4730'); }
       if (!clean) { Editor.setMap(map); Editor.addLevel(); Editor.setLevel(0); map.levels[1].name = 'Lower Vault'; } else Editor.setMap(map);
     }, clean);
     /** A picture with no secret looks the same as the clean one, and nothing on the screen or in TV mode's part of the page says a secret word. */
@@ -316,6 +316,18 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     await forget(); await G(() => { const b = document.getElementById('tv-creatures'); b.click(); b.click(); }); await frames();
     check('no word at all is drawn while Creatures is off', !(await page.isChecked('#tv-creatures')) && (await words()).length === 0, await words());
     await keep('secret');
+    // Each secret is on the screen: the same place in the DM's picture of the level, drawn here beside it, looks different. Without this the comparison below could miss one.
+    const seen = await G(() => {
+      const { Editor, Render2D, Model: M } = Gridwalk, s = Editor.state, L = Editor.level(), b = document.getElementById('tvMode').dataset, z = +b.square, ox = +b.originX, oy = +b.originY, cv = document.getElementById('tv-map');
+      const dm = document.createElement('canvas'); dm.width = cv.width; dm.height = cv.height; const c = dm.getContext('2d');
+      Render2D.drawTile(c, { map: s.map, level: L, pxPerCell: z, originX: ox, originY: oy, dpr: Math.min(devicePixelRatio, z / 24), styleId: s.styleId, showGrid: s.showGrid, showLight: s.showLight, overlay: {} }, { x: 0, y: 0, w: dm.width, h: dm.height }, false);
+      const places = L.objects.filter((o) => !M.CATALOG_BY_ID[o.typeId] || M.CATALOG_BY_ID[o.typeId].dmOnly).map((o) => [o.typeId, o.x, o.y]);
+      for (const e of L.edges) if (e.type === 'secret') places.push(['secret door ' + e.x + ',' + e.y, e.side === 'w' ? e.x - 0.5 : e.x, e.side === 'n' ? e.y - 0.5 : e.y]);
+      L.cells.forEach((row, y) => row.forEach((q, x) => { if (q && q.note) places.push(['note ' + x + ',' + y, x, y]); }));
+      const shows = ([, x, y]) => { const X = Math.round(ox + x * z), Y = Math.round(oy + y * z), n = Math.round(z); if (X < 0 || Y < 0 || X + n > cv.width || Y + n > cv.height) return false; const p = cv.getContext('2d').getImageData(X, Y, n, n).data, q = c.getImageData(X, Y, n, n).data; let d = 0; for (let i = 0; i < p.length; i++) if (Math.abs(p[i] - q[i]) > 12) d++; return d > 30; };
+      return { kinds: places.length, dmOnly: M.CATALOG.filter((e) => e.dmOnly).length, unseen: places.filter((q) => !shows(q)).map((q) => q[0]) };
+    });
+    check('every secret is on the screen, and the DM copy would show it there (' + seen.kinds + ' places)', seen.unseen.length === 0 && seen.kinds >= seen.dmOnly + 1 + 3 + 4, seen);
     await page.click('#tv-creatures'); await frames(); await keep('secret, creatures');
     const said = [...new Set(await words())];
     check('Creatures shows their kinds and numbers, also for those the DM named', creatureWords(said) === '1,2,Goblin 1,Goblin 2,Ogre 1' && !said.some((w) => SECRET.test(w)), said);
