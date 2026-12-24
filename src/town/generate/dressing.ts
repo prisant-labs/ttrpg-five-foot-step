@@ -102,6 +102,19 @@ export function layFarmyard(seed: string, land: Land, ground: Ground, plots: Plo
 /** Does any of a building lie in an area? */
 const touches = (b: Sized, area: Point[]) => { if (area.some(([x, y]) => inRect(b, x, y, 1))) return true; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 6; j++) if (inPoly(area, ...toWorld(b, (i / 8 - .5) * (b.length + 1), (j / 6 - .5) * (b.depth + 1)))) return true; return false }
 
+/** A lane goes somewhere. Where one ends at no house, no field and no other road, it gets what people go there for: cut wood at the edge of a wood, and hay, hives, a fold or a shrine elsewhere. */
+function laneEnds(seed: string, land: Land, ground: Ground, streets: Streets, net: RoadNet, plots: Plots, farmland: Farmland, out: Dressing, put: (kind: string, x: number, y: number, angle?: number, scale?: number) => void) {
+  const [W, H] = land.size, lines = streets.ways.map((w) => ({ w, line: net.byId.get(w.road.id)!.line })), fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []), squares = [streets.middle, streets.quay].filter((o) => o !== null)
+  for (const { w, line } of lines) if (w.role === 'farm' || w.role === 'street' || w.role === 'mill') for (const run of [line, line.slice().reverse()]) {
+    const [x, y] = run[0], back = pointAt(run, 12); if (x < 14 || y < 14 || x > W - 14 || y > H - 14) continue
+    if (lines.some((o) => o.w !== w && nearest(o.line, x, y).d < o.w.hw + 4) || squares.some((s) => inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 12) || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < 45 + o.b.length / 2) || fields.some((f) => inPoly(f, x, y) || nearest(f, x, y).d < 25)) continue
+    const q = stream(`${seed}/lane end/${w.road.id}`), l = hypot(x - back.x, y - back.y) || 1, a: Point = [(x - back.x) / l, (y - back.y) / l], angle = deg(atan2(a[1], a[0])), at = (s: number, t: number): Point => [x + a[0] * s - a[1] * t, y + a[1] * s + a[0] * t]
+    const wooded = [[24, 0], [38, 0], [20, 22], [20, -22], [0, 30], [0, -30]].some(([s, t]) => (ground.at(...at(s, t)) & WOOD) !== 0)
+    const things: string[] = wooded ? ['woodpile', 'log', 'chopping-block', 'stump', 'stump'] : q.pick([['haystack', 'haystack', 'handcart'], ['beehives', 'beehives', 'bench'], ['sheepfold', 'trough'], ['shrine', 'bench']])
+    for (const kind of things) { const k = OBJECTS[kind], r = Math.max(k.length, k.depth) / 2; for (let i = 0; i < 24; i++) { const [px, py] = at(q.range(-6, r + 14), q.range(-1, 1) * (r + 12)); if (px > 10 && py > 10 && px < W - 10 && py < H - 10 && ground.free(px, py, r + .5, ANY & ~(ROAD | WOOD)) && land.dry(px, py, 8) && sample(net.grid!, px, py) > r * .8 + 1) { put(kind, px, py, angle + 90 + q.range(-12, 12)); break } } }
+  }
+}
+
 /** The middle of the town, the roadside, and the single trees. */
 export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, streets: Streets, net: RoadNet, plots: Plots, farmland: Farmland, wall: TownWall | null, out: Dressing) {
   // each part has a stream of its own, so that more fields and more lanes leave the middle of the town as it was
@@ -124,6 +137,13 @@ export function dress(seed: string, c: TownChoices, land: Land, ground: Ground, 
     for (const [kind, r, chance] of [['well', 4, land.pond ? .4 : 1], ['bench', 4, .7], ['notice-board', 4, .5], ['stocks', 4, .25], ['bench', 4, .4]] as [string, number, number][]) if (q() < chance) { const p = spot(r); if (p) put(kind, ...p, q.range(-90, 90)) }
     for (let i = 0, n = pick(2, 4, 5); i < n; i++) { const p = spot(8); if (p) put(land.pond && land.pond.r < 90 && hypot(p[0] - land.pond.x, p[1] - land.pond.y) < land.pond.r * 1.5 ? 'willow' : 'oak', ...p, 0, round1(q.range(.7, 1.15))) }
   } else for (let i = 0; i < 60; i++) { const x = C[0] + q.range(-60, 60), y = C[1] + q.range(-60, 60); if (free(x, y, 5)) { put('well', x, y); break } }
+
+  // nobody lives far from water that is fit to drink. Where the middle got no well and no fountain, a well stands at the nearest free spot
+  if (!out.objects.some((o) => o.kind === 'well' || o.kind === 'fountain')) {
+    const p = stream(seed + '/dressing/well'), [hx, hy] = m ? polyCentroid(m.ring) : C, turn = p() * 6
+    dig: for (let r = 0; r < streets.radius; r += 5) for (let k = 0, n = 1 + Math.floor(r / 3); k < n; k++) { const t = turn + k / n * Math.PI * 2, x = hx + cos(t) * r, y = hy + sin(t) * r; if (free(x, y, 5, OPEN) && roadAt(x, y) > 5 && land.dry(x, y, 12)) { put('well', x, y); break dig } }
+  }
+  laneEnds(seed, land, ground, streets, net, plots, farmland, out, put)
 
   q = stream(seed + '/dressing/roads'); const early = streets.ways.filter((w) => !w.late)
   // beside the roads: lamps where the houses stand close, a signpost where a road leaves, a stone to count the miles by

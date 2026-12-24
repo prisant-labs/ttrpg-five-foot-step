@@ -122,6 +122,20 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
     expect(new Set(plans).size, plans.join(", ")).toBe(3);
   });
 
+  it("has a house, a field, another road or something to see at the end of every lane", () => {
+    const seen = new Set(["woodpile", "log", "haystack", "beehives", "sheepfold", "shrine", "stone-circle", "watchtower", "standing-stone", "crane"]), bare: string[] = []; let ends = 0;
+    for (const { town } of towns) {
+      const [W, H] = town.size, scene = buildScene(town), by = (ring: [number, number][], x: number, y: number) => nearest(ring.concat([ring[0]]), x, y).d;
+      for (const r of scene.roads.roads) for (const [x, y] of [r.line[0], r.line.at(-1)!]) {
+        if (x < 14 || y < 14 || x > W - 14 || y > H - 14 || scene.roads.roads.some((o) => o !== r && nearest(o.line, x, y).d < o.hw + 3)) continue;
+        ends++;
+        if (!town.buildings.some((b) => Math.hypot(b.x - x, b.y - y) < 45 + b.length / 2) && !town.objects.some((o) => seen.has(o.kind) && Math.hypot(o.x - x, o.y - y) < 45) && !scene.fields.some((f) => by(f.area, x, y) < 30) && !scene.squares.some((f) => by(f.area, x, y) < 12)) bare.push(`${town.name}, ${r.id}`);
+      }
+    }
+    expect(ends).toBeGreaterThan(40);
+    expect(bare).toEqual([]);
+  });
+
   it("opens without a notice, and holds only kinds that the editor has", () => {
     for (const { town, choices } of towns) {
       expect(missing(town, choices)).toEqual([]);

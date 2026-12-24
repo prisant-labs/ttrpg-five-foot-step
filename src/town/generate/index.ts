@@ -138,15 +138,17 @@ function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [
     if (e[0] < 12 || e[1] < 12 || e[0] > W - 12 || e[1] > H - 12) continue
     let s = 0; for (; s < long; s += 5) {
       const { x, y } = pointAt(line, s); if (others.some((o) => nearest(o.line, x, y).d < o.hw + w.hw + 3) || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < o.b.length / 2 + 36)) break
-      if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 30; break }
+      if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 14; break }
     }
-    const cut = s - 8; if (cut < 16 || long - cut < 45) continue
-    // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
-    const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
-    const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
-    const last = nearest(line, ...course[course.length - 1]).s, own = back ? w.road.line.slice().reverse() : w.road.line, kept = course.concat(own.filter((p, i) => i === own.length - 1 || nearest(line, ...p).s > last + 8))
-    const now = roundLine(kept, 4); if (now.some((p) => nearest(line, ...p).d > 1.4)) continue
-    w.road = { ...w.road, line: back ? kept.reverse() : kept }; w.line = back ? now.reverse() : now; any = true
+    // where the lane cannot end just there, it ends a little further out
+    for (let cut = Math.min(s - 8, long - 45); cut >= 16; cut -= 9) {
+      // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
+      const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
+      const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
+      const last = nearest(line, ...course[course.length - 1]).s, own = back ? w.road.line.slice().reverse() : w.road.line, kept = course.concat(own.filter((p, i) => i === own.length - 1 || nearest(line, ...p).s > last + 8))
+      const now = roundLine(kept, 4); if (now.some((p) => nearest(line, ...p).d > 1.4)) continue
+      w.road = { ...w.road, line: back ? kept.reverse() : kept }; w.line = back ? now.reverse() : now; any = true; break
+    }
   }
   return any
 }
