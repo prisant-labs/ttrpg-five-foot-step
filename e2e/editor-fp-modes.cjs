@@ -128,11 +128,12 @@ const E2E = require('./browser.cjs');
   const sea = await G(() => {
     const { Model, Editor, Raycaster } = Gridwalk, map = Editor.state.map, dungeon = Model.SETTING_BY_ID.dungeon;
     const heard = () => Model.SETTINGS.map((s) => { map.settingId = s.settingId; const v = Raycaster.debug().ambience.beds.sea; return v ? s.settingId + ':' + v : ''; }).filter(Boolean).join();
+    const listed = Model.SETTINGS.filter((s) => s.ambience && s.ambience.includes('sea')).map((s) => s.settingId + ':0.5').join();
     const shipped = heard(); dungeon.ambience = ['sea']; const withRow = heard(); delete dungeon.ambience; map.settingId = 'dungeon';
-    return { shipped, withRow };
+    return { listed, shipped, withRow };
   });
-  check('in a closed dry room, only Coast and Pirate cove have the sea', sea.shipped === 'coast:0.5,cove:0.5', sea.shipped);
-  check('a setting whose data lists the sea gets it too', sea.withRow === 'dungeon:0.5,coast:0.5,cove:0.5', sea.withRow);
+  check('in a closed dry room, the sea plays on the settings whose data lists it and no other', sea.shipped === sea.listed && /coast:0.5/.test(sea.listed) && /cove:0.5/.test(sea.listed), sea);
+  check('a setting given the sea in its data gets it too', sea.withRow === 'dungeon:0.5,' + sea.shipped, sea.withRow);
   await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   await page.click('#btnPrefs');
   const volOff = await page.isDisabled('#help-ambience-volume');

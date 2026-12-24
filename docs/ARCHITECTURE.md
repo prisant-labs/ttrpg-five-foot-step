@@ -186,15 +186,15 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `index.html` | 803 | 72,967 | None | The page's HTML and CSS, and the one script tag. |
 | `src/core/model.ts` (was `01-model.js`) | 623 | 41,908 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
-| `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,005 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
+| `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,043 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 354 | 28,755 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,858, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 6, 49 | 10,019, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,048 | 67,511 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,668 | 245,287 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,393 | 116,420 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,393 | 116,454 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 493 | 45,564 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |

@@ -3,9 +3,13 @@
 import { expect, it } from "vitest";
 import { SETTINGS } from "../src/core";
 import { sectionSource } from "./helpers/section-source";
+import base from "./content/base.json";
 
-it("gives the sea to Coast and Pirate cove, the two settings that had it before the data field, and to no other", () => {
-  expect(SETTINGS.filter((s) => s.ambience?.includes("sea")).map((s) => s.settingId)).toEqual(["coast", "cove"]);
+// The 42 settings of the day the list left the raycaster. A later setting is free to carry the field, so none is pinned here.
+const THEN = base.settings.concat(["lair", "manor", "cove", "sky_island", "giants_hall", "fey_glade", "prison", "lighthouse", "sunken"]);
+
+it("of the settings that existed then, gives the sea to Coast and Pirate cove and to no other", () => {
+  expect(SETTINGS.filter((s) => THEN.includes(s.settingId) && s.ambience?.includes("sea")).map((s) => s.settingId)).toEqual(["coast", "cove"]);
 });
 
 it("chooses the sound beds without naming any setting", () => {
