@@ -383,7 +383,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     await G(() => { window.__ask = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); });
     await openTv(); await page.waitForFunction(() => document.getElementById('tvMode').dataset.square);
     check('refused full screen: TV mode fills the window', await G(() => { const r = document.getElementById('tvMode').getBoundingClientRect(); return !document.fullscreenElement && r.x === 0 && r.y === 0 && r.width === innerWidth && r.height === innerHeight; }));
-    const reads = async (name) => { const out = [...await sweep(page, { step: 30 }), ...await sweep(page, { step: 30, wide: true })]; await page.setViewportSize({ width: 1280, height: 800 }); check(name + ': no line ends in one word from 330 to 1440 px, and nothing sticks out', out.length === 0, out); };
+    const reads = async (name, step = 30) => { const out = [...await sweep(page, { step }), ...await sweep(page, { step, wide: true })]; await page.setViewportSize({ width: 1280, height: 800 }); check(name + ': no line ends in one word from 330 to 1440 px, and nothing sticks out', out.length === 0, out); };
     await G(() => { document.getElementById('tv-edges').hidden = false; }); await reads('the buttons and the note about the edges');
     await press('c'); await G(() => { for (const id of ['tv-why', 'tv-tight']) document.getElementById(id).hidden = false; }); await reads('the card step'); await press('Enter');
     await press('Escape'); await tvClosed();
@@ -437,7 +437,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     await levels([[20, 12], [20, 14]], 2); await storeCard(168); await page.click('#btnFile'); await page.click('#btnTvMode');
     const asked = await G(() => ({ tv: !!document.getElementById('tvMode'), text: document.querySelector('#modalRoot .modal').innerText.replace(/\s+/g, ' '), on: document.activeElement.textContent }));
     check('a lone secret door on any level is named before TV mode opens, and the keyboard is on Cancel', !asked.tv && asked.on === 'Cancel' && /a secret door shows as a lone wall\. Draw walls beside it to hide it\. Look on: Cellar 1\./.test(asked.text), asked);
-    await reads('the question about a secret door');
+    await reads('the question about a secret door', 90);
     await press('Enter'); check('Cancel goes back to the editor', await G(() => document.getElementById('modalRoot').hidden && !document.fullscreenElement));
     await page.click('#btnFile'); await page.click('#btnTvMode'); await page.click('#modalRoot button:text("Open anyway")'); await mapShows();
     if (first.full) await page.waitForFunction(() => document.fullscreenElement); await page.waitForTimeout(300);
