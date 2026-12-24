@@ -306,6 +306,8 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       }
       if (g !== 'block' && z > 16) all.forEach((n, i) => all.forEach((m, j) => { if (j > i && (n.w + m.w) / 2 > Math.abs(n.x - m.x) && (n.h + m.h) / 2 > Math.abs(n.y - m.y)) out.touch.push(what); }));
     }
+    // a picture file ends where the level does: a name that moves a line further away must not be cut there
+    out.cut = []; for (const id of ['bandit', 'hobgoblin']) for (const styleId of ['tactical', 'print']) for (const y of [1, 7]) { const [map, L] = group(id, [[4, y], [5, y], [6, y], [4, 4], [5, 4], [6, 4]].concat(y === 1 ? [[4, 2], [5, 2], [6, 2]] : [[4, 6], [5, 6], [6, 6]])), at = names(L, () => Render2D.renderToCanvas(map, L, 27, { styleId, showLight: false, wholeTokens: true })); for (const t in at) if (at[t].y - at[t].h / 2 < 0 || at[t].y + at[t].h / 2 > 9 * 27) out.cut.push([id, styleId, y, t].join(' ')); }
     // panning: a name keeps its place beside its creature when a neighbour leaves the view, also at a part of a pixel
     const [pm, pl] = group('hobgoblin', [[2, 3], [4, 3], [6, 3], [8, 3]]), cv = document.createElement('canvas'), pc = cv.getContext('2d'); cv.width = 400; cv.height = 250;
     out.pan = [0, -40.3, -83.7, -140.1, -190.6].map((ox) => { const at = names(pl, () => Render2D.drawOverlay(pc, 400, 250, { map: pm, level: pl, pxPerCell: 27, originX: ox, originY: 0, dpr: 1, styleId: 'tactical', overlay: {} })); return Object.fromEntries(Object.entries(at).map(([t, n]) => [t, [+(n.x - ox).toFixed(2), +n.y.toFixed(2)].join()])); });
@@ -318,6 +320,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
 
   check('in groups of 3 to 9 creatures at 16, 27 and 40 px a square, no name lies on another creature or beyond one (' + apart.named + ' names)', apart.named === 468 && apart.wrong.length === 0, [apart.named, apart.wrong]);
   check('in rows, two rows and a column of up to five creatures at 27 and 40 px a square, no two names touch', apart.touch.length === 0, apart.touch);
+  check('in a picture file no name is cut by the top or bottom edge, also when its creature stands one square in', apart.cut.length === 0, apart.cut);
   check('a name keeps its place when the map is panned and its neighbours leave the view', Object.keys(apart.pan[4]).length === 1 && apart.pan.every((v) => Object.keys(v).every((t) => v[t] === apart.pan[0][t])), apart.pan);
 
   // ---- 10. Raycaster.drawSprite into a canvas of a set size

@@ -2478,6 +2478,7 @@ const Render2D: Render2DSelf = (() => {
           for (const q of names) if (meet(wide, q)) score += 10;
           for (const q of things) if (meet(span, q)) score += !q.cr ? (far ? 10 : 1) : px > q.x && px < q.x + q.w && (far || (py > q.y && py < q.y + q.h)) ? 100 : 10;
           if (within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1)) score += 1000;
+          else if (far && file && (b.y < file.y0 || b.y + b.h > file.y1)) score += 1000; // a picture file ends there, also for a creature one square in
           if (score < bestScore) { best = b; bestScore = score; }
         });
         if (inFile) best = { x: clamp(best.x, inFile.x0, Math.max(inFile.x0, inFile.x1 - tw)), y: clamp(best.y, inFile.y0, Math.max(inFile.y0, inFile.y1 - th)), w: tw, h: th }; // for a level so small that no spot fits
