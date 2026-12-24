@@ -216,6 +216,8 @@ The Select tool can select objects, one wall or door, or one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
 - **Delete:** Delete or Backspace.
 
+While the mouse button is down in a Brush stroke or rectangle, in a Room rectangle, or while you move, turn or resize an object, these keys wait: R, Delete, Backspace, the arrow keys, Ctrl+D, Ctrl+X and Ctrl+V. Press them after you let go.
+
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
 
 Pasting the text of a whole saved map offers to load it instead.

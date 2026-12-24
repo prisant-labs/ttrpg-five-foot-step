@@ -862,6 +862,32 @@ function watchSlot(key) {
       }
     });
 
+    add('27. Command keys during a drag', async () => {
+      const page = await dragTab(), wrong = [];
+      for (const key of ['r', 'ArrowDown', 'ArrowLeft', 'Delete', 'Backspace', 'Control+d', 'Control+x', 'Control+v']) {
+        await bare(page, [['table', 3, 2]]); await page.keyboard.press('Control+c');
+        await hold(page, 3, 2, 8, 2); await page.keyboard.press(key); if (key === 'Control+v') await pause(150); // the key's own paste waits 60 ms
+        await on(page, 12, 6); await page.mouse.up(); const dropped = await state(page);
+        await page.keyboard.press('Control+z'); const undone = await state(page);
+        if (dropped !== '280 floor [table 12,6 2x1 r0] undo 1 redo 0' || undone !== '280 floor [table 3,2 2x1 r0] undo 0 redo 1') wrong.push([key, dropped, undone]);
+      }
+      report('27. While an object is carried, no command key records a step: one Move, and one Undo takes it back', !wrong.length, wrong);
+      await bare(page, [['goblin', 1, 12]], false); await page.keyboard.press('Control+c'); await tool(page, 'brush');
+      await hold(page, 2, 2, 6, 2); await page.keyboard.press('Control+v'); await pause(150); await on(page, 12, 2); await page.mouse.up();
+      report('27. Ctrl+V in a Brush stroke pastes nothing, and the stroke stays one step', (await state(page)) === '11 floor [goblin 1,12 1x1 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.down('Shift'); await hold(page, 2, 5, 6, 6); await page.keyboard.press('Control+v'); await pause(150); await page.mouse.up(); await page.keyboard.up('Shift');
+      report('27. The same for a Brush rectangle', (await state(page)) === '21 floor [goblin 1,12 1x1 r0] undo 2 redo 0', await state(page));
+      // a paste that does not come from the key, as from the browser's own menu
+      await hold(page, 2, 9, 6, 9); await ev(page, () => window.dispatchEvent(new Event('paste', { cancelable: true }))); await page.mouse.up();
+      report('27. A paste from the browser itself waits too', (await state(page)) === '26 floor [goblin 1,12 1x1 r0] undo 3 redo 0', await state(page));
+      await bare(page, [['table', 5, 5]]);
+      const corner = await ev(page, () => { const v = Gridwalk.Editor.state.view, b = document.getElementById('cv').getBoundingClientRect(); return [b.left + v.ox + 7 * v.zoom + 4, b.top + v.oy + 6 * v.zoom + 4]; });
+      await page.mouse.move(corner[0], corner[1]); await page.mouse.down(); await on(page, 7, 6); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await page.mouse.up();
+      report('27. R and Delete wait while an object is resized', (await state(page)) === '280 floor [table 5,5 3x2 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.press('r'); await page.keyboard.press('Delete');
+      report('27. After the button is let go the keys work again', (await state(page)) === '280 floor [] undo 3 redo 0', await state(page));
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

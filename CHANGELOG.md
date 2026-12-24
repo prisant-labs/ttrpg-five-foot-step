@@ -116,6 +116,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If you edited a map file by hand and marked an archway as closed, torchlight in Bird's-eye now shines through it, as you can walk through it (#184).
 - Pressing Ctrl+Z with the mouse button still down, in the middle of a brush stroke or while you carry an object, now only calls off that stroke or that move. Before, it also undid the step you had finished before it, and Redo could not bring the stroke back. Ctrl+Y at such a moment also only calls the drag off.
 - A twitch of the mouse on a resize or turn handle no longer changes the object. Before, one pixel of movement made a creature one square wider and taller, or turned a turned table back. A drag from a handle now starts after 4 pixels.
+- While the mouse button is down in a brush stroke or a rectangle, or while you carry, turn or resize an object, the keys R, Delete, Backspace, the arrows, Ctrl+D, Ctrl+X and Ctrl+V now do nothing. Before, Undo could leave a carried object on a square it had only passed, and Ctrl+V in the middle of a stroke split the stroke into many Undo steps.
 
 ### For developers
 
