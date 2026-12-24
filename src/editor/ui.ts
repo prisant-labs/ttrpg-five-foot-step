@@ -2073,7 +2073,7 @@ const UI: UISelf = (() => {
     menuItem("btnPrintMap", () => openPrintDialog({ h, openModal, closeModal, toast, io: IO, namedPick, map: S().map, level: Editor.level(), showGrid: S().showGrid, showLight: S().showLight }));
     menuItem("btnTvMode", () => {
       const st = S(), v = st.view, cv = $("cv");
-      openTvMode({ h, openModal, closeModal, takeKeys: (keys) => { tvKeys = keys; }, fullScreen: platform.fullScreen, scale: { get: () => store.get("tvScale"), set: (s) => store.set("tvScale", s) }, named: namedPref(),
+      openTvMode({ h, openModal, closeModal, confirmBox, takeKeys: (keys) => { tvKeys = keys; }, fullScreen: platform.fullScreen, scale: { get: () => store.get("tvScale"), set: (s) => store.set("tvScale", s) }, named: namedPref(),
         map: st.map, levelIndex: st.levelIndex, at: { x: (cv.clientWidth / 2 - v.ox) / v.zoom, y: (cv.clientHeight / 2 - v.oy) / v.zoom }, styleId: st.styleId, showGrid: st.showGrid, showLight: st.showLight });
     });
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.

@@ -385,7 +385,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     check('refused full screen: TV mode fills the window', await G(() => { const r = document.getElementById('tvMode').getBoundingClientRect(); return !document.fullscreenElement && r.x === 0 && r.y === 0 && r.width === innerWidth && r.height === innerHeight; }));
     const reads = async (name) => { const out = [...await sweep(page, { step: 30 }), ...await sweep(page, { step: 30, wide: true })]; await page.setViewportSize({ width: 1280, height: 800 }); check(name + ': no line ends in one word from 330 to 1440 px, and nothing sticks out', out.length === 0, out); };
     await G(() => { document.getElementById('tv-edges').hidden = false; }); await reads('the buttons and the note about the edges');
-    await press('c'); await G(() => { document.getElementById('tv-why').hidden = false; }); await reads('the card step'); await press('Enter');
+    await press('c'); await G(() => { for (const id of ['tv-why', 'tv-tight']) document.getElementById(id).hidden = false; }); await reads('the card step'); await press('Enter');
     await press('Escape'); await tvClosed();
 
     // where the map is on the screen: a visit to a smaller level, and a window that grows after the first picture, as full screen does (full screen is still refused here)
@@ -409,7 +409,22 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     check('a level that fits is in the middle after the window has grown', Math.abs(grown.x - (640 - 10 * grown.square)) <= 1 && Math.abs(grown.y - (400 - 6 * grown.square)) <= 1, grown);
     await press('ArrowRight'); await page.setViewportSize({ width: 1180, height: 800 }); await page.waitForTimeout(250); const held = await tv();
     check('a map that the DM has moved keeps its middle', Math.abs(middle(held, 1180) - 11) < 0.05, held);
-    await page.setViewportSize({ width: 1280, height: 800 }); await press('Escape'); await tvClosed();
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // the card step: Enter after a mouse press on +, a window narrower than the card, and a browser that keeps nothing
+    await press('c'); await page.click('#tv-more'); await page.click('#tv-more'); const twice = await size(); await press('Enter');
+    check('after two clicks on Larger, Enter means it matches', !(await tv()).card && Math.abs(twice.w - 170) < 0.1 && Math.abs((await stored()) - twice.w) < 0.1, [twice, await stored()]);
+    await press('c'); await page.focus('#tv-more'); await press('Enter');
+    check('with the keyboard on Larger, Enter presses it', (await tv()).card && Math.abs((await size()).w - 171) < 0.1, await size());
+    await press('Escape'); await tvClosed(); await storeCard(400); await openTv(); await mapShows(); await page.setViewportSize({ width: 360, height: 800 }); await press('c', 'Enter', '+');
+    const narrow = await size();
+    check('a window narrower than the card says so, and does not take the smaller outline for a match', (await tv()).card && Math.abs(narrow.w - 328) < 0.1 && (await stored()) === 400 && await page.isVisible('#tv-tight') && await page.isDisabled('#tv-done'), [narrow, await stored()]);
+    await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(150); const again = await size(), noted = await page.isVisible('#tv-tight'); await press('Enter');
+    check('in a wider window the outline has its old size, and Enter keeps it', Math.abs(again.w - 400) < 0.1 && !noted && !(await tv()).card && (await stored()) === 400, [again, noted, await stored()]);
+    await G(() => { const s = Storage.prototype; window.__storage = [s.getItem, s.setItem]; s.getItem = s.setItem = () => { throw new Error('blocked'); }; });
+    await press('c', '-', 'Enter', 'Escape'); await tvClosed(); await openTv(); await mapShows(); const blocked = await tv();
+    check('with storage blocked, the match holds until the page is closed', !blocked.card && Math.abs(blocked.square - (399 * 25.4 / 85.6) * (await G(() => devicePixelRatio))) < 0.01, blocked);
+    await G(() => { [Storage.prototype.getItem, Storage.prototype.setItem] = window.__storage; }); await press('Escape'); await tvClosed();
 
     await G(() => { Element.prototype.requestFullscreen = window.__ask; localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
     await openTv(); const other = await size();
@@ -418,6 +433,18 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
       await press('Enter'); await page.waitForFunction(() => document.fullscreenElement); await G(() => document.exitFullscreen()); await tvClosed();
       check('when the browser ends full screen, TV mode closes', !(await tv()));
     } else { E2E.skip('the end of full screen', 'it was refused'); await press('Escape'); await tvClosed(); }
+    // a secret door that a Player copy cannot hide, on the level below: the editor asks first, and yes still counts as the click that a browser wants for full screen
+    await levels([[20, 12], [20, 14]], 2); await storeCard(168); await page.click('#btnFile'); await page.click('#btnTvMode');
+    const asked = await G(() => ({ tv: !!document.getElementById('tvMode'), text: document.querySelector('#modalRoot .modal').innerText.replace(/\s+/g, ' '), on: document.activeElement.textContent }));
+    check('a lone secret door on any level is named before TV mode opens, and the keyboard is on Cancel', !asked.tv && asked.on === 'Cancel' && /a secret door shows as a lone wall\. Draw walls beside it to hide it\. Look on: Cellar 1\./.test(asked.text), asked);
+    await reads('the question about a secret door');
+    await press('Enter'); check('Cancel goes back to the editor', await G(() => document.getElementById('modalRoot').hidden && !document.fullscreenElement));
+    await page.click('#btnFile'); await page.click('#btnTvMode'); await page.click('#modalRoot button:text("Open anyway")'); await mapShows();
+    if (first.full) await page.waitForFunction(() => document.fullscreenElement); await page.waitForTimeout(300);
+    const anyway = await tv(), screen = await G(() => ({ w: innerWidth, h: innerHeight }));
+    check('Open anyway opens TV mode' + (first.full ? ' in full screen' : '') + ', with the level in the middle of the screen', anyway.full === first.full && Math.abs(middle(anyway, screen.w) - 10) < 0.05 && Math.abs((screen.h / 2 - anyway.y) / anyway.square - 6) < 0.05, [anyway, screen]);
+    console.log('TV mode on ' + E2E.name + ': full screen is ' + screen.w + ' by ' + screen.h + ', and the window was 1280 by 800');
+    await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed();
     if (E2E.isChromium) { // a change of zoom while the map shows, and a picture as sharp as the screen at an uneven ratio
       const sharp = await (await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1.25 })).newPage(); await sharp.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); if (!localStorage.getItem('gridwalk.tvScale')) localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
       await E2E.openEditor(sharp); await sharp.keyboard.press('Escape'); await sharp.click('#btnFile'); await sharp.click('#btnTvMode'); await sharp.waitForFunction(() => document.getElementById('tvMode').dataset.square);

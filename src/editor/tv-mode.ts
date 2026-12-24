@@ -1,8 +1,9 @@
-import { clamp, playerView } from "../core/model";
+import { clamp, loneSecrets, playerView } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import type { GridMap, Level } from "../core/types";
 import type { FullScreen } from "../platform/types";
 import { Render2D } from "./render2d";
+import { loneText } from "./print-dialog";
 import { printExtra } from "./print-map";
 
 /* ======================================================================
@@ -75,6 +76,8 @@ interface TvModeKit {
   h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Record<string, unknown> | null, ...kids: unknown[]): HTMLElementTagNameMap[K];
   openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): void;
   closeModal(): boolean;
+  /** Asks in the editor before TV mode opens. onYes has to run inside the click or key that says yes, because a browser gives full screen only then. */
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
   /** Every key goes to this function first, in every view, until it is given null. */
   takeKeys(keys: TvKeys | null): void;
   fullScreen: FullScreen;
@@ -92,11 +95,20 @@ const IDLE_MS = 3000, EDGES_MS = 6000;
 const ESCAPE_MS = 500;
 /** The editor's shortcuts with Ctrl or Cmd, and the browser's own for the same keys. Zoom, reload and the rest stay with the browser. */
 const CTRL_KEYS = "sopdvxzya";
+/** The last match on this page, for a browser that keeps nothing: the card is then asked for once, and not at every opening. */
+let lastScale: TvScale | null = null;
 
-/** File > TV mode. */
+/** File > TV mode. A secret door that the Player copy cannot hide is named first, on any level, because Page Down reaches them all. The editor says it, where the players do not
+    read it, and the keyboard starts on Cancel, so a held Enter does not show the door. */
 function openTvMode(kit: TvModeKit): void {
+  const levels = kit.map.levels, counts = levels.map(loneSecrets), lone = counts.reduce((a, b) => a + b, 0);
+  if (!lone) { showTv(kit); return; }
+  const where = levels.length > 1 ? " Look on: " + levels.filter((_, i) => counts[i]).map((L) => L.name).join(", ") + "." : "";
+  kit.confirmBox("Players would see a secret\u00a0door", "TV mode shows the Player copy, but " + loneText(lone) + where.replace(/ (\S+)$/, "\u00a0$1"), "Open anyway", () => showTv(kit), true);
+}
+function showTv(kit: TvModeKit): void {
   const { h, map } = kit;
-  let dpr = window.devicePixelRatio || 1, scale = readScale(kit.scale.get()), card = firstCard(scale, dpr);
+  let dpr = window.devicePixelRatio || 1, scale = readScale(kit.scale.get()) || lastScale, card = firstCard(scale, dpr);
   let levelIndex = kit.levelIndex, cx = 0, cy = 0, settled = false, closed = false, full = false;
   /** Why the card is asked for: the first time, because the DM asked (C), or because the pixel ratio changed. null while the map shows. */
   let step: "first" | "again" | "ratio" | null = null;
@@ -172,25 +184,33 @@ function openTvMode(kit: TvModeKit): void {
 
   /* ---- the card ---- */
   const outline = h("div", { class: "tv-card", id: "tv-card" }, h("span", { "aria-hidden": "true" })), why = h("p", { id: "tv-why", class: "tv-why" });
+  const tight = h("p", { id: "tv-tight", class: "tv-why", role: "status", text: "This window is too narrow to show the outline as wide as it should be. Make the window wider, then match the\u00a0card." }), match = h("button", { id: "tv-done", class: "btn primary", type: "button", text: "It matches", onclick: done });
   const less = h("button", { id: "tv-less", class: "btn", type: "button", text: "− Smaller" }), more = h("button", { id: "tv-more", class: "btn", type: "button", text: "+ Larger" });
   const cardStep = h("div", { class: "tv-step", id: "tv-step" },
     h("h1", { text: "Match a bank\u00a0card" }), why,
     h("p", { text: "Hold a real bank card flat against the screen, with its top left corner in the top left corner of the outline. Make the outline the same size as the card. Every bank card is 85.6 mm wide, so the editor can then draw one square as one\u00a0inch." }),
-    h("div", { class: "tv-row" }, less, more, h("button", { id: "tv-done", class: "btn primary", type: "button", text: "It matches", onclick: done })),
+    h("div", { class: "tv-row" }, less, more, match), tight,
     h("p", { class: "hint", text: "You can also drag the outline, or press + and -. Hold Shift for bigger steps. Enter means it matches, and Escape goes back to the\u00a0editor." }),
     outline);
+  const room = () => window.innerWidth - 32; // the widest outline this window can show
+  /** The window only limits what is drawn, never the width itself: a narrow window must not change a good match. An outline that is not drawn at its width cannot be matched. */
   function setCard(px: number) {
-    card = clampCard(Math.min(px, window.innerWidth - 32), dpr);
-    outline.style.cssText = "width:" + card + "px;height:" + card * CARD_H / CARD_W + "px;margin-left:0";
+    card = clampCard(px, dpr); match.disabled = card > room(); tight.hidden = !match.disabled;
+    const seen = Math.min(card, room());
+    outline.style.cssText = "width:" + seen + "px;height:" + seen * CARD_H / CARD_W + "px;margin-left:0";
     const over = outline.getBoundingClientRect().right + 16 - window.innerWidth; // a narrow window: the outline moves left before it leaves the screen
     if (over > 0) outline.style.marginLeft = -over + "px";
   }
-  const nudge = (by: number, big: boolean) => setCard(card + by * (big ? 10 : 1) / dpr); // one device pixel, the smallest step a screen can show
+  /** What the DM asks for with the buttons, the keys or a drag, which goes no further than the window can show. */
+  const resize = (px: number) => setCard(px > room() ? Math.max(card, room()) : px);
+  const nudge = (by: number, big: boolean) => resize(Math.min(card, room()) + by * (big ? 10 : 1) / dpr); // one device pixel, the smallest step a screen can show
   let holding: ReturnType<typeof setTimeout> | undefined;
   const letGo = () => clearTimeout(holding);
   for (const [b, by] of [[less, -1], [more, 1]] as const) {
+    b.onmousedown = (ev) => ev.preventDefault(); // the keyboard stays with the outline: after a press here, Enter means it matches and does not press the button again. Tab still reaches it
     b.onpointerdown = (ev) => {
       if (ev.button) return;
+      cv.focus({ preventScroll: true });
       letGo(); nudge(by, ev.shiftKey);
       const again = () => { nudge(by, ev.shiftKey); holding = setTimeout(again, 40); };
       holding = setTimeout(again, 400);
@@ -204,7 +224,7 @@ function openTvMode(kit: TvModeKit): void {
     why.textContent = "The size of a pixel has changed since you last matched a card. Browser zoom, the display scaling of your computer or another screen can do that. The squares would be the wrong size, so please match the card\u00a0again.";
     wake(); setCard(card); cv.focus({ preventScroll: true });
   }
-  function done() { scale = { card, dpr }; kit.scale.set(scale); showMap(); }
+  function done() { if (match.disabled) return; scale = lastScale = { card, dpr }; kit.scale.set(scale); showMap(); }
   function showMap() {
     letGo(); step = null; cardStep.hidden = true; bar.hidden = false;
     if (!edgesDone) { edgesDone = true; edges.hidden = false; edgeTimer = setTimeout(() => { edges.hidden = true; }, EDGES_MS); }
@@ -219,8 +239,8 @@ function openTvMode(kit: TvModeKit): void {
     el.onpointerup = el.onpointercancel = (ev) => { if (ev.pointerId === id) id = null; };
   }
   let wanted = 0; // the width a drag asks for, which may run past a limit and come back
-  drag(outline, (dx) => { wanted += dx; setCard(wanted); });
-  outline.addEventListener("pointerdown", () => { wanted = card; });
+  drag(outline, (dx) => { wanted += dx; resize(wanted); });
+  outline.addEventListener("pointerdown", () => { wanted = Math.min(card, room()); });
   drag(cv, (dx, dy) => { if (scale && !step) move(-dx * dpr / squareSize(scale), -dy * dpr / squareSize(scale)); });
 
   /* ---- keys ---- */
