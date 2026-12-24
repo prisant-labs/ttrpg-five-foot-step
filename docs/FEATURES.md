@@ -211,10 +211,12 @@ The Select tool can select objects, one wall or door, or one square.
 - **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
 - **Move:** drag. A group keeps its shape at the edge of the map.
 - **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side. When the map is shown small, a press on a creature that is only a few pixels wide moves that creature, also where the handle of the selected one lies over it. Zoom in to reach the handle there.
-- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
+- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns. A drag from either handle starts once the pointer has moved 4 pixels, so a press with a twitch of the hand changes nothing.
 - **Nudge:** the arrow keys move the selection one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
 - **Delete:** Delete or Backspace.
+
+While the mouse button is down in a Brush stroke or rectangle, in a Room rectangle, or while you move, turn or resize an object, these keys wait: R, Delete, Backspace, the arrow keys, Ctrl+D, Ctrl+X and Ctrl+V. Press them after you let go.
 
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
 
@@ -236,6 +238,8 @@ An archway has no state, because it is always open.
 ### Undo and redo
 
 Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+
+Pressed while the mouse button is still down, in a drag that has already changed the map (a stroke, or a move, turn or resize), Undo and Redo only call that drag off. No step is undone or redone.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -369,6 +373,8 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |
 
+Add level and Duplicate open the new level with nothing selected.
+
 ### Connectors
 
 A connector is an object that leads to another level. The connectors are stairs up, stairs down, spiral stairs, ladder, rope, trapdoor, hatch and portal.
@@ -449,7 +455,7 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
-A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
+A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, also when a ladder took its only one, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
 
 ### Sample maps
 
@@ -486,6 +492,8 @@ Walk picks its starting square in this order of preference:
 3. The level's player start.
 4. The last square clicked.
 5. The first free floor square.
+
+Some of these squares can hold an object that blocks movement, such as a table. Walk then puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
 
 ### Keys and mouse
 
@@ -602,7 +610,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
+The editor writes the map to the browser's storage right after the first edit you make after a short pause (on a very large map, about a second later). While you keep working, it does so about every two seconds, and a moment after the last edit. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. Firefox may give a closing tab no time for that. When you made several edits in a row, the last second or two of them can then be missing. To be sure, wait about two seconds before you close the tab, or press Ctrl+S. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
@@ -623,7 +631,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, this tab still shows its own version, and Home here calls it the open one. That version is kept too, as a map of its own, when you open another map here. Home then lists both.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
 - **One map in two tabs, and storage that is completely full or blocked.** The version in one of the tabs can be lost. After you close both tabs and open the editor again, Continue opens the newer version, and your next edit replaces the older one. If the editor says that this browser's storage is full, save the map to a file from each tab before you close it.
-- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
+- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. After a moment it says that the browser is slow to answer and what you can do. The maps still appear when the answer comes. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
 

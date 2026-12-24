@@ -328,7 +328,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
     kin: ["ship"], defaultTerrain: "sand", firstLevelName: "The shore", floorPalette: ["sand", "grass", "shallows", "water", "wood_planks", "gravel", "dirt"],
     wallPalette: { wall: "#3a3328", door: "#8a6a45" }, canvas: { outside: "#0c1a24", empty: "#16303f", grid: "rgba(20,12,4,.26)" }, parchment: { paper: "#e9e3c8", ink: "#2f3a40" },
     objectPalette: ["rowboat", "fishing_net", "anchor", "palm_tree", "rocks", "crate", "barrel", "reeds", "player_start"],
-    lighting: { ambient: 0.9, fogColor: "#bcd6e4", fogDensity: 0.04 },
+    lighting: { ambient: 0.9, fogColor: "#bcd6e4", fogDensity: 0.04 }, ambience: ["sea"],
     textures3d: { wall: { gen: "cliff", colors: ["#a39a84", "#6a6252"] }, floor: { gen: "packed_dirt", colors: ["#d6c08a", "#a8905c"] }, ceiling: sky("#7fb6e0", "#dceaf2") },
     generator: wild({ base: "grass", patches: [["sand", 6, 0.68]], rim: 0, water: "shore", trail: "dirt",
       sites: ["dock", "campsite", "cottage", "cave_mouth", "market_row"], nSites: 4,
@@ -363,7 +363,7 @@ const SETTING_GROUPS = ["Underground", "Buildings", "Settlements", "Wilderness",
   add("cove", "Pirate cove", "Follow the tide under the cliff to a smugglers' landing.", "Sea and shore", "ship", {
     kin: ["coast", "cavern"], defaultTerrain: "sand", firstLevelName: "Sea cave", floorPalette: ["sand", "cave", "shallows", "water", "wood_planks", "gravel"],
     wallPalette: { wall: "#394754", door: "#73533b" }, objectPalette: ["contraband", "figurehead", "rowboat", "beached_hull", "crate", "barrel", "keg_rack", "cannon", "anchor", "fishing_net", "rope", "lantern", "player_start"],
-    lighting: { ambient: 0.35, fogColor: "#0d1a22", fogDensity: 0.06 },
+    lighting: { ambient: 0.35, fogColor: "#0d1a22", fogDensity: 0.06 }, ambience: ["sea"],
     textures3d: { wall: { gen: "cliff", colors: ["#81888b", "#505960"] }, floor: { gen: "rough", colors: ["#b5a081", "#746752"] }, ceiling: { gen: "rough", colors: ["#626667", "#42494c"] } },
     generator: { algo: "cellular_caves", params: { fill: 0.44, steps: 4, halls: 0, floors: ["sand", "cave", "gravel"], chasm: false, decor: "cove", names: ["Sea cave", "Smugglers' tunnels", "The holdfast"], setPieces: ["beached_hull"], clearLandings: { keep: ["beached_hull"] } } } });
   add("sky_island", "Sky island", "Wind-bent trees and floating stones linked by plank trails high above the clouds.", "Wilderness", "elven", {

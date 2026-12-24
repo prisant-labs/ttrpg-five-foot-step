@@ -329,7 +329,7 @@ export interface Platform {
   readonly prefs: SyncStore<PrefKey>;
   /** The autosave slot: gridwalk.autosave.v1, synchronous. */
   readonly autosave: SyncSlot;
-  /** Beside the slot: which kept map the slot's text belongs to (gridwalk.autosave.kept.v1). Synchronous, with the slot's throw rules. */
+  /** Beside the slot: which kept map the slot's text belongs to, and during a save also whose text comes next (gridwalk.autosave.kept.v1). Synchronous, with the slot's throw rules. */
   readonly autosaveMark: SyncSlot;
   /** The maps kept besides the open one. */
   readonly keptMaps: KeptMaps;
