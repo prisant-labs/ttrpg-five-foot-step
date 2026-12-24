@@ -286,6 +286,32 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
+    { // #184: the light of a level with more than 1,000 sources is painted over several frames, and ends as the same light that is painted in one go
+      page = await open('/?embed=1'); const many = Array.from({ length: 1200 }, (_, i) => ob('lv' + i, 'lava', i % 400, Math.floor(i / 400)));
+      fs.writeFileSync(path.join(root, 'test', 'out', 'crowded.json'), JSON.stringify(mk([...many, ob('t1', 'torch', 5, 1)], [], 400)));
+      const first = page.evaluate(async () => { while (Spike.world.map.id !== 'baked') await new Promise((r) => setTimeout(r)); return Spike.world.levels[0].bake.pending; });
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'crowded.json')); const pending = await first;
+      await page.waitForFunction(() => Spike.world.map.id === 'baked' && !Spike.world.levels[0].bake.pending, null, { timeout: 60000 });
+      const same = await page.evaluate(() => { const b = Spike.world.levels[0].bake, was = Spike.photo.bake(0); b.tex.image.data.fill(0); b.draw(); b.finish(); return Spike.photo.bake(0) === was; });
+      check('a crowded level is lit over several frames, with the light that one go gives (pending at first ' + pending + ', same ' + same + ')', pending === true && same);
+      await page.context().close();
+    }
+    { // #184: replacing the map lets go of the old one's own shapes, materials and buffers, and keeps the shared ones: twenty loads of two sample maps hold what two loads of each hold, and the picture stays the same to the byte
+      const ctx = await browser.newContext({ viewport: { width: 800, height: 500 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
+      await pg.addInitScript(() => { window.__live = 0; const P = WebGL2RenderingContext.prototype, mk = P.createBuffer, rm = P.deleteBuffer; P.createBuffer = function () { window.__live++; return mk.call(this); }; P.deleteBuffer = function (b) { if (b) window.__live--; return rm.call(this, b); }; });
+      await pg.goto('http://localhost:' + PORT + '/?embed=1'); await pg.waitForFunction(() => !!(window.Spike && Spike.world), null, { timeout: 30000 });
+      const held = await pg.evaluate(async () => {
+        const out = [], sel = document.getElementById('selMap'), next = () => new Promise((r) => requestAnimationFrame(r)); let picture = '';
+        for (let i = 0; i < 20; i++) {
+          const was = Spike.world; sel.value = ['taste-showcase', 'leaning-spire'][i % 2]; sel.onchange({ target: sel }); while (Spike.world === was) await new Promise((r) => setTimeout(r, 5));
+          for (let k = 0; k < 3; k++) await next(); // this callback runs after the page's own frame, so the canvas still holds the picture
+          picture = document.getElementById('gl').toDataURL(); const m = Spike.renderer.info.memory; out.push([m.geometries, m.textures, window.__live, picture]);
+        }
+        return { n: out.map((o) => o.slice(0, 3).join('/')), same: out[2][3] === out[18][3] && out[3][3] === out[19][3], drawn: picture.length };
+      });
+      check('twenty loads of two maps hold no more shapes, textures and buffers than four (' + [held.n[2], held.n[3], held.n[18], held.n[19]].join(', ') + ') and draw the same pictures', held.n[2] === held.n[18] && held.n[3] === held.n[19] && held.same && held.drawn > 20000);
+      await ctx.close();
+    }
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
