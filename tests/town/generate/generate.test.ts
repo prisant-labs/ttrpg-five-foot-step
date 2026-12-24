@@ -4,8 +4,9 @@ import { generateTown, settleChoices, fitsTogether, REASONS, SIZES, WATER_CHOICE
 import type { TownWishes } from "../../../src/town/generate";
 import { FAMILY, INN_FIRST, INN_LAST, RIVERS, TOWN_FIRST, TOWN_LAST, makeNamer } from "../../../src/town/generate/names";
 import { loadTown, saveTown, buildScene, BUILDINGS, OBJECTS } from "../../../src/town/core";
-import { nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
+import { lineLength, nearest, polyBounds, roundLine } from "../../../src/town/core/geometry";
 import published from "./published-names.json";
+import { checkTown } from "./rules";
 import { EVERY, missing, wishesOf } from "./wishes";
 
 const make = (seed: string | number, wishes: TownWishes = {}) => saveTown(generateTown(seed, wishes).town);
@@ -109,6 +110,12 @@ describe("the farmland slider", { timeout: 120_000 }, () => {
     } });
     expect(more).toBeGreaterThan(10);
   });
+
+  it("does not make a shrine come and go", () => {
+    // in each of these a shrine once stood at the end of a lane, until a field took its place
+    for (const [seed, wishes] of [["old oak s6", { size: "hamlet", reason: "mine", water: "river" }], ["old oak s13", { size: "village", reason: "mill", water: "river" }], ["old oak s49", { size: "village", reason: "harbour", water: "dry" }]] as [string, TownWishes][])
+      expect(new Set([0, 30, 60, 100].map((farmland) => JSON.stringify(generateTown(seed, { ...wishes, farmland }).town.objects.filter((o) => o.kind === "shrine").map((o) => [o.x, o.y])))).size, seed).toBe(1);
+  });
 });
 
 describe("what a town is made of", { timeout: 120_000 }, () => {
@@ -120,6 +127,43 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
       return hoists > 1 ? "two pits" : area((mine.shape as { points: [number, number][] }).points) > 3600 || Math.abs(w - h) < 14 ? "round" : "long";
     });
     expect(new Set(plans).size, plans.join(", ")).toBe(3);
+  });
+
+  it("has shops with names in nearly every village, and four of them in a small town", () => {
+    const named = ({ town }: (typeof towns)[number]) => town.buildings.filter((b) => b.kind === "shop" && town.names.some((n) => n.of === b.id)).length;
+    expect(towns.filter((t) => named(t) > 0).length, towns.map(named).join(" ")).toBeGreaterThan(20);
+    expect([0, 1, 2, 3].map((i) => named(generateTown(`shops-${i}`, { size: "town" })))).toEqual([4, 4, 4, 4]);
+  });
+
+  it("has a house, a field, another road or something to see at the end of every lane", () => {
+    const seen = new Set(["woodpile", "log", "haystack", "beehives", "sheepfold", "shrine", "stone-circle", "watchtower", "standing-stone", "crane"]), bare: string[] = []; let ends = 0;
+    for (const { town } of towns) {
+      const [W, H] = town.size, scene = buildScene(town), by = (ring: [number, number][], x: number, y: number) => nearest(ring.concat([ring[0]]), x, y).d;
+      for (const r of scene.roads.roads) for (const [x, y] of [r.line[0], r.line.at(-1)!]) {
+        if (x < 14 || y < 14 || x > W - 14 || y > H - 14 || scene.roads.roads.some((o) => o !== r && nearest(o.line, x, y).d < o.hw + 3)) continue;
+        ends++;
+        if (!town.buildings.some((b) => Math.hypot(b.x - x, b.y - y) < 45 + b.length / 2) && !town.objects.some((o) => seen.has(o.kind) && Math.hypot(o.x - x, o.y - y) < 45) && !scene.fields.some((f) => by(f.area, x, y) < 30) && !scene.squares.some((f) => by(f.area, x, y) < 12)) bare.push(`${town.name}, ${r.id}`);
+      }
+    }
+    expect(ends).toBeGreaterThan(40);
+    expect(bare).toEqual([]);
+  });
+
+  it("has a main road that leaves the map at both ends, also where the shore or a brook lies across its way", () => {
+    // three towns by the sea whose road once stopped among the houses. The sweep holds every town to the same rule
+    for (const [seed, wishes] of [["far 4340", { size: "village", reason: "harbour", water: "coast", walls: "none", layout: "winding" }], ["gable 151", { size: "village", reason: "mill", water: "coast", walls: "walls", layout: "winding", farmland: 0 }], ["salt 135", { size: "village", reason: "market", water: "coast", walls: "walls", layout: "winding", farmland: 35 }]] as [string, TownWishes][])
+      expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
+  });
+
+  it("cuts no lane down to a stub that is shorter than its own name", () => {
+    const { town } = generateTown("evening 193", { size: "town", reason: "mine", water: "river", walls: "none", layout: "winding", farmland: 0 }), called = new Map(town.names.map((n) => [n.of, n.text]));
+    for (const name of ["Cow Lane", "Long Lane"]) expect(lineLength(roundLine(town.roads.find((r) => called.get(r.id) === name)!.line, 4)), name).toBeGreaterThan(70);
+  });
+
+  it("has no door that opens against the wall of the graveyard", () => {
+    // two villages where a cottage did. The sweep holds every town to the same rule
+    for (const [seed, wishes] of [["old oak 61", { size: "village", reason: "mine", water: "pond", walls: "walls", layout: "planned" }], ["salt 64", { size: "village", reason: "mill", water: "pond", walls: "walls", layout: "planned", farmland: 0 }]] as [string, TownWishes][])
+      expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
   });
 
   it("opens without a notice, and holds only kinds that the editor has", () => {
@@ -154,6 +198,31 @@ describe("the names", { timeout: 120_000 }, () => {
     expect(seen.size).toBeGreaterThan(3000);
     // a road, a farm or a mill is named after a place or a family, so the name is also looked up without its last word
     expect([...seen].filter((n) => refused.has(hash(n)) || refused.has(hash(n.replace(/ \S+$/, ""))))).toEqual([]);
+  });
+
+  it("gives no two towns of one word the same name, up to 48 of them side by side", () => {
+    // the seeds are the ones that the New town window makes of a word (seedFor in src/town/ui/wishes.ts)
+    for (let word = 0; word < 60; word++) for (const wishes of [{}, { reason: "mill" }, { reason: "crossing", water: "dry" }, { size: "hamlet", water: "coast" }] as TownWishes[]) {
+      const names = Array.from({ length: 48 }, (_, i) => { const seed = `old mill ${word} ${i + 1}`, c = settleChoices(seed, wishes); return makeNamer(seed, c.reason, c.water).town; });
+      expect(new Set(names).size, `old mill ${word}: ${names.filter((n, i) => names.indexOf(n) !== i).join(", ")}`).toBe(48);
+    }
+    expect(generateTown("old mill 3", { size: "hamlet" }).town.name).toBe(makeNamer("old mill 3", settleChoices("old mill 3", { size: "hamlet" }).reason, settleChoices("old mill 3", { size: "hamlet" }).water).town);
+  });
+
+  it("takes a seed that ends in a number of any length", () => {
+    const name = (n: string) => makeNamer(`x ${n}`, "mill", "river").town;
+    for (const long of [16, 309, 5000]) expect(new Set([1, 2, 3, 4].map((last) => name("9".repeat(long) + last))).size, `${long} digits`).toBe(4);
+    expect(generateTown("x " + "9".repeat(309), { size: "hamlet" }).town.name).toBe(name("9".repeat(309)));
+  });
+
+  it("does not begin two streets or lanes, or two roads, of a town with one word, nor a road like the town itself", () => {
+    const first = (n: string) => TOWN_FIRST.filter((w) => n.startsWith(w)).sort((a, b) => b.length - a.length)[0];
+    for (let i = 0; i < 200; i++) {
+      const n = makeNamer(i % 2 ? `lanes ${i}` : `lanes-${i}-`, REASONS[i % 5].id, "river"), some = (count: number, say: () => string) => Array.from({ length: count }, say);
+      const lanes = [i % 4 < 2 ? n.known("Bridge Street") : n.highStreet(), n.known("Mill Lane"), n.bridgeLane(), ...some(14, n.street), ...some(8, n.farmLane)].map((t) => t.split(" ")[0]), roads = [n.town, ...some(7, n.awayRoad)].map(first);
+      expect(new Set(lanes).size, lanes.join(", ")).toBe(lanes.length);
+      expect(new Set(roads).size, roads.join(", ")).toBe(roads.length);
+    }
   });
 
   it("does not give one word to two inns, or one trade to two shops, of a town", () => {

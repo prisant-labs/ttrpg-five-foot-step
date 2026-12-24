@@ -77,6 +77,9 @@ export function checkTown(text: string): Checked {
   for (let grew = true; grew; ) { grew = false; for (const r of roads.roads) if (!joined.has(r.id) && roads.roads.some((o) => joined.has(o.id) && touch(r, o))) { joined.add(r.id); grew = true; } }
   for (const r of roads.roads) if (!joined.has(r.id)) say("every road is reached from the main road", r.id);
   if (ROADS[doc.roads[0].kind].rank < 1) say("the first road is the main road", doc.roads[0].kind);
+  // the main road goes through the town and leaves the map at both ends, over the wide roads that carry it on
+  const main = doc.roads[0], off = ([x, y]: Point) => x <= 0 || y <= 0 || x >= W || y >= H, ends = (l: Point[]) => [l[0], l[l.length - 1]];
+  for (const e of ends(main.line)) if (!off(e) && !doc.roads.some((r) => r !== main && r.kind === "highway" && ends(r.line).some((a, i, both) => Math.hypot(a[0] - e[0], a[1] - e[1]) < 3 && off(both[1 - i])))) say("the main road leaves the map at both ends", `it stops at ${e.map(Math.round).join(", ")}`);
   // on foot: from the main road over roads, bridges and dry open ground, in squares of 1 foot, for a person who is 2 feet wide. Houses and walls stop them, and a road leads through a wall
   const w = Math.ceil(W), h = Math.ceil(H), shut = new Uint8Array(w * h), SIDE = 0.9, onFoot = (box: [number, number, number, number], f: (x: number, y: number) => boolean) => { for (let j = Math.max(0, Math.floor(box[1])); j < Math.min(h, Math.ceil(box[3])); j++) for (let i = Math.max(0, Math.floor(box[0])); i < Math.min(w, Math.ceil(box[2])); i++) if (!shut[j * w + i] && f(i + 0.5, j + 0.5)) shut[j * w + i] = 1; };
   if (doc.waters.length) onFoot([0, 0, W, H], (x, y) => scene.depth(x, y) > 0 && !scene.onRoad(x, y));
@@ -90,6 +93,10 @@ const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.do
     const yard = ["barn", "shed", "granary"].includes(b.kind) && scene.buildings.some((o) => o.use === "house" && Math.hypot(o.x - b.x, o.y - b.y) < 70); // a barn stands in its farm's yard
     if (far > 80 && !yard && !["tower", "ruin"].includes(b.kind)) say("every building stands near a road", b.id);
   }
+
+  // ---- no door opens against the wall of the graveyard ----
+  const graves = doc.objects.filter((o) => o.kind === "graves");
+  for (const f of scene.fields) if (graves.some((g) => inside(f.area, g.x, g.y))) for (const b of scene.buildings) if (inside(f.area, b.door.outX, b.door.outY)) say("no door opens on a graveyard", b.id);
 
   // ---- no road lies hidden under another ----
   for (const a of roads.roads) for (const b of roads.roads) {
@@ -126,6 +133,7 @@ const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.do
   if (alike) say("names fit what they name", alike.text);
   for (const n of called(/^The Warehouse$/)) { const b = doc.buildings.find((o) => o.id === n.of); if (!b || !quay || near(quay.area, b.x, b.y) > 60) say("names fit what they name", "The Warehouse is not at the quay"); }
   const texts = doc.names.map((n) => n.text); if (new Set(texts).size !== texts.length) say("no name comes twice", texts.filter((t, i) => texts.indexOf(t) !== i).join(", "));
+  const words = doc.roads.flatMap((r) => doc.names.filter((n) => n.of === r.id)).map((n) => n.text.split(" ")[0]); if (new Set(words).size !== words.length) say("no two roads begin with one word", words.filter((t, i) => words.indexOf(t) !== i).join(", "));
   if (!doc.name) say("the town has a name", "none");
   return { doc, scene, problems };
 }

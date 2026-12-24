@@ -21,7 +21,7 @@ export function makeWall(seed: string, c: TownChoices, land: Land, streets: Stre
   for (const w of streets.ways) if (!['hill', 'mine', 'far', 'farm', 'bridge'].includes(w.role)) for (let i = 0; i < w.line.length; i += 5) { const [x, y] = w.line[i]; if (hypot(x - C[0], y - C[1]) < reach * (w.role === 'main' ? .72 : 1) && clearTo(x, y)) held.push([x, y]) }
   if (streets.quay) held.push(...streets.quay.out)
   const core = hull(held), n = noise2(seed + '/wall/shape', 70); if (core.length < 3) return null
-  let best = null as { line: Point[]; ring: Point[]; v: number } | null
+  const mill = c.reason === 'mill' ? streets.mill : null; let best = null as { line: Point[]; ring: Point[]; v: number } | null
   for (const off of [44, 52, 38, 60, 68]) {
     // pushed out by the depth of a house and its yard, a little unevenly unless the town was laid out all at once
     const m = polyCentroid(core), wide = evenly(core.concat([core[0]]), 9).slice(0, -1), out = wide.map((p, i): Point => { const a = wide[(i + wide.length - 3) % wide.length], z = wide[(i + 3) % wide.length], l = hypot(z[0] - a[0], z[1] - a[1]) || 1; let nx = (z[1] - a[1]) / l, ny = -(z[0] - a[0]) / l; if (nx * (p[0] - m[0]) + ny * (p[1] - m[1]) < 0) { nx = -nx; ny = -ny } const d = off + (c.layout === 'planned' ? 0 : (n(p[0], p[1]) - .5) * 26); return [clamp(p[0] + nx * d, 22, W - 22), clamp(p[1] + ny * d, 22, H - 22)] })
@@ -37,8 +37,9 @@ export function makeWall(seed: string, c: TownChoices, land: Land, streets: Stre
       line = simplify(Array.from({ length: top + a + z }, (_, k) => whole[(at + N - a + k) % N]), 9)
     }
     line = line.map(tidyPoint)
-    // a wall that a road runs along would be one long gap, so of the sizes the one with the least of that is taken
-    let v = 0, run = 0; for (const [x, y] of evenly(line, 6)) { if (roadAt(x, y) < 9) { run++; if (run > 5) v += 2; v++ } else run = 0; if ((ground.at(x, y) & OPEN) !== 0) v += 50 }
+    // a wall that a road runs along would be one long gap, so of the sizes the one with the least of that is taken. Nor may it go
+    // through the mill that the town lives from, because then the whole land would be given up
+    let v = 0, run = 0; for (const [x, y] of evenly(line, 6)) { if (roadAt(x, y) < 9) { run++; if (run > 5) v += 2; v++ } else run = 0; if ((ground.at(x, y) & OPEN) !== 0 || (mill && hypot(x - mill.x, y - mill.y) < 38)) v += 50 }
     if (!best || v < best.v - 2) best = { line, ring, v }
   }
   if (!best) return null

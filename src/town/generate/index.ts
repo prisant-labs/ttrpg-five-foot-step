@@ -67,21 +67,21 @@ function grow(seed: string, c: TownChoices): TownDocument {
   const count: Record<string, number> = {}, nth = (k: string) => (count[k] = (count[k] ?? 0) + 1)
   for (const w of streets.ways) {
     const n = nth(w.role), { id } = w.road
-    if (w.role === 'main') call(id, w.road.kind === 'highway' || c.size === 'hamlet' ? namer.awayRoad() : land.river && w.road.crossing === 'bridge' && c.size === 'town' ? 'Bridge Street' : c.reason === 'market' ? 'Market Street' : namer.highStreet())
-    else if (w.role === 'far') call(id, namer.awayRoad()); else if (w.role === 'bridge') call(id, w.road.crossing === 'ford' ? 'Ford Lane' : 'Bridge Lane')
-    else if (w.role === 'mill') call(id, 'Mill Lane'); else if (w.role === 'mine') call(id, 'Pit Lane'); else if (w.role === 'quay') call(id, 'Wharf Street'); else if (w.role === 'green') call(id, 'Green Lane')
+    if (w.role === 'main') call(id, w.road.kind === 'highway' || c.size === 'hamlet' ? namer.awayRoad() : land.river && w.road.crossing === 'bridge' && c.size === 'town' ? namer.known('Bridge Street') : c.reason === 'market' ? namer.known('Market Street') : namer.highStreet())
+    else if (w.role === 'far') call(id, namer.awayRoad()); else if (w.role === 'bridge') call(id, w.road.crossing === 'ford' ? namer.known('Ford Lane') : namer.bridgeLane())
+    else if (w.role === 'mill') call(id, namer.known('Mill Lane')); else if (w.role === 'mine') call(id, namer.known('Pit Lane')); else if (w.role === 'quay') call(id, namer.known('Wharf Street')); else if (w.role === 'green') call(id, namer.known('Green Lane'))
     else if (w.role === 'farm') call(id, namer.farmLane()); else if (w.role === 'street' && (n % 3 !== 0 || c.size !== 'town')) call(id, namer.street())
   }
-  // the places that everyone knows are named first. A shop, a tavern or a farm is named only where its name does not lie across another
+  // the places that everyone knows are named first, then the taverns, the smithy and up to four shops. The map leaves out a name that has no room until somebody looks closer. A farm is named only where its name does not lie across another
   const hill = namer.hill(), per = size[0] / 1000, boxes: [number, number, number, number][] = []; let farms = 0, stores = 0, shops = 0; const first = (o: Built) => late.has(o) ? 1 : 0
   const claim = (text: string, x: number, y: number, must = false) => { const w = (text.length * 5.2 + 12) * per, h = 17 * per, b: [number, number, number, number] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (!must && boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true }
   for (const f of town.fields) { const n = names.find((z) => z.of === f.id); if (n && (f.shape.type === 'poly' || f.shape.type === 'free')) claim(n.text, ...polyCentroid(f.shape.points), true) }
   const RANK: Partial<Record<Purpose, number>> = { temple: 0, hall: 0, inn: 0, mill: 0, tower: 0, tavern: 1, smithy: 2, farmhouse: 3, warehouse: 4, shop: 5 }
   for (const o of plots.built.filter((z) => RANK[z.purpose] !== undefined).sort((x, y) => first(x) - first(y) || RANK[x.purpose]! - RANK[y.purpose]!)) {
-    const { id, x, y } = o.b, known = RANK[o.purpose] === 0, tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
+    const { id, x, y } = o.b, known = RANK[o.purpose] !== 3 || o === plots.hayloft, tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
     if (o.purpose === 'inn' || o.purpose === 'tavern') tell(namer.inn()); else if (o.purpose === 'temple') tell(namer.temple()); else if (o.purpose === 'hall') tell(c.size === 'town' ? 'Guild Hall' : 'Reeve\'s Hall')
     else if (o.purpose === 'smithy') tell(namer.smithy()); else if (o.purpose === 'mill') tell(namer.mill()); else if (o.purpose === 'tower') tell(`${hill} Tower`)
-    else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if (farms < 4 && tell(namer.farm())) farms++ }
+    else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if ((farms < 4 || o === plots.hayloft) && tell(namer.farm() + (o === plots.hayloft ? ' & Hayloft' : ''))) farms++ }
     else if (!stores && tell('The Warehouse')) stores++
   }
   if (things.hillMark) { const o = town.objects.find((z) => z.kind === things.hillMark!.kind && z.x === things.hillMark!.x && z.y === things.hillMark!.y); if (o) call(o.id, `${hill} ${({ 'stone-circle': 'Stones', watchtower: 'Tower', shrine: 'Shrine' } as Record<string, string>)[o.kind]}`) }
@@ -96,8 +96,9 @@ function begin(seed: string, c: TownChoices) {
   numberRoads(streets)
   const { roads, net } = joinRoads(streets, land.size); trimGreen(streets, net.roads)
   const wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
-  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
-  if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !(has('inn') && has('temple')))) return null
+  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null); if (!plots) return null
+  const has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
+  if ((c.reason === 'mill' && !has('mill')) || !(has('inn') || (plots.hayloft && has('tavern'))) || (c.size !== 'hamlet' && !has('temple'))) return null
   // a place that is much too small for what was asked, or a wall that goes round almost nobody, is no good either
   if (plots.built.filter((o) => HOMES.includes(o.purpose)).length < FEWEST[c.size] || plots.held < .55) return null
   // the lane that was laid for a mill is a lane like any other when no mill found room there
@@ -130,6 +131,8 @@ function joinRoads(streets: Streets, size: [number, number]): { roads: Road[]; n
   }
   return { roads, net }
 }
+/** What is left of a lane that is cut short, in feet and from the middle of the road that it leaves. A shorter stub would hardly be seen beside its own name. */
+const SHORTEST = 80
 /** A lane that runs on past the last house or field that it serves is cut short there. */
 function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [W, H], dry }: Land): boolean {
   const fields = farmland.fields.flatMap((f) => f.shape.type === 'poly' ? [f.shape.points.concat([f.shape.points[0]])] : []); let any = false
@@ -138,15 +141,17 @@ function trimLanes(streets: Streets, plots: Plots, farmland: Farmland, { size: [
     if (e[0] < 12 || e[1] < 12 || e[0] > W - 12 || e[1] > H - 12) continue
     let s = 0; for (; s < long; s += 5) {
       const { x, y } = pointAt(line, s); if (others.some((o) => nearest(o.line, x, y).d < o.hw + w.hw + 3) || plots.built.some((o) => hypot(o.b.x - x, o.b.y - y) < o.b.length / 2 + 36)) break
-      if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 30; break }
+      if (w.role === 'farm' && fields.some((f) => nearest(f, x, y).d < 14)) { s -= 14; break }
     }
-    const cut = s - 8; if (cut < 16 || long - cut < 45) continue
-    // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
-    const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
-    const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
-    const last = nearest(line, ...course[course.length - 1]).s, own = back ? w.road.line.slice().reverse() : w.road.line, kept = course.concat(own.filter((p, i) => i === own.length - 1 || nearest(line, ...p).s > last + 8))
-    const now = roundLine(kept, 4); if (now.some((p) => nearest(line, ...p).d > 1.4)) continue
-    w.road = { ...w.road, line: back ? kept.reverse() : kept }; w.line = back ? now.reverse() : now; any = true
+    // where the lane cannot end just there, it ends a little further out
+    for (let cut = Math.min(s - 8, long - SHORTEST); cut >= 16; cut -= 9) {
+      // the last stretch keeps its old course: points of the old curve take the place of the ones that bent it
+      const near = evenly(line, 3), at = Math.round(cut / 3); if (!dry(...near[at], 12)) continue      // not on a bridge or in a ford
+      const course: Point[] = []; for (let i = at; i < Math.min(near.length, at + 21); i += 4) course.push(tidyPoint(near[i]))
+      const last = nearest(line, ...course[course.length - 1]).s, own = back ? w.road.line.slice().reverse() : w.road.line, kept = course.concat(own.filter((p, i) => i === own.length - 1 || nearest(line, ...p).s > last + 8))
+      const now = roundLine(kept, 4); if (now.some((p) => nearest(line, ...p).d > 1.4)) continue
+      w.road = { ...w.road, line: back ? kept.reverse() : kept }; w.line = back ? now.reverse() : now; any = true; break
+    }
   }
   return any
 }

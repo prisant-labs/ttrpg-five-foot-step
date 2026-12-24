@@ -78,8 +78,17 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   const onWays = (p: Point, not?: Way) => { let best = null as { w: Way; d: number; x: number; y: number; s: number } | null; for (const w of ways) if (w !== not) { const n = nearestIn(w.index, p[0], p[1], best ? best.d : Infinity); if (n) best = { w, d: n.d, x: n.x, y: n.y, s: n.s } } return best! }
   /** The edge of the map in a direction from a place, on dry ground, turning a little at a time until there is some. */
   const dryBeyond = (e: Point, v: Point) => { for (const w of [land.river, land.brook]) if (w) for (let k = 0; k <= 100; k += 10) if (nearest(w.line, ...go(e, v, k)).d < w.hw + 14) return false; return true }
-  const gateFrom = (from: Point, d: Point, spread: number): { at: Point; out: Point } | null => {
-    for (let i = 0; i < 24; i++) { const v = turnBy(d, q.range(-1, 1) * Math.min(80, spread + i * 4)), e = toEdge(size, from, ...v); if (land.dry(clamp(e[0], 4, W - 4), clamp(e[1], 4, H - 4), 21) && !land.barred(...e) && dryBeyond(e, v)) return { at: e, out: v } }
+  interface Gate { at: Point; out: Point }
+  const gateAt = (from: Point, v: Point): Gate | null => { const e = toEdge(size, from, ...v); return land.dry(clamp(e[0], 4, W - 4), clamp(e[1], 4, H - 4), 21) && !land.barred(...e) && dryBeyond(e, v) ? { at: e, out: v } : null }
+  const gateFrom = (from: Point, d: Point, spread: number): Gate | null => {
+    for (let i = 0; i < 24; i++) { const g = gateAt(from, turnBy(d, q.range(-1, 1) * Math.min(80, spread + i * 4))); if (g) return g }
+    return null
+  }
+  /** The way of the main road from a place in the town to the edge of the map. Where a bend of the river lies across it, the road turns inland, a little more each time, until it gets by. */
+  const wayOut = (from: Point, d: Point, spread: number, other?: Gate | null): { gate: Gate; path: Point[] } | null => {
+    const first = gateFrom(from, d, spread), path = first && router.find(from, first.at); if (path) return { gate: first, path }
+    const side = d[0] * land.inland[1] - d[1] * land.inland[0] >= 0 ? 1 : -1
+    for (let turn = 10; turn <= 100; turn += 10) { const gate = gateAt(from, turnBy(d, turn * side)); if (!gate || (other && gapTo(gate.at, other.at) < 260)) continue; const path = router.find(from, gate.at); if (path) return { gate, path } }
     return null
   }
   const beyond = (g: { at: Point; out: Point }) => go(g.at, g.out, 95)
@@ -91,18 +100,18 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   const axis: Point = bridged ? inland : land.river || land.sea || land.pond ? along : turnBy(along, q.range(-12, 12)), straight = planned ? radius * .95 : pick(40, 55, 70)
   const near = nearest(land.river?.line ?? [C, C], ...C)
   const hold = (sign: number, far: number) => { let s = far; while (s > 20) { const p = go(C, axis, s * sign); if (p[0] > 50 && p[1] > 50 && p[0] < W - 50 && p[1] < H - 50 && !land.barred(...p) && land.dry(...p, 20)) return p; s -= 15 } return C }
-  const A = hold(1, straight), gateA = gateFrom(A, axis, 32), outA = gateA && router.find(gateA.at, A)
-  let main: Point[] = outA ? [beyond(gateA!), ...outA] : [A]
-  if (outA) gates.push(gateA!.at)
+  const A = hold(1, straight), outA = wayOut(A, axis, 32)
+  let main: Point[] = outA ? [beyond(outA.gate), ...outA.path.reverse()] : [A]
+  if (outA) gates.push(outA.gate.at)
   if (planned) for (let s = 1; s < 4; s++) main.push(go(A, [C[0] - A[0], C[1] - A[1]], s / 4))
   main.push(C)
   if (bridged) {
-    const deck = over(near.s, C), end = deck[4], gateB = gateFrom(end, [-axis[0], -axis[1]], 34), outB = gateB && router.find(end, gateB.at)
-    main.push(...deck); if (outB) { main.push(...outB.slice(1), beyond(gateB!)); gates.push(gateB!.at) } else main.push(go(end, axis, -30))
+    const deck = over(near.s, C), end = deck[4], outB = wayOut(end, [-axis[0], -axis[1]], 34, outA?.gate)
+    main.push(...deck); if (outB) { main.push(...outB.path.slice(1), beyond(outB.gate)); gates.push(outB.gate.at) } else main.push(go(end, axis, -30))
   } else {
-    const B = hold(-1, straight), gateB = gateFrom(B, [-axis[0], -axis[1]], 32), outB = gateB && router.find(B, gateB.at)
+    const B = hold(-1, straight), outB = wayOut(B, [-axis[0], -axis[1]], 32, outA?.gate)
     if (planned) for (let s = 1; s < 4; s++) main.push(go(C, [B[0] - C[0], B[1] - C[1]], s / 4))
-    main.push(B); if (outB) { main.push(...outB.slice(1), beyond(gateB!)); gates.push(gateB!.at) }
+    main.push(B); if (outB) { main.push(...outB.path.slice(1), beyond(outB.gate)); gates.push(outB.gate.at) }
   }
   main = ease(main, planned ? 3 : 7, planned ? .8 : 1.6)
   const mainRound = roundLine(main, 4), atC = nearest(mainRound, ...C), core = radius * .92
@@ -119,6 +128,8 @@ export function layStreets(seed: string, c: TownChoices, land: Land, ground: Gro
   }
 
   if (!ways.length || ways[0].role !== 'main' || (c.size !== 'hamlet' && ways[0].road.kind !== 'street')) return null
+  // nor is land any good where a brook or the shore stops the main road before the edge of the map
+  if (ways.flatMap((w) => [w.line[0], w.line[w.line.length - 1]]).filter(([x, y]) => x <= 0 || y <= 0 || x >= W || y >= H).length < 2) return null
 
   // ---- the green or the square ----------------------------------------------------------------------------------------
   let middle: OpenSpace | null = null
