@@ -2471,9 +2471,10 @@ const Render2D: Render2DSelf = (() => {
         cands.forEach((cd, i) => {
           if (!bestScore) return;
           const b = { x: cd.x, y: cd.y, w: tw, h: th }, wide = { x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, px = b.x + tw / 2, py = b.y + th / 2;
+          const far = i === 2 || i === 3, span = far ? { x: b.x, y: i === 2 ? dn : b.y, w: tw, h: th * 2 + g } : b; // a line further away, nothing may stand between the name and its creature
           let score = i > 5 ? 3 : 0; // on the creature itself the name hides part of it
           for (const q of names) if (meet(wide, q)) score += 10;
-          for (const q of things) if (meet(b, q)) score += !q.cr ? 1 : px > q.x && px < q.x + q.w && py > q.y && py < q.y + q.h ? 100 : 10;
+          for (const q of things) if (meet(span, q)) score += !q.cr ? (far ? 10 : 1) : px > q.x && px < q.x + q.w && (far || (py > q.y && py < q.y + q.h)) ? 100 : 10;
           if (within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1)) score += 1000;
           if (score < bestScore) { best = b; bestScore = score; }
         });
