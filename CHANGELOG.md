@@ -101,6 +101,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The size limits of the editor's script (`assets/index-*.js`) are a new measurement plus 15 percent: 680825 bytes raw, 236155 gzip and 199559 brotli. TV mode and the redrawn creatures together went over the limits set in R1.3 F3. The other limits are unchanged (#39, #177).
 - The new creature features are `polar`, `frost`, `arms`, `puddle`, `flit`, `imp`, `maw`, `sail` and `antlers` in `FEATS` (`src/editor/render2d.ts`), and `shield`, `naga` and `nose` were redrawn. `FEAT_CROP` lets a feature choose its own part of the drawing for the map token. No creature that the issue does not name changed a pixel (#177).
 - The label placement in `drawOverlay` never counted a label placed earlier, because it compared two missing ids. It now does, and covering another creature costs as much as touching a label, or more when the name's middle would lie on that creature. Labels off the screen are placed too, so a label keeps its place while the map is panned (#177).
 - `Painter` has a new optional member, `ink`: the pen's colour, set only on a Parchment or Print map, where every other colour is made pale (#177).
