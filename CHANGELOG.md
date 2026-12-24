@@ -124,6 +124,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In Bird's-eye, **Tab** no longer starts Walk after you close a window such as Preferences. It moves the keyboard on, as Tab does elsewhere.
 - **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
 - **Esc** held down a moment to close the Style list in **Pick a setting** no longer closes that window too, so what you typed there stays.
+- **Tab** held down a moment no longer flips between the map and Walk. **Esc** held down to close a window in Walk no longer leaves Walk as well.
 - The **Print mat sheet** window now says when a Player copy shows a secret door as a lone wall, as the picture window does. Before, it printed the lone wall without a word.
 
 ### For developers

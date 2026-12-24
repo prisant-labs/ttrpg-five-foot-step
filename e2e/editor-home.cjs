@@ -556,6 +556,18 @@ function switches(start) {
       report('23. On the Style list there, it closes the list and keeps the window', (await title(page)) === 'Pick a setting' && (await ev(page, () => document.querySelector('.sdd-list')?.hidden)) === true, await title(page));
       await page.keyboard.press('Escape');
       report('23. The next press of Esc closes the window', (await title(page)) === '', await title(page));
+      // Walk: a held key does one thing there too.
+      const hold = async (key) => { await page.keyboard.down(key); await pause(400); for (let i = 0; i < 5; i++) { await page.keyboard.down(key); await pause(100); } await page.keyboard.up(key); await pause(200); };
+      const walking = () => ev(page, () => Gridwalk.Raycaster.isActive());
+      await ev(page, () => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); Gridwalk.UI.focusMap(); });
+      await hold('Tab');
+      report('23. Tab held down on the map starts Walk and stays there', await walking(), await walking());
+      if (!(await walking())) { await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Tab'); await pause(300); }
+      await page.keyboard.press('?'); await page.waitForSelector('#modalRoot .modal'); await holdEsc();
+      report('23. In Walk, Esc held down closes the shortcut list and stays in Walk', (await title(page)) === '' && (await walking()), [await title(page), await walking()]);
+      if (!(await walking())) { await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Tab'); await pause(300); }
+      await hold('Tab');
+      report('23. Tab held down in Walk goes back to the map and stays there', !(await walking()), await walking());
     });
 
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;

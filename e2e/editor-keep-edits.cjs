@@ -950,6 +950,9 @@ function watchSlot(key) {
       await refused(); await ev(page, () => { Gridwalk.Editor.select(null); Gridwalk.UI.focusMap(); }); await page.keyboard.press('Control+c'); n = await goblins(page); await paste(map);
       report('29. After a refused Ctrl+C, a Ctrl+C with nothing selected leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
       if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
+      await refused(); await ev(page, link); await page.focus('#share-link'); await page.press('#share-link', 'Control+a'); await page.press('#share-link', 'Control+x'); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C, a Ctrl+X in a box that can only be read leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
       for (const [open, label] of [[link, 'Copy link'], [dump, 'Copy JSON']]) {
         await refused(); await button(open, label, true);
         report('29. After a refused Ctrl+C, a ' + label + ' that works makes a pasted map offered again', (got = await asks()) === true, got);

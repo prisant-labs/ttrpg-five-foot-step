@@ -1163,7 +1163,7 @@ const Raycaster: RaycasterSelf = (() => {
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (ev.ctrlKey || ev.metaKey) { if (!down) hold(k, false); return; } // a browser or editor shortcut; but a key let go is let go, also with Ctrl down
     ev.stopPropagation(); // the editor's shortcuts must not fire while walking
-    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
+    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); if (!ev.repeat) exit(); return; } // a held key does one thing: the Esc that closed a window here, or the Tab that started Walk, does not go on to leave it
     if (down && k === "e" && !ev.repeat) interact();
     if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
     if (down && k === "g" && !ev.repeat) toggleGhost();

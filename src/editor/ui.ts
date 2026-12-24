@@ -2063,7 +2063,7 @@ const UI: UISelf = (() => {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
       case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
-      case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
+      case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
       case " ": st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;
@@ -2226,6 +2226,7 @@ const UI: UISelf = (() => {
     // A copy or cut that the editor leaves to the browser, as in a field, makes the system clipboard newer than the objects. With nothing selected it copies nothing.
     for (const type of ["copy", "cut"]) window.addEventListener(type, () => {
       const a = document.activeElement as HTMLInputElement | null; // a field keeps its selection to itself in Firefox
+      if (type === "cut" && !(a && takesText(a))) return; // a cut in a box that can only be read copies nothing
       if (String(window.getSelection()) || (a && a.selectionStart !== a.selectionEnd)) copyRefused = false;
     });
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
