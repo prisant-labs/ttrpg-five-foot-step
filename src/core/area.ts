@@ -107,12 +107,17 @@ function eraseArea(map: GridMap, level: Level, rect: Rect): Op[] {
 function renumber(level: Level, kept: MapObject[], coming: MapObject[]) {
   const key = (typeId: string, label: string) => typeId + "|" + label, taken = new Set(kept.map((o) => key(o.typeId, o.props.label)));
   for (const [o, n] of publicNumbers({ objects: kept })) if (n) taken.add(key(o.typeId, CATALOG_BY_ID[o.typeId].name + " " + n));
-  const after = Object.assign({}, level, { objects: kept });
-  for (const o of coming) if (isAutoLabel(o.typeId, o.props.label) && taken.has(key(o.typeId, o.props.label))) o.props.label = creatureLabel(after, o.typeId, coming.filter((c) => c !== o));
+  const clashes = (o: MapObject) => isAutoLabel(o.typeId, o.props.label) && taken.has(key(o.typeId, o.props.label)), changed = coming.filter(clashes);
+  const after = Object.assign({}, level, { objects: [...kept, ...coming.filter((o) => !clashes(o))] }), next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
+  for (const o of changed) {
+    const name = CATALOG_BY_ID[o.typeId].name + " ", n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
+    o.props.label = name + n; next.set(o.typeId, n + 1);
+  }
 }
 
 /** Ops that lay a piece down with its top-left square at `at`, the way the editor stamps a prebuilt: objects that cover the new floor go first, then floor,
     edges and objects come. Parts off the level are left out.
+    An object that sticks out past the piece removes nothing there: the DM sees the piece's outline before the stamp, and does not expect a loss outside it.
     The square under an empty square of the piece stays as it is, and a note stays when the new floor has none of its own.
     An old edge goes where the piece has none, unless it is on the outline of the new floor with other floor behind it: then it is a neighbour's wall too. */
 function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }): Stamped {

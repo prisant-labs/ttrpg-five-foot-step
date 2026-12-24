@@ -261,8 +261,11 @@ PersonalPrebuilt {
 
 - **Unknown floors, objects and window types are kept**, as in a map (rule 6). An unknown group is kept too, and shown under My prebuilts.
 - **Stairs, ladders and other connectors are refused**, because their other end is on another level.
-- **A damaged prebuilt is reported and the others load.** So is one with a higher `format`. Both are written back as they came, so an older editor does not destroy what a newer one saved.
-- **The whole library is limited** to 1,000,000 characters of text. A longer text is refused before it is parsed.
+- **A damaged prebuilt is reported and the others load.** So is one with a higher `format`. Both are written back as they came, so an older editor does not destroy what a newer one saved. There is one exception, also for a higher `format`: a prebuilt with lists inside lists more than 100 deep is reported with `kept: false`, and the next write loses it.
+- **The floor of one prebuilt is limited** to 2,000,000 characters, counted as a map writes it: once for each square, with its note. The stored form writes each kind of floor once, so without this limit a small file could make a map too large to save. A prebuilt of 100 by 100 squares can have about 130 characters of note on every square. A note that stands on one square only hardly counts.
+- **The whole library is limited** to 1,000,000 characters of text. Up to 2,000,000 are still read, because a library can grow without a change by the DM when a version adds to every object. A longer text is refused before it is parsed.
+- **Neither limit may be lowered**, because a library or a prebuilt over its limit is not read.
+- **A name has at least one character that can be seen.** Control and format characters are taken out of it, except the two joiners that some scripts and emoji need.
 - **A map and a library cannot be confused.** A library has no `levels`, `level` or `schemaVersion`, so `migrate()` refuses it, and `readLibrary()` refuses a map.
 
 To change the form, raise the `format` that changed and keep reading the old one.

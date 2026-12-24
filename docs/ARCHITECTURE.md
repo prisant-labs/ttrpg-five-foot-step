@@ -191,8 +191,8 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/area.ts` | 154 | 10,882 | `cutArea`, `stampArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, erased and stamped as ops. Not in the build yet (#43). |
-| `src/core/personal.ts` | 211 | 16,109 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them. Not in the build yet (#43). |
+| `src/core/area.ts` | 159 | 11,378 | `cutArea`, `stampArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, erased and stamped as ops. Not in the build yet (#43). |
+| `src/core/personal.ts` | 237 | 18,705 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them. Not in the build yet (#43). |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 8, 49 | 9,858, 209, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,048 | 67,511 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,668 | 245,287 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
@@ -293,6 +293,7 @@ These two modules are the data half of [#43 (select an area, and save it as your
 
 - **The ops fit the map as it is when they are made.** Run one list before asking for the next. To move or turn an area, open one transaction, run the ops of `eraseArea`, then ask `stampArea` for its ops and run those. One Undo takes all of it back.
 - **An object belongs to an area when it covers one of its squares**, for all three functions. The Erase tool uses the object's top-left square instead. An object can therefore stick out past its piece.
+- **Only the new floor clears objects.** A stamped object that sticks out past its piece can share a square with an object that is already there, and `removed` does not list it. This is a choice: the DM sees the piece's outline before the stamp, so nothing outside it should disappear.
 - **Stamping follows `stampPrefab`**, with two additions. It clears old edges that the piece does not have, except a wall on its outline with other floor behind it. It gives a creature a new number only when the level already has its label.
 - **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `eraseArea` takes them. The editor should look at `leftOut` first.
 
@@ -300,6 +301,8 @@ These two modules are the data half of [#43 (select an area, and save it as your
 
 - **A result of `findPrebuilt` with a `piece` must be stamped with `stampArea`.** Its `cells` hold floor ids for the previews only.
 - **When `readLibrary` refuses the whole text, do not write an empty library over it.** The DM would lose prebuilts that a newer version can read.
+- **A problem with `kept: false` is a prebuilt that the next write loses.** Tell the DM before you write.
+- **Import a file through `joinLibraries` only.** It keeps the DM's own prebuilts, holds the library to its limit, and adds nothing when the same file comes twice. A prebuilt that the DM moved to another group, or changed, comes again.
 
 ### `src/core/history.ts` (was `02-history.js`)
 

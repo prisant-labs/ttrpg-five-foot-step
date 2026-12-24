@@ -150,6 +150,23 @@ describe("stampArea", () => {
     expect(L2.objects.at(-4)!.props.label).toBe("Goblin 2");
   });
 
+  it("numbers a crowd that clashes from the highest number up, each creature type on its own", () => {
+    const { m, L } = roomMap(), crowd = makeMap({ width: 16, height: 12 }), C = crowd.levels[0];
+    for (let i = 1; i <= 100; i++) put(C, "goblin", i % 16, i % 12, { props: { label: "Goblin " + i } });
+    put(C, "wolf", 0, 0, { props: { label: "Wolf 1" } }); put(L, "wolf", 15, 0, { props: { label: "Wolf 1" } });
+    L.objects.push(...clone(C.objects.slice(0, 60)).map((o, i) => ({ ...o, id: "old" + i, x: 15, y: 0 })));
+    const { piece } = cut(C, 0, 0, 15, 11), r = stampArea(m, L, piece, { x: 0, y: 0 }), labels = r.ops.flatMap((op) => (op.t === "obj" && op.b && !op.a ? [op.b.props.label] : []));
+    expect(labels).toEqual([...Array.from({ length: 60 }, (_, i) => "Goblin " + (101 + i)), ...Array.from({ length: 40 }, (_, i) => "Goblin " + (61 + i)), "Wolf 2"]);
+  });
+
+  it("clears only what stands under the new floor: a stamped object that sticks out can share a square with an old one", () => {
+    const { m, L, room } = roomMap(), { piece } = room(), chest = put(L, "chest", 6, 9), under = put(L, "barrel", 4, 9);
+    const r = stampArea(m, L, piece, { x: 0, y: 8 }); // the table covers squares 4 to 6 of row 9
+    expect(r.removed.map((o) => o.id)).toEqual([under.id]);
+    run(m, () => r.ops);
+    expect(L.objects.map((o) => o.id)).toContain(chest.id);
+  });
+
   it("does not double an object that stands over empty space when a piece is stamped twice", () => {
     const m = makeMap({ width: 8, height: 8 }), L = m.levels[0]; put(L, "bridge", 2, 2);
     const { piece } = cut(L, 1, 1, 5, 5);
