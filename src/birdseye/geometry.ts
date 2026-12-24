@@ -166,6 +166,10 @@ GEO.wedge = prism([[0.06, 0], [0.46, -0.19], [0.46, 0.19]]); // one tread of the
 GEO.spiralA = compose([0, 2, 4, 6].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); GEO.spiralB = compose([1, 3, 5, 7].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1) * 0.16, 1, -i * TAU / 8])); // eight treads in two tones, each stacked from the floor
 GEO.pennant = (() => { const sh = new THREE.Shape(); [[-0.25, 0], [0.25, 0], [0.25, -0.72], [0, -0.56], [-0.25, -0.72]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })(); // the banner's cloth, hung from its top edge, with the icon's notch: one wide, 0.72 long, one thick
 GEO.markNpc = flatShape(circPts(0.5, 0.5, 0.42, 20), circPts(0.5, 0.5, 0.32, 20)); GEO.markBoss = flatShape(circPts(0.5, 0.5, 0.45, 20), circPts(0.5, 0.5, 0.35, 20)); GEO.markGoal = flatShape(circPts(0.5, 0.5, 0.2, 14), circPts(0.5, 0.5, 0.16, 14)); // the three markers' rings: 0.1, 0.1 and 0.04 wide
+{ // the player start's flat sign (#179), as on the map: a cream arrow in a green disc inside a dark rim, pointing to the top of the square. The outlines never overlap, so all three lie at one height
+  const arrow = [[0.5, 0.2], [0.72, 0.7], [0.5, 0.58], [0.28, 0.7]];
+  GEO.startRim = flatShape(circPts(0.5, 0.5, 0.46, 24), circPts(0.5, 0.5, 0.4, 24)); GEO.startDisc = flatShape(circPts(0.5, 0.5, 0.4, 24), arrow); GEO.startArrow = flatShape(arrow);
+}
 GEO.star = prism(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.12 : 0.27; return [Math.cos(a) * r, Math.sin(a) * r]; })); // the objective's gold star, one tall
 GEO.hanger = (() => { // what a chandelier hangs by (#179): four chains from the hoop (radius 0.5, at y = 0) up to a round plate at y = 0.35, the ceiling. From above they make a tent over the hoop, which no table or lava under it can cover
   const rods: Loose = [], up = new THREE.Vector3(0, 1, 0);

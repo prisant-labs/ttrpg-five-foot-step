@@ -645,7 +645,7 @@ export const PROPS: Dict = {
   note_pin(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.13, 0xf2c94c); },
   monster_spawn(k: Loose) { k.gem(0.5, 1.0, 0.5, 0.16, 0xc0392b); },
   treasure(k: Loose) { k.gem(0.5, 0.7, 0.5, 0.15, 0xffd75e); },
-  player_start() {},
+  player_start() {}, // drawn by buildStarts in pins.ts, for the DM's world only
   // ---- #96 new settings: append above the end marker
   dragon_eggs(k: Loose) {
     k.cyl(0.5, 0, 0.5, 0.42, 0.09, 0x76512f, { low: true });

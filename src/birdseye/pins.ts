@@ -1,8 +1,10 @@
-// The pins over markers that a wall hides (#179). They belong to the DM's overview only.
+// The pins over markers that a wall hides, and the sign where the party begins (#179). They belong to the DM's overview only.
 // Part of the Bird's-eye page (src/birdseye/).
 import * as THREE from "three";
 import { S } from "./context.js";
-import { WALL_H } from "./data.js";
+import { LAYER, WALL_H } from "./data.js";
+import { GEO } from "./geometry.js";
+import { mat } from "./materials.js";
 import { camera } from "./renderer.js";
 import { effSize } from "./worldstate.js";
 
@@ -13,9 +15,9 @@ import { effSize } from "./worldstate.js";
    Cost: two draw calls while any pin shows and none otherwise, and the sight test runs only when the camera has moved. */
 /* What has to be in sight, as points [toward the camera, across the view, up] from the middle of the marker's square. A figure in a ring on the floor counts as hidden when half of its six points are: a head that only
    just clears a wall is a few pixels and easy to miss. A gem floats, and its middle decides. */
-const FLOOR = [[0.37, 0, 0.08], [-0.37, 0, 0.08], [0, 0.37, 0.08], [0, -0.37, 0.08], [0, 0, 0.35], [0, 0, 0.6]], GEM = [[0, 0, 1]], LOW_GEM = [[0, 0, 0.7]];
+const FLOOR = [[0.37, 0, 0.08], [-0.37, 0, 0.08], [0, 0.37, 0.08], [0, -0.37, 0.08], [0, 0, 0.35], [0, 0, 0.6]], GEM = [[0, 0, 1]], LOW_GEM = [[0, 0, 0.7]], SIGN = FLOOR.slice(0, 4);
 /** typeId: [the colour of the pin's head, the points above]. */
-const PINNED: Dict = { npc: [0x3f86c6, FLOOR], boss: [0xa3283c, FLOOR], objective: [0xf2c94c, FLOOR], note_pin: [0xf2c94c, GEM], monster_spawn: [0xc0392b, GEM], treasure: [0xffd75e, LOW_GEM] };
+const PINNED: Dict = { npc: [0x3f86c6, FLOOR], boss: [0xa3283c, FLOOR], objective: [0xf2c94c, FLOOR], note_pin: [0xf2c94c, GEM], monster_spawn: [0xc0392b, GEM], treasure: [0xffd75e, LOW_GEM], player_start: [0x1f9d55, SIGN] };
 const TIP = WALL_H + 0.1, FOOT = 0.1; // where a head's tip ends (just over the wall tops), and where its stem starts
 const SIZE = 0.036, SMALL = 0.45, LARGE = 1.7; // a head grows with its distance from the camera, so it keeps about one size on screen (18 pixels wide in a view 760 pixels high), between these two scales
 const HIDES = 1.2; // a prop at least this tall (in cells) hides a marker behind it as a wall does: a pillar or a bookcase, not a torch or a table
@@ -27,6 +29,17 @@ const HEAD = (() => { // a map pin turned on a lathe: the tip at the origin, a r
 })();
 const STEM = new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
 const headMat = new THREE.MeshBasicMaterial({ vertexColors: true }), stemMat = new THREE.MeshBasicMaterial({ color: 0x14171c });
+/** The sign on the floor where the party begins, turned the way the party faces. It lies flat on the marker layer and shows in the overview, the lift and the fly-through, but not while walking, where the walker stands on it.
+    Like the pins it is no part of buildLevel, so the player photo looks as it did before the sign existed. */
+export function buildStarts(lv?: Loose) {
+  const list = lv.L.objects.filter((o?: Loose) => o.typeId === "player_start"); if (!list.length) return null;
+  const g = new THREE.Group();
+  for (const o of list) {
+    const [ew, eh] = effSize(o), one = new THREE.Group(); one.position.set(o.x + ew / 2, LAYER.marker, o.y + eh / 2); one.rotation.y = -o.rotation * Math.PI / 180; g.add(one);
+    for (const [geo, col] of [[GEO.startRim, 0x1d2a22], [GEO.startDisc, 0x1f9d55], [GEO.startArrow, 0xf6f2e8]]) { const m = new THREE.Mesh(geo, mat(col, { flat: true, emissive: 0.25 })); m.position.set(-0.5, 0, -0.5); m.receiveShadow = true; one.add(m); }
+  }
+  g.userData.start = true; lv.group.add(g); return g;
+}
 /** The pins of one level of the DM's world, added to its group, all hidden until pinFrame shows them. Null when the level has no marker. */
 export function buildPins(lv?: Loose) {
   const at: Loose = [];
@@ -62,16 +75,16 @@ function lost(nav?: Loose, a?: Loose, cx?: Loose, cy?: Loose, cz?: Loose) {
   for (const p of a.points) if (hidden(nav, a.x + ux * p[0] - uz * p[1], p[2], a.z + uz * p[0] + ux * p[1], cx, cy, cz)) n++;
   return n * 2 >= a.points.length;
 }
-const seen = { world: null as Loose, x: 0, y: 0, z: 0, level: -1, row: false, off: true };
+const seen = { world: null as Loose, mode: "", x: 0, y: 0, z: 0, level: -1, row: false, off: true };
 const _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Quaternion();
 /** Each frame, after the camera is placed: shows a pin for every marker that is out of the camera's sight. Stacked, only the chosen level has pins, because a pin of a level below would stick out through the floor
     above it; side by side, every level has them. off is true while the view is not a still overview (the lift, the fly-through). */
 export function pinFrame(off?: Loose) {
   const cp = camera.position, st = S.state, row = st.explode > 1; off = !!off || st.mode === "walk";
-  if (seen.world === S.world && seen.off === off && seen.level === st.level && seen.row === row && (off || (seen.x === cp.x && seen.y === cp.y && seen.z === cp.z))) return;
-  seen.world = S.world; seen.off = off; seen.level = st.level; seen.row = row; seen.x = cp.x; seen.y = cp.y; seen.z = cp.z;
+  if (seen.world === S.world && seen.mode === st.mode && seen.off === off && seen.level === st.level && seen.row === row && (off || (seen.x === cp.x && seen.y === cp.y && seen.z === cp.z))) return;
+  seen.world = S.world; seen.mode = st.mode; seen.off = off; seen.level = st.level; seen.row = row; seen.x = cp.x; seen.y = cp.y; seen.z = cp.z;
   for (let l = 0; l < S.world.levels.length; l++) {
-    const lv = S.world.levels[l], P = lv.pins; if (!P) continue; // the player photo's levels have none
+    const lv = S.world.levels[l], P = lv.pins; if (lv.starts) lv.starts.visible = st.mode !== "walk"; if (!P) continue; // the player photo's levels have none
     const gp = lv.group.position, cx = cp.x - gp.x, cy = cp.y - gp.y, cz = cp.z - gp.z; let n = 0;
     P.shown.length = 0;
     if (!off && (row || l === st.level)) for (const a of P.at) {

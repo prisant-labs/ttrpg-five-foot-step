@@ -533,6 +533,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
+- A green sign with an arrow where the party begins. It is not in Walk or in a Photo.
 - A pin above the wall for a marker that a wall or a tall piece of furniture hides from the overview. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
 - A rise out of the 2D map when the view opens, and the reverse when it closes **(new in v0.6.0)**.
 - With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(new in v0.6.0)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.

@@ -185,9 +185,13 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       });
     });
     check('all five NPCs of Greywatch Keep have a pin that shows at the default view (' + JSON.stringify(five) + ')', five.length === 5 && five.every((p) => p.pin && p.changed >= 60));
+    // The party's start: a sign on its square, its arrow turned the way the walk begins. Shown here and never while walking.
+    const sign = await page.evaluate(() => { const o = Spike.world.levels[0].L.objects.find((q) => q.typeId === 'player_start'), s = Spike.starts(); Spike.setMode('walk'); const a = Spike.state.P.a; Spike.setMode('over'); return { s, x: o.x + 0.5, z: o.y + 0.5, arrow: [-Math.sin(s[0].at[0][2]), -Math.cos(s[0].at[0][2])], face: [Math.cos(a), Math.sin(a)] }; });
+    check('the overview shows where the party begins, facing the way it faces (' + JSON.stringify(sign) + ')', sign.s[0].visible && sign.s[0].at.length === 1 && sign.s[1] === null && sign.s[0].at[0][0] === sign.x && sign.s[0].at[0][1] === sign.z && Math.hypot(sign.arrow[0] - sign.face[0], sign.arrow[1] - sign.face[1]) < 1e-6);
+    await settled();
     let pins = await page.evaluate(() => Spike.pins()); check('stacked, the level below shows no pins, which would stick up through the floor (' + JSON.stringify(pins.map((p) => p.drawn)) + ')', pins[0].drawn >= 5 && pins[1].markers > 0 && pins[1].drawn === 0);
     await page.evaluate(() => { Spike.state.pitch = 1.5; }); await settled(); pins = await page.evaluate(() => Spike.pins()); check('from straight above every marker is in sight and no pin shows (' + pins[0].drawn + ')', pins[0].drawn === 0);
-    await page.evaluate(() => { Spike.state.pitch = 0.9; Spike.setMode('walk'); }); await settled(); check('walking shows no pin', (await page.evaluate(() => Spike.pins())).every((p) => p.drawn === 0));
+    await page.evaluate(() => { Spike.state.pitch = 0.9; Spike.setMode('walk'); }); await settled(); check('walking shows no pin and no start sign', await page.evaluate(() => Spike.pins().every((p) => p.drawn === 0) && Spike.starts()[0].visible === false));
     await page.evaluate(() => { Spike.setMode('over'); Spike.fx.setReduced(false); }); await settled(); const back = await page.evaluate(() => Spike.pins()[0].drawn);
     await page.evaluate(() => Spike.fly.start()); await settled(); const flying = await page.evaluate(() => ({ on: Spike.fly.on, drawn: Spike.pins()[0].drawn })); await page.evaluate(() => Spike.fly.stop());
     check('the overview shows them again (' + back + ') and the fly-through shows none', back >= 5 && flying.on && flying.drawn === 0);
