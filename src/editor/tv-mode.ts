@@ -221,7 +221,7 @@ function openTvMode(kit: TvModeKit): void {
     if (ev.ctrlKey || ev.metaKey) { if (CTRL_KEYS.includes(lk)) ev.preventDefault(); return true; }
     if (k === "Tab") { wake(); return true; } // the browser moves on to the next button
     if ((k === "Enter" || k === " ") && onButton && !ev.repeat) { wake(); return true; } // the button takes it
-    if (k.length === 1 || k === "Enter" || k === "Alt" || k.startsWith("Arrow") || k.startsWith("Page")) ev.preventDefault();
+    if (k.length === 1 || /^(Enter|Alt|Backspace|Arrow|Page)/.test(k)) ev.preventDefault(); // some browsers leave the page on Backspace
     if (ev.altKey) return true;
     if (step) {
       if (k === "+" || k === "=" || k === "ArrowRight" || k === "ArrowUp") nudge(1, ev.shiftKey);

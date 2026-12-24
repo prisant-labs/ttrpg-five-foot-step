@@ -4,6 +4,7 @@
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes pictures to e2e/out/, exits non-zero on any failure.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
+const { sweep } = require('./text-fit.cjs');
 const fs = require('fs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
@@ -245,6 +246,154 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     });
     check('no black foot mark stands at the fold of the ' + fold.length + ' red dragon standees', fold.length === 4 && fold.every((d) => d.atFold === 0), fold);
     check('the first-person ancient red dragon keeps its claws', fold.find((d) => d.id === 'ancient_red_dragon').onSprite > 0, fold);
+
+    /* ---- 8. TV mode (#39): a level on a screen that lies on the table, one square to one inch ----
+       Nobody has held a card or a ruler to a real screen here. These checks say that the squares are as large as the outline asks for. */
+    {
+    const tvFrom = Date.now(), tv = () => G(() => { const b = document.getElementById('tvMode'); return b && { ...b.dataset, square: +b.dataset.square, x: +b.dataset.originX, y: +b.dataset.originY, card: !document.getElementById('tv-step').hidden, idle: b.classList.contains('idle'), full: document.fullscreenElement === b }; });
+    const openTv = async () => { await page.click('#btnFile'); await page.click('#btnTvMode'); await page.waitForSelector('#tvMode'); };
+    const frames = () => G(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const press = async (...ks) => { for (const k of ks) await page.keyboard.press(k); await frames(); };
+    const tvClosed = () => page.waitForFunction(() => !document.getElementById('tvMode') && !document.fullscreenElement);
+    /** Keeps the picture on the TV under a name, or compares two kept ones: how many pixels differ by more than 6 of 255. */
+    const keep = (name) => G((name) => { const cv = document.getElementById('tv-map'); (window.__tv = window.__tv || {})[name] = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; }, name);
+    const differ = (a, b) => G(([a, b]) => { const p = window.__tv[a], q = window.__tv[b]; if (p.length !== q.length) return -1; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) > 6 || Math.abs(p[i + 1] - q[i + 1]) > 6 || Math.abs(p[i + 2] - q[i + 2]) > 6) n++; return n; }, [a, b]);
+    /** Two rooms with every kind of secret, or the same level with each secret taken out by hand: the hidden things gone, the secret door a wall, no word the DM wrote. */
+    const secrets = (clean) => G((clean) => {
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: clean ? 'Map' : 'Hidden Vault 8313', width: 40, height: 30 }), L = map.levels[0]; L.name = clean ? 'One' : 'Ambush cellar';
+      for (let y = 2; y < 28; y++) for (let x = 2; x < 38; x++) L.cells[y][x] = M.makeCell('stone', clean ? '' : x % 9 === 4 && y % 5 === 2 ? 'Safe behind the wall 5561' : '');
+      const edge = (x, y, side, type) => M.setEdge(L, x, y, side, { x, y, side, type, state: null, variant: null });
+      for (let y = 2; y < 28; y++) edge(20, y, 'w', y % 6 === 3 && !clean ? 'secret' : 'wall');
+      if (!clean) edge(10, 2, 'n', 'secret'); // on the outline, where it would be the only drawn wall
+      const put = (type, x, y, label) => { const o = M.makeObject(M.CATALOG_BY_ID[type] ? type : 'chest', x, y); o.typeId = type; o.props.label = label; L.objects.push(o); };
+      if (!clean) M.CATALOG.filter((e) => e.dmOnly).forEach((e, i) => put(e.typeId, 3 + (i % 8) * 2, 4 + Math.floor(i / 8) * 3, 'Hidden ' + e.name));
+      if (!clean) put('lurker_from_a_newer_save', 16, 20, 'Lurker 9044');
+      put('chest', 12, 14, clean ? '' : 'Hoard 6612'); put('brazier', 24, 8, clean ? '' : 'Vault light');
+      if (clean !== 'without creatures') { put('goblin', 8, 12, 'Goblin 1'); put('goblin', 24, 14, clean ? 'Goblin 2' : 'Vault combination 4729'); put('ogre', 28, 18, clean ? 'Ogre 1' : 'Ambush 4730'); }
+      if (!clean) { Editor.setMap(map); Editor.addLevel(); Editor.setLevel(0); map.levels[1].name = 'Lower Vault'; } else Editor.setMap(map);
+    }, clean);
+    /** A picture with no secret looks the same as the clean one, and nothing on the screen or in TV mode's part of the page says a secret word. */
+    const leaks = () => G(() => {
+      const b = document.getElementById('tvMode'), under = [];
+      for (let y = 2; y < innerHeight; y += 31) for (let x = 2; x < innerWidth; x += 31) if (!b.contains(document.elementFromPoint(x, y))) under.push(x + ',' + y);
+      return { said: b.textContent + [...b.querySelectorAll('*'), b].flatMap((el) => [...el.attributes].map((a) => a.value)).join(' '), title: document.title, under };
+    });
+    await G(() => { localStorage.removeItem('gridwalk.tvScale'); localStorage.removeItem('gridwalk.namedCreatures'); });
+    await secrets(false);
+
+    // the card
+    await G(() => { const { Editor } = Gridwalk; Editor.setTool('wall'); Editor.setOption('showGrid', true); Editor.setTool('select'); Editor.state.selection = { kind: 'object', ids: [Editor.level().objects.find((o) => o.typeId === 'chest').id] }; });
+    await page.waitForTimeout(150);
+    const stateOf = () => G(() => { const s = Gridwalk.Editor.state; return JSON.stringify([Gridwalk.IO.toJSON(s.map), s.view, s.selection, s.tool, s.levelIndex, s.showGrid, s.showLight, s.styleId, s.mode, document.getElementById('btnUndo').disabled]); });
+    const before = await stateOf();
+    await openTv();
+    await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 1500 }).catch(() => {});
+    const first = await tv();
+    console.log('TV mode on ' + E2E.name + ': ' + (first.full ? 'the browser gave full screen' : 'the browser refused full screen'));
+    check('the first visit asks for a bank card', first.card && !(await page.isVisible('#tv-why')), first);
+    const size = () => G(() => { const r = document.getElementById('tv-card').getBoundingClientRect(); return { x: r.x, w: r.width, h: r.height }; });
+    const c0 = await size();
+    check('the outline has the shape of a bank card', Math.abs(c0.w / c0.h - 85.6 / 53.98) < 0.01, c0);
+    await page.click('#tv-more'); await page.click('#tv-more'); await page.click('#tv-less'); const c1 = await size();
+    check('+ and - change it by one pixel, and its left edge stays under the card', Math.abs(c1.w - c0.w - 1) < 0.1 && c1.x === c0.x, [c0, c1]);
+    await press('-', 'Shift+ArrowLeft', 'ArrowDown', '='); const c2 = await size();
+    check('so do the keys, and Shift takes ten', Math.abs(c2.w - c1.w + 11) < 0.1, [c1, c2]);
+    await page.mouse.move(c2.x + c2.w - 8, 300); await page.mouse.down(); await page.mouse.move(c2.x + c2.w - 148, 300, { steps: 4 }); await page.mouse.up(); const c3 = await size();
+    check('a drag changes it by as much as the pointer moves', Math.abs(c3.w - c2.w + 140) < 0.1, [c2, c3]);
+    await press('Delete', 'r', 'b', 'Control+z', 'Control+v', 'g', 'PageDown', '?');
+    check('no editor key does anything on the card step', (await tv()).card && (await stateOf()) === before && (await page.locator('.modal').count()) === 1);
+    await page.screenshot({ path: 'e2e/out/x-tv-card.png' });
+    await press('Enter'); await page.waitForFunction(() => document.getElementById('tvMode').dataset.square);
+
+    // the map
+    const kept = await G(() => JSON.parse(localStorage.getItem('gridwalk.tvScale'))), m0 = await tv();
+    check('Enter keeps the size with the pixel ratio, in the browser', Math.abs(kept.card - c3.w) < 0.1 && kept.dpr === (await G(() => devicePixelRatio)), kept);
+    check('one square is 25.4 / 85.6 of the card', Math.abs(m0.square - kept.card * kept.dpr * 25.4 / 85.6) < 0.001, m0);
+    check('the four edges are marked at the start', await G(() => { const r = document.getElementById('tv-edges').getBoundingClientRect(), s = getComputedStyle(document.getElementById('tv-edges')); return r.x === 0 && r.y === 0 && r.width === innerWidth && r.height === innerHeight && [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].every((b) => b === '4px'); }));
+    const l0 = await leaks();
+    check('the page behind is covered, and TV mode names no secret', l0.under.length === 0 && !SECRET.test(l0.said) && !SECRET.test(l0.title), { under: l0.under.slice(0, 5), said: SECRET.exec(l0.said), title: l0.title });
+    const edgesAt = Date.now();
+    await forget(); await G(() => { const b = document.getElementById('tv-creatures'); b.click(); b.click(); }); await frames();
+    check('no word at all is drawn while Creatures is off', !(await page.isChecked('#tv-creatures')) && (await words()).length === 0, await words());
+    await keep('secret');
+    await page.click('#tv-creatures'); await frames(); await keep('secret, creatures');
+    const said = [...new Set(await words())];
+    check('Creatures shows their kinds and numbers, also for those the DM named', creatureWords(said) === '1,2,Goblin 1,Goblin 2,Ogre 1' && !said.some((w) => SECRET.test(w)), said);
+
+    // moving: the kept part of the picture and the new strips are the picture a whole draw gives
+    const far = await tv(); await press('ArrowRight', 'ArrowRight', 'ArrowDown'); const m1 = await tv();
+    check('the arrow keys move the map by a square, and the squares stay as large', Math.abs(far.x - m1.x - 2 * m0.square) <= 1 && Math.abs(far.y - m1.y - m0.square) <= 1 && m1.square === m0.square, [far, m1]);
+    await page.mouse.move(700, 300); await page.mouse.down(); await page.mouse.move(767, 341, { steps: 5 }); await page.mouse.up(); await frames(); const m2 = await tv();
+    check('a drag moves it with the pointer', Math.abs(m2.x - m1.x - 67 * kept.dpr) <= 1 && Math.abs(m2.y - m1.y - 41 * kept.dpr) <= 1, [m1, m2]);
+    await keep('moved'); await G(() => { const b = document.getElementById('tv-creatures'); b.click(); b.click(); }); await frames(); await keep('whole');
+    const seams = await differ('moved', 'whole');
+    check('after moving, the picture is the one a whole draw gives, but for the scattered pixels of issue 127 (' + seams + ' of 1,024,000)', seams >= 0 && seams < 1000, seams); // a missing strip of one square is 40,000 or more
+    await press(...Array(60).fill('ArrowLeft')); const end = await tv(), wide = await G(() => document.getElementById('tv-map').width);
+    check('the map stops when its edge is in the middle of the screen', end.x === Math.round(wide / 2), end);
+    const black = await G(() => [...document.getElementById('tv-map').getContext('2d').getImageData(20, 400, 1, 1).data].join());
+    check('it is black around the level', black === '0,0,0,255', black);
+
+    // the size of a square, read from the grid lines in the picture
+    const lines = await G(() => {
+      const cv = document.getElementById('tv-map'), y = Math.round(+document.getElementById('tvMode').dataset.originY + 1.5 * +document.getElementById('tvMode').dataset.square), at = [];
+      const x0 = Math.round(cv.width / 2) + 5, d = cv.getContext('2d').getImageData(x0, y > 0 ? y : 0, cv.width - x0 - 5, 1).data;
+      for (let i = 4; i < d.length - 4; i += 4) if (d[i] - d[i - 4] > 3 && d[i] >= d[i + 4]) at.push(i / 4);
+      return { y, at: at.slice(1) }; // the first may be a line on empty ground, which is light where the lines on a floor are dark
+    });
+    const run = lines.at[lines.at.length - 1] - lines.at[0], squares = Math.round(run / m0.square);
+    check('the grid lines in the picture are one square apart', lines.at.length > 5 && squares > 8 && Math.abs(run - squares * m0.square) <= 1.01, { run, squares, square: m0.square, ...lines });
+
+    // levels, the editor's keys, the buttons that go away
+    await press('PageUp'); check('Page Up on the first level does nothing', (await tv()).level === '1');
+    await press('PageDown'); check('Page Down goes one level down, and says its number and not its name', (await tv()).level === '2' && (await page.innerText('#tv-level')).replace(/\s/g, ' ') === 'Level 2', await page.innerText('#tv-level'));
+    await press('PageUp');
+    await press('Delete', 'Backspace', 'r', 'v', 'b', 'e', '[', 'g', 'l', '?', 'Tab', 'Shift+Tab', 'Control+z', 'Control+y', 'Control+d', 'Control+x', 'Control+v', 'Control+s');
+    await G(() => { const d = new Event('paste', { bubbles: true }); d.clipboardData = { getData: () => JSON.stringify({ gridwalkClipboard: 1, x0: 0, y0: 0, objects: [{ typeId: 'chest', x: 0, y: 0, w: 1, h: 1, rotation: 0, props: {} }] }) }; document.getElementById('tv-map').dispatchEvent(d); });
+    check('no key of the editor and no paste changes the map or the editor', (await stateOf()) === before && !!(await tv()));
+    await page.mouse.move(300, 300); await page.mouse.move(310, 300);
+    check('the buttons are there while the pointer moves', !(await tv()).idle && await page.isVisible('#tv-close'));
+    await page.waitForTimeout(3150); check('and gone a moment after', (await tv()).idle && !(await page.isVisible('#tv-close')));
+    await page.waitForTimeout(Math.max(0, 6200 - (Date.now() - edgesAt))); check('so are the marks at the edges', await G(() => document.getElementById('tv-edges').hidden));
+    await press('c'); check('C asks for the card again', (await tv()).card && Math.abs((await size()).w - kept.card) < 0.1); await press('Enter');
+    await press('Escape'); await tvClosed();
+    check('Escape goes back to the editor as it was: map, view, selection, tool and level', (await stateOf()) === before && (await G(() => document.activeElement.id)) === 'cv');
+
+    // the same level without its secrets gives the same picture
+    for (const [clean, creatures, was] of [['without creatures', false, 'secret'], ['with creatures', true, 'secret, creatures']]) {
+      await secrets(clean); await G((v) => { Gridwalk.Editor.state.view = { ...v }; }, JSON.parse(before)[1]); await openTv(); await page.waitForFunction(() => document.getElementById('tvMode').dataset.square); await page.waitForTimeout(250);
+      if (creatures) await page.click('#tv-creatures'); await frames(); await keep(clean);
+      const n = await differ(clean, was); check('TV mode draws the level with secrets as the one that has none, ' + clean, n === 0, n);
+      await press('Escape'); await tvClosed(); await page.waitForTimeout(550);
+    }
+    const raw = await differ('without creatures', 'with creatures'); check('and that comparison sees a difference where there is one', raw > 500, raw);
+
+    // a browser that refuses full screen, another pixel ratio, and a browser that ends full screen itself
+    await G(() => { window.__ask = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); });
+    await openTv(); await page.waitForFunction(() => document.getElementById('tvMode').dataset.square);
+    check('refused full screen: TV mode fills the window', await G(() => { const r = document.getElementById('tvMode').getBoundingClientRect(); return !document.fullscreenElement && r.x === 0 && r.y === 0 && r.width === innerWidth && r.height === innerHeight; }));
+    const reads = async (name) => { const out = [...await sweep(page, { step: 30 }), ...await sweep(page, { step: 30, wide: true })]; await page.setViewportSize({ width: 1280, height: 800 }); check(name + ': no line ends in one word from 330 to 1440 px, and nothing sticks out', out.length === 0, out); };
+    await G(() => { document.getElementById('tv-edges').hidden = false; }); await reads('the buttons and the note about the edges');
+    await press('c'); await G(() => { document.getElementById('tv-why').hidden = false; }); await reads('the card step'); await press('Enter');
+    await press('Escape'); await tvClosed(); await G(() => { Element.prototype.requestFullscreen = window.__ask; localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
+    await openTv(); const other = await size();
+    check('another pixel ratio asks for the card again, says why, and starts at the same device pixels', (await tv()).card && /zoom/.test(await page.innerText('#tv-why')) && Math.abs(other.w - 250) < 0.1, other);
+    if (first.full) {
+      await press('Enter'); await page.waitForFunction(() => document.fullscreenElement); await G(() => document.exitFullscreen()); await tvClosed();
+      check('when the browser ends full screen, TV mode closes', !(await tv()));
+    } else { E2E.skip('the end of full screen', 'it was refused'); await press('Escape'); await tvClosed(); }
+    if (E2E.isChromium) { // a change of zoom while the map shows, and a picture as sharp as the screen at an uneven ratio
+      const sharp = await (await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1.25 })).newPage(); await sharp.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); if (!localStorage.getItem('gridwalk.tvScale')) localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
+      await E2E.openEditor(sharp); await sharp.keyboard.press('Escape'); await sharp.click('#btnFile'); await sharp.click('#btnTvMode'); await sharp.waitForFunction(() => document.getElementById('tvMode').dataset.square);
+      const at = () => sharp.evaluate(() => { const c = document.getElementById('tv-map'); return { w: c.width, h: c.height, card: !document.getElementById('tv-step').hidden, why: document.getElementById('tv-why').innerText, dpr: devicePixelRatio }; }), one = await at();
+      check('at a pixel ratio of 1.25 the picture has every device pixel', one.w === 1250 && one.h === 875 && !one.card, one);
+      const cdp = await sharp.context().newCDPSession(sharp), zoom = (dpr) => cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(1250 / dpr), height: Math.round(875 / dpr), deviceScaleFactor: dpr, mobile: false }); await zoom(2); await sharp.waitForTimeout(250); const two = await at();
+      check('a change of the ratio while the map shows asks for the card, and says why', two.card && two.dpr === 2 && /zoom/.test(two.why), two);
+      await zoom(1.25); await sharp.waitForTimeout(250); const back = await at(); check('and going back to the old ratio brings the map back', !back.card && back.w === 1250, back);
+      await sharp.context().close();
+    } else E2E.skip('a pixel ratio of 1.25 and a change of it', 'only Chromium can change it from outside');
+    console.log('TV mode checks: ' + ((Date.now() - tvFrom) / 1000).toFixed(1) + ' s');
+
+    }
 
     check('no console errors', errors.length === 0, errors);
   } finally { await browser.close(); }
