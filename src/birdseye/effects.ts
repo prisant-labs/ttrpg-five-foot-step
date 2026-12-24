@@ -6,6 +6,7 @@ import { $ } from "./page.js";
 import { BLOCKS, CONNECTORS, HAZARDS, LIGHTS, T, TALL, TAU } from "./data.js";
 import { offsetMat } from "./geometry.js";
 import { seesThrough } from "./light.js";
+import { levelOwn } from "./release.js";
 import { LIGHT_UNITS, TUNE } from "./renderer.js";
 import { beginPatch, patchChunk } from "./shaderpatch.js";
 import { FX, MOTION, STILL_TIME, motionQuery, motionReduced, prng } from "./materials.js";
@@ -53,7 +54,7 @@ export function buildAO(L?: Loose, edges?: Loose) {
     const [ew, eh] = effSize(o), cx = o.x + ew / 2 + 0.03, cz = o.y + eh / 2 + 0.03, pad = BLOCKS.has(t) ? 0.3 : -0.1, hx = ew / 2 + pad, hz = eh / 2 + pad, yy = Y + 0.002;
     quad(blo, uvb, [cx - hx, yy, cz - hz, 0, 0], [cx + hx, yy, cz - hz, 1, 0], [cx + hx, yy, cz + hz, 1, 1], [cx - hx, yy, cz + hz, 0, 1]);
   }
-  const mkMesh = (pos?: Loose, uv?: Loose, m?: Loose, wall?: Loose) => { if (!pos.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; if (wall) me.userData.aoWall = true; grp.add(me); };
+  const mkMesh = (pos?: Loose, uv?: Loose, m?: Loose, wall?: Loose) => { if (!pos.length) return; const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); const me = new THREE.Mesh(geo, m); me.renderOrder = 2; me.frustumCulled = false; if (wall) me.userData.aoWall = true; grp.add(me); };
   mkMesh(flo, uvf, M.edge); mkMesh(wal, uvw, M.edge, true); mkMesh(blo, uvb, M.blob); // the shadow up the foot of the walls rises with the walls in the lift (#100)
   grp.visible = FX.ao;
   return grp;
@@ -139,15 +140,15 @@ export function buildParticles(emit?: Loose, lights?: Loose) {
   for (const e of emit) for (let i = 0; i < e.n; i++) E.push({ x: e.x + (r() - 0.5) * 0.2, y: e.y, z: e.z + (r() - 0.5) * 0.2, off: r(), sp: 0.16 + r() * 0.2, rise: 0.9 + r() * 1.1, dx: (r() - 0.5) * 0.55, dz: (r() - 0.5) * 0.55, ph: r() * 6.28 });
   for (const l of lights) for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * Math.min(l.r, 1.8); Dd.push({ x: l.x + Math.cos(a) * d, y: 0.2 + r() * 1.3, z: l.z + Math.sin(a) * d, off: r() * 6.28, sp: 0.25 + r() * 0.3 }); }
   const grp = new THREE.Group(), mk = (n?: Loose, size?: Loose, additive?: Loose) => {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-    const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); p.frustumCulled = false; grp.add(p); return p;
+    const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    const p = new THREE.Points(geo, levelOwn(new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))); p.frustumCulled = false; grp.add(p); return p;
   };
   const em = E.length ? mk(E.length, 0.1) : null, du = Dd.length ? mk(Dd.length, 0.085) : null;
   for (const e of emit) for (let i = 0; i < (e.smoke || 0); i++) S.push({ x: e.x + (rs() - 0.5) * 0.08, y: e.y + 0.12, z: e.z + (rs() - 0.5) * 0.08, off: rs(), sp: 0.07 + rs() * 0.05, rise: 1.3 + rs() * 1.0, dx: (rs() - 0.5) * 0.5, dz: (rs() - 0.5) * 0.5, ph: rs() * 6.28 });
   let sm = null;
   if (S.length) { // drawn after the embers and the dust (children 0 and 1), with ordinary blending: grey over the floor, not light added to it
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(S.length * 3), 3)); geo.setAttribute("puff", new THREE.Float32BufferAttribute(new Float32Array(S.length * 2), 2));
-    sm = new THREE.Points(geo, smokeMaterial(ceil)); sm.frustumCulled = false; sm.renderOrder = 3; grp.add(sm); // renderOrder 3: after the soft-shadow decals (2), so shadows do not darken smoke in front of them
+    const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(S.length * 3), 3)); geo.setAttribute("puff", new THREE.Float32BufferAttribute(new Float32Array(S.length * 2), 2));
+    sm = new THREE.Points(geo, levelOwn(smokeMaterial(ceil))); sm.frustumCulled = false; sm.renderOrder = 3; grp.add(sm); // renderOrder 3: after the soft-shadow decals (2), so shadows do not darken smoke in front of them
   }
   const api = { group: grp, at: null, ceil, update(t: Loose) {
     this.at = t;
