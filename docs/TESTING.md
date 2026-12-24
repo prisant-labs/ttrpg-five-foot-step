@@ -616,7 +616,19 @@ The first run had one job for everything. It hit its 30-minute step limit: the e
 3. `npm run screenshots:fetch -- <pull request number> --birdseye --accept` copies those pictures into `e2e/reference/birdseye/`. `--accept-all` copies all 16.
 4. Commit `e2e/reference/birdseye/` with the change that caused it. By hand: `gh run download <run id> -n e2e-birdseye -D _local/ci-shots/pr<NN>/birdseye`, then `node e2e/compare-screenshots.mjs --set birdseye --accept _local/ci-shots/pr<NN>/birdseye`.
 
-**The draw-call limit.** The limit is `floor(measured x 1.25)` and is one number, set in section 4 of `e2e/birdseye-effects.cjs` (`BATCHED_CALLS`, then `LIMIT`): the every-object map must draw in at most that many calls, with Tactical and with Parchment, and ink must add exactly one. Measured on 2026-12-20 on the current three.js (0.187) in software rendering: 627 calls with Tactical, 628 with Parchment, so the limit is 783. The measurement is in the comment above the constant. When a batch of models adds calls, measure again and say so in the pull request. `b3d-ab` prints the draw calls of each of the 16 shots, and `--draw` writes them to `draw-calls.json`; those are not limited.
+**The draw-call limit.** The limit is `floor(measured x 1.25)` and is one number, set in section 4 of `e2e/birdseye-effects.cjs` (`BATCHED_CALLS`, then `LIMIT`): the every-object map must draw in at most that many calls, with Tactical and with Parchment, and ink must add exactly one. Measured on 2026-12-20 on the current three.js (0.187) in software rendering: 627 calls with Tactical, 628 with Parchment, so the limit is 783. The measurement is in the comment above the constant. On 2026-12-24 (commit `0f34ca8`) the map draws 667 calls with Tactical, and 668 with Parchment; the limit stays 783. When a batch of models adds calls, measure again and say so in the pull request. `b3d-ab` prints the draw calls of each of the 16 shots, and `--draw` writes them to `draw-calls.json`; those are not limited.
+
+**Why the number rose from 517 to 667.** Almost all of the rise is content, not three.js ([#304](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/304), measured on 2026-12-24). Each row changes one thing and keeps the rest. Every count is Tactical, the overview, 1280 by 760, in software rendering.
+
+| What changed | Calls before | Calls after | Difference |
+|---|---|---|---|
+| The page from `a5d1482` (2026-12-14) to `148d775` (2026-12-20), both on r128, with the old map of 146 objects: an archway lost its door leaf | 517 | 515 | -2 |
+| The map from 146 to 186 objects, on r128: the 40 objects of nine content packs | 515 | 624 | +109 |
+| The page from r128 to three.js 0.187 with the seam (`f997be7`), with the map of 186 objects | 624 | 627 | +3 |
+| The page from `f997be7` to `0f34ca8`, with the same map: the sign where the party begins (#179) | 627 | 630 | +3 |
+| The map from 186 to 193 objects: the seven crypt pieces of #46 | 630 | 667 | +37 |
+
+The 3 calls of the upgrade are real extra work. Current three.js draws a see-through two-sided material twice, back faces first, and r128 drew it once. Each level's soft shadows are up to three such meshes, so every level on screen costs up to 3 calls more. With `forceSinglePass` set on those materials the count goes back to 624. The seam is off by default and adds nothing. The new counter (`sceneCalls`) adds nothing either: a separate count of the WebGL draws that reach the canvas gave the same number for every row. The map's extra rows of floor add nothing.
 
 **What it does not prove.** How the page looks on a real GPU (the pictures are software drawn), other window sizes, other browsers, motion (every picture is a still frame), or Photo mode's output (the editor script checks it).
 

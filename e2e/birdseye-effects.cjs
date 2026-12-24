@@ -72,7 +72,11 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
   // R1.8 BE4 (2026-12-20) set the limit again from a measurement on the current three.js (0.187, after the BE2 upgrade and the BE3 seam, commit f997be7): the every-object map draws 627 calls with Tactical and 628 with Parchment
   // (the first run of this script printed "now 627" and "now 628, 627 with Tactical"; Spike.info().calls, software rendering). The numbers above were measured on r128 (517 last), so 627 is 21 percent more:
-  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in this pull request changed the page; the cause of the rise is not examined here.
+  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in that pull request changed the page.
+  // The cause of the rise from 517 to 627 is content (#304, measured 2026-12-24): the same maps were drawn by the old and the new pages, one change at a time. The map had grown from 146 objects to 186 in that time, because nine content packs came in on 2026-12-14 and 2026-12-15.
+  // Those 40 objects add 109 calls (515 to 624, both on r128). An archway that lost its door leaf takes 2 away. The three.js upgrade adds 3: current three draws a see-through two-sided material twice, r128 drew it once, and each level's soft shadows are up to three such meshes. With forceSinglePass on, the same map draws 624.
+  // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
+  // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37. The limit is not raised.
   // The limit is floor(measured x 1.25), as BE4 asks: floor(627 x 1.25) = 783. BATCHED_CALLS is the Tactical measurement, as before.
   const BATCHED_CALLS = 627, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
