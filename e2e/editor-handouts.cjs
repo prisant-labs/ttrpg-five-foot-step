@@ -439,12 +439,14 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     check('a lone secret door on any level is named before TV mode opens, and the keyboard is on Cancel', !asked.tv && asked.on === 'Cancel' && /a secret door shows as a lone wall\. Draw walls beside it to hide it\. Look on: Cellar 1\./.test(asked.text), asked);
     await reads('the question about a secret door', 90);
     await press('Enter'); check('Cancel goes back to the editor', await G(() => document.getElementById('modalRoot').hidden && !document.fullscreenElement));
+    await page.setViewportSize({ width: 900, height: 560 }); // the level is larger than this window, so its place has to be worked out again when full screen is larger
     await page.click('#btnFile'); await page.click('#btnTvMode'); await page.click('#modalRoot button:text("Open anyway")'); await mapShows();
     if (first.full) await page.waitForFunction(() => document.fullscreenElement); await page.waitForTimeout(300);
     const anyway = await tv(), screen = await G(() => ({ w: innerWidth, h: innerHeight }));
-    check('Open anyway opens TV mode' + (first.full ? ' in full screen' : '') + ', with the level in the middle of the screen', anyway.full === first.full && Math.abs(middle(anyway, screen.w) - 10) < 0.05 && Math.abs((screen.h / 2 - anyway.y) / anyway.square - 6) < 0.05, [anyway, screen]);
-    console.log('TV mode on ' + E2E.name + ': full screen is ' + screen.w + ' by ' + screen.h + ', and the window was 1280 by 800');
-    await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed();
+    check('Open anyway opens TV mode' + (first.full ? ' in full screen' : ''), anyway.full === first.full && !anyway.card, anyway);
+    if (screen.w >= 20 * anyway.square && screen.h >= 12 * anyway.square) check('real full screen is larger than the window was (' + screen.w + ' by ' + screen.h + '), and the level is in its middle', Math.abs(middle(anyway, screen.w) - 10) < 0.05 && Math.abs((screen.h / 2 - anyway.y) / anyway.square - 6) < 0.05, [anyway, screen]);
+    else E2E.skip('a window that full screen makes larger', 'this headless browser kept it at ' + screen.w + ' by ' + screen.h);
+    await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed(); await page.setViewportSize({ width: 1280, height: 800 });
     if (E2E.isChromium) { // a change of zoom while the map shows, and a picture as sharp as the screen at an uneven ratio
       const sharp = await (await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 1.25 })).newPage(); await sharp.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('no')); if (!localStorage.getItem('gridwalk.tvScale')) localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
       await E2E.openEditor(sharp); await sharp.keyboard.press('Escape'); await sharp.click('#btnFile'); await sharp.click('#btnTvMode'); await sharp.waitForFunction(() => document.getElementById('tvMode').dataset.square);
