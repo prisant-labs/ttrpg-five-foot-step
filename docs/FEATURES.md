@@ -24,7 +24,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 
 | Area | What the editor does |
 |---|---|
-| Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the last autosave or a map you worked on before. |
+| Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the map you worked on last or an earlier one. |
 | Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
 | Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(new in v0.6.0)**. |
@@ -108,7 +108,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
-- **Or open.** "Continue" reopens the last autosave, when one exists. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
+- **Or open.** "Continue" reopens the map you worked on last, when this browser has one. If you have removed that map in another tab, it says so. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
 
@@ -235,7 +235,7 @@ An archway has no state, because it is always open.
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -476,6 +476,8 @@ Walk picks its starting square in this order of preference:
 | F | Walk through doors, on and off. |
 | G | Walk through walls and empty space, on and off. |
 | M | In Mouse lock, free the mouse and take it back. |
+| Ctrl+Z | Undo. |
+| Ctrl+Y, Ctrl+Shift+Z | Redo. |
 | `?` | The shortcut list. |
 | Esc or Tab | Back to the Map view. |
 
@@ -568,7 +570,7 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog.
+The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
@@ -585,8 +587,9 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
 - **Remove** deletes a map from the browser, after a question. The open map has no Remove. The editor never removes a map you have edited unless you ask.
-- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions.
-- **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file.
+- **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, this tab still shows its own version, and Home here calls it the open one. That version is kept too, as a map of its own, when you open another map here. Home then lists both.
+- **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
+- **One map in two tabs, and storage that is completely full or blocked.** The version in one of the tabs can be lost. After you close both tabs and open the editor again, Continue opens the newer version, and your next edit replaces the older one. If the editor says that this browser's storage is full, save the map to a file from each tab before you close it.
 - **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
@@ -736,7 +739,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 

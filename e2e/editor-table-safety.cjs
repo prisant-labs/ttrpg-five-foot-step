@@ -58,7 +58,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         return [q, r.width > 0 && r.top >= Math.max(0, m.top) - 1 && r.bottom <= Math.min(innerHeight, m.bottom) + 1 && !!hit && (el.contains(hit) || hit.contains(el))];
       }));
     }, list);
-    const all = (o) => Object.values(o).every(Boolean), CONTINUE = '.picker-pair > button[title^="Continue"]';
+    const all = (o) => Object.values(o).every(Boolean);
     const checks = [], add = (name, fn) => checks.push({ name, fn });
     const start = async (page) => { await page.click('#new-create'); await closed(page); };
 
@@ -167,7 +167,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const page = await fresh(); await start(page); await fixture(page);
       await ev(page, () => { const { Editor, IO } = Gridwalk; Editor.setProp(null, 'name', 'The Butler Did It'); IO.noteChange(); });
       await page.waitForFunction(() => /Butler/.test(localStorage.getItem('gridwalk.autosave.v1') || Object.values(localStorage).join()));
-      const ways = [CONTINUE, '#new-earlier', '#new-create', '#new-sample', '.picker-other > button']; // on a wide, short window the last two may need a scroll of the side column
+      const ways = ['#new-continue', '#new-earlier', '#new-create', '#new-sample', '.picker-other > button']; // on a wide, short window the last two may need a scroll of the side column
       for (const [w, h] of [[1440, 900], [1100, 750], [900, 700], [800, 720], [800, 560], [390, 800], [1000, 1300]]) {
         const tag = '4. Picker at ' + w + ' by ' + h + ': ', narrow = w <= 900 || h > w;
         await page.setViewportSize({ width: w, height: h }); await E2E.reloadEditor(page); await page.waitForSelector('#new-earlier:visible'); await settle(page);
@@ -187,7 +187,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       }
       const words = await ev(page, () => { const m = document.querySelector('.modal.picker'); return m.textContent + ' ' + [...m.querySelectorAll('[title]')].map((e) => e.title).join(' '); });
       report('4. No text of the picker says "on the right"', !/on the.right/.test(words), (/.{40}on the.right.{10}/.exec(words) || [])[0]);
-      await page.setViewportSize({ width: 800, height: 720 }); await E2E.reloadEditor(page); await page.waitForSelector(CONTINUE); await page.click(CONTINUE); await closed(page);
+      await page.setViewportSize({ width: 800, height: 720 }); await E2E.reloadEditor(page); await page.waitForSelector('#new-continue'); await page.click('#new-continue'); await closed(page);
       report('4. Continue at 800 by 720 opens the map', (await ev(page, () => Gridwalk.Editor.state.map.name)) === 'The Butler Did It');
     });
 
