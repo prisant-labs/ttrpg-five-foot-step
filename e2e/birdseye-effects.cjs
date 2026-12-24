@@ -286,14 +286,18 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
-    { // #184: the light of a level with more than 1,000 sources is painted over several frames, and ends as the same light that is painted in one go
-      page = await open('/?embed=1'); const many = Array.from({ length: 1200 }, (_, i) => ob('lv' + i, 'lava', i % 400, Math.floor(i / 400)));
+    { // #184: the light of a level with more than 4,000 sources (BAKE_STEP) is painted over several frames, and ends as the same light that is painted in one go.
+      // The page counts its own frames from a fresh painting, all in one evaluate, so the machine's speed does not matter. The page's frame runs before this callback, so 8,401 sources need exactly three.
+      page = await open('/?embed=1'); const many = Array.from({ length: 8400 }, (_, i) => ob('lv' + i, 'lava', i % 200 * 2, Math.floor(i / 200) % 3)); // several on one square, because only their number counts, and every second column free, because the floor under lava stays black
       fs.writeFileSync(path.join(root, 'test', 'out', 'crowded.json'), JSON.stringify(mk([...many, ob('t1', 'torch', 5, 1)], [], 400)));
-      const first = page.evaluate(async () => { while (Spike.world.map.id !== 'baked') await new Promise((r) => setTimeout(r)); return Spike.world.levels[0].bake.pending; });
-      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'crowded.json')); const pending = await first;
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'crowded.json'));
       await page.waitForFunction(() => Spike.world.map.id === 'baked' && !Spike.world.levels[0].bake.pending, null, { timeout: 60000 });
-      const same = await page.evaluate(() => { const b = Spike.world.levels[0].bake, was = Spike.photo.bake(0); b.tex.image.data.fill(0); b.draw(); b.finish(); return Spike.photo.bake(0) === was; });
-      check('a crowded level is lit over several frames, with the light that one go gives (pending at first ' + pending + ', same ' + same + ')', pending === true && same);
+      const r = await page.evaluate(async () => {
+        const b = Spike.world.levels[0].bake, loaded = Spike.photo.bake(0), px = b.tex.image.data, lit = px.some((v, i) => i % 4 < 3 && v > 0); let frames = 0;
+        px.fill(0); b.draw(); const pending = b.pending; while (b.pending && frames < 20) { await new Promise((q) => requestAnimationFrame(q)); frames++; }
+        const again = Spike.photo.bake(0) === loaded; px.fill(0); b.draw(); b.finish(); return { lit, pending, frames, again, same: Spike.photo.bake(0) === loaded };
+      });
+      check('a crowded level is lit over several frames, with the light that one go gives (' + JSON.stringify(r) + ')', r.lit && r.pending && r.frames === 3 && r.again && r.same);
       await page.context().close();
     }
     { // #184: replacing the map lets go of the old one's own shapes, materials and buffers, and keeps the shared ones: twenty loads of two sample maps hold what two loads of each hold, and the picture stays the same to the byte

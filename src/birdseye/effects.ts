@@ -67,8 +67,9 @@ const RAYS = Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0
 const rgbaOf = (n?: Loose, a?: Loose) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
 /* The light is painted at most BAKE_STEP sources at a time. A level with no more than that, such as every level of the sample maps, is painted at once, as it always was. A more crowded one is painted a step a frame while the overview shows it
    (stepBakes), so that opening it, or a door on it, does not hold the page still for the whole of it. Until it is done its floors have no baked light, or the light from before the door moved. The step is a count and not a time, so what a
-   frame shows never depends on the machine's speed. A step of small lights with clear floor around them took about 55 ms in software drawing (2026-12-23). */
-const BAKE_STEP = 1000;
+   frame shows never depends on the machine's speed. It is large because painting is cheap beside drawing the frames between two steps: without a graphics card, 4,000 lava squares and torches took 0.2 s and 4,000 bonfires 0.4 to 0.5 s, while
+   one frame of such a level took 0.4 to 1.8 s. With steps of 1,000 the light of 8,000 sources came after 7 s, with 4,000 after 2 s (2026-12-23). */
+const BAKE_STEP = 4000;
 /** The level's light, drawn exactly as the Tactical map draws it, on black, BAKE_P texels per cell. Null for a level with no light source.
     Only the pixel array is kept, because three uploads from it, again after a lost graphics context too. The canvas it is painted on lasts as long as the painting does: every painting starts from black. */
 export function bakeLight(L?: Loose, edges?: Loose) {
