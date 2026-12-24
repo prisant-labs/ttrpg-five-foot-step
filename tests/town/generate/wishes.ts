@@ -30,5 +30,8 @@ export function missing(town: TownDocument, c: TownChoices): string[] {
   else need(town.waters.length === 0, "dry land");
   const homes = town.buildings.filter((b) => LIVED_IN.has(b.kind)).length; if (homes < HOMES[c.size]) out.push(`a ${c.size} has only ${homes} homes`);
   if (c.size !== "hamlet") need(kinds.has("inn") && kinds.has("temple"), "inn and temple");
+  // a party finds a bed everywhere: at an inn, or in a small place in the hay of a farm, with an alehouse to eat at. Either has a name, so that a game master sees it
+  const inn = town.buildings.some((b) => b.kind === "inn" && town.names.some((n) => n.of === b.id)), alehouse = town.buildings.some((b) => b.kind === "tavern" && town.names.some((n) => n.of === b.id));
+  need(inn || (c.size === "hamlet" && (c.reason === "mill" || c.reason === "mine") && alehouse && named(/ Farm & Hayloft$/) && kinds.has("barn")), "place to sleep");
   return out;
 }

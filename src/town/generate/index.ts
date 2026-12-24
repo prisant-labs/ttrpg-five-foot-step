@@ -78,10 +78,10 @@ function grow(seed: string, c: TownChoices): TownDocument {
   for (const f of town.fields) { const n = names.find((z) => z.of === f.id); if (n && (f.shape.type === 'poly' || f.shape.type === 'free')) claim(n.text, ...polyCentroid(f.shape.points), true) }
   const RANK: Partial<Record<Purpose, number>> = { temple: 0, hall: 0, inn: 0, mill: 0, tower: 0, tavern: 1, smithy: 2, farmhouse: 3, warehouse: 4, shop: 5 }
   for (const o of plots.built.filter((z) => RANK[z.purpose] !== undefined).sort((x, y) => first(x) - first(y) || RANK[x.purpose]! - RANK[y.purpose]!)) {
-    const { id, x, y } = o.b, known = RANK[o.purpose] === 0, tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
+    const { id, x, y } = o.b, known = RANK[o.purpose] === 0 || o === plots.hayloft || (o.purpose === 'tavern' && c.size === 'hamlet'), tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
     if (o.purpose === 'inn' || o.purpose === 'tavern') tell(namer.inn()); else if (o.purpose === 'temple') tell(namer.temple()); else if (o.purpose === 'hall') tell(c.size === 'town' ? 'Guild Hall' : 'Reeve\'s Hall')
     else if (o.purpose === 'smithy') tell(namer.smithy()); else if (o.purpose === 'mill') tell(namer.mill()); else if (o.purpose === 'tower') tell(`${hill} Tower`)
-    else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if (farms < 4 && tell(namer.farm())) farms++ }
+    else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if ((farms < 4 || o === plots.hayloft) && tell(namer.farm() + (o === plots.hayloft ? ' & Hayloft' : ''))) farms++ }
     else if (!stores && tell('The Warehouse')) stores++
   }
   if (things.hillMark) { const o = town.objects.find((z) => z.kind === things.hillMark!.kind && z.x === things.hillMark!.x && z.y === things.hillMark!.y); if (o) call(o.id, `${hill} ${({ 'stone-circle': 'Stones', watchtower: 'Tower', shrine: 'Shrine' } as Record<string, string>)[o.kind]}`) }
@@ -97,7 +97,7 @@ function begin(seed: string, c: TownChoices) {
   const { roads, net } = joinRoads(streets, land.size); trimGreen(streets, net.roads)
   const wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
   const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
-  if ((c.reason === 'mill' && !has('mill')) || (c.size !== 'hamlet' && !(has('inn') && has('temple')))) return null
+  if ((c.reason === 'mill' && !has('mill')) || !(has('inn') || (plots.hayloft && has('tavern'))) || (c.size !== 'hamlet' && !has('temple'))) return null
   // a place that is much too small for what was asked, or a wall that goes round almost nobody, is no good either
   if (plots.built.filter((o) => HOMES.includes(o.purpose)).length < FEWEST[c.size] || plots.held < .55) return null
   // the lane that was laid for a mill is a lane like any other when no mill found room there

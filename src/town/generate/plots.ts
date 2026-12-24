@@ -21,6 +21,8 @@ export interface Farm { x: number; y: number; angle: number; yard: Point[] }
 export interface Plots {
   built: Built[]
   farms: Farm[]
+  /** The farmhouse of a hamlet without an inn where a party can sleep in the hay. */
+  hayloft: Built | null
   /** The share of the homes that the wall holds, from 0 to 1. The farmhouses outside count as well. */
   held: number
   /** One farm more, for much farmland, on the roads as they are now. Nothing that stands already moves for it. */
@@ -101,7 +103,8 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   if (c.size === 'town' || (c.size === 'village' && q() < .6)) settle('hall', 'hall', pick(44, 48, 58), pick(26, 28, 32), { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 2 }, 5, (x, y, f) => inside(x, y) ? atHeart(f, x, y) : null, 5)
   if (streets.quay) { const mid = streets.quay.out[streets.quay.out.length >> 1]; for (let i = 0, n = pick(1, 2, 4); i < n; i++) settle('warehouse', 'granary', q.int(28, 36), q.int(20, 24), { roof: roofFor(0), storeys: 2, gable: q() < .5 }, 3, (x, y, f) => f.quay && from(mid, x, y) < 130 ? from(mid, x, y) : null, 3); settle('boathouse', 'shed', 24, 15, { roof: 'shingle', storeys: 1 }, 3, (x, y) => from(mid, x, y) < 190 ? Math.abs(from(mid, x, y) - 90) : null, 3) }
   if (c.size !== 'hamlet') settle('temple', 'temple', pick(40, 46, 60), pick(22, 25, 30), { roof: 'slate', storeys: 3 }, 16, (x, y, f) => inside(x, y) && !onMain(f) ? Math.abs(from(heart, x, y) - radius * .42) - land.height(x, y) * 60 : null, 10)
-  if (c.size !== 'hamlet' || q() < .7) settle('inn', 'inn', pick(40, 46, 52), pick(24, 26, 28), { roof: roofFor(0) === 'thatch' ? 'tile' : palette[0][0], storeys: 2 }, 5, (x, y, f) => onMain(f) || f.square ? from(heart, x, y) * .7 + (f.square ? 20 : 0) : null, 4)
+  // an inn stands wherever travellers come by. A hamlet round a mill or a mine may have no more than an alehouse
+  if (c.size !== 'hamlet' || q() < .7 || (c.reason !== 'mill' && c.reason !== 'mine')) settle('inn', 'inn', pick(40, 46, 52), pick(24, 26, 28), { roof: roofFor(0) === 'thatch' ? 'tile' : palette[0][0], storeys: 2 }, 5, (x, y, f) => onMain(f) || f.square ? from(heart, x, y) * .7 + (f.square ? 20 : 0) : null, 4)
   for (let i = 0, n = pick(built.some((o) => o.purpose === 'inn') ? 0 : 1, 1, 2); i < n; i++) settle('tavern', 'tavern', 38, 24, { roof: roofFor(.2), storeys: 2 }, 4, (x, y, f) => (onMain(f) || f.square || f.way?.role === 'quay') ? Math.abs(from(heart, x, y) - radius * (.35 + i * .3)) : null, 3)
   settle('smithy', 'smithy', 30, 21, { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 1 }, 5, (x, y, f) => onMain(f) ? Math.abs(from(heart, x, y) - radius * .62) : null, 5)
   const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 2.6, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') && from(heart, x, y) < radius * .62 ? atHeart(f, x, y) : null, 1.2)
@@ -181,8 +184,11 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   }
   backs(q, built, fits, put, id, roofFor)
   const standing = reached(built)
+  // where a hamlet has no inn, a traveller sleeps in the hay of a farm. Without a farm that has a barn, the alehouse is an inn after all
+  const barns = standing.filter((o) => o.purpose === 'barn'), hayloft = c.size !== 'hamlet' || standing.some((o) => o.purpose === 'inn') ? null : standing.filter((o) => o.purpose === 'farmhouse' && barns.some((z) => from([z.b.x, z.b.y], o.b.x, o.b.y) < 68)).sort((x, y) => x.out - y.out)[0] ?? null
+  if (c.size === 'hamlet' && !hayloft) for (const o of standing) if (o.purpose === 'tavern') { o.purpose = 'inn'; o.b.kind = 'inn' }
   return {
-    built: standing, farms, held: held(standing),
+    built: standing, farms, hayloft, held: held(standing),
     another(now) {
       net = now; fronts = makeFronts(streets, net); taken |= FIELD; const had = built.length; if (!farmstead(stream(seed + '/another farm'))) return null
       const all = standing.concat(built.slice(had)); if (reached(all).length < all.length) return null

@@ -13,7 +13,7 @@ export type TownWishes = { [K in keyof TownChoices]?: TownChoices[K] | 'surprise
 
 type Row<T> = { id: T; name: string; note: string }
 export const SIZES: Row<SizeId>[] = [
-  { id: 'hamlet', name: 'Hamlet', note: 'A few farms and one inn.' }, { id: 'village', name: 'Village', note: 'A green or a square, a smith and a temple.' },
+  { id: 'hamlet', name: 'Hamlet', note: 'A few farms, with an inn or an alehouse.' }, { id: 'village', name: 'Village', note: 'A green or a square, a smith and a temple.' },
   { id: 'town', name: 'Small town', note: 'About a hundred houses, with shops and streets.' },
 ]
 export const REASONS: Row<ReasonId>[] = [
