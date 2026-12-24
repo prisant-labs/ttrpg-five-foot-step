@@ -646,6 +646,14 @@ function watchSlot(key) {
         await page.keyboard.press('Tab'); const o = await thing(page, 'Old');
         report('18. The creature is still there, with the whole name, in one step (' + button + ' button)', !!o && o.label === 'Zorbed' && (await undos(page)) === steps + 1, o);
       }
+      // Linux pastes the text selected last when the middle button is let go, right after the mouseup. The drag above meets the real one there. This imitates it in every browser.
+      const page = await tab(await context()); await board(page); await choose(page, 'Old'); await page.click('#prop-label');
+      const pastes = await ev(page, async () => {
+        const paste = () => { const e = new Event('paste', { bubbles: true, cancelable: true }); document.getElementById('prop-label').dispatchEvent(e); return e.defaultPrevented; };
+        const up = (button) => document.getElementById('cv').dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button }));
+        up(1); const middle = paste(); await new Promise((r) => setTimeout(r, 50)); const later = paste(); up(0); return [middle, later, paste()].join();
+      });
+      report('18. Letting go of the middle button on the map pastes nothing, and an ordinary paste still works', pastes === 'true,false,false', pastes);
     });
 
     add('19. A number after Ctrl+S', async () => {

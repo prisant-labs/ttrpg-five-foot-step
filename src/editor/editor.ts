@@ -991,6 +991,10 @@ const Editor: EditorSelf = (() => {
     canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; invalidate(); Bus.emit("hover"); } });
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    // On Linux, letting go of the middle button also pastes the text selected last, wherever the keyboard is. On the map that button only moves the view, so that one paste is turned away.
+    let panned = false;
+    canvas.addEventListener("mouseup", (ev) => { if (ev.button === 1) { panned = true; setTimeout(() => { panned = false; }, 0); } });
+    window.addEventListener("paste", (ev) => { if (panned) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(canvas.parentElement!);
     window.addEventListener("resize", resize);
     resize();
