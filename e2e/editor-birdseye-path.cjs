@@ -56,7 +56,7 @@ const check = (name, ok, detail) => {
     check("the own tab did not go through the old redirect page", !requests.some((p) => p.includes('/prototypes/spike3d/')), requests.filter((p) => p.includes('spike3d')));
     await popup.close();
 
-    // No key may change the map while the 3D view covers it, whichever button has the keyboard. Refresh keeps the keyboard after a click.
+    // No shortcut key may change the map while the 3D view covers it, whichever button has the keyboard. The panel's own boxes still work. Refresh keeps the keyboard after a click.
     await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
     await page.evaluate(() => { const E = Gridwalk.Editor, L = E.state.map.levels.find((l) => l.objects.some((o) => o.typeId === 'goblin')) || E.level(), o = L.objects.find((x) => x.typeId === 'goblin') || L.objects[0]; E.setLevel(E.state.map.levels.indexOf(L)); E.setTool('select'); E.select({ kind: 'object', ids: [o.id] }); Gridwalk.UI.focusMap(); });
     const state = () => page.evaluate(() => { const s = Gridwalk.Editor.state; return JSON.stringify([Gridwalk.IO.toJSON(s.map), Gridwalk.History.sizes(), s.selection, s.view, s.showGrid, s.showLight, s.showGhost, s.brushSize]); });
@@ -70,9 +70,17 @@ const check = (name, ok, detail) => {
       await page.locator('#' + id).focus();
       const changed = []; let was = await state();
       for (const k of KEYS) { await page.keyboard.press(k); if (k === 'Control+v') await page.waitForTimeout(150); const s = await state(); if (s !== was) changed.push(k); was = s; }
-      check('in the 3D view, with the keyboard on #' + id + ', no key changes the map or how it is shown', changed.length === 0, changed);
+      check('in the 3D view, with the keyboard on #' + id + ', no shortcut key changes the map or how it is shown', changed.length === 0, changed);
     }
     check('the 3D view is still open after those keys', (await page.locator('.view3d iframe').count()) === 1);
+    const said = (text) => page.waitForFunction((x) => document.getElementById('stTool').textContent.includes(x), text, { timeout: 3000 }).then(() => true, () => false);
+    await page.locator('#btnRefresh3d').focus(); await page.keyboard.press('Control+c');
+    check('Ctrl+C there says to go back to the map to paste', await said('Go back to the map to paste.'));
+    await page.keyboard.press('Control+v');
+    check('Ctrl+V there says that nothing was pasted', await said('Nothing was pasted.'));
+    const x = () => page.evaluate(() => { const E = Gridwalk.Editor; return [E.level().objects.find((o) => o.id === E.state.selection.ids[0]).x, Number(document.getElementById('prop-x').value)]; });
+    const x0 = (await x())[0]; await page.locator('#prop-x').focus(); await page.keyboard.press(x0 ? 'ArrowDown' : 'ArrowUp'); const x1 = await x();
+    check('an arrow key in the panel\'s X box still moves the object, and the box shows it', x1[0] === (x0 ? x0 - 1 : 1) && x1[1] === x1[0], { x0, x1 });
     const count = () => page.evaluate(() => Gridwalk.Editor.level().objects.length), n = await count();
     await page.click('#props button:text-is("Delete")');
     check('the Delete button in the panel still deletes', (await count()) === n - 1, [n, await count()]);

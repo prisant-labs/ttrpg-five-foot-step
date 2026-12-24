@@ -1566,7 +1566,7 @@ const UI: UISelf = (() => {
     const results = h("ul", { class: "checks" });
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no key changes the map. While the 3D picture has the keyboard, Ctrl+S and Ctrl+O do not work: click outside it\u00a0first." }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. While the 3D picture has the keyboard, Ctrl+S and Ctrl+O do not work: click outside it\u00a0first." }),
       h("p", { text: "Walk shows the DM's own view, with traps and\u00a0creatures." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
@@ -1982,7 +1982,7 @@ const UI: UISelf = (() => {
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   let tvKeys: TvKeys | null = null; // TV mode takes every key while it is open, in every view, so no shortcut can change the map under it
   /** The keys below that change the map, the selection, or how the map is shown. Bird's-eye covers the map and shows it as it was at the last Refresh, so there they
-      do nothing. The buttons in the top bar and in the panel still work. */
+      do nothing. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, by mouse and by key: the panel shows what they changed. */
   const MAP_KEYS = new Set(["r", "Delete", "Backspace", "0", "+", "=", "-", "_", "g", "h", "[", "]", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   /** Ctrl+S and Ctrl+O work on the map, in Walk, and while a field has the keyboard. In the start window Ctrl+O is its Load a file button. Otherwise an open
       window holds both back, so that the browser does not answer them. True when the key was one of them. */
@@ -2010,7 +2010,7 @@ const UI: UISelf = (() => {
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
+        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
@@ -2056,7 +2056,7 @@ const UI: UISelf = (() => {
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
-    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) return; // objects would land on a map out of sight; a whole map still asks first
+    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
