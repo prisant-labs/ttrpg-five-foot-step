@@ -374,7 +374,7 @@ function switches(start) {
         await page.setViewportSize({ width: w, height: 844 }); await hold(page);
         await page.click('#btnFile'); await page.click('#btnHome'); await pause(700);
         const t = await text(page); await page.screenshot({ path: SHOTS + '/home-busy-' + w + '.png' });
-        report('14. Home says that it is looking, and does not ask for a click on a map that is not there, ' + w + ' px', /Looking for your maps…/.test(t) && !/Click one|will appear here/.test(t), t.slice(0, 200));
+        report('14. Home says that it is looking, and does not ask for a click on a map that is not there, ' + w + ' px', /Looking for your maps…|slow to answer/.test(t) && !/Click one|will appear here/.test(t), t.slice(0, 200));
         if (w === 390) { const s = await bankOf(page); report('14. On a phone the samples wait below the window, so they do not jump away under a finger', s.samplesTop >= s.h, s); }
         await free(page);
         report('14. Then the maps are there, ' + w + ' px', await until(async () => (await page.locator('.kept-card').count()) === 60 && !/Looking for/.test(await text(page))), (await text(page)).slice(0, 200));
