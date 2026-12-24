@@ -17,6 +17,8 @@
 // rule fp-render-worker-safe holds their imports to src/core/, each other and render2d.ts.
 // Any violation, from any of them, fails the check (exit 1). --cwd runs it in another folder, which is how
 // the tests point it at fixtures with their own src/core/ and src/editor/.
+// A check that did not run is exit 2. That includes a dependency-cruiser that read nothing: it can end with status 0 after reading 0 modules (on a busy
+// computer it once could not load TypeScript, and the check passed). So the count in its summary line is read, and a summary that cannot be found fails too.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -33,15 +35,15 @@ const WORKER_FILES = ["src/editor/fp-render.ts", "src/editor/fp-shared.ts"]; // 
 const MODULE_FILE = /\.(js|mjs|cjs|ts|mts|cts|tsx)$/;
 const PLATFORM_DIR = "src/platform"; // exempt: the adapters are where the browser calls live
 
-/** Every module file under a path (a file or a folder), as absolute paths, without the files of src/platform/. */
-function expand(abs) {
+/** Every module file under a path (a file or a folder), as absolute paths, without the files of src/platform/ unless withPlatform is set. */
+function expand(abs, withPlatform = false) {
   if (!fs.existsSync(abs)) return [];
   if (fs.statSync(abs).isFile()) return MODULE_FILE.test(abs) ? [abs] : [];
   return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(abs, e.name);
     const rel = path.relative(cwd, p).split(path.sep).join("/");
-    if (rel === PLATFORM_DIR || rel.startsWith(PLATFORM_DIR + "/")) return [];
-    return e.isDirectory() ? (e.name === "node_modules" ? [] : expand(p)) : MODULE_FILE.test(e.name) ? [p] : [];
+    if (!withPlatform && (rel === PLATFORM_DIR || rel.startsWith(PLATFORM_DIR + "/"))) return [];
+    return e.isDirectory() ? (e.name === "node_modules" ? [] : expand(p, withPlatform)) : MODULE_FILE.test(e.name) ? [p] : [];
   });
 }
 
@@ -62,6 +64,11 @@ const run = spawnSync(process.execPath, [...args, "--", ...dirs], { cwd, encodin
 process.stdout.write(run.stdout || "");
 process.stderr.write(run.stderr || "");
 if (run.error || run.status === null) { console.error("check:deps: dependency-cruiser did not run: " + (run.error && run.error.message)); process.exit(2); }
+// The last match is the summary line: "(N modules, M dependencies cruised)" with no violation, "N modules, M dependencies cruised." with some.
+const summary = [...(run.stdout || "").matchAll(/(\d+) modules, \d+ dependencies cruised/g)].pop();
+const didNotRun = (why) => { console.error("check:deps: dependency-cruiser " + why + ". Nothing was checked: run it again."); process.exit(2); };
+if (!summary) didNotRun("did not say how many modules it read (it failed, or the wording of its summary line changed)");
+if (summary[1] === "0" && dirs.some((d) => expand(path.resolve(cwd, d), true).length)) didNotRun("read 0 modules, although " + dirs.join(", ") + " holds module files");
 
 // The platform guard. Runs after dependency-cruiser and does not depend on its result, so one run shows every kind of violation.
 const files = [...new Set(dirs.flatMap((d) => expand(path.resolve(cwd, d))))].sort();
