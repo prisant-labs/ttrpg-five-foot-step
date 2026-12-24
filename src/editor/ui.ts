@@ -2004,6 +2004,8 @@ const UI: UISelf = (() => {
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize"].includes(d.type); };
+  /** The browser refused the last Ctrl+C or Ctrl+X, so the system clipboard still holds what was on it before. */
+  let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -2020,7 +2022,7 @@ const UI: UISelf = (() => {
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
+        if (json) { ev.preventDefault(); copyRefused = false; try { platform.clipboard.writeText(json).catch(() => { copyRefused = true; }); } catch (e) { copyRefused = true; /* the in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
@@ -2060,17 +2062,20 @@ const UI: UISelf = (() => {
     if (ev.key === " ") { st.spaceDown = false; Editor.updateCursor(); }
     if (ev.key === "Alt") { st.altDown = false; Editor.invalidate(); ev.preventDefault(); }
   }
-  /** Paste: objects copied here (or in another tab), else a whole map as JSON, which asks first. */
+  /** Paste: objects copied in any tab, or a whole map as JSON, which asks first. Other text pastes the objects copied here. */
   function onPaste(ev: ClipboardEvent) {
     const t = ev.target as HTMLElement | null, st = S();
     if (st.mode === "fp" || modalOpen() || midDrag() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
-    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
+    const isMap = !!data && !data.gridwalkClipboard && (Array.isArray(data.levels) || !!data.level);
+    // The objects copied here are never cleared, so a pasted map goes first. After a refused copy the pasted text is older than they are.
+    const own = !!st.clipboard && (!isMap || copyRefused);
+    if (view3d && (own || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
-    else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
-    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
+    else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
+    else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }

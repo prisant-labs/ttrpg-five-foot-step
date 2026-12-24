@@ -902,6 +902,31 @@ function watchSlot(key) {
       report('28. Duplicate level too: Delete right after it takes nothing off the copy', copied === 'null' && (await state(page)) === copy, [copied, copy, await state(page)]);
     });
 
+    add('29. A whole map on the clipboard, after objects were copied', async () => {
+      const page = await tab(await context()); await page.click('#new-create'); await closed(page);
+      await selectGoblin(page);
+      const map = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Generators.sample('ship')));
+      // The paste is made here, so that every browser hands the page the same text. take: whether the browser takes the next Ctrl+C.
+      const paste = (text) => ev(page, (text) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); }, text);
+      const copy = async (take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); Gridwalk.UI.focusMap(); }, take); await page.keyboard.press('Control+c'); };
+      const title = () => ev(page, () => { const r = document.getElementById('modalRoot'); return r.hidden ? '' : r.querySelector('h1').textContent.replace(/\u00a0/g, ' '); });
+      /** Paste the map. Resolves to true when the editor asked about it and pasted no object. */
+      const asks = async () => { const n = await goblins(page); await paste(map); await until(async () => (await title()) !== '', 1500); const got = [await title(), (await goblins(page)) - n]; if (got[0]) { await page.keyboard.press('Escape'); await closed(page); } return got.join() === 'Load the pasted map?,0' || got; };
+      let got;
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Control+d');
+      report('29. After a Duplicate, a pasted map is offered', (got = await asks()) === true, got);
+      await copy(true);
+      report('29. After a Ctrl+C, a pasted map is offered', (got = await asks()) === true, got);
+      let n = await goblins(page); await paste('some words');
+      report('29. Other text still pastes the objects copied here', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(false); n = await goblins(page); await paste(map);
+      report('29. When the browser refused the Ctrl+C, the objects copied here are pasted, as before', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(true);
+      report('29. After the next Ctrl+C that it takes, a pasted map is offered again', (got = await asks()) === true, got);
+      await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
+      report('29. In Bird\'s-eye too', (got = await asks()) === true, got);
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }
