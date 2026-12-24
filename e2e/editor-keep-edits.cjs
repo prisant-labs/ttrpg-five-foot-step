@@ -22,6 +22,16 @@ function watchSlot(key) {
   Storage.prototype.setItem = function (k, v) { const r = set.call(this, k, v); if (k === key) window.__saves.push({ at: performance.now(), doc: v }); return r; };
 }
 
+// Runs in the page before the editor's code. Once window.__writes is set, only that many writes happen, to localStorage and to the kept maps, and every later
+// one does nothing. That is what a page leaves behind when the browser stops it after a write.
+function stopWrites() {
+  window.__writes = null;
+  const goes = (what) => { const w = window.__writes; if (!w) return true; if (w.left < 1) { w.stopped = true; return false; } w.left--; w.done.push(what); return true; };
+  const set = Storage.prototype.setItem, saves = new WeakMap(); // one save of a map is one transaction, and the browser keeps all of it or nothing
+  Storage.prototype.setItem = function (k, v) { if (goes(k.endsWith('.kept.v1') ? 'note' : k.endsWith('.autosave.v1') ? 'text' : k)) set.call(this, k, v); };
+  for (const name of ['put', 'delete']) { const real = IDBObjectStore.prototype[name]; IDBObjectStore.prototype[name] = function (...a) { const tx = this.transaction; if (!saves.has(tx)) saves.set(tx, goes('store')); return saves.get(tx) ? real.apply(this, a) : undefined; }; }
+}
+
 (async () => {
   const browser = await E2E.launch();
   const errors = [], open = [];
@@ -328,7 +338,8 @@ function watchSlot(key) {
     });
 
     /** The autosave holds the text on screen, the store has it, and the note says so. */
-    const settled = (page) => until(async () => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); }, 15000);
+    const isSettled = async (page) => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); };
+    const settled = (page) => until(() => isSettled(page), 15000);
     const things = (page) => ev(page, () => Gridwalk.Editor.level().objects.length);
     /** A saved map, all of it deleted, and that saved too. Gives the text and the number of objects from before. */
     async function emptied(page) {
@@ -354,6 +365,26 @@ function watchSlot(key) {
       if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
       await back(page, '8.', how, text);
+    });
+
+    // Firefox stops the script of a tab that closes, at any point. Here each point has its turn: no luck, and no closing tab to race with.
+    add('8c. Undo, and the browser stops the closing page after any of its writes', async () => {
+      const ALL = ['note', 'text', 'note', 'store', 'note'];
+      const runs = await Promise.all([...ALL, 'and one that is not stopped'].map(async (_, k) => {
+        const ctx = await context(); await ctx.addInitScript(stopWrites);
+        let page = await tab(ctx); await create(page, 'Stopped'); await place(page, 1); await ev(page, () => Gridwalk.IO.flushAutosave());
+        const ready = await settled(page), was = await now(page);
+        // One task, so that no timer of the editor comes in between.
+        const text = await ev(page, (k) => { window.__writes = { left: k, done: [], stopped: false }; Gridwalk.Editor.undo(); window.dispatchEvent(new Event('pagehide')); return Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); }, k);
+        await until(async () => (await ev(page, () => window.__writes.stopped)) || isSettled(page), 5000);
+        const { done, stopped } = await ev(page, () => window.__writes);
+        await page.close(); page = await tab(ctx);
+        const left = await slot(page); await goOn(page);
+        const opens = await now(page), one = await until(async () => (await docsOf(page)) === JSON.stringify([left]), 3000), list = await home(page), saved = done.includes('text');
+        return { done, stopped, saved, ok: ready && text !== was && left === (saved ? text : was) && opens === left && one && list.length === 1 && list[0].on, detail: [ready, left === was, left === text, opens === left, await brief(page), list.length] };
+      }));
+      runs.forEach((r, k) => report('8c. ' + (k < ALL.length ? 'Stopped after ' + k + ' writes' : 'Not stopped') + ': one map, as it was ' + (r.saved ? 'on screen' : 'before the Undo'), r.ok && r.stopped === k < ALL.length, [r.done, ...r.detail]));
+      report('8c. The note says what the autosave gets before it gets it', runs.every((r, k) => String(r.done) === String(ALL.slice(0, k))), runs.map((r) => r.done));
     });
 
     for (const how of ['refuses', 'does not answer']) add('8b. Undo while the store ' + how, async () => {

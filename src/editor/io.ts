@@ -167,7 +167,11 @@ const IO: IOSelf = (() => {
       False when the DM would lose unsaved changes by replacing the map now: the slot was refused, or the earlier maps cannot take it. The DM hears of
       a refusal only while the map has unsaved changes, because a map just saved to a file is safe. */
   function autosave(): boolean {
-    const text = textNow(); stopTimer();
+    const ok = keepText(textNow());
+    stopTimer(); // last: a browser may stop a closing page in the middle of the save, and the next event of the closing (init) then still knows that something waits
+    return ok;
+  }
+  function keepText(text: ReturnType<typeof textOf>): boolean {
     if (!Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited, or an older text of a map (Keeper, settle)
     lastText = text.doc;
     Keeper.keep(text);
@@ -178,9 +182,9 @@ const IO: IOSelf = (() => {
       return now === "kept" || (now === "pending" && !dirty); // on its way is not kept: until it lands, these changes are only on screen (whenSafe waits for it)
     }
     let failure: unknown = null;
-    try { platform.autosave.write(text.doc); } catch (e) { failure = e || true; }
+    try { Keeper.writeSlot(text.doc); } catch (e) { failure = e || true; }
     if (!failure) {
-      Keeper.slotTaken(text.doc); worksAgain();
+      worksAgain();
       return !dirty || Keeper.standing(text.doc) !== "refused";
     }
     if (dirty && (!autosaveFailing || heldUp)) {

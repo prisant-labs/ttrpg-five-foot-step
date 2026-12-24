@@ -1,8 +1,9 @@
 // The rules of the earlier maps (src/editor/earlier-maps.ts) without a browser: which maps get a record, when the autosave slot may be given to another map,
 // what a reload, a second tab and a failing store do. The store here is the reference adapter of the platform contract, with switches to make it
 // slow, full or blocked. e2e/editor-earlier-maps.cjs drives the same rules through the real page and IndexedDB.
+import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { PATIENCE_MS, SETTLE_MS, changedWords, checksum, createKeeper } from "../src/editor/earlier-maps";
+import { MARK_LENGTH, PATIENCE_MS, SETTLE_MS, changedWords, checksum, createKeeper } from "../src/editor/earlier-maps";
 import { memoryRig } from "./helpers/memory-platform";
 import type { KeptMaps, SyncSlot } from "../src/platform/types";
 
@@ -12,7 +13,11 @@ const settle = async () => { for (let i = 0; i < 60; i++) await null; };
 /** One browser: a slot, its mark and a store that outlive a tab. tab() opens the editor in it. */
 function browser() {
   const { platform } = memoryRig();
-  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, noRoom: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
+  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, noRoom: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[],
+    /** Writes the browser still lets the closing page make (null: it is not closing). Each one after them does nothing. */ left: null as number | null, writes: [] as string[], refuseWrites: [] as number[], /** How many characters the slot and the note may have together. */ room: Infinity,
+    /** Called before and after each write of the slot and the note. */ onWrite: null as null | ((what: "slot" | "note", when: "before" | "after") => void) };
+  /** Count a write. False when the page was stopped before it. */
+  const goes = (what: "slot" | "note" | "store") => { if (s.left !== null && s.left <= 0) return false; if (s.left !== null) s.left--; s.writes.push(what); return true; };
   const gate = async () => {
     if (s.hold) await new Promise<void>((r) => { s.held.push(r); });
     if (s.refuse) throw Object.assign(new Error("no"), { name: s.refuse });
@@ -29,18 +34,25 @@ function browser() {
   const release = async () => { s.hold = false; s.held.splice(0).forEach((r) => r()); await settle(); };
   const docs = async () => Promise.all((await k.list()).map(async (m) => (await k.get(m.id))!.doc));
   /** Full, as a browser is full: a value may be replaced by one that fits in its place. */
-  const refusing = (slot: SyncSlot, full: (x: string, was: string) => boolean): SyncSlot => ({ key: slot.key, read: () => slot.read(), write: (x) => { if (full(x, slot.read() || "")) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); slot.write(x); } });
-  const autosave = refusing(platform.autosave, (x, was) => s.slotFull && x !== was), mark = refusing(platform.autosaveMark, (x, was) => s.markFull && x.length > was.length);
+  const refusing = (what: "slot" | "note", slot: SyncSlot, full: (x: string, was: string) => boolean): SyncSlot => ({ key: slot.key, read: () => slot.read(), write: (x) => {
+    if (s.onWrite) s.onWrite(what, "before");
+    if (!goes(what)) return;
+    const other = slot === platform.autosave ? platform.autosaveMark : platform.autosave;
+    if (full(x, slot.read() || "") || s.refuseWrites.includes(s.writes.length) || x.length + (other.read() || "").length > s.room) throw Object.assign(new Error("no"), { name: "QuotaExceededError" });
+    slot.write(x);
+    if (s.onWrite) s.onWrite(what, "after");
+  } });
+  const autosave = refusing("slot", platform.autosave, (x, was) => s.slotFull && x !== was), mark = refusing("note", platform.autosaveMark, (x, was) => s.markFull && x.length > was.length);
   function tab() {
     let gone = false;
     const never = new Promise<never>(() => {});
     /** A closed page asks nothing more, and hears no answer. s.silent: the save is done, and the page closes before it hears so. */
     const mine = <A extends unknown[], R>(call: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { if (gone) return never; const r = await call(...a); return gone || s.silent ? never : r; };
-    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); if (s.noRoom || s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
+    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; if (!goes("store")) return never; await gate(); if (s.noRoom || s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
     const keeper = createKeeper({ store: own, slot: autosave, mark, now: () => s.now, later: (fn, ms) => { if (s.later) s.later.push({ fn, ms }); else void Promise.resolve().then(fn); } });
     keeper.begin();
     /** What io.ts does at an autosave. True when the slot was written. */
-    const save = (m: ReturnType<typeof text>) => { keeper.keep(m); const free = keeper.slotFree(); if (!free) return false; try { autosave.write(m.doc); } catch (e) { return false; } keeper.slotTaken(m.doc); return true; };
+    const save = (m: ReturnType<typeof text>) => { keeper.keep(m); const free = keeper.slotFree(); if (!free) return false; try { keeper.writeSlot(m.doc); } catch (e) { return false; } return true; };
     const edit = (m: ReturnType<typeof text>) => { keeper.touched(); return save(m); };
     const show = (how: Parameters<typeof keeper.arrived>[0], m: ReturnType<typeof text>, raw?: string) => { keeper.replaced(); keeper.arrived(how, () => m, raw); };
     /** Continue, as io.ts does it once the store has answered. Gives the text it opened. */
@@ -698,6 +710,160 @@ describe("the open map was changed in another tab", () => {
       third.show("sample", text("B")); await settle();
       expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("A", 5).doc]);
     }
+  });
+});
+
+describe("the browser stops a closing page in the middle of its save", () => {
+  type Browser = ReturnType<typeof browser>; type Tab = ReturnType<Browser["tab"]>; type M = ReturnType<typeof text>;
+  /** A map of some size with two numbers far apart. Another number keeps the length, and none of the places spread evenly over the text shows either of them. */
+  const big = (a: number, b: number): M => ({ name: "Big", settingId: "dungeon", doc: JSON.stringify({ name: "Big", settingId: "dungeon", levels: ["x".repeat(3000) + a + "x".repeat(3000) + b + "x".repeat(4000)] }) });
+  /** The same, short enough to read in a report. */
+  const say = (doc: string) => doc.replace(/x{100,}/g, "..."), NEXT = text("Big", 77);
+  /** What was saved last, and the last thing the DM did: the text on screen when the page closes. */
+  const ACTS: Record<string, { was: M[]; last: M }> = {
+    "an edit": { was: [text("Big"), text("Big", 1)], last: text("Big", 23456) },
+    "an edit that keeps the length": { was: [big(1, 1), big(2, 1)], last: big(2, 2) },
+    "an Undo": { was: [big(1, 1), big(2, 1), big(2, 2)], last: big(2, 1) },
+    "the first edit of a new map": { was: [text("Big")], last: text("Big", 1) },
+  };
+  /** A page with all of that saved, but not the last act. */
+  async function opened(b: Browser, act: string): Promise<Tab> { const t = b.tab(), [first, ...rest] = ACTS[act].was; t.show("starter", first); await settle(); for (const m of rest) { t.edit(m); await settle(); } return t; }
+  /** The page is gone. Three visits later: what Continue opens, what is kept, and what is kept after one more edit. */
+  async function visits(b: Browser) {
+    b.s.left = b.s.later = null; b.s.hold = false; b.s.held.length = 0; b.s.refuseWrites = [];
+    for (let i = 0; i < 2; i++) { const u = b.tab(); await settle(); u.close(); }
+    const t = b.tab(); await settle();
+    const opens = b.slot() ? say(t.goOn()) : null, docs = (await b.docs()).map(say).sort();
+    if (opens === null) t.show("starter", NEXT); else t.edit(NEXT);
+    await settle(); const after = (await b.docs()).map(say).sort(); t.close();
+    return { opens, docs, after };
+  }
+  const oneMap = (m: M) => ({ opens: say(m.doc), docs: [say(m.doc)], after: [NEXT.doc] });
+
+  for (const act of Object.keys(ACTS)) for (const stored of [true, false]) it("after any of its writes, the next visit finds one map with the old text or the new one (" + act + (stored ? "" : ", and the store does not answer") + ")", async () => {
+    const { was, last } = ACTS[act], old = was[was.length - 1], fresh = was.length === 1;
+    let k = 0;
+    for (; ; k++) {
+      const b = browser(), t = await opened(b, act);
+      b.s.writes = []; b.s.left = k; b.s.hold = !stored; t.edit(last); await settle(); t.close();
+      const seen = [...b.s.writes], wrote = seen.includes("slot");
+      expect([k, await visits(b)]).toEqual([k, fresh && !wrote ? { opens: null, docs: [say(old.doc)], after: [NEXT.doc, say(old.doc)].sort() } : oneMap(wrote ? last : old)]);
+      if (seen.length < k) { expect(seen).toEqual(["note", "slot", "note", "store", ...(stored ? ["note"] : [])]); break; }
+    }
+  });
+  it("a new map that nobody edited stays unedited, with the time it arrived", async () => {
+    for (let k = 1; k < 5; k++) {
+      const b = browser(), t = b.tab();
+      t.show("starter", text("Big")); b.s.now = 500; b.s.writes = []; b.s.left = k; if (t.keeper.onItsWay()) t.save(text("Big")); t.close(); // the page closes at once (io.ts, leaving), before the store has it
+      b.s.now = 9000; b.s.left = null; const u = b.tab(); await settle(); u.close();
+      expect([k, (await b.k.list()).map((m) => [m.name, m.untouched, m.changedAt])]).toEqual([k, k === 1 ? [] : [["Big", true, 500]]]);
+    }
+  });
+  it("an Undo to the text that the slot still has writes only the note, so there is nothing to stop in between", async () => {
+    for (const k of [0, 1]) {
+      const b = browser(), t = await opened(b, "an edit"); b.s.slotFull = true;
+      expect(t.edit(text("Big", 23456))).toBe(false); await settle(); // too long for the slot, and the store has it
+      b.s.writes = []; b.s.left = k; b.s.hold = true; expect(t.edit(text("Big", 1))).toBe(true); t.close(); b.s.slotFull = false;
+      expect(b.s.writes).toEqual(k ? ["note"] : []);
+      expect([k, await visits(b)]).toEqual([k, oneMap(text("Big", k ? 1 : 23456))]);
+    }
+  });
+  it("the next visit is stopped as well, before the store has answered it: still one map", async () => {
+    for (let first = 1; first < 4; first++) for (let second = 0; second < 5; second++) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length"); b.s.hold = true;
+      b.s.left = first; t.edit(big(2, 2)); t.close(); b.s.left = null;
+      const u = b.tab(); await settle(); const had = u.goOn(); expect([first, had]).toEqual([first, first === 1 ? big(2, 1).doc : big(2, 2).doc]);
+      b.s.writes = []; b.s.left = second; u.edit(big(3, 2)); u.close(); const wrote = b.s.writes.includes("slot");
+      expect([first, second, await visits(b)]).toEqual([first, second, oneMap(wrote ? big(3, 2) : first === 1 ? big(2, 1) : big(2, 2))]);
+    }
+  });
+
+  /** Runs a task of a page as a browser that stops scripts does, and stops it right before or after its nth write. The script ends there: no catch and no
+      finally of it runs, and what it had in memory stays as it was. */
+  function stop(b: Browser, nth: number, when: "before" | "after", task: () => void) {
+    let n = 0, there = false;
+    b.s.onWrite = (what, at) => { if (at === "before") n++; if (n === nth && at === when) { there = true; for (;;) { /* until the time is up */ } } };
+    (globalThis as { __task?: () => void }).__task = task;
+    try { vm.runInThisContext("__task()", { timeout: 100 }); } catch (e) { if ((e as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    b.s.onWrite = null; expect([nth, when, there]).toEqual([nth, when, true]);
+  }
+  for (const then of ["the page is asked to save once more", "nothing more is asked, but the save to the store goes on"]) it("in the middle of one event of the closing, and " + then, async () => {
+    const again = then === "the page is asked to save once more";
+    for (const answers of again ? [true, false] : [true]) for (let nth = 1; nth < 4; nth++) for (const when of ["before", "after"] as const) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length");
+      b.s.hold = again; if (!answers) { t.edit(big(3, 1)); await settle(); } // the store has not said yet that it has the text in the slot
+      const last = big(answers ? 2 : 3, 2);
+      stop(b, nth, when, () => t.edit(last));
+      if (again) expect([answers, nth, when, t.save(last), b.slot()]).toEqual([answers, nth, when, true, last.doc]);
+      await settle(); t.close();
+      expect([answers, nth, when, await visits(b)]).toEqual([answers, nth, when, oneMap(last)]);
+    }
+  });
+
+  it("a second tab that looks between two writes knows whose text it is, and neither tab makes a copy", async () => {
+    for (const stopped of [true, false]) for (const two of ["its own map", "the same map"]) for (let nth = 1; nth < 4; nth++) for (const when of ["before", "after"] as const) {
+      const b = browser(), one = await opened(b, "an edit that keeps the length"), other = b.tab(); await settle();
+      if (two === "the same map") other.goOn(); else { other.show("starter", text("Z")); await settle(); expect(other.keeper.slotFree()).toBe(true); }
+      b.s.later = [];
+      let n = 0;
+      b.s.onWrite = (_, at) => { if (at === "before") n++; if (n === nth && at === when) { b.s.onWrite = null; other.keeper.slotFree(); if (stopped) b.s.left = 0; } };
+      one.edit(big(2, 2)); if (stopped) one.close();
+      b.s.onWrite = null; b.s.left = null; await settle();
+      expect([stopped, two, nth, when, b.s.later.length]).toEqual([stopped, two, nth, when, 0]); // no waiting for a note
+      const has = b.slot()!; b.s.later = null;
+      if (two === "its own map") {
+        other.edit(text("Z", 1)); await settle(); expect(other.save(text("Z", 1))).toBe(true); await settle();
+        expect([stopped, nth, when, (await b.docs()).sort()]).toEqual([stopped, nth, when, [has, text("Z", 1).doc].sort()]);
+      }
+      one.close(); other.close();
+      if (two === "the same map") expect([stopped, nth, when, await visits(b)]).toEqual([stopped, nth, when, oneMap(has === big(2, 2).doc ? big(2, 2) : big(2, 1))]);
+    }
+  });
+  it("a tab from 0.7.1 then writes a text of the same length, or nearly the same text: it is a map of its own, and takes the place of none", async () => {
+    const like = (doc: string): M => ({ name: "Big", settingId: "dungeon", doc }), T2 = big(2, 2).doc;
+    // The last two have the very edit of the page that was stopped, and differ from its text in the name or in the length.
+    for (let k = 0; k < 4; k++) for (const theirs of [big(3, 1), big(2, 3), like(T2.replace("Big", "Bog")), like(T2.replace('x"]', 'xx"]'))]) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length"); b.s.hold = true;
+      b.s.left = k; t.edit(big(2, 2)); t.close(); b.s.left = null;
+      b.platform.autosave.write(theirs.doc);
+      const mine = say(big(2, 1).doc), old = say(theirs.doc);
+      expect([k, await visits(b)]).toEqual([k, { opens: old, docs: [mine, old].sort(), after: [mine, NEXT.doc].sort() }]);
+    }
+  });
+
+  it("a write that is refused: the note and what the tab knows are as before, and the next edit goes on in the same map", async () => {
+    for (const refused of [[1], [2], [3], [1, 2], [1, 3], [2, 3]]) for (const then of ["goes on", "closes", "closes before the store has it"]) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length"), note = b.platform.autosaveMark.read();
+      b.s.writes = []; b.s.refuseWrites = refused; b.s.hold = true;
+      const took = t.edit(big(2, 2)); b.s.refuseWrites = [];
+      expect([refused, took, b.slot()]).toEqual([refused, !refused.includes(2), refused.includes(2) ? big(2, 1).doc : big(2, 2).doc]);
+      if (!took && !refused.includes(3)) expect([refused, b.platform.autosaveMark.read()]).toEqual([refused, note]); // the third write puts the note back
+      if (then !== "closes before the store has it") await b.release();
+      if (then === "goes on") { expect([refused, t.edit(big(3, 2))]).toEqual([refused, true]); await settle(); }
+      t.close();
+      if (then === "closes before the store has it" && refused.join() === "1,3") continue; // no note at all is as in "a slot too full for the newest text": both are kept
+      expect([refused, then, await visits(b)]).toEqual([refused, then, oneMap(then === "goes on" ? big(3, 2) : then === "closes" || took ? big(2, 2) : big(2, 1))]);
+    }
+  });
+  it("a browser with room for the first text and not for its note as well: the text goes first", async () => {
+    const b = browser(), t = b.tab(); b.s.room = big(1, 1).doc.length + MARK_LENGTH - 1;
+    t.show("starter", big(1, 1)); await settle();
+    expect([t.edit(big(2, 1)), b.slot()]).toEqual([true, big(2, 1).doc]); await settle(); t.close();
+    expect(b.platform.autosaveMark.read() || "").toBe("");
+    b.s.room = Infinity; expect(await visits(b)).toEqual(oneMap(big(2, 1)));
+  });
+  it("every note takes the same room, and the longest there can be fits in it", async () => {
+    const b = browser(), lengths = new Set<number>(), notes: string[] = [];
+    b.s.onWrite = (what, when) => { if (what === "note" && when === "after") { const n = b.platform.autosaveMark.read()!; lengths.add(n.length); notes.push(n); } };
+    const t = await opened(b, "an Undo"); t.edit(big(2, 1)); await settle();
+    expect([...lengths]).toEqual([MARK_LENGTH]);
+    // The same members with the longest value each can have. Every id is made in earlier-maps.ts or kept-rule.ts; the longest is a word and a checksum. The largest store there is has far fewer than 36 ** 6 characters.
+    const sum = "zzzzzz-" + (2 ** 53 - 1).toString(36), id = "kept_" + sum, most = Number.MAX_SAFE_INTEGER, at = 9_999_999_999_999, write = "w_" + "z".repeat(10);
+    const next = { id, rev: most, check: sum, from: 36 ** 6, untouched: false, at, write }, longest = { id, rev: most, check: sum, kept: false, untouched: false, at, write, next };
+    const told = notes.map((n) => JSON.parse(n)).find((n) => n.next && n.id);
+    expect([Object.keys(told), Object.keys(told.next)]).toEqual([Object.keys(longest), Object.keys(next)]);
+    expect(JSON.stringify(longest).length).toBe(327);
+    expect(MARK_LENGTH).toBeGreaterThanOrEqual(327);
   });
 });
 
