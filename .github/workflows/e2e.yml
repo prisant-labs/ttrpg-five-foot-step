@@ -82,6 +82,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Firefox and WebKit run the behaviour checks only, against the Vite build. Both are sharded like Chromium. Firefox was one job until 2026-12-23, when its 35 scripts passed its 20 minute limit.
+  # WebKit went from two shards to three on the same day: shard 1/2 needed about 20.2 minutes, and three take about 14, 12 and 11.
   other:
     name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ubuntu-latest
@@ -92,8 +93,9 @@ jobs:
         include:
           - { browser: firefox, shard: 1, shards: 2, artifact: e2e-out-firefox-1 }
           - { browser: firefox, shard: 2, shards: 2, artifact: e2e-out-firefox-2 }
-          - { browser: webkit, shard: 1, shards: 2, artifact: e2e-out-webkit-1 }
-          - { browser: webkit, shard: 2, shards: 2, artifact: e2e-out-webkit-2 }
+          - { browser: webkit, shard: 1, shards: 3, artifact: e2e-out-webkit-1 }
+          - { browser: webkit, shard: 2, shards: 3, artifact: e2e-out-webkit-2 }
+          - { browser: webkit, shard: 3, shards: 3, artifact: e2e-out-webkit-3 }
     env:
       E2E_SHARD: ${{ matrix.shards > 1 && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
     timeout-minutes: 45 # the tests take about 16 minutes; the rest is room for a slow browser install
@@ -115,6 +117,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
       # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
       - name: Install ${{ matrix.browser }}
+        # Normally under a minute. A stalled mirror once took 40 of the job's 45 minutes, so the step gives up and the job can be run again.
+        timeout-minutes: 10
         # Ubuntu's package mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
