@@ -69,6 +69,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. In the very first moment, before the view has begun to load, they can still be missed (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
+- In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
