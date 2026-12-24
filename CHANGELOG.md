@@ -117,6 +117,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
 - In Bird's-eye, `buildLevel` and its helpers mark the geometries and materials that they make for one level with `levelOwn()`, and `releaseLevels()` lets go of those alone (`src/birdseye/release.ts`). A new geometry or material made for each level needs the mark, or it stays in graphics memory; a shared one must not have it. The player photo uses the same function (#184).
 - The light map of a level keeps its pixel array and no canvas. `lightGrid()` and `castLight()` are in `src/birdseye/light.ts`, and a level with more than 4,000 light sources is painted 4,000 a frame by `stepBakes()`. The photo finishes the light first (#184).
 - `usableView()` in `src/birdseye/view.ts` refuses a lift from a view that no finite camera can show, such as a zoom of 1e-307 in the address (#184).
