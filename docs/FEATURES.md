@@ -211,12 +211,16 @@ The Select tool can select objects, one wall or door, or one square.
 - **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
 - **Move:** drag. A group keeps its shape at the edge of the map.
 - **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side. When the map is shown small, a press on a creature that is only a few pixels wide moves that creature, also where the handle of the selected one lies over it. Zoom in to reach the handle there.
-- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
+- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns. A drag from either handle starts once the pointer has moved 4 pixels, so a press with a twitch of the hand changes nothing.
 - **Nudge:** the arrow keys move the selection one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
 - **Delete:** Delete or Backspace.
 
+While the mouse button is down in a Brush stroke or rectangle, in a Room rectangle, or while you move, turn or resize an object, these keys wait: R, Delete, Backspace, the arrow keys, Ctrl+D, Ctrl+X and Ctrl+V. Press them after you let go.
+
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
+
+Ctrl+V with the text of a whole map asks whether to load it, also after you have copied objects. If the browser refused your copy or cut of objects, Ctrl+V pastes those objects instead, until you copy something else on the editor's page: with a Copy button, or with Ctrl+C or Ctrl+X in a field. The editor cannot see a copy made in another tab or program.
 
 Pasting the text of a whole saved map offers to load it instead.
 
@@ -236,6 +240,8 @@ An archway has no state, because it is always open.
 ### Undo and redo
 
 Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+
+Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -369,6 +375,8 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |
 
+Add level and Duplicate open the new level with nothing selected.
+
 ### Connectors
 
 A connector is an object that leads to another level. The connectors are stairs up, stairs down, spiral stairs, ladder, rope, trapdoor, hatch and portal.
@@ -449,7 +457,7 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
-A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
+A generated map with two or more levels is also repaired when a party could not walk from the start to every level. A secret door counts as a way through. The repair removes ordinary furniture from the way, or adds a pair of stairs or ladders. A floor of solid rock gets a small chamber. A floor with no dry square can get one more, also when a ladder took its only one, and so can a player start that is walled in. When the party would arrive with only a square or two to stand on, the repair also clears furniture from the way to more room. It never removes hazards, markers, creatures, loot or set pieces. A map that already worked is not touched. A few very small or crowded maps cannot be repaired this way, and the party still cannot reach every level.
 
 ### Sample maps
 
@@ -486,6 +494,8 @@ Walk picks its starting square in this order of preference:
 3. The level's player start.
 4. The last square clicked.
 5. The first free floor square.
+
+Some of these squares can hold an object that blocks movement, such as a table. Walk then puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
 
 ### Keys and mouse
 
@@ -580,7 +590,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
-No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, except while the 3D picture has the keyboard: click outside the picture first. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you have copied no objects and paste the text of a whole map, the editor asks first, as it does on the map.
+No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. Tab does not start Walk there: it moves the keyboard to another control. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, also while the 3D picture has the keyboard. A held key then asks once. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you paste the text of a whole map, the editor asks first, as it does on the map.
 
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 
@@ -588,7 +598,7 @@ You can press L, O, P or Tab once the view has begun to load, and Esc at any tim
 
 **Photo** saves a miniature PNG of the current level, sharp across the middle with softer foreground and background. Open the map from the editor and choose Stacked. The handout uses the editor’s Player copy with creatures off. Secret doors look like walls. An enclosed room behind a secret door still shows from above, with its floor, furniture and lights, as it does in the editor's Player copy. If the browser has too little room for a photo, use Export with the Player copy. The filename contains only the level number, for example `handout-birdseye-level-1.png`.
 
-A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
+A photo never shows an older map. Once you change the map in the editor, or open another one, Photo saves nothing and says that the map has changed. An edit in another editor tab stops the photo too. Press **Refresh** in the editor, or **New tab** again for a view in its own tab. This matters when a door has become secret since the view opened. Any change counts, also one that you undo.
 
 The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
 
@@ -602,13 +612,13 @@ If the browser cannot download, the editor shows the map as text to copy.
 
 ### Autosave
 
-The editor writes the map to the browser's storage a moment after each edit, and about every two seconds while you keep working. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
+The editor writes the map to the browser's storage right after the first edit you make after a short pause (on a very large map, about a second later). While you keep working, it does so about every two seconds, and a moment after the last edit. It also saves at once when you close the page or go to another tab, with a name or a note that you are still typing. Firefox may give a closing tab no time for that. When you made several edits in a row, the last second or two of them can then be missing. To be sure, wait about two seconds before you close the tab, or press Ctrl+S. A field you have emptied counts when you leave it, so until then the old text is kept. In Firefox and Safari, a click on another object does not count as leaving an emptied field, or a level's width or height: the old value stays. It does not restore that copy by itself. You bring it back with "Continue" in the Pick a setting dialog. Continue opens the newest version this browser has.
 
 A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up.
+When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up. A double click on a button that closes a window does not draw on the map under it.
 
 ### Home
 
@@ -623,7 +633,7 @@ Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a s
 - **Two tabs.** Each tab's map is kept. If you change the same map in two tabs, you get both versions. If you changed it only in the other tab, this tab still shows its own version, and Home here calls it the open one. That version is kept too, as a map of its own, when you open another map here. Home then lists both.
 - **When storage is full or blocked,** a banner says so. A map that could not be stored says "Only until you close this page" or "Only in the autosave". Open it and save it to a file. The browser then has room for one map only, the first one you worked on, so a second map is lost when you close the page. Home may also show one older version of a map beside the newest one, because the editor keeps both when it cannot tell which is newer.
 - **One map in two tabs, and storage that is completely full or blocked.** The version in one of the tabs can be lost. After you close both tabs and open the editor again, Continue opens the newer version, and your next edit replaces the older one. If the editor says that this browser's storage is full, save the map to a file from each tab before you close it.
-- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
+- **When the browser is slow,** Home says "Looking for your maps…" until it has the list. After a moment it says that the browser is slow to answer and what you can do. The maps still appear when the answer comes. A card you clicked says "Keeping your map first…" or "Opening…" while it waits. Esc or Close calls it off.
 
 The maps stay in this browser, on this computer. Clearing the browser's data deletes them. To keep a map for good, save it to a file.
 
@@ -661,7 +671,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 ### The Player copy
 
-A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
 One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 
@@ -684,7 +694,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
@@ -768,9 +778,9 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | `0` | Fit the map to the window. |
 | G, L, H | Grid, Light and Below, on and off. H does nothing on a map with one level. |
 | Alt, held | Preview and perform erasing with the current tool. |
-| Tab, while the map has the keyboard | Start Walk. |
+| Tab, while the map has the keyboard and Bird's-eye is closed | Start Walk. |
 | Tab and Shift+Tab, on a button or field | Move to the next or previous control **(new in v0.6.0)**. |
-| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
+| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. Holding the key down closes one menu, list or dialog, and does not go on to clear the selection. |
 | `?` | Open the shortcut list. |
 
 On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. While a window such as Pick a setting is open, Ctrl+S does nothing. Ctrl+O works in Pick a setting only.

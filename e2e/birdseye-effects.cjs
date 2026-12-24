@@ -72,13 +72,39 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
   // R1.8 BE4 (2026-12-20) set the limit again from a measurement on the current three.js (0.187, after the BE2 upgrade and the BE3 seam, commit f997be7): the every-object map draws 627 calls with Tactical and 628 with Parchment
   // (the first run of this script printed "now 627" and "now 628, 627 with Tactical"; Spike.info().calls, software rendering). The numbers above were measured on r128 (517 last), so 627 is 21 percent more:
-  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in this pull request changed the page; the cause of the rise is not examined here.
-  // The limit is floor(measured x 1.25), as BE4 asks: floor(627 x 1.25) = 783. BATCHED_CALLS is the Tactical measurement, as before.
-  const BATCHED_CALLS = 627, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in that pull request changed the page.
+  // The cause of the rise from 517 to 627 is content (#304, measured 2026-12-24): the same maps were drawn by the old and the new pages, one change at a time. The map had grown from 146 objects to 186 in that time, because nine content packs came in on 2026-12-14 and 2026-12-15.
+  // Those 40 objects add 109 calls (515 to 624, both on r128). An archway that lost its door leaf takes 2 away. The three.js upgrade adds 3: current three draws a see-through two-sided material twice, r128 drew it once, and each level's soft shadows are up to three such meshes. With forceSinglePass on, the same map draws 624.
+  // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
+  // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37. The limit is not raised.
+  // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
+  // The limit is floor(measured x 1.25), as BE4 asks, and was set as floor(627 x 1.25) = 783. A later measurement does not raise it: floor(664 x 1.25) would be 830. BATCHED_CALLS is the Tactical measurement, as before.
+  const BATCHED_CALLS = 664, LIMIT = Math.min(783, Math.floor(BATCHED_CALLS * 1.25));
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
+  { // a soft shadow is see-through and two-sided, which three.js 0.187 draws twice (back faces, then front) unless the material sets forceSinglePass (#341): each shadow mesh must cost one call
+    const n = await page.evaluate(async () => {
+      const drawn = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.info().calls; };
+      const on = await drawn(); Spike.fx.setShadows(false); const off = await drawn(); Spike.fx.setShadows(true); await drawn();
+      return { cost: on - off, meshes: Spike.world.levels.filter((lv) => lv.group.visible).reduce((sum, lv) => sum + lv.ao.children.length, 0) };
+    });
+    check('each soft-shadow mesh costs one draw call (' + n.meshes + ' meshes, ' + n.cost + ' calls)', n.meshes > 0 && n.cost === n.meshes);
+  }
+  { // #184: the clock left running for a few frames. Every frame moves the smoke, the flames flicker and the draw calls stay under the limit meanwhile; Reduce motion stops the smoke and puts each flame at rest
+    const watch = () => page.evaluate(async () => {
+      const lv = Spike.world.levels.find((l) => l.group.visible && l.flames.length), smoke = lv.parts.group.children.find((c) => c.geometry.attributes.puff).geometry.attributes.position;
+      const frame = () => new Promise(requestAnimationFrame), seen = [];
+      await frame(); await frame(); // the switch of Reduce motion is drawn
+      for (let i = 0; i < 5; i++) { await frame(); seen.push({ smoke: smoke.array.join(), flames: lv.flames.map((f) => f.m.scale.toArray().join()).join(';'), rest: lv.flames.every((f) => f.m.scale.equals(f.s0)), calls: Spike.info().calls }); }
+      return { smoke: new Set(seen.map((s) => s.smoke)).size, flames: new Set(seen.map((s) => s.flames)).size, rest: seen.every((s) => s.rest), calls: Math.max(...seen.map((s) => s.calls)) };
+    });
+    const moving = await watch(); await page.evaluate(() => Spike.fx.setReduced(true)); const held = await watch(); await page.evaluate(() => Spike.fx.setReduced(false));
+    check('with the clock running, the smoke moves in every frame and the flames flicker (' + JSON.stringify(moving) + ')', moving.smoke === 5 && moving.flames > 1 && !moving.rest);
+    check('and the draw calls stay within ' + LIMIT + ' while they move', moving.calls > 0 && moving.calls <= LIMIT);
+    check('Reduce motion stops the smoke and puts every flame at rest (' + JSON.stringify(held) + ')', held.smoke === 1 && held.flames === 1 && held.rest);
+  }
   const flick = await page.evaluate(async () => {
     const flames = Spike.world.levels[0].flames;
     if (!flames.length) return null;
@@ -208,9 +234,14 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const lit = (p) => p.evaluate(() => Spike.fx.bake().map((b) => b && b.on));
     page = await open('/?embed=1'); await load(page, 'taste-showcase');
     check('the overview lights the floors of a level with a light source', (await lit(page))[0] === true);
-    await page.keyboard.press('l'); check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
+    // #184: a floor that changes shaders on L holds the page still while the new one is compiled, so neither way of the first press may make a program
+    const programs = (p) => p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.renderer.info.programs.length; });
+    const onStart = await programs(page);
+    await page.keyboard.press('l'); const firstOff = await programs(page);
+    check('the first press of L, light off, compiles no shader (' + onStart + ' programs, then ' + firstOff + ')', firstOff === onStart);
+    check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
     await page.keyboard.press('l'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(400);
-    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
+    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false && await page.evaluate(() => Spike.world.levels.every((lv) => lv.floorMats.every((m) => !m.lightMap))));
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
     check('the help line names L', /L light/.test(await page.textContent('#help')));
     const hash = () => page.evaluate(() => Spike.photo.bake(0));
@@ -220,6 +251,9 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.context().close();
     page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:' + PORT + '/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
     check('?light=0 wins over the saved choice', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)));
+    const offStart = await programs(page);
+    await page.keyboard.press('l'); const firstOn = await programs(page);
+    check('the first press of L, light on, compiles no shader either (' + offStart + ' programs, then ' + firstOn + ')', (await lit(page))[0] === true && firstOn === offStart);
     await page.context().close();
     // a hall with a torch, a closed door at x = 4 and lava far to the east: the pool stops at the door, opens with it, and the lava's own cell stays black
     const mk = (objects, edges, w) => ({ schemaVersion: 2, id: 'baked', name: 'baked', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: w, height: 3, cells: Array.from({ length: 3 }, () => Array.from({ length: w }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))), edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] });
@@ -634,7 +668,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('in Walk with Parchment, ink is off and the frame equals the Tactical page\'s, byte for byte', off && x.equals(y));
       check('the offscreen picture is released while ink is off', (await A.pg.evaluate(() => Spike.ink.target)) === null);
       await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); await B.ctx.close(); }
-    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). BATCHED_CALLS is 627 (R1.8 BE4).
+    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). LIMIT is the one of section 4.
     { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on })); await I.ctx.close(); }
       check('the every-object map with Parchment draws in at most ' + LIMIT + ' calls (now ' + out.parchment.calls + ', ' + out.tactical.calls + ' with Tactical)', out.parchment.on && !out.tactical.on && out.parchment.calls <= LIMIT);
       check('ink adds exactly one draw call (' + out.parchment.calls + ' against ' + out.tactical.calls + ')', out.parchment.calls === out.tactical.calls + 1); }

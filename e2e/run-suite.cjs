@@ -35,8 +35,9 @@ const target = require('./serve.cjs').target(); // throws on a value other than 
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser, FFS_E2E_TARGET: target });
 // The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
 // Add a new script on its own line, above your lane's end marker below, so pull requests built in parallel lanes never add at the same place.
-// With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time: on 2026-12-23
-// two neighbours changed places twice, because shard 1/2 took 1,166 of its 1,200 seconds in Chromium and shard 2/2 took 605.
+// With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time. CI runs Chromium and
+// WebKit in three shards and Firefox in two (e2e.yml), so moving a script changes the shares in all three browsers. On run 51543027005 (2026-12-24) the three
+// Chromium shards' scripts add up to 755, 606 and 623 seconds, against a step limit of 1,200.
 const SCRIPTS = [
   'editor-regression.cjs',
   'editor-painted-doors.cjs',
