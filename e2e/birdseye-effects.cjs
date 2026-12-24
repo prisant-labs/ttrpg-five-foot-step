@@ -241,7 +241,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('the first press of L, light off, compiles no shader (' + onStart + ' programs, then ' + firstOff + ')', firstOff === onStart);
     check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
     await page.keyboard.press('l'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(400);
-    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
+    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false && await page.evaluate(() => Spike.world.levels.every((lv) => lv.floorMats.every((m) => !m.lightMap))));
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
     check('the help line names L', /L light/.test(await page.textContent('#help')));
     const hash = () => page.evaluate(() => Spike.photo.bake(0));

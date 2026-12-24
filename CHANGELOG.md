@@ -139,7 +139,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A saved map now lists the object keys this version does not know in a fixed order, sorted by name, so equal maps give equal text. Nested values are sorted 100 levels deep. A key named `__proto__` is no longer lost (#297).
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 - The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
-- Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. A picture now differs from before in at most a few hundred pixels, each by 1 step of 255 (#341).
+- Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. In the 16 fixed pictures of `npm run b3d-ab`, drawn in software, at most 203 pixels differ, each by 1 step of 255. On a graphics card a few thousand pixels can differ, by up to about 13 steps, which nobody can see (#341).
 
 ## [0.7.1] - 2026-12-22
 
