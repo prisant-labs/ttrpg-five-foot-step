@@ -454,12 +454,12 @@ describe("an Undo puts the slot's earlier text back: A, B, A", () => {
     t.close(); await b.release();
     expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc] });
   });
-  it("B lands, and the page closes before it hears so: the record is ahead of the note, so both are kept, and Continue opens A", async () => {
+  it("B lands, and the page closes before it hears so: the note says that B was on its way, so A is the newer text", async () => {
     const b = browser(), t = b.tab();
     t.show("starter", text("A")); await settle(); t.edit(A); await settle();
     b.s.silent = true; t.edit(B); await settle(); t.edit(A); await settle(); t.close(); b.s.silent = false;
     expect([b.slot(), await b.docs()]).toEqual([A.doc, [B.doc]]);
-    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc, B.doc] });
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc] });
   });
   it("the slot had no room for B: the Undo still counts, with a save under way or not", async () => {
     for (const silent of [false, true]) {
@@ -470,7 +470,7 @@ describe("an Undo puts the slot's earlier text back: A, B, A", () => {
       b.s.hold = true; expect(t.edit(A)).toBe(true); await settle(); t.close(); b.s.silent = false; await b.release();
       b.s.slotFull = b.s.markFull = false;
       expect(await b.docs()).toEqual([B.doc]);
-      expect([silent, await after(b)]).toEqual([silent, { opens: A.doc, docs: silent ? [A.doc, B.doc] : [A.doc] }]);
+      expect([silent, await after(b)]).toEqual([silent, { opens: A.doc, docs: [A.doc] }]);
     }
   });
   it("the same, but the note's place is too small for a new note: the old note does not speak for the slot, and both are kept", async () => {
@@ -800,6 +800,33 @@ describe("the browser stops a closing page in the middle of its save", () => {
     }
   });
 
+  it("the store has the save before it, and the page is stopped before it hears so: the slot's text is the newer one, and there is one map", async () => {
+    for (const last of [big(3, 2), big(2, 1)]) for (let k = 1; k < 4; k++) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length");
+      b.s.silent = true; t.edit(big(2, 2)); await settle(); expect(await b.docs()).toEqual([big(2, 2).doc]);
+      b.s.writes = []; b.s.left = k; t.edit(last); t.close(); b.s.silent = false; const wrote = b.s.writes.includes("slot");
+      expect([say(last.doc), k, await visits(b)]).toEqual([say(last.doc), k, oneMap(wrote ? last : big(2, 2))]);
+    }
+  });
+  it("the same, and the pages after it are closed as well before the store has answered them", async () => {
+    const b = browser(), t = await opened(b, "an edit that keeps the length");
+    b.s.silent = true; t.edit(big(2, 2)); await settle(); t.close();
+    for (let n = 3; n < 6; n++) { const u = b.tab(); await settle(); u.goOn(); u.edit(big(n, 2)); await settle(); u.close(); expect(await b.docs()).toEqual([big(2, 2).doc]); }
+    b.s.silent = false; expect(await visits(b)).toEqual(oneMap(big(5, 2)));
+  });
+  it("the store has more than the save that was on its way, from another tab: both are kept", async () => {
+    const theirs = big(4, 4);
+    for (const [how, ...edits] of [["another save instead of it", theirs], ["another save after it", theirs], ["that text again, but later", theirs, big(2, 2)]] as [string, ...M[]][]) {
+      const b = browser(), t = await opened(b, "an edit that keeps the length"), instead = how.endsWith("instead of it");
+      b.s.hold = instead; b.s.silent = !instead; t.edit(big(2, 2)); await settle(); b.s.silent = b.s.hold = false;
+      const u = b.tab(); await settle(); u.goOn(); for (const m of edits) { u.edit(m); await settle(); }
+      const has = edits[edits.length - 1]; if (!instead) expect([how, await b.docs()]).toEqual([how, [has.doc]]);
+      b.s.hold = true; t.edit(big(3, 2)); await settle(); t.close(); u.close(); expect(b.slot()).toBe(big(3, 2).doc);
+      const mine = say(big(3, 2).doc), other = say(has.doc);
+      expect([how, await visits(b)]).toEqual([how, { opens: mine, docs: [mine, other].sort(), after: [other, NEXT.doc].sort() }]);
+    }
+  });
+
   it("a second tab that looks between two writes knows whose text it is, and neither tab makes a copy", async () => {
     for (const stopped of [true, false]) for (const two of ["its own map", "the same map"]) for (let nth = 1; nth < 4; nth++) for (const when of ["before", "after"] as const) {
       const b = browser(), one = await opened(b, "an edit that keeps the length"), other = b.tab(); await settle();
@@ -855,15 +882,15 @@ describe("the browser stops a closing page in the middle of its save", () => {
   it("every note takes the same room, and the longest there can be fits in it", async () => {
     const b = browser(), lengths = new Set<number>(), notes: string[] = [];
     b.s.onWrite = (what, when) => { if (what === "note" && when === "after") { const n = b.platform.autosaveMark.read()!; lengths.add(n.length); notes.push(n); } };
-    const t = await opened(b, "an Undo"); t.edit(big(2, 1)); await settle();
+    const t = await opened(b, "an Undo"); b.s.hold = true; for (const m of [big(2, 1), big(3, 1), big(3, 2)]) { t.edit(m); await settle(); }
     expect([...lengths]).toEqual([MARK_LENGTH]);
     // The same members with the longest value each can have. Every id is made in earlier-maps.ts or kept-rule.ts; the longest is a word and a checksum. The largest store there is has far fewer than 36 ** 6 characters.
     const sum = "zzzzzz-" + (2 ** 53 - 1).toString(36), id = "kept_" + sum, most = Number.MAX_SAFE_INTEGER, at = 9_999_999_999_999, write = "w_" + "z".repeat(10);
-    const next = { id, rev: most, check: sum, from: 36 ** 6, untouched: false, at, write }, longest = { id, rev: most, check: sum, kept: false, untouched: false, at, write, next };
-    const told = notes.map((n) => JSON.parse(n)).find((n) => n.next && n.id);
+    const next = { id, rev: most, check: sum, from: 36 ** 6, untouched: false, at, write, sent: sum }, longest = { id, rev: most, check: sum, kept: false, untouched: false, at, write, sent: sum, next };
+    const told = notes.map((n) => JSON.parse(n)).find((n) => n.sent && n.next && n.next.sent);
     expect([Object.keys(told), Object.keys(told.next)]).toEqual([Object.keys(longest), Object.keys(next)]);
-    expect(JSON.stringify(longest).length).toBe(327);
-    expect(MARK_LENGTH).toBeGreaterThanOrEqual(327);
+    expect(JSON.stringify(longest).length).toBe(383);
+    expect(MARK_LENGTH).toBeGreaterThanOrEqual(383);
   });
 });
 
