@@ -827,6 +827,26 @@ describe("the browser stops a closing page in the middle of its save", () => {
     }
   });
 
+  it("a text that another tab left, written after a save that was on its way, is kept once, also when a third tab writes its note again", async () => {
+    for (let order = 0; order < 16; order++) for (let when = 0; when < 6; when++) { // the store answers in another order each time, and the third tab comes at another moment
+      const b = browser(), one = await opened(b, "an edit that keeps the length"), mark = b.platform.autosaveMark;
+      b.s.hold = true; one.edit(big(2, 2)); await settle(); // on its way
+      const two = b.tab(); await settle(); two.goOn(); two.edit(big(3, 2)); two.close();
+      const note = JSON.parse(mark.read()!); expect([note.kept, note.sent]).toEqual([false, checksum(big(2, 2).doc)]);
+      one.edit(big(4, 4)); await settle(); expect(b.slot()).toBe(big(3, 2).doc); // the slot is not free: the first tab makes sure of the other tab's text
+      for (let i = 0; i < 20 && b.s.held.length; i++) {
+        if (i === when && b.slot() === big(3, 2).doc && !JSON.parse(mark.read()!).kept) mark.write(JSON.stringify({ ...note, write: "w_again" })); // the third tab looks at that map, and closes
+        one.keeper.slotFree(); if (order & (1 << (i % 4))) b.s.held.push(b.s.held.shift()!); await b.releaseOne();
+      }
+      await b.release(); one.save(big(4, 4)); await settle(); one.close();
+      expect([order, when, (await b.docs()).map(say).sort()]).toEqual([order, when, [big(3, 2), big(4, 4)].map((m) => say(m.doc))]);
+    }
+  });
+  it("a save that the store refused is not on its way any more, so no later note names it", async () => {
+    const b = browser(), t = await opened(b, "an edit"), sent = () => JSON.parse(b.platform.autosaveMark.read()!).sent;
+    b.s.hold = true; t.edit(text("Big", 2)); await settle(); t.edit(text("Big", 3)); expect(sent()).toBe(checksum(text("Big", 2).doc));
+    b.s.refuse = "QuotaExceededError"; await b.release(); t.edit(text("Big", 4)); expect(sent()).toBe(undefined);
+  });
   it("a second tab that looks between two writes knows whose text it is, and neither tab makes a copy", async () => {
     for (const stopped of [true, false]) for (const two of ["its own map", "the same map"]) for (let nth = 1; nth < 4; nth++) for (const when of ["before", "after"] as const) {
       const b = browser(), one = await opened(b, "an edit that keeps the length"), other = b.tab(); await settle();
@@ -845,6 +865,16 @@ describe("the browser stops a closing page in the middle of its save", () => {
       one.close(); other.close();
       if (two === "the same map") expect([stopped, nth, when, await visits(b)]).toEqual([stopped, nth, when, oneMap(has === big(2, 2).doc ? big(2, 2) : big(2, 1))]);
     }
+  });
+  it("a second tab hears that its own map is stored, between the first two writes: what comes next is still in the note", async () => {
+    const b = browser(), one = await opened(b, "an edit that keeps the length"), other = b.tab(), Y = text("Y", 1); await settle();
+    other.show("starter", text("Y")); await settle(); b.s.hold = true; expect(other.edit(Y)).toBe(true); await settle(); expect(b.s.held.length).toBe(1);
+    one.edit(big(2, 2)); while (!one.keeper.slotFree()) { b.s.held.pop()!(); await settle(); } // the first tab makes sure of Y by itself; the second one still waits for its answer
+    b.s.writes = []; b.s.left = 1; one.edit(big(3, 2)); expect([b.s.writes, b.slot()]).toEqual([["note"], Y.doc]); b.s.left = null;
+    await b.releaseOne(); expect([JSON.parse(b.platform.autosaveMark.read()!).kept, b.slot()]).toEqual([true, Y.doc]);
+    b.platform.autosave.write(big(3, 2).doc); one.close(); other.close(); // the text is written, and the first tab is stopped there
+    const has = say(big(3, 2).doc);
+    expect(await visits(b)).toEqual({ opens: has, docs: [has, Y.doc].sort(), after: [NEXT.doc, Y.doc].sort() });
   });
   it("a tab from 0.7.1 then writes a text of the same length, or nearly the same text: it is a map of its own, and takes the place of none", async () => {
     const like = (doc: string): M => ({ name: "Big", settingId: "dungeon", doc }), T2 = big(2, 2).doc;

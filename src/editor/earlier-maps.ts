@@ -333,7 +333,8 @@ function createKeeper(host: KeeperHost) {
   function takenOver(): boolean {
     const t = slot.track, m = t && readMark(slot.text!, slot.write);
     if (!t || !m) return false;
-    if (t !== open.track && !(t.want && m.id === t.id && m.rev === t.rev)) return true;
+    // This tab may have found meanwhile that the store has the text the note says is on its way (findText). Then the store is just that one revision further.
+    if (t !== open.track && !(t.want && m.id === t.id && (m.rev === t.rev || (!!m.sent && (m.rev || 0) + 1 === t.rev)))) return true;
     slot.write = m.write!;
     if (t.unplaced && t.unplaced.doc === slot.text) t.unplaced = unplaced(slot.text, slot.write, m.sent);
     if (!m.kept && (m.id !== t.id || (m.rev || 0) > (t.rev || 0))) adopt(readMapText(slot.text!)!, m); // the other tab stored more and took it back: this text is kept as well
@@ -344,7 +345,7 @@ function createKeeper(host: KeeperHost) {
   function writeNote(text: string): boolean { try { host.mark.write(text); return true; } catch (e) { return false; } }
   /** Without its mark, the slot's text is looked up in the store at the next start (findText). A mark left from an earlier write of the same text would say
       that the slot is older than it is, so it goes when the new one has no room. One that names this write may stay. */
-  function writeMark(m: Mark) {
+  function writeMark(m: Mark & Note) {
     if (writeNote(noteText(m)) || !rawMark()) return;
     const is = readMark(slot.text!);
     if (!is || is.write !== m.write) writeNote("");
@@ -353,11 +354,12 @@ function createKeeper(host: KeeperHost) {
       the text, or it holds what it held before. */
   function recover() { if (before) { if (readSlot() !== slot.text) slot = before; before = null; } }
   /** The slot's track has just been saved: say so beside the slot, unless another tab has written the slot since. When that save was an earlier text than
-      the slot's, the new revision counts: it says that the slot was written after it. */
+      the slot's, the new revision counts: it says that the slot was written after it. Another page may just be between its first write and its text, so
+      what it said about that text stays. */
   function markSlot(t: Track) {
-    const kept = holds(t, slot.text);
+    const kept = holds(t, slot.text), { next } = readNote();
     if (!hasSlot(t) || (!kept && (!t.want || t.want.doc !== slot.text))) return;
-    writeMark({ id: t.id, rev: t.rev, check: sum(slot.text!), kept, untouched: kept ? t.keptUntouched : !t.worked, at: host.now(), write: slot.write });
+    writeMark({ id: t.id, rev: t.rev, check: sum(slot.text!), kept, untouched: kept ? t.keptUntouched : !t.worked, at: host.now(), write: slot.write, next });
   }
   /** A text this tab did not write (left from last time, or written by another tab): find its record, or make one. */
   function adopt(m: MapText, mark: Mark | null): Track {
