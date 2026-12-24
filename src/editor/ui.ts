@@ -1781,7 +1781,7 @@ const UI: UISelf = (() => {
     openModal([
       h("h1", { text: title }), h("p", { text: message }), area,
       h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); copyRefused = false; toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
@@ -1801,7 +1801,7 @@ const UI: UISelf = (() => {
   function openShare() {
     const sc = shareCase(), base = platform.share.base(), link = sc.hash ? base.url + "#" + sc.hash : "";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
-    const copy = async () => { try { await platform.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const copy = async () => { try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
     const lines: string[] = [];
     if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send\u00a0it.");
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact\u00a0map.");
@@ -2028,7 +2028,7 @@ const UI: UISelf = (() => {
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize"].includes(d.type); };
-  /** The browser refused the last Ctrl+C or Ctrl+X, so the system clipboard still holds what was on it before. */
+  /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
@@ -2222,6 +2222,8 @@ const UI: UISelf = (() => {
     document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
     window.addEventListener("pointerdown", pressDropped, true); document.addEventListener("pointerup", pressDropped);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
+    // A copy or cut that the editor leaves to the browser, as in a field, makes the system clipboard newer than the objects.
+    for (const type of ["copy", "cut"]) window.addEventListener(type, () => { copyRefused = false; });
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).

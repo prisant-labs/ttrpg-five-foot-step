@@ -220,7 +220,7 @@ While the mouse button is down in a Brush stroke or rectangle, in a Room rectang
 
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
 
-Ctrl+V with the text of a whole map asks whether to load it, also after you have copied objects. If the browser refused your last copy or cut, Ctrl+V pastes the objects you copied instead.
+Ctrl+V with the text of a whole map asks whether to load it, also after you have copied objects. If the browser refused your copy or cut of objects, Ctrl+V pastes those objects instead, until you copy something else on the editor's page: with a Copy button, or with Ctrl+C or Ctrl+X in a field. The editor cannot see a copy made in another tab or program.
 
 Pasting the text of a whole saved map offers to load it instead.
 

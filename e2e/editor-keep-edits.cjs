@@ -925,6 +925,22 @@ function watchSlot(key) {
       report('29. After the next Ctrl+C that it takes, a pasted map is offered again', (got = await asks()) === true, got);
       await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
       report('29. In Bird\'s-eye too', (got = await asks()) === true, got);
+      await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+      // A refused Ctrl+C no longer counts once something else has been copied in the page.
+      const refused = async () => { await selectGoblin(page); await copy(false); };
+      const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
+      const link = () => Gridwalk.UI.openShare(), dump = () => Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{}');
+      await refused(); await button(link, 'Copy link', false); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C and a refused Copy link, the objects are still pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      for (const [open, label] of [[link, 'Copy link'], [dump, 'Copy JSON']]) {
+        await refused(); await button(open, label, true);
+        report('29. After a refused Ctrl+C, a ' + label + ' that works makes a pasted map offered again', (got = await asks()) === true, got);
+      }
+      for (const key of ['Control+c', 'Control+x']) {
+        await refused(); await page.click('#btnFile'); await page.click('#btnNew'); await page.fill('#new-name', 'Copied by hand');
+        await page.press('#new-name', 'Control+a'); await page.press('#new-name', key); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page);
+        report('29. After a refused Ctrl+C, ' + key + ' in a field makes a pasted map offered again', (got = await asks()) === true, got);
+      }
     });
 
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
