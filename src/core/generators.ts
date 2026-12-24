@@ -1441,7 +1441,8 @@ const Generators: GeneratorsSelf = (() => {
        1. open a route: remove the ordinary furniture on the cheapest way to a connector that is already there;
        2. or else add a linked pair of stairs, or a ladder pair. A floor of solid rock first gets a 3 by 3 chamber;
        3. or else dig one more square, when every density would dig it too: on a level whose floor plan has no dry square to spare, or
-          beside a player start that is walled into a place with none.
+          beside a player start that is walled into a place with none. Only when that digs nothing, a square with a connector on it
+          counts as taken too, so a level whose one dry square went to a ladder gets another.
      Last, on a floor it has just reached where the party can stand on only a square or two, it clears a way to more room.
      It never removes what isKept names, never opens a wall and never puts a connector on water or on another object. */
   /** What a game master would miss: hazards, markers, creatures, connectors, anything of four squares or more, anything given a label,
@@ -1612,12 +1613,17 @@ const Generators: GeneratorsSelf = (() => {
     linkPair(A, lay(A, best.tA, p), B, lay(B, best.tB, q));
     return true;
   }
+  /** The two kinds of dig. "more" is tried only when no level can have a "first" one. */
+  type Dig = "first" | "more";
+  type MayDig = (kind: Dig) => boolean;
   /** Give a level with no dry square to spare one more, beside its largest piece of floor and with no wall between. A level that has one,
       but not where the player start can walk to, gets it beside the start's own piece. Whether and where comes from the floor plan and
-      the player start alone, never from the furniture. mayDig has the last word. */
-  function digSquare(b: Builder, nav: Nav, floorOf: string, mayDig: () => boolean): boolean {
+      the player start alone, never from the furniture. A "more" dig counts the squares under connectors as taken too, so there the
+      connectors have a say. mayDig has the last word. */
+  function digSquare(b: Builder, nav: Nav, floorOf: string, kind: Dig, mayDig: MayDig): boolean {
     const start = b.L.objects.find((o) => o.typeId === "player_start"), under = start ? squaresOf(b, start) : [], open = new Uint8Array(nav.floor.length);
-    const spare = (squares: Uint8Array) => squares.some((v, c) => !!v && !isWet(b, c) && !under.includes(c));
+    const taken = kind === "more" ? under.concat(b.L.objects.filter((o) => CATALOG_BY_ID[o.typeId].connector).flatMap((o) => squaresOf(b, o))) : under;
+    const spare = (squares: Uint8Array) => squares.some((v, c) => !!v && !isWet(b, c) && !taken.includes(c));
     const piece = spare(nav.floor) ? flood(nav, under, open) : pocket(nav, [], open);
     if (spare(piece)) return false;
     for (let c = 0; c < piece.length; c++) {
@@ -1625,7 +1631,7 @@ const Generators: GeneratorsSelf = (() => {
       const x = c % b.w, y = (c - x) / b.w;
       for (const [nx, ny, ex, ey, side] of [[x + 1, y, x + 1, y, "w"], [x - 1, y, x, y, "w"], [x, y + 1, x, y + 1, "n"], [x, y - 1, x, y, "n"]] as [number, number, number, number, EdgeSide][]) {
         if (!inBounds(b.L, nx, ny) || b.floor(nx, ny) || b.hasEdge(ex, ey, side)) continue;
-        if (!mayDig()) return false;
+        if (!mayDig(kind)) return false;
         b.set(nx, ny, isWet(b, c) ? floorOf : b.terrain(x, y));
         return true;
       }
@@ -1633,7 +1639,7 @@ const Generators: GeneratorsSelf = (() => {
     return false;
   }
   /** One change that brings a level the walk has not reached closer, trying the nearest such level first. */
-  function addLink(bs: Builders, walk: Walk, floorOf: string, mayDig: () => boolean): boolean {
+  function addLink(bs: Builders, walk: Walk, floorOf: string, mayDig: MayDig): boolean {
     const pairs: [number, number][] = [];
     for (let u = 0; u < bs.length; u++) if (!walk.reached.has(u)) for (const r of walk.reached) pairs.push([u, r]);
     pairs.sort(([u, r], [v, s]) => Math.abs(u - r) - Math.abs(v - s) || u - v || r - s);
@@ -1655,10 +1661,10 @@ const Generators: GeneratorsSelf = (() => {
       // on B as it stands, if it can. Any square of B is taken before one is dug.
       if (placeLink(A, now[0], B, now[1]) || placeLink(A, cleared[0], B, now[1]) || placeLink(A, cleared[0], B, cleared[1]) || placeLink(A, cleared[0], B, navB.floor)) return true;
     }
-    return pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, mayDig));
+    return (["first", "more"] as Dig[]).some((kind) => pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, kind, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, kind, mayDig)));
   }
   /** Returns true when it changed the map. */
-  function linkStranded(bs: Builders, floorOf: string, mayDig: () => boolean): boolean {
+  function linkStranded(bs: Builders, floorOf: string, mayDig: MayDig): boolean {
     let changed = false, walk = walkLevels(bs);
     const before = walk.reached;
     for (let pass = 0; pass < 40; pass++) { // each pass makes one change, and a map is broken in only a few ways
@@ -1671,18 +1677,19 @@ const Generators: GeneratorsSelf = (() => {
     return changed;
   }
   /** recoverLink relies on a map having one floor plan at every density and hazard level, but furniture decides which of them are
-      broken. True when all nine, each digging as it needs to, end with the same floors: only then does any of them dig. */
-  function digsAgree(settingId: string, seed: string, opts: GenOptions): boolean {
+      broken. True when all nine, each digging as it needs to, end with the same floors: only then does any of them dig. most is the
+      furthest kind of dig they may try. */
+  function digsAgree(settingId: string, seed: string, opts: GenOptions, most: Dig): boolean {
     const plans = new Set<string>();
     for (const density of LINK_DENSITIES as Density[]) for (const hazards of LINK_HAZARDS as HazardLevel[])
-      plans.add(JSON.stringify(build(settingId, seed, { ...opts, density, hazards }, true)!.bs.map((b) => b.L.cells)));
+      plans.add(JSON.stringify(build(settingId, seed, { ...opts, density, hazards }, most)!.bs.map((b) => b.L.cells)));
     return plans.size === 1;
   }
   /** Whether a setting names a generator this file has. The New map dialog asks before it generates. */
   const hasGenerator = (settingId: string): boolean => { const g = getSetting(settingId).generator; return !!(g && ALGOS[g.algo]); };
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. repaired is true when
-      linkStranded changed the map, which decodeLink asks about. digFreely is for digsAgree. */
-  function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: boolean) {
+      linkStranded changed the map, which decodeLink asks about. digFreely is for digsAgree: it digs up to that kind and asks nobody. */
+  function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: Dig) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
     seed = String(seed == null || seed === "" ? "gridwalk" : seed);
@@ -1697,7 +1704,10 @@ const Generators: GeneratorsSelf = (() => {
       if (b.feasts) for (const feast of b.feasts) fitFeast(b, feast);
     }
     const floorOf = (setting.generator.params as { floors?: string[] } | undefined)?.floors?.[0] || (setting.generator.algo === "wilds" ? "cave" : "stone");
-    const repaired = bs.length > 1 && linkStranded(bs, floorOf, () => !!digFreely || digsAgree(settingId, String(seed), opts || {}));
+    // "more" also needs the nine to agree on "first" alone: it may add to what those digs do, never take the place of one
+    const agree = (most: Dig) => digsAgree(settingId, String(seed), opts || {}, most);
+    const mayDig: MayDig = (kind) => (digFreely ? kind === "first" || digFreely === "more" : agree("first") && (kind === "first" || agree("more")));
+    const repaired = bs.length > 1 && linkStranded(bs, floorOf, mayDig);
     return { g, seed, bs, repaired };
   }
   function run(settingId: string, seed: string | number, opts?: GenOptions) {
