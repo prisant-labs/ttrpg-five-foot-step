@@ -275,7 +275,7 @@ A portcullis and a barred door let sight and light through when shut. A curtain 
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
-**Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. None of them stops the party in Walk or in Bird's-eye. A wall behind a piece does.
+**Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. None of them stops the party in Walk or in Bird's-eye. A wall behind a piece does. In Bird's-eye, a marker behind the niches, the skulls or the slab gets no pin yet.
 
 ### Prebuilt rooms and scenes
 
