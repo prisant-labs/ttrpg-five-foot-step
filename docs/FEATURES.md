@@ -469,7 +469,7 @@ The first three samples are built to use every connector type.
 
 ## 11. Walk: the first-person view
 
-Walk draws the current level at eye level. It runs on the processor, so it needs no graphics card. [FIRST-PERSON.md](FIRST-PERSON.md) explains how it chooses its sharpness.
+Walk shows the DM's own view, with traps and creatures. It draws the current level at eye level. It runs on the processor, so it needs no graphics card. [FIRST-PERSON.md](FIRST-PERSON.md) explains how it chooses its sharpness.
 
 ### Where you start
 
@@ -495,10 +495,12 @@ Walk picks its starting square in this order of preference:
 | M | In Mouse lock, free the mouse and take it back. |
 | Ctrl+Z | Undo. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo. |
+| Ctrl+S | Save. You stay in Walk. |
+| Ctrl+O | Open a file. The map you choose opens in the Map view. |
 | `?` | The shortcut list. |
 | Esc or Tab | Back to the Map view. |
 
-The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around.
+The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around. Ctrl+S and Ctrl+O free the mouse, because the browser may show a window of its own. Click the view to capture it again.
 
 ### What you see
 
@@ -569,7 +571,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
-No key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all wait until you are back on the map. So do the keys for zoom, brush size, Grid and Below. A tool key, such as B for Brush, goes back to the map first. The buttons in the top bar and in the panel still work, and press Refresh to see what they changed. If you paste the text of a whole map, the editor asks first, as it does on the map.
+No key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all wait until you are back on the map. So do the keys for zoom, brush size, Grid and Below. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, except while the 3D picture has the keyboard: click outside the picture first. The buttons in the top bar and in the panel still work, and press Refresh to see what they changed. If you paste the text of a whole map, the editor asks first, as it does on the map.
 
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 
@@ -585,7 +587,7 @@ The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye show
 
 ### Save
 
-Save, or Ctrl+S, downloads the map as `<map name>.battlemap.json`. Each save checks that the file reloads to the same map, and says so.
+Save, or Ctrl+S on the map or in Walk, downloads the map as `<map name>.battlemap.json`. Each save checks that the file reloads to the same map, and says so.
 
 If the browser cannot download, the editor shows the map as text to copy.
 
@@ -620,8 +622,8 @@ The maps stay in this browser, on this computer. Clearing the browser's data del
 A map opens in five ways:
 
 - File, Open.
-- Ctrl+O.
-- "Load a file" in the Pick a setting dialog.
+- Ctrl+O, on the map or in Walk.
+- "Load a file" in the Pick a setting dialog, or Ctrl+O there.
 - A file dropped on the map.
 - Pasted map text.
 
@@ -761,7 +763,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
 | `?` | Open the shortcut list. |
 
-On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field.
+On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. While a window such as Pick a setting is open, Ctrl+S does nothing. Ctrl+O works in Pick a setting only.
 
 Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 
