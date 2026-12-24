@@ -30,10 +30,11 @@ export default defineConfig({
   // The town editor (town/index.html, a beta that nothing links to) is a third page, built in a pass of its own after the other two and into the same dist/.
   // In one pass, Vite moves code that pages share into files of their own, so a change to the town page could change the battle map editor's files.
   // Apart, it cannot. `npm run dev` serves all three pages without any of this.
+  // Every script of the town begins with "town-", because scripts/build-site.mjs leaves the town out of the website by that name.
   environments: {
     town: {
       consumer: "client",
-      build: { outDir: "dist", emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { town: resolve(import.meta.dirname, "town/index.html") } } },
+      build: { outDir: "dist", emptyOutDir: false, copyPublicDir: false, rolldownOptions: { input: { town: resolve(import.meta.dirname, "town/index.html") }, output: { chunkFileNames: "assets/town-[name]-[hash].js" } } },
     },
   },
   builder: {

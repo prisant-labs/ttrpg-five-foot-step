@@ -32,9 +32,9 @@ describe("check:size (P5)", { timeout: 30_000 }, () => {
     expect(r.out).toContain("holds no budgets yet");
   });
 
-  it("the real size-budget.json holds a limit for the bundle and the page of the editor and of the town editor, for the worker that makes towns, and for the total", () => {
+  it("the real size-budget.json holds a limit for the bundle and the page of the editor and of the town editor, for the worker that makes towns, for the maker of battle maps, and for the total", () => {
     const real = JSON.parse(fs.readFileSync(path.join(repo, "size-budget.json"), "utf8"));
-    expect(Object.keys(real.entries).sort()).toEqual(["assets/index-*.js", "assets/town-*.js", "assets/town-maker-*.js", "index.html", "town/index.html"]);
+    expect(Object.keys(real.entries).sort()).toEqual(["assets/index-*.js", "assets/town-*.js", "assets/town-interiors-*.js", "assets/town-maker-*.js", "index.html", "town/index.html"]);
     for (const e of Object.values(real.entries) as Record<string, number>[]) expect(Object.keys(e).sort()).toEqual(["brotli", "gzip", "raw"]);
     expect(Object.keys(real.total).sort()).toEqual(["brotli", "gzip", "raw"]);
   });
