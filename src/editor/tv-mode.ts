@@ -45,6 +45,9 @@ const firstCard = (kept: TvScale | null, dpr: number): number => clampCard(kept 
 const openingCentre = (at: number, squares: number, shows: number): number => (squares <= shows ? squares / 2 : clamp(at, shows / 2, squares - shows / 2));
 /** Moving the map keeps the middle of the screen on the level. So an outer square can always come away from an edge that the TV cuts off. */
 const clampCentre = (at: number, squares: number): number => clamp(at, 0, squares);
+/** The middle after a move, along one axis. at may lie off a smaller level than the one it was chosen on, and that level is then drawn at its limit. A move starts from there,
+    and one that changes nothing on the screen leaves the place alone, so that the larger level comes back where it was. */
+function moveCentre(at: number, by: number, squares: number): number { const from = clampCentre(at, squares), to = clampCentre(from + by, squares); return to === from ? at : to; }
 /** Where the level's left or top edge is, in whole device pixels, so that a moved picture lands on the same pixels. */
 const originOf = (centre: number, screen: number, square: number): number => Math.round(screen / 2 - centre * square);
 
@@ -94,7 +97,7 @@ const CTRL_KEYS = "sopdvxzya";
 function openTvMode(kit: TvModeKit): void {
   const { h, map } = kit;
   let dpr = window.devicePixelRatio || 1, scale = readScale(kit.scale.get()), card = firstCard(scale, dpr);
-  let levelIndex = kit.levelIndex, cx = 0, cy = 0, placed = false, closed = false, full = false;
+  let levelIndex = kit.levelIndex, cx = 0, cy = 0, settled = false, closed = false, full = false;
   /** Why the card is asked for: the first time, because the DM asked (C), or because the pixel ratio changed. null while the map shows. */
   let step: "first" | "again" | "ratio" | null = null;
 
@@ -119,13 +122,18 @@ function openTvMode(kit: TvModeKit): void {
       styleId: kit.styleId, showGrid: kit.showGrid, showLight: kit.showLight, overlay: {} };
     Render2D.drawTile(c, scene, { ...part, pad: 1 }, creatures.checked);
   }
+  /** The opening place holds until the DM moves the map or changes level. Full screen comes after the first picture, and the place is then worked out again for the larger screen. */
+  function place() {
+    if (settled || !scale) return;
+    const L = level(), z = squareSize(scale);
+    cx = openingCentre(kit.at.x, L.width, cv.width / z); cy = openingCentre(kit.at.y, L.height, cv.height / z);
+  }
   function paint() {
     raf = 0;
     if (step || !scale || !cv.width) return;
     const W = cv.width, H = cv.height, z = squareSize(scale), L = level();
-    if (!placed) { cx = openingCentre(kit.at.x, L.width, W / z); cy = openingCentre(kit.at.y, L.height, H / z); placed = true; }
-    cx = clampCentre(cx, L.width); cy = clampCentre(cy, L.height);
-    const ox = originOf(cx, W, z), oy = originOf(cy, H, z), dx = drawn ? ox - drawn.ox : W, dy = drawn ? oy - drawn.oy : H;
+    place();
+    const ox = originOf(clampCentre(cx, L.width), W, z), oy = originOf(clampCentre(cy, L.height), H, z), dx = drawn ? ox - drawn.ox : W, dy = drawn ? oy - drawn.oy : H;
     if (drawn && (dx || dy)) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cv, dx, dy); }
     for (const box of newStrips(dx, dy, W, H)) drawBox(box, L, ox, oy, z);
     drawn = { ox, oy };
@@ -133,10 +141,11 @@ function openTvMode(kit: TvModeKit): void {
   }
   const refresh = () => { if (!raf) raf = requestAnimationFrame(paint); };
   const redraw = () => { drawn = null; refresh(); };
-  function move(dx: number, dy: number) { cx += dx; cy += dy; const L = level(); cx = clampCentre(cx, L.width); cy = clampCentre(cy, L.height); refresh(); }
-  /** The levels run down the editor's list, so Page Up goes to the one above in it. The place stays, so that stairs stay under the same miniature. */
+  function move(dx: number, dy: number) { place(); settled = true; const L = level(); cx = moveCentre(cx, dx, L.width); cy = moveCentre(cy, dy, L.height); refresh(); }
+  /** The levels run down the editor's list, so Page Up goes to the one above in it. The place stays, so that stairs stay under the same miniature, also after a visit to a level too small for it. */
   function goLevel(by: number) {
-    levelIndex = clamp(levelIndex + by, 0, map.levels.length - 1);
+    const to = clamp(levelIndex + by, 0, map.levels.length - 1);
+    if (to !== levelIndex) { place(); settled = true; levelIndex = to; }
     upBtn.disabled = levelIndex === 0; downBtn.disabled = levelIndex === map.levels.length - 1;
     levelNo.textContent = "Level\u00a0" + (levelIndex + 1); // its number, never its name
     redraw();
@@ -279,5 +288,5 @@ function openTvMode(kit: TvModeKit): void {
   if (scale && sameRatio(scale.dpr, dpr)) showMap(); else ask(scale ? "ratio" : "first");
 }
 
-export { CARD_MAX, CARD_MIN, clampCard, clampCentre, firstCard, mapPart, newStrips, openTvMode, openingCentre, originOf, readScale, sameRatio, squareSize };
+export { CARD_MAX, CARD_MIN, clampCard, clampCentre, firstCard, mapPart, moveCentre, newStrips, openTvMode, openingCentre, originOf, readScale, sameRatio, squareSize };
 export type { TvKeys };

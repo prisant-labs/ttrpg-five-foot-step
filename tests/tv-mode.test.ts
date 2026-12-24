@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { CARD_MAX, CARD_MIN, clampCard, clampCentre, firstCard, mapPart, newStrips, openingCentre, originOf, readScale, sameRatio, squareSize } from "../src/editor/tv-mode";
+import { CARD_MAX, CARD_MIN, clampCard, clampCentre, firstCard, mapPart, moveCentre, newStrips, openingCentre, originOf, readScale, sameRatio, squareSize } from "../src/editor/tv-mode";
 
 /**
  * The arithmetic of TV mode (issue #39): a card's width to the pixels of one square, the limits, and which part of the level is in view.
@@ -80,6 +80,17 @@ describe("which part of the level is in view", () => {
       expect(c).toBeGreaterThanOrEqual(0); expect(c).toBeLessThanOrEqual(n);
     });
     expect(clampCentre(0.5, 200)).toBe(0.5); expect(clampCentre(199.5, 200)).toBe(199.5);
+  });
+  it("a move goes as far as it is asked to, and stops with the middle of the screen on the level's edge", () => {
+    expect(moveCentre(10, 1, 60)).toBe(11); expect(moveCentre(59.5, 1, 60)).toBe(60); expect(moveCentre(3, -20, 60)).toBe(0);
+  });
+  it("on a smaller level a move starts from where that level is drawn", () => { expect(moveCentre(40, -1, 24)).toBe(23); });
+  it("a visit to a smaller level, with presses that go nowhere there, leaves the place of the larger level alone", () => {
+    expect(moveCentre(40, 0, 24)).toBe(40); expect(moveCentre(40, 1, 24)).toBe(40);
+    holds(fc.record({ at: fc.double({ min: 0, max: 200, noNaN: true }), by: fc.double({ min: 0, max: 50, noNaN: true }), n: fc.integer({ min: 1, max: 200 }) }), ({ at, by, n }) => {
+      if (at >= n) expect(moveCentre(at, by, n)).toBe(at);
+      expect(moveCentre(at, 0, n)).toBe(at);
+    });
   });
   it("the level starts on a whole device pixel", () => {
     holds(fc.record({ c: fc.double({ min: 0, max: 200, noNaN: true }), W: fc.integer({ min: 300, max: 7680 }), z: fc.double({ min: 17, max: 480, noNaN: true }) }), ({ c, W, z }) => { expect(Number.isInteger(originOf(c, W, z))).toBe(true); });

@@ -386,7 +386,32 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     const reads = async (name) => { const out = [...await sweep(page, { step: 30 }), ...await sweep(page, { step: 30, wide: true })]; await page.setViewportSize({ width: 1280, height: 800 }); check(name + ': no line ends in one word from 330 to 1440 px, and nothing sticks out', out.length === 0, out); };
     await G(() => { document.getElementById('tv-edges').hidden = false; }); await reads('the buttons and the note about the edges');
     await press('c'); await G(() => { document.getElementById('tv-why').hidden = false; }); await reads('the card step'); await press('Enter');
-    await press('Escape'); await tvClosed(); await G(() => { Element.prototype.requestFullscreen = window.__ask; localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
+    await press('Escape'); await tvClosed();
+
+    // where the map is on the screen: a visit to a smaller level, and a window that grows after the first picture, as full screen does (full screen is still refused here)
+    const levels = (sizes, lone) => G(([sizes, lone]) => {
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'M', width: sizes[0][0], height: sizes[0][1] });
+      sizes.slice(1).forEach(([width, height], i) => map.levels.push(M.makeLevel({ name: 'Cellar ' + (i + 1), width, height })));
+      for (const L of map.levels) for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = M.makeCell('stone');
+      if (lone) M.setEdge(map.levels[lone - 1], 5, 5, 'n', { x: 5, y: 5, side: 'n', type: 'secret', state: null, variant: null });
+      Editor.setMap(map);
+    }, [sizes, lone]);
+    const storeCard = (card) => G((card) => localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card, dpr: devicePixelRatio })), card), stored = () => G(() => JSON.parse(localStorage.getItem('gridwalk.tvScale')).card);
+    const mapShows = () => page.waitForFunction(() => document.getElementById('tvMode').dataset.square), spot = async () => { const t = await tv(); return [t.x, t.y].join(); };
+    await levels([[60, 40], [12, 8]]); await storeCard(168); await openTv(); await mapShows();
+    await press(...Array(12).fill('ArrowRight'), ...Array(8).fill('ArrowDown')); const large = await spot();
+    await press('PageDown'); const small = await tv(); await press('ArrowRight', 'ArrowDown', 'PageUp');
+    check('a smaller level stays on the screen, and the larger one comes back at the same place', small.level === '2' && Math.abs(small.x - (640 - 12 * small.square)) <= 1 && Math.abs(small.y - (400 - 8 * small.square)) <= 1 && (await spot()) === large, [large, small, await spot()]);
+    await press('PageDown', 'ArrowLeft'); const moved = await tv();
+    check('the first arrow key moves the smaller level at once', Math.abs(moved.x - small.x - small.square) <= 1 && moved.y === small.y, [small, moved]);
+    await press('Escape'); await tvClosed(); await levels([[20, 12]]); await page.setViewportSize({ width: 900, height: 560 }); await openTv(); await mapShows();
+    await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(250); const grown = await tv(), middle = (t, W) => (W / 2 - t.x) / t.square;
+    check('a level that fits is in the middle after the window has grown', Math.abs(grown.x - (640 - 10 * grown.square)) <= 1 && Math.abs(grown.y - (400 - 6 * grown.square)) <= 1, grown);
+    await press('ArrowRight'); await page.setViewportSize({ width: 1180, height: 800 }); await page.waitForTimeout(250); const held = await tv();
+    check('a map that the DM has moved keeps its middle', Math.abs(middle(held, 1180) - 11) < 0.05, held);
+    await page.setViewportSize({ width: 1280, height: 800 }); await press('Escape'); await tvClosed();
+
+    await G(() => { Element.prototype.requestFullscreen = window.__ask; localStorage.setItem('gridwalk.tvScale', JSON.stringify({ card: 200, dpr: 1.25 })); });
     await openTv(); const other = await size();
     check('another pixel ratio asks for the card again, says why, and starts at the same device pixels', (await tv()).card && /zoom/.test(await page.innerText('#tv-why')) && Math.abs(other.w - 250) < 0.1, other);
     if (first.full) {
