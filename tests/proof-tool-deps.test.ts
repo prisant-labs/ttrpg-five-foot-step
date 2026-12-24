@@ -354,3 +354,65 @@ describe("check:deps (P7) worker guard (stage R1.9 X7)", { timeout: 30_000 }, ()
     expect(r.code).toBe(0);
   });
 });
+
+// dependency-cruiser can end with status 0 after reading nothing: on a busy computer it once could not load TypeScript, reported 0 modules and the check passed.
+// Each case preloads a few lines that act only inside the dependency-cruiser process, so node_modules is not touched.
+describe("check:deps (P7) when dependency-cruiser reads nothing", { timeout: 30_000 }, () => {
+  const HIDE_TYPESCRIPT = [
+    'const Module = require("node:module");',
+    "const real = Module._resolveFilename;",
+    "Module._resolveFilename = function (request, ...rest) {",
+    '  if (/^typescript(\\/|$)/.test(request)) throw new Error("hidden by the test: " + request);',
+    "  return real.call(this, request, ...rest);",
+    "};",
+  ].join("\n");
+  const answer = (text: string) => `process.stdout.write(${JSON.stringify(text)});\nprocess.exit(0);`;
+
+  function checkWith(files: Record<string, string>, inCruiser?: string) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ffs-deps-"));
+    temps.push(dir);
+    for (const [file, body] of Object.entries(files)) put(dir, file, body);
+    const env = { ...process.env };
+    if (inCruiser) {
+      put(dir, "preload.cjs", `if (/dependency-cruiser\\.mjs$/.test(process.argv[1] || "")) {\n${inCruiser}\n}\n`);
+      const preload = path.join(dir, "preload.cjs").split(path.sep).join("/");
+      env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --require "${preload}"`;
+    }
+    const r = spawnSync(process.execPath, [script, "--cwd", dir, "src"], { encoding: "utf8", env });
+    return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
+  }
+  const TYPED = { "src/core/a.ts": "export const a: number = 1;\n", "src/core/b.ts": 'import { a } from "./a";\nexport const b: number = a;\n' };
+
+  function expectDidNotRun(r: { code: number | null; out: string }) {
+    expect(r.out).not.toContain("check:deps passed");
+    expect(r.out).toContain("Nothing was checked");
+    expect(r.code).toBe(2);
+  }
+
+  it("exits 2 when TypeScript cannot be loaded and so no .ts file is read", () => {
+    const r = checkWith(TYPED, HIDE_TYPESCRIPT);
+    expect(r.out).toContain("0 modules");
+    expect(r.out).toContain("missing-tsc-transpiler");
+    expect(r.out).toContain("run it again"); // the one case where that can help
+    expectDidNotRun(r);
+  });
+
+  it("counts the files of src/platform/ as files that should have been read", () => {
+    expectDidNotRun(checkWith({ "src/platform/types.ts": "export const t: number = 1;\n" }, HIDE_TYPESCRIPT));
+  });
+
+  it("exits 2 when the summary line is worded in another way, so the count cannot be read", () => {
+    expectDidNotRun(checkWith(TYPED, answer("no dependency violations found (2 files, 1 import checked)\n")));
+  });
+
+  it("exits 2 when dependency-cruiser ends well and says nothing", () => {
+    expectDidNotRun(checkWith(TYPED, answer("")));
+  });
+
+  it("passes a folder that holds no module file, where 0 modules is right", () => {
+    const r = checkWith({ "src/notes.md": "nothing to read here\n" });
+    expect(r.out).toContain("0 modules");
+    expect(r.out).toContain("check:deps passed");
+    expect(r.code).toBe(0);
+  });
+});
