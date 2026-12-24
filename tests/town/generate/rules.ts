@@ -77,6 +77,9 @@ export function checkTown(text: string): Checked {
   for (let grew = true; grew; ) { grew = false; for (const r of roads.roads) if (!joined.has(r.id) && roads.roads.some((o) => joined.has(o.id) && touch(r, o))) { joined.add(r.id); grew = true; } }
   for (const r of roads.roads) if (!joined.has(r.id)) say("every road is reached from the main road", r.id);
   if (ROADS[doc.roads[0].kind].rank < 1) say("the first road is the main road", doc.roads[0].kind);
+  // the main road goes through the town and leaves the map at both ends, over the wide roads that carry it on
+  const main = doc.roads[0], off = ([x, y]: Point) => x <= 0 || y <= 0 || x >= W || y >= H, ends = (l: Point[]) => [l[0], l[l.length - 1]];
+  for (const e of ends(main.line)) if (!off(e) && !doc.roads.some((r) => r !== main && r.kind === "highway" && ends(r.line).some((a, i, both) => Math.hypot(a[0] - e[0], a[1] - e[1]) < 3 && off(both[1 - i])))) say("the main road leaves the map at both ends", `it stops at ${e.map(Math.round).join(", ")}`);
   // on foot: from the main road over roads, bridges and dry open ground, in squares of 1 foot, for a person who is 2 feet wide. Houses and walls stop them, and a road leads through a wall
   const w = Math.ceil(W), h = Math.ceil(H), shut = new Uint8Array(w * h), SIDE = 0.9, onFoot = (box: [number, number, number, number], f: (x: number, y: number) => boolean) => { for (let j = Math.max(0, Math.floor(box[1])); j < Math.min(h, Math.ceil(box[3])); j++) for (let i = Math.max(0, Math.floor(box[0])); i < Math.min(w, Math.ceil(box[2])); i++) if (!shut[j * w + i] && f(i + 0.5, j + 0.5)) shut[j * w + i] = 1; };
   if (doc.waters.length) onFoot([0, 0, W, H], (x, y) => scene.depth(x, y) > 0 && !scene.onRoad(x, y));
