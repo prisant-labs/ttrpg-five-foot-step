@@ -88,6 +88,18 @@ const check = (name, ok, detail) => {
     check('a tool key still goes back to the map with that tool', (await page.evaluate(() => Gridwalk.Editor.state.tool)) === 'brush' && (await page.locator('.view3d').count()) === 0);
     await page.keyboard.press('Control+z');
     check('back on the map, Ctrl+Z works again', (await count()) === n, [n, await count()]);
+    // A closed window leaves the keyboard on the map that Bird's-eye covers. Tab there must move the keyboard, not start Walk.
+    const mode = () => page.evaluate(() => Gridwalk.Editor.state.mode), views = () => page.locator('.view3d iframe').count();
+    const closed = () => page.waitForFunction(() => document.getElementById('modalRoot').hidden);
+    const openBird = async () => { if ((await mode()) === 'fp') await page.evaluate(() => Gridwalk.Raycaster.exit()); if (!(await views())) await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); };
+    await openBird();
+    for (const [button, what] of [['#btnHelp', 'the shortcut window'], ['#btnPrefs', 'Preferences']]) {
+      await openBird(); await page.click(button); await page.waitForSelector('#modalRoot .modal'); await page.keyboard.press('Escape'); await closed();
+      await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+      check("after " + what + " in Bird's-eye, Tab does not start Walk", (await mode()) === '2d' && (await views()) === 1, [await mode(), await views()]);
+    }
+    await openBird(); await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+
   } finally {
     await browser.close();
   }
