@@ -21,6 +21,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- Creatures that looked alike now have shapes of their own, on the map, on standees, in Walk and in Bird's-eye (#177):
+  - The knight carries a long shield with a cross, on the side away from the number badge.
+  - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck, a big black nose and black claws.
+  - Both nagas have the head and hood of a cobra.
+  - The ochre jelly rears up in two thick arms. The gray ooze is a low pool.
+  - The stirge is drawn from the side, with a long needle. The bat has wide wings and tall ears. The imp is a horned little devil on two legs. All three are still very small on the map, and easiest to tell apart from about 40 pixels a square in Tactical and Painted.
+  - The adult black dragon holds its long, toothed mouth open. The adult green dragon has a tall sail down its neck. The adult gold dragon has antlers and whiskers. The adult red and silver dragons look as before.
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
 - A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. Each kind counts on its own, and placing more creatures never changes that number, so it does not point at the creature you named. An automatic label such as "Goblin 3" stays (#175).
@@ -39,6 +46,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Two labels side by side no longer cover each other when there is a free spot. The second one moves above its creature or object. Before, long names two squares apart, such as "Hobgoblin 1" and "Hobgoblin 2", ran into each other in every map style (#177).
 - In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
 - In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
@@ -76,6 +84,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The new creature features are `polar`, `frost`, `arms`, `puddle`, `flit`, `imp`, `maw`, `sail` and `antlers` in `FEATS` (`src/editor/render2d.ts`), and `shield`, `naga` and `nose` were redrawn. `FEAT_CROP` lets a feature choose its own part of the drawing for the map token. No creature that the issue does not name changed a pixel (#177).
+- `hits()` in the label placement never counted a label placed earlier, because it compared two missing ids. It now does (#177).
 - At High, a prepared level holds each texture at half and quarter size too, and `render()` picks or mixes them for each wall column and floor row (`farMix` in `src/editor/fp-shared.ts`). Leaving Walk lets the pictures of the level go. `docs/FIRST-PERSON.md` has the rules and the measurements. The portcullis, curtain and archway textures changed at 128 px in every setting, and the four timber settings gained three wall versions (#180).
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Home is `src/editor/home-dialog.ts`. It replaces no map itself: `ui.ts` hands it every way to open one, and each goes through `IO.whenSafe()`. A sample map now opens through one function, `openSample` in `ui.ts`, for Home and the picker. The new browser script is `e2e/editor-home.cjs`. The size limit of `index.html` went up.
