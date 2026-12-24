@@ -96,7 +96,8 @@ function begin(seed: string, c: TownChoices) {
   numberRoads(streets)
   const { roads, net } = joinRoads(streets, land.size); trimGreen(streets, net.roads)
   const wall = makeWall(seed, c, land, streets, net, ground); if (c.walls === 'walls' && !wall) return null
-  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null), has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
+  const plots = buildPlots(seed, c, land, ground, streets, net, wall?.ring ?? null); if (!plots) return null
+  const has = (what: Purpose) => plots.built.some((o) => o.purpose === what)
   if ((c.reason === 'mill' && !has('mill')) || !(has('inn') || (plots.hayloft && has('tavern'))) || (c.size !== 'hamlet' && !has('temple'))) return null
   // a place that is much too small for what was asked, or a wall that goes round almost nobody, is no good either
   if (plots.built.filter((o) => HOMES.includes(o.purpose)).length < FEWEST[c.size] || plots.held < .55) return null
