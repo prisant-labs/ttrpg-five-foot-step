@@ -7,7 +7,7 @@
 import { copyId, keptPut, newestFirst } from "../../src/platform/kept-rule";
 import type { ContractRig, HostCall, HostCallKind } from "../platform-contract";
 import type {
-  AppFacts, BirdseyeBridge, ClipboardWriter, FileArrivals, KeptMap, KeptMaps, MapFiles, OpenedFile, OutsideLinks, Platform, PointerLockFlag, PrefKey, SaveOutcome, ShareAddress,
+  AppFacts, BirdseyeBridge, ClipboardWriter, FileArrivals, FullScreen, KeptMap, KeptMaps, MapFiles, OpenedFile, OutsideLinks, Platform, PointerLockFlag, PrefKey, SaveOutcome, ShareAddress,
   StartupLinks, StorageKey, SyncSlot, SyncStore, Unsubscribe, WatchedSlot,
 } from "../../src/platform/types";
 
@@ -42,6 +42,9 @@ export function memoryRig(name = "memory"): ContractRig {
   const onlineHandlers = new Set<(online: boolean) => void>();
   let online = true;
   let windowOpened = false;
+  const fullHandlers = new Set<(on: boolean) => void>();
+  let fullOn = false;
+  const setFullScreen = (on: boolean) => { if (on !== fullOn) { fullOn = on; for (const h of [...fullHandlers]) h(on); } };
 
   const record = (kind: HostCallKind, detail: string) => { calls.push({ kind, detail }); };
   function write(key: StorageKey, value: string) {
@@ -128,6 +131,15 @@ export function memoryRig(name = "memory"): ContractRig {
     },
   };
   const pointerLock: PointerLockFlag = { supported: false };
+  const fullScreen: FullScreen = {
+    enter(elementId) {
+      if (refused.has("full-screen")) return Promise.resolve(false);
+      record("full-screen", elementId); setFullScreen(true);
+      return Promise.resolve(true);
+    },
+    leave: () => setFullScreen(false),
+    onChange: (h) => subscribe(fullHandlers, h),
+  };
   const keptMaps: KeptMaps = {
     list: async () => [...kept.values()].map(({ doc, ...info }) => info).sort(newestFirst),
     get: async (id) => (kept.has(id) ? { ...kept.get(id)! } : null),
@@ -139,7 +151,7 @@ export function memoryRig(name = "memory"): ContractRig {
     },
     remove: async (id, expectRev) => (expectRev === undefined || kept.get(id)?.rev === expectRev) && kept.delete(id),
   };
-  const platform: Platform = { app, prefs, autosave: slot(AUTOSAVE_KEY), autosaveMark: slot(AUTOSAVE_MARK_KEY), keptMaps, files, birdseye, clipboard, share, startupLink, links, pointerLock };
+  const platform: Platform = { app, prefs, autosave: slot(AUTOSAVE_KEY), autosaveMark: slot(AUTOSAVE_MARK_KEY), keptMaps, files, birdseye, clipboard, share, startupLink, links, pointerLock, fullScreen };
 
   function heardElsewhere(key: StorageKey | null) {
     if (key === HANDOFF_KEY || key === null) for (const h of [...handoffHandlers]) h();
@@ -164,6 +176,7 @@ export function memoryRig(name = "memory"): ContractRig {
       if (value === null) store.delete(key); else store.set(key, value);
       heardElsewhere(key);
     },
+    async endFullScreen() { setFullScreen(false); },
     async clearElsewhere() { store.clear(); heardElsewhere(null); },
     async arriveFile(file) {
       const f: OpenedFile = { name: file.name, text: file.text };
@@ -175,7 +188,7 @@ export function memoryRig(name = "memory"): ContractRig {
     },
     reset() {
       store.clear(); kept.clear(); calls.length = 0; refused.clear(); full = false; nextPick = null; watcher = null; held = []; startLink = ""; pendingLink = null; pendingFromLaunch = false;
-      linkHandler = null; places.clear(); placeCount = 0; handoffHandlers.clear(); prefHandlers.clear(); onlineHandlers.clear(); online = true; windowOpened = false;
+      linkHandler = null; places.clear(); placeCount = 0; handoffHandlers.clear(); prefHandlers.clear(); onlineHandlers.clear(); online = true; windowOpened = false; fullOn = false; fullHandlers.clear();
     },
   };
 }

@@ -69,7 +69,7 @@ let guardFailed = false;
 const rel = (p) => path.relative(cwd, p).split(path.sep).join("/");
 // Text scans: what the oxlint rule form cannot express. Comments are scanned too, on purpose: a disable comment is a comment.
 const SCANS = [
-  [/addEventListener\s*\(\s*(["'`])(hashchange|online|offline)\1/g, (m) => 'addEventListener("' + m[2] + '"): use platform.startupLink.onArrive() or platform.app.onOnlineChange()'],
+  [/addEventListener\s*\(\s*(["'`])(hashchange|online|offline|fullscreenchange)\1/g, (m) => 'addEventListener("' + m[2] + '"): use platform.startupLink.onArrive(), platform.app.onOnlineChange() or platform.fullScreen.onChange()'],
   [/setAttribute\s*\(\s*(["'`])download\1/g, () => 'setAttribute("download"): use platform.files.save() (a download link is the web adapter\'s job)'],
 ];
 const DISABLE = /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b([^\n]*)/g;
@@ -100,7 +100,7 @@ if (files.length) {
     if (guard.length) {
       console.log("error platform-guard: a browser call outside src/platform/ (docs/ARCHITECTURE.md, \"The platform layer\"):");
       for (const l of guard) console.log("  " + l);
-      console.log("  Use the `platform` object from src/platform/index.ts: prefs, autosave, files, birdseye, clipboard, share, startupLink, links, app.");
+      console.log("  Use the `platform` object from src/platform/index.ts: prefs, autosave, files, birdseye, clipboard, share, startupLink, links, fullScreen, app.");
     }
     if (other.length || !guard.length) {
       console.log("error oxlint: oxlint reported a problem that is not a platform-guard rule (a parse error, for example):");
