@@ -133,7 +133,7 @@ The editor does not display its version yet.
 
 | Measure | Value |
 |---|---|
-| Editor and core source | 14,088 lines in 24 files (`src/core/` 3,740 in 10, `src/editor/` 10,348 in 14) |
+| Editor and core source | 14,092 lines in 24 files (`src/core/` 3,740 in 10, `src/editor/` 10,352 in 14) |
 | Platform layer | 940 lines in 10 files |
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
@@ -192,7 +192,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/history.ts` (was `02-history.js`) | 131 | 6,003 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,730, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,008 | 64,457 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,012 | 64,930 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,481 | 227,458 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,390 | 116,028 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 434 | 41,242 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
