@@ -54,6 +54,10 @@ const check = (name, ok, detail) => {
     await popup.waitForLoadState('commit');
     check("'New tab' opens the page in its own tab: the address path ends with /birdseye/index.html", new URL(popup.url()).pathname.endsWith('/birdseye/index.html') && new URL(popup.url()).searchParams.get('from') === 'editor', popup.url());
     check("the own tab did not go through the old redirect page", !requests.some((p) => p.includes('/prototypes/spike3d/')), requests.filter((p) => p.includes('spike3d')));
+    if (webgl) {
+      await popup.waitForFunction(() => window.early && window.early.message === null, null, { timeout: 30000 });
+      check('in a tab of its own, Ctrl+S is left to the browser', await popup.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))));
+    }
     await popup.close();
 
     // No shortcut key may change the map while the 3D view covers it, whichever button has the keyboard. The panel's own boxes still work. Refresh keeps the keyboard after a click.
@@ -117,6 +121,47 @@ const check = (name, ok, detail) => {
     check('Esc held over a window closes it and keeps the selection', (await chosen()) === 1, await chosen());
     await page.keyboard.press('Escape');
     check('the next press of Esc drops the selection', (await chosen()) === 0, await chosen());
+
+    // Save, open and Backspace with the keyboard in the 3D picture (src/birdseye/input.ts): the browser must not answer them.
+    let downloads = 0; page.on('download', () => downloads++);
+    const asks = async (event, key) => (await Promise.all([page.waitForEvent(event, { timeout: 4000 }).catch(() => null), page.keyboard.press(key)]))[0];
+    const held = async () => { const n = downloads; await page.keyboard.down('Control'); for (let i = 0; i < 4; i++) { await page.keyboard.down('s'); await page.waitForTimeout(60); } await page.keyboard.up('s'); await page.keyboard.up('Control'); await page.waitForTimeout(500); return downloads - n; };
+    const picture = async () => (await page.$('.view3d iframe')).contentFrame();
+    const onMap = await held();
+    await openBird();
+    if (webgl) {
+      const f = await picture(); await f.waitForFunction(() => window.Spike && window.Spike.world && window.early.message === null, null, { timeout: 30000 });
+      const box = await page.locator('.view3d iframe').boundingBox(); await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      const chooser = await asks('filechooser', 'Control+o');
+      check('Ctrl+O with the keyboard in the 3D picture asks for a map file', !!chooser);
+      if (chooser) await chooser.setFiles([]);
+      check('Ctrl+S there saves the map, and the view stays open', !!(await asks('download', 'Control+s')) && (await views()) === 1, await views());
+      await f.evaluate(() => { window.__kept = []; window.addEventListener('keydown', (e) => window.__kept.push(e.key + ':' + e.defaultPrevented)); });
+      await page.keyboard.press('Backspace'); await page.waitForTimeout(300);
+      const kept = await f.evaluate(() => window.__kept.join()).catch(() => 'the page is gone');
+      check('Backspace there is held back from the browser', kept === 'Backspace:true' && (await views()) === 1, kept);
+      const inPicture = await held();
+      check('a held Ctrl+S there saves, and no more often than on the map', inPicture >= 1 && inPicture <= onMap, { inPicture, onMap });
+      const at = () => f.evaluate(() => { const i = window.Spike.info(); return i.x.toFixed(2) + ',' + i.z.toFixed(2); });
+      await f.evaluate(() => window.Spike.setMode('walk')); await page.waitForTimeout(300);
+      await f.evaluate(() => { const s = window.Spike.state, p = s.P; for (let a = 0; a < 6.3; a += Math.PI / 2) if (window.Spike.canStand(p.x + Math.sin(a), p.z - Math.cos(a))) { p.a = a + Math.PI; break; } }); // open floor behind the walker
+      const was = await at(); await page.keyboard.down('Control'); await page.keyboard.down('s'); await page.waitForTimeout(500); await page.keyboard.up('s'); await page.keyboard.up('Control'); await page.waitForTimeout(200);
+      check('Ctrl+S while walking in the picture does not also step backwards', (await at()) === was, [was, await at()]);
+      await f.evaluate(() => window.Spike.setMode('over'));
+    } else E2E.skip('Ctrl+S, Ctrl+O and Backspace in the loaded 3D picture', 'the browser has no WebGL context');
+    const n0 = downloads; await page.evaluate(() => window.postMessage({ type: 'ffs-file-key', key: 's' }, location.origin)); await page.waitForTimeout(400);
+    check('the same message from anywhere but the view does nothing', downloads === n0, downloads - n0);
+    await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+
+    // The same keys while the 3D code is still on its way, with the keyboard already in the frame.
+    let arrive; const gate = new Promise((r) => { arrive = r; });
+    await ctx.route('**/assets/birdseye-*.js', async (route) => { await gate; await route.continue(); });
+    await page.click('#btnView3d'); await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'IFRAME');
+    check('while the 3D code loads, Ctrl+S in the frame saves the map', !!(await asks('download', 'Control+s')));
+    const early = await asks('filechooser', 'Control+o');
+    check('and Ctrl+O asks for a map file', !!early);
+    if (early) await early.setFiles([]);
+    arrive();
   } finally {
     await browser.close();
   }

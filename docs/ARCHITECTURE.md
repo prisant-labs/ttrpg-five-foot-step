@@ -707,10 +707,11 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
+| Viewer to editor | `ffs-file-key` | Ctrl+S or Ctrl+O (`key`: `s` or `o`) with the keyboard in the 3D picture. The editor takes it only from the open view's own frame, and then does what the key does on the map. A page in its own tab sends nothing. |
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
-The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view.
+The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view. The 3D code may arrive later than that. Until it does, the editor listens in the frame itself for Ctrl+S, Ctrl+O and Backspace, so the browser does not answer them. This does not cover a click on the picture while a Refresh is still loading.
 
 The viewer does not see edits. It shows the map as it was at the last Refresh.
 

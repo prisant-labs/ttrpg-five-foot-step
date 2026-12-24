@@ -83,7 +83,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In Firefox and Safari, a name you had just typed was lost when you clicked another object on the map. It is kept now. If you have changed a level's width or height, or emptied a field, press Tab first: a click on another object leaves the old value there.
 - When the browser's storage is almost full, **Continue** now opens your newest version of the map. Before, it could open an older one.
 - On Linux, moving the map with the middle mouse button no longer pastes text into the field you are typing in.
-- Ctrl+S and Ctrl+O now work in Walk: save the map, or open a file. In the window where you pick a setting, Ctrl+O opens a file, as **Load a file** does. Before, the editor ignored both keys there. While the 3D picture in Bird's-eye has the keyboard it still does, so click outside the picture first.
+- Ctrl+S and Ctrl+O now work in Walk: save the map, or open a file. In the window where you pick a setting, Ctrl+O opens a file, as **Load a file** does. Before, the editor ignored both keys there.
 - Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape.
 - If the browser cannot tell which of two versions of a map is newer, it keeps both. **Continue** opens one of them, and the other is in Home. This can happen when the browser's storage is full.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
@@ -95,6 +95,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **A Bird's-eye photo never shows an older map.** Bird's-eye keeps the map as it was when you opened it. If a door had become secret since then, a photo for your players still showed the door, both from a tab of its own and inside the editor. Now, once the map has changed or you have opened another one, Photo saves nothing. It asks you to press Refresh, or New tab for a view in its own tab.
 - Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. Esc works from the very first moment. The others can still be missed before the view has begun to load (#178).
 - In Bird's-eye, O and P now always switch the soft shadows and the particles. Before, after a click on Refresh or on the level list, they closed the view and picked the Objects or Prebuilts tool. Shift+L and Alt+L do nothing there (#178).
+- With the keyboard in the 3D picture of Bird's-eye, **Ctrl+S** now saves your map and **Ctrl+O** asks for a map file. Before, they opened the browser's own Save and Open windows.
 - In Bird's-eye, a shortcut key no longer changes your map. Before, after a click on Refresh, the arrow keys, R and Delete moved, turned or deleted the creature you had selected, and the 3D picture did not show it. Undo, Redo, Cut, Paste and Duplicate by key also do nothing until you go back to the map. The buttons still work, and so do the lists and boxes in the panel, with the mouse and with the keyboard.
 - If you turn the wheel while Bird's-eye is closing, the 3D picture now moves along with the map under it (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).

@@ -1573,7 +1573,7 @@ const UI: UISelf = (() => {
     const results = h("ul", { class: "checks" });
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. While the 3D picture has the keyboard, Ctrl+S and Ctrl+O do not work: click outside it\u00a0first." }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. Ctrl+S and Ctrl+O save and open there\u00a0too." }),
       h("p", { text: "Walk shows the DM's own view, with traps and\u00a0creatures." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
@@ -1944,10 +1944,18 @@ const UI: UISelf = (() => {
     const start = document.activeElement, hand = () => {
       if (!view3d || view3d.frame !== frame) return;
       const page = frame.contentDocument, at = document.activeElement;
-      if (!page || page.URL === "about:blank") setTimeout(hand, 50);
-      else if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
+      if (!page || page.URL === "about:blank") { setTimeout(hand, 50); return; }
+      holdEarlyKeys(frame.contentWindow!);
+      if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
     };
     setTimeout(hand, 50);
+  }
+  /** Until the 3D code runs in the frame, nothing there holds Ctrl+S, Ctrl+O and Backspace back from the browser, so the editor does. Then src/birdseye/input.ts does. */
+  function holdEarlyKeys(win: Window) {
+    win.addEventListener("keydown", (ev) => {
+      if (win.early?.message === null) return; // the 3D code has taken over (takeMessages in src/birdseye/page.ts)
+      if (ev.key === "Backspace") ev.preventDefault(); else fileKey(ev);
+    }, true);
   }
   /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
       frame that ignores the mouse; the first press or key removes it. */
@@ -1972,7 +1980,12 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
-  window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
+  window.addEventListener("message", (ev) => {
+    if (ev.origin !== location.origin || !ev.data) return;
+    if (ev.data.type === "ffs-close-3d") close3d();
+    // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
+    else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
+  });
   /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
       A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
   let tabNav = false, mapSilent = false, mouseBtn: HTMLElement | null = null;
@@ -2001,10 +2014,13 @@ const UI: UISelf = (() => {
     const lk = ev.key.toLowerCase();
     if (!(ev.ctrlKey || ev.metaKey) || (lk !== "s" && lk !== "o")) return false;
     ev.preventDefault();
-    if (modalOpen()) { if (lk === "o") document.getElementById("new-load")?.click(); return true; }
-    Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
-    if (lk === "s") void IO.save(); else IO.pickFile();
+    runFileKey(lk);
     return true;
+  }
+  function runFileKey(key: "s" | "o") {
+    if (modalOpen()) { if (key === "o") document.getElementById("new-load")?.click(); return; }
+    Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
+    if (key === "s") void IO.save(); else IO.pickFile();
   }
   /** A drag that changes the map is under way. It records its step when the button goes up, or has an open one, so a key that records a step now would save the half-done state.
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */

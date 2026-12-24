@@ -41,6 +41,16 @@ function key(ev?: Loose, down?: Loose) {
 export function takeKeys() { const keys = window.early.keydown; if (!S.world || !keys) return; window.early.keydown = null; for (const ev of keys) if (/^(Tab|[lop])$/i.test(ev.key)) key(ev, true); }
 window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
 window.addEventListener("blur", () => { state.keys = {}; });
+// Inside the editor, the browser would answer these keys from the picture: its own Save page and Open windows, and in WebKit on Windows, Backspace leaves the page.
+if (window.parent !== window) window.addEventListener("keydown", (ev: Loose) => {
+  const k = ev.key.toLowerCase();
+  if (k === "backspace" && !/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) ev.preventDefault();
+  if (!(ev.ctrlKey || ev.metaKey) || (k !== "s" && k !== "o")) return;
+  ev.preventDefault(); ev.stopPropagation(); // the editor's key, not also a step backwards in Walk
+  if (ev.repeat) return; // a held key asks once
+  if (document.pointerLockElement) document.exitPointerLock(); // the browser may show a window of its own
+  window.parent.postMessage({ type: "ffs-file-key", key: k }, location.origin);
+}, true);
 $("bOver").onclick = () => setMode("over"); $("bWalk").onclick = () => setMode("walk");
 S.onLevels = () => { if (lifting && !lifting.back && (state.explode > 1) !== S.sideBySide) endLift(); state.explode = S.sideBySide ? 3 : 1; /* a real change of layout ends the lift (the editor's echo of the same layout on load does not) */ $("bExplode").textContent = S.sideBySide ? "Stack" : "Explode"; if (S.world) layout(); };
 S.onLevel = (i?: Loose) => { if (!S.world && handSnapshot) handSnapshot.level = i; /* chosen while the creature pictures load: the map opens on it */ if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
