@@ -665,10 +665,10 @@ let viewer3d = STUB_3D;
     const first = await browser.newContext(), p = await first.newPage();
     await E2E.openEditor(p); await p.keyboard.press('Escape'); await p.click('#btnFile'); await p.waitForTimeout(100);
     const at = () => p.evaluate(() => document.activeElement.id), down = [await at()], up = [];
-    for (let i = 0; i < 7; i++) { await p.keyboard.press('ArrowDown'); down.push(await at()); }
-    for (let i = 0; i < 7; i++) { await p.keyboard.press('ArrowUp'); up.push(await at()); }
+    for (let i = 0; i < 8; i++) { await p.keyboard.press('ArrowDown'); down.push(await at()); }
+    for (let i = 0; i < 8; i++) { await p.keyboard.press('ArrowUp'); up.push(await at()); }
     const all = await p.evaluate(() => [...document.querySelectorAll('#fileMenu .mi')].filter((b) => b.offsetParent).map((b) => b.id));
-    check('with nothing kept, the arrows reach every item of the File menu, down and up', all.includes('btnHome') && all.length === 8 && JSON.stringify(down) === JSON.stringify(all) && JSON.stringify(up) === JSON.stringify(all.slice(0, 7).reverse()), [all, down, up]);
+    check('with nothing kept, the arrows reach every item of the File menu, down and up', all.includes('btnHome') && all.length === 9 && JSON.stringify(down) === JSON.stringify(all) && JSON.stringify(up) === JSON.stringify(all.slice(0, 8).reverse()), [all, down, up]);
     await first.close();
   }
   await page.click('#btnSettingPart'); await page.waitForTimeout(150);
