@@ -21,6 +21,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **Players see.** Select a creature, and its panel now says what the players see for it, such as "Goblin 6". The standee window lists every creature you named with that label.
 - The window for Print at one inch a square and the picture window say which copy you are about to make, beside the button: "This is the DM copy, with secret doors, traps, labels and notes." or "This is the Player copy, without secrets." When a secret door stands between two pieces of floor with no wall drawn beside it, the Player copy has to show it as a lone wall. The line then says so, and tells you to draw walls beside it.
+- **Pins over hidden markers in Bird's-eye.** When a wall, or something tall such as a pillar, hides at least about half of an NPC, a boss, an objective, a note, a monster spawn or a treasure from the overview, a pin in its colour stands above the wall, on a stem that goes down to it. A marker in plain view normally gets no pin. Next to tall scenery, such as a pillar, a tree, a statue or stairs, it is a rough guess: a pin can appear while you still see most of the marker, or be missing while you see little of it. The pins for an objective, a note and a treasure are all yellow, like the markers themselves, and on a very crowded map pins can overlap. With the levels stacked, only the level you picked shows pins. Walk, Fly through and the player photo show none (#179).
+- **Bird's-eye shows where the party begins.** The player start is a green disc on the floor with an arrow that points the way the party faces, as on the map. A pin marks it when a wall hides it. It does not show in Walk or in the player photo (#179).
 - When you delete or rename a creature and that gives a creature you named another number on the Player copy, the message line says so: "Players now see Grik as Goblin 1."
 
 ### Changed
@@ -95,6 +97,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - If you turn the wheel while Bird's-eye is closing, the 3D picture now moves along with the map under it (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
+- **A barred door and a curtain look like themselves in Bird's-eye.** Both were drawn as a solid door. The barred door is now an iron grille you can see through, and light from a torch passes it, as on the map. The curtain is red cloth on a brass rod that stops light and slides aside when it opens. Neither lets you walk through while it is closed. Secret doors still look like plain wall (#179).
+- In Bird's-eye, a chandelier now hangs by four chains from a plate at the ceiling's height. Before, one over a table looked like a ring lying on it, because the table covered its shadow (#179).
+- In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
