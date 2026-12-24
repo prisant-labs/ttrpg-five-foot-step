@@ -63,6 +63,22 @@ export const sections = [
     ],
   },
   {
+    title: "World and region prototypes",
+    note: "Maps larger than a town. No licence has been chosen for this code yet, so these pages are here to look at and try.",
+    entries: [
+      { id: "region-with-towns", from: "design:2026-12-23-region-with-towns", date: "2026-12-23", name: "Region editor, round 3", text: "The region editor, in which every village, town and city opens a generated town of its own.",
+        pages: [["round-3.html", "Open round 3"]] },
+      { id: "region-editor", from: "design:2026-12-22-region-editor", date: "2026-12-22", name: "Region editor, round 2", text: "Raise mountains, lead rivers and roads, and place towns, or have a whole region made for you.",
+        pages: [["round-2.html", "Open round 2"]] },
+      { id: "region-map", from: "design:2026-12-22-region-map", date: "2026-12-22", name: "Region map", text: "The Larkvale, one invented region to look at, measure and print.",
+        pages: [["round-1.html", "Open round 1"]] },
+      { id: "world-atlas", from: "design:2026-12-22-atlas", date: "2026-12-22", name: "World atlas", text: "A generated world that you can edit, and go down through from region to town to battle map.",
+        pages: [["round-1.html", "Open round 1"]] },
+      { id: "one-editor", from: "design:2026-12-22-one-editor", date: "2026-12-22", name: "One editor, three ways", text: "Three ways to bring world, region, town and battle maps into one app. It is a mock-up, and nothing in it saves a map.",
+        pages: [["round-1.html", "Open round 1"]] },
+    ],
+  },
+  {
     title: "Editor prototypes",
     note: "Design rounds. Many of the pages are mock-ups, and some ideas shipped later in another form.",
     entries: [

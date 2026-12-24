@@ -30,9 +30,11 @@ The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copi
 ## What stays out
 
 - Anything drawn from a published adventure or traced from a supplied map.
-- The region, world and one-editor prototypes, until the owner settles their licence.
+- The source code of the region, world and one-editor prototypes. The owner approved their built pages for Labs on 2026-12-24.
 - Sources, test evidence, logs, and pages that name folders on the owner's computer.
 
 ## Licence
 
 The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-editor` and `grid-layout` entries are builds of branches that are not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.
+
+No licence has been chosen for the region, world and one-editor prototypes, so publishing them here grants none. The index page says so too.
