@@ -233,6 +233,40 @@ F 0 0 3 3 stone; W 0 0 3 3; D 1 3 s; crate 0 0; crate 1 0; crate 0 1; barrel 3 0
 
 A prebuilt must not hold a connector (it would be left unlinked) and every object must sit on floor the recipe lays. `Library.validate()` checks both.
 
+### Personal prebuilts
+
+A prebuilt that the DM saves from an area of a map is not a recipe. It is the area itself, so that nothing is lost. The code is `src/core/personal.ts`. The editor does not offer this yet ([#43 (region select, and save a selection as your own prebuilt)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43)).
+
+This is **not part of a map**, and `SCHEMA_VERSION` does not cover it. The library and each prebuilt in it carry a `format` number of their own. The same text is meant for the browser's storage and for a library file.
+
+```
+Library {
+  kind: "five-foot-step-prebuilts"
+  format: 1
+  prebuilts: PersonalPrebuilt[]
+}
+
+PersonalPrebuilt {
+  format: 1
+  id: string                   // "my_" and letters or digits; never the id of a built-in prebuilt
+  name: string                 // 1 to 80 characters
+  group: string                // a built-in group or "My prebuilts"
+  w, h: number                 // in squares, 1 to 100
+  floors: Cell[]               // each kind of floor in it once, with its note
+  cells: (number | null)[][]   // cells[y][x] = a place in floors; null = empty space
+  edges: Edge[]                // as in a map, counted from the top-left square; x may equal w and y may equal h
+  objects: MapObject[]         // as in a map, without id; x and y may be negative when an object sticks out
+}
+```
+
+- **Unknown floors, objects and window types are kept**, as in a map (rule 6). An unknown group is kept too, and shown under My prebuilts.
+- **Stairs, ladders and other connectors are refused**, because their other end is on another level.
+- **A damaged prebuilt is reported and the others load.** So is one with a higher `format`. Both are written back as they came, so an older editor does not destroy what a newer one saved.
+- **The whole library is limited** to 1,000,000 characters of text. A longer text is refused before it is parsed.
+- **A map and a library cannot be confused.** A library has no `levels`, `level` or `schemaVersion`, so `migrate()` refuses it, and `readLibrary()` refuses a map.
+
+To change the form, raise the `format` that changed and keep reading the old one.
+
 ## Generator options
 
 `Generators.newMap(settingId, seed, options)` takes:
