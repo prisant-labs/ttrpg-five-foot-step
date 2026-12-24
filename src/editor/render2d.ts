@@ -1599,10 +1599,26 @@ const Render2D: Render2DSelf = (() => {
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
     try { thin(c, own && cr.size === "T" ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
-  let figFails = 0; const figLogged = new Set<string>();
-  /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
+  /** Runs a drawing that may throw: one that does would stop the whole map repaint. A canvas cannot say how deep its save() stack is, so the state saved here carries a mark
+      (a line dash offset no drawing uses), and after an error restore() pops until the mark shows: the drawing's own save() calls go too. False, and logged once per key, when it threw. */
+  const logged = new Set<string>(), MARK = -7919;
+  function guarded(c: Ctx, key: string, draw: () => void): boolean {
+    const dash = c.lineDashOffset;
+    c.lineDashOffset = MARK; c.save(); c.lineDashOffset = dash;
+    let ok = true;
+    try { draw(); c.restore(); }
+    catch (err) {
+      ok = false;
+      for (let i = 0; i < 100 && c.lineDashOffset !== MARK; i++) c.restore();
+      if (!logged.has(key)) { logged.add(key); console.error(key, err); }
+    }
+    c.lineDashOffset = dash;
+    return ok;
+  }
+  let figFails = 0, objFails = 0;
+  /** A creature's figure in that guard: one that throws draws nothing, so the token keeps its disc and ring, and is counted. */
   function guardedFigure(c: Ctx, e: CreatureEntry, w: number, h: number) {
-    try { figure(c, e.creature, w, h); } catch (err) { figFails++; if (!figLogged.has(e.typeId)) { figLogged.add(e.typeId); console.error("creature figure failed: " + e.typeId, err); } }
+    if (!guarded(c, "creature figure failed: " + e.typeId, () => figure(c, e.creature, w, h))) figFails++;
   }
   /** The token's disc, with its shadow. (0, 0) is the box's centre. */
   function tokenDisc(c: Ctx, R: number, k: string) {
@@ -1956,7 +1972,7 @@ const Render2D: Render2DSelf = (() => {
     const key = [sharp ? name + "!" : name, PRINT ? 3 : SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent: KitEntry | undefined = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
-      const fails = figFails; // a copy whose painter threw is blank or half drawn: it serves this one draw and is not kept
+      const fails = figFails; // a copy whose figure threw is blank or half drawn: it serves this one draw and is not kept (an object's icon that throws leaves no copy at all)
       ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
       if (!kitOff && figFails === fails && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
@@ -1978,8 +1994,14 @@ const Render2D: Render2DSelf = (() => {
     if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
-    const icon = ICONS[name] || ICONS.unknown;
-    if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
+    const icon = ICONS[name] || ICONS.unknown, seed = SEED;
+    const drawn = guarded(c, "object drawing failed: " + o.typeId, () => {
+      if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
+    });
+    if (!drawn) { // the placeholder is drawn straight, so no copy of it is kept under this object's name
+      objFails++; SEED = seed;
+      guarded(c, "placeholder failed: " + o.typeId, () => ICONS.unknown(c, o.w, o.h));
+    }
     c.restore();
   }
   // Soft shadows (tactical): the same shape drawn in a few growing, faint layers, so the edge fades out instead of stopping.
@@ -2578,13 +2600,13 @@ const Render2D: Render2DSelf = (() => {
 
   /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
       dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint.
-      A creature's figure that threw (guardedFigure) leaves a hole in the kept picture, which no later frame would repaint. So the next two frames that happen anyway draw the whole
-      level again, never only a rectangle, whose edge could leave half a figure. A painter that always throws then costs two draws, not one for every frame. */
+      A creature's figure that threw leaves a hole in the kept picture, and an object's icon that threw leaves a placeholder, which no later frame would repaint. So the next two frames
+      that happen anyway draw the whole level again, never only a rectangle, whose edge could leave half a drawing. One that always throws then costs two draws, not one for every frame. */
   function createCache() {
     const MAX = 3072, M = 1, RETRIES = 2;
-    let holed = false, retries = 0; // whether the kept picture misses a figure, and the whole draws made for that since the last picture with none missing
-    /** Runs one draw of the kept picture and notes whether a figure threw in it. A repaint that went well does not clear the note: the hole may lie outside its rectangle. */
-    const keep = (whole: boolean, paint: () => void) => { const fails = figFails; paint(); if (figFails !== fails) holed = true; else if (whole) { holed = false; retries = 0; } };
+    let holed = false, retries = 0; // whether the kept picture misses a drawing, and the whole draws made for that since the last picture with none missing
+    /** Runs one draw of the kept picture and notes whether a drawing threw in it. A repaint that went well does not clear the note: the hole may lie outside its rectangle. */
+    const keep = (whole: boolean, paint: () => void) => { const fails = figFails + objFails; paint(); if (figFails + objFails !== fails) holed = true; else if (whole) { holed = false; retries = 0; } };
     let cv: HTMLCanvasElement = null!, cc: CanvasRenderingContext2D = null!, info: CacheInfo | null = null;
     const ensure = (w: number, h: number) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d")!; } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
     function present(c: Ctx, W: number, H: number, scene: Scene, dirty: Dirty, zooming: boolean) {

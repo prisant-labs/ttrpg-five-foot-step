@@ -54,6 +54,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- If the drawing of one object on the map ever fails, the map no longer goes blank. That object shows as the "unknown" square with a question mark, and you can still select it and delete it. The rest of the map is drawn as usual, also in Print, TV mode and exported pictures. No drawing is known to fail today (#347).
 - The names of creatures that stand close together no longer run into each other when there is room for them. A name goes below its creature, above it, or one line further away. Before, long names two squares apart, such as "Hobgoblin 1" and "Hobgoblin 2", ran into each other in every map style. In a tight block of creatures, a name with no free spot is now written across its own creature instead of a neighbour. In such a block the names can still overlap each other, most of all when you are zoomed out. A few names on the sample maps moved because of this (#177).
 - In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
