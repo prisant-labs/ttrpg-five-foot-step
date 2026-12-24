@@ -211,7 +211,7 @@ describe("history", () => {
     it("a step that does not know its level leads to the level it changed, and one that changed the list leaves the view alone", () => {
       const s = setup(false);
       s.cell("b"); remove(s, "c");
-      expect([s.undo("a"), s.undo("a"), s.undo("a"), s.redo("a"), s.redo("a")]).toEqual([null, "b", "b", "b", null]);
+      expect([s.undo("a"), s.undo("a"), s.undo("a"), s.redo("a"), s.redo("a")]).toEqual([null, "b", null, "b", null]);
     });
     it("a look at half-typed text does not take the place of the step before it", () => {
       const s = setup();

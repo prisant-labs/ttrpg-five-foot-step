@@ -104,7 +104,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
-- On a map with more than one level, Undo and Redo now show you the level they change. Undo goes back to the level you were on, and brings a deleted level back on screen. A short note, such as "Undo took you to Level 1.", says when the view moves. Before, Undo could change a level you were not looking at and say nothing, or leave you on another level. In Walk you stay on the level you are walking.
+- On a map with more than one level, Undo and Redo now show you the level they change. Undo goes back to the level you were on, and brings a deleted level back on screen. A short note, such as "Undo took you to Level 1.", says when the view moves. Before, Undo could change a level you were not looking at and say nothing, or leave you on another level. In Walk you stay on the level you are walking, and no note appears.
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
 - In Walk, letting go of W, or another walking key, while Ctrl is down now stops you. Before, you kept walking until you pressed the key again. You also stop when the window loses the keyboard.
 - On a large map shown whole, a second drag of a small creature with the Select tool moves it. Before, it could stretch the creature over several squares. Dragging a small creature right beside the selected one now moves that creature too, instead of stretching or turning the selected one. To resize a small creature, drag the handle just outside its lower right corner. Zoom in first when another creature stands there.
@@ -112,6 +112,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- An undo step remembers the level on screen before and after it, in memory only. `HistoryApi` has three new members for it: `onScreen`, `shown()` and `leadsTo()` (`src/core/history.ts`).
 - The size limits of the editor's script (`assets/index-*.js`) are a new measurement plus 15 percent: 680825 bytes raw, 236155 gzip and 199559 brotli. TV mode and the redrawn creatures together went over the limits set in R1.3 F3. The other limits are unchanged (#39, #177).
 - The new creature features are `polar`, `frost`, `arms`, `puddle`, `flit`, `imp`, `maw`, `sail` and `antlers` in `FEATS` (`src/editor/render2d.ts`), and `shield`, `naga` and `nose` were redrawn. `FEAT_CROP` lets a feature choose its own part of the drawing for the map token. No creature that the issue does not name changed a pixel (#177).
 - The label placement in `drawOverlay` never counted a label placed earlier, because it compared two missing ids. It now does, and covering another creature costs as much as touching a label, or more when the name's middle would lie on that creature. Labels off the screen are placed too, so a label keeps its place while the map is panned (#177).

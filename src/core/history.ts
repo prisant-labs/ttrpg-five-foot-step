@@ -103,6 +103,7 @@ function createHistory(): HistoryApi {
     undo(map) {
       if (tx) api.commit();
       const step = undoStack.pop();
+      last = null;
       if (!step) return null;
       for (let i = step.ops.length - 1; i >= 0; i--) applyOp(map, step.ops[i], false);
       redoStack.push(step); fresh = null; last = { step, goal: step.from };
@@ -111,6 +112,7 @@ function createHistory(): HistoryApi {
     redo(map) {
       if (tx) api.commit();
       const step = redoStack.pop();
+      last = null;
       if (!step) return null;
       for (const op of step.ops) applyOp(map, op, true);
       undoStack.push(step); fresh = null; last = { step, goal: step.to || step.from };
