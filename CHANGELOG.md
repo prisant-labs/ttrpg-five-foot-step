@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them. You can make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
+- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them, and so are pages that only repeat the edge of the page beside them. You can make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
 - **Home.** Choose **File**, then **Home…**, to see all your maps as pictures, newest first, with their settings and when you last changed them. **New map**, **Open a file** and pictures of the sample maps are beside them. Click a picture to open that map.
 - **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home.
 - **Remove** on a map in Home deletes it from the browser, after a question. The editor never removes a map you have edited unless you ask. Of the maps you started, pasted or opened from a link and never edited, it keeps the newest 10.
@@ -17,7 +17,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
 
 - **Players see.** Select a creature, and its panel now says what the players see for it, such as "Goblin 6". The standee window lists every creature you named with that label.
-- The window for Print at one inch a square and the picture window say which copy you are about to make, beside the button: "This is the DM copy, with secret doors, traps, labels and notes." or "This is the Player copy, without secrets." When a secret door stands between two pieces of floor with no wall drawn beside it, the Player copy has to show it as a lone wall. The line then says so, and tells you to draw walls beside it.
+- The window for Print at one inch a square and the picture window say which copy you are about to make, beside the button: "This is the DM copy, with secret doors, traps and labels. A note on a square shows as a mark, without its text." or "This is the Player copy, without secrets." When a secret door stands between two pieces of floor with no wall drawn beside it, the Player copy has to show it as a lone wall. The line then says so, and tells you to draw walls beside it.
 - When you delete or rename a creature and that gives a creature you named another number on the Player copy, the message line says so: "Players now see Grik as Goblin 1."
 
 ### Changed
