@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Five Foot Step Labs</title>
+<meta name="description" content="Earlier versions, prototypes and work in progress of the Five Foot Step battle map editor.">
+<style>
+:root { --ink: #101518; --panel: #182024; --raised: #212b30; --line: #303c42; --text: #ebe5d5; --muted: #a3b0b3; --brass: #d9a84a; --signal: #43d9e8;
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 72px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: 36px; } h2 { font-size: 24px; } h3 { font-size: 18px; }
+p { margin: 0; text-wrap: pretty; }
+a { color: var(--brass); } a:hover { color: var(--text); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 4px; }
+header p { max-width: 68ch; margin-top: 12px; }
+header .keep { color: var(--muted); }
+section { margin-top: 48px; }
+.note { color: var(--muted); margin-top: 4px; }
+ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 28px 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.card { min-width: 0; }
+.main { display: block; color: var(--text); text-decoration: none; }
+.main img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; object-position: top; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+.main:hover img { border-color: var(--brass); } .main:hover h3 { color: var(--brass); }
+time { color: var(--muted); font-size: 13px; }
+.card p { margin-top: 4px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; } .links span { color: var(--muted); }
+.links a { padding: 2px 0; }
+footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); }
+footer p { max-width: 68ch; margin-bottom: 12px; }
+button { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; } button:hover { border-color: var(--muted); }
+#said { margin-left: 10px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Five Foot Step Labs</h1>
+<p>Every earlier version of the editor, the prototypes behind it and the work in progress. To make a map for your table, use <a href="../">the current editor</a>.</p>
+<p class="keep">Each entry here keeps its maps apart from the others and from the current editor. Save a map to a file if you want to keep it, because entries can change or go away. Most pages need a computer with a mouse.</p>
+</header>
+<!-- SECTIONS -->
+<footer>
+<p>Labs entries keep their maps and settings in this browser. This button removes all of them. Maps in the current editor stay as they are.</p>
+<button type="button" id="clear">Remove everything Labs kept</button><span id="said" role="status"></span>
+</footer>
+</main>
+<script>
+document.getElementById('clear').addEventListener('click', async function () {
+  if (!confirm('Remove every map and setting that Labs entries kept in this browser? This cannot be undone.')) return;
+  var said = document.getElementById('said');
+  try {
+    Object.keys(localStorage).filter(function (k) { return k.indexOf('ffs-labs/') === 0; }).forEach(function (k) { localStorage.removeItem(k); });
+    var dbs = indexedDB.databases ? await indexedDB.databases() : [];
+    var left = (await Promise.all(dbs.filter(function (d) { return d.name.indexOf('ffs-labs/') === 0; }).map(function (d) {
+      return new Promise(function (done) { var r = indexedDB.deleteDatabase(d.name); r.onsuccess = function () { done(0); }; r.onerror = r.onblocked = function () { done(1); }; });
+    }))).filter(Boolean).length;
+    said.textContent = left ? 'Close the other Labs tabs, then try again.' : 'Removed.';
+  } catch (e) { said.textContent = 'This browser did not allow it.'; }
+});
+</script>
+</body>
+</html>

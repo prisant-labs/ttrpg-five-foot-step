@@ -1,0 +1,107 @@
+{
+  "checks": [
+    "atlas fits four tested viewport widths",
+    "Atlas filters, empty recovery and selected sample",
+    "Atlas opens the selected sample and a named seeded map in the bundled editor",
+    "Atlas preserves current work on cancel and creates a true blank grid",
+    "bench fits four tested viewport widths",
+    "Bench places a torch on the map and replays undo and redo",
+    "Bench unpins and restores an item through the searchable library",
+    "Bench opens library, changes level and style, fits map and toggles inspector",
+    "Bench restores normal Tab, names the share dialog, traps and restores focus",
+    "Bench passes the live map, level and style directly to the embedded export proof",
+    "Bench enters and exits the real DM walkthrough",
+    "Bench saves the edited schema-v2 map as JSON",
+    "proof fits four tested viewport widths",
+    "Proof downloads both audiences pixel-identically to the selected preview, including Parchment margin, level, scale and grid changes",
+    "Proof opens edited map JSON, lists removals and retains the map on invalid import",
+    "Proof switches bundled samples",
+    "Three individual HTML files ran in isolation with networking offline and no page errors or HTTP requests"
+  ],
+  "errors": [],
+  "network": [],
+  "layouts": [
+    {
+      "name": "atlas",
+      "width": 1440,
+      "document": 1440,
+      "body": 1440
+    },
+    {
+      "name": "atlas",
+      "width": 1024,
+      "document": 1024,
+      "body": 1024
+    },
+    {
+      "name": "atlas",
+      "width": 768,
+      "document": 768,
+      "body": 768
+    },
+    {
+      "name": "atlas",
+      "width": 390,
+      "document": 390,
+      "body": 390
+    },
+    {
+      "name": "bench",
+      "width": 1440,
+      "document": 1440,
+      "body": 1440
+    },
+    {
+      "name": "bench",
+      "width": 1024,
+      "document": 1024,
+      "body": 1024
+    },
+    {
+      "name": "bench",
+      "width": 768,
+      "document": 768,
+      "body": 768
+    },
+    {
+      "name": "bench",
+      "width": 390,
+      "document": 390,
+      "body": 390
+    },
+    {
+      "name": "proof",
+      "width": 1440,
+      "document": 1440,
+      "body": 1440
+    },
+    {
+      "name": "proof",
+      "width": 1024,
+      "document": 1024,
+      "body": 1024
+    },
+    {
+      "name": "proof",
+      "width": 768,
+      "document": 768,
+      "body": 768
+    },
+    {
+      "name": "proof",
+      "width": 390,
+      "document": 390,
+      "body": 390
+    }
+  ],
+  "playerDownload": {
+    "width": 960,
+    "height": 960,
+    "filename": "the-sunken-keep-level-1-player-32px.png"
+  },
+  "dmDownload": {
+    "width": 1600,
+    "height": 1600,
+    "filename": "the-sunken-keep-level-2-dm-50px.png"
+  }
+}

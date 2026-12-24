@@ -1,0 +1,80 @@
+{
+  "firstRun": {
+    "settings": 33,
+    "focus": "<button class=\"btn primary picker-create\" type=\"button\" data-autofocus=\"\">Create map</button>",
+    "modalName": null,
+    "samples": 15
+  },
+  "edit": {
+    "map": "The Sunken Keep",
+    "level": "Level 1",
+    "tool": "brush",
+    "objects": 148,
+    "prebuilts": 48,
+    "shown": "135 of 148"
+  },
+  "viewports": [
+    {
+      "viewport": 1440,
+      "toolbar": 1440,
+      "toolbarContent": 1466,
+      "canvas": 896,
+      "styleVisible": true,
+      "saveLeft": 1176
+    },
+    {
+      "viewport": 1280,
+      "toolbar": 1280,
+      "toolbarContent": 1466,
+      "canvas": 736,
+      "styleVisible": true,
+      "saveLeft": 1176
+    },
+    {
+      "viewport": 1024,
+      "toolbar": 1024,
+      "toolbarContent": 1466,
+      "canvas": 480,
+      "styleVisible": true,
+      "saveLeft": 1176
+    },
+    {
+      "viewport": 768,
+      "toolbar": 768,
+      "toolbarContent": 1148,
+      "canvas": 768,
+      "styleVisible": false,
+      "saveLeft": 859
+    },
+    {
+      "viewport": 390,
+      "toolbar": 390,
+      "toolbarContent": 1148,
+      "canvas": 390,
+      "styleVisible": false,
+      "saveLeft": 859
+    }
+  ],
+  "empty": "No object matches \"zzzz\". Tick All to search every setting.",
+  "export": {
+    "player": false,
+    "preview": 0,
+    "size": "Image size: 2100 x 2100 px for Level 1.",
+    "focus": "Export PNG"
+  },
+  "focusAfterTabInExport": {
+    "tag": "BODY",
+    "id": "",
+    "inside": false
+  },
+  "tabInEditor": "fp",
+  "phase2": {
+    "header": "Five Foot Step\nThe Sunken Keep · Dungeon\n2D edit\n3D\nUndo\nRedo\nSave JSON\nOpen JSON",
+    "tools": "Floor\nErase\nWall\nDoor\nWindow",
+    "afterGenerate": {
+      "name": "Dungeon gridwalk · Dungeon",
+      "undoDisabled": true
+    }
+  },
+  "errors": []
+}

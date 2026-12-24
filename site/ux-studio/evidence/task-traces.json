@@ -1,0 +1,37 @@
+{
+  "initial": {
+    "dm": 52,
+    "player": 43,
+    "labels": 6,
+    "secretDoors": 3,
+    "catalogHeight": 24,
+    "firstThumbY": 877.9375,
+    "visibleLevelTabs": 0
+  },
+  "prebuilt": {
+    "tool": "prefab",
+    "tab": "Objects",
+    "searchName": "Find an object"
+  },
+  "afterTab": {
+    "placeholder": "Find a prebuilt",
+    "searchName": "Find an object",
+    "allVisible": true
+  },
+  "autosave": {
+    "editorName": "Test the last draft",
+    "recovery": "Test the last draft",
+    "saveBadge": "Unsaved changes · 1 undo",
+    "undo": 1
+  },
+  "loaded": {
+    "editorName": "The Gilded Gull",
+    "recovery": "Test the last draft",
+    "undo": 0,
+    "modal": false
+  },
+  "nextEdit": {
+    "recovery": "Second edit",
+    "undo": 1
+  }
+}

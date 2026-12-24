@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Five Foot Step Labs</title>
+<meta name="description" content="Earlier versions, prototypes and work in progress of the Five Foot Step battle map editor.">
+<style>
+:root { --ink: #101518; --panel: #182024; --raised: #212b30; --line: #303c42; --text: #ebe5d5; --muted: #a3b0b3; --brass: #d9a84a; --signal: #43d9e8;
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 var(--body); }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 72px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: 36px; } h2 { font-size: 24px; } h3 { font-size: 18px; }
+p { margin: 0; text-wrap: pretty; }
+a { color: var(--brass); } a:hover { color: var(--text); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 4px; }
+header p { max-width: 68ch; margin-top: 12px; }
+header .keep { color: var(--muted); }
+section { margin-top: 48px; }
+.note { color: var(--muted); margin-top: 4px; }
+ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 28px 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.card { min-width: 0; }
+.main { display: block; color: var(--text); text-decoration: none; }
+.main img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; object-position: top; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+.main:hover img { border-color: var(--brass); } .main:hover h3 { color: var(--brass); }
+time { color: var(--muted); font-size: 13px; }
+.card p { margin-top: 4px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; } .links span { color: var(--muted); }
+.links a { padding: 2px 0; }
+footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); }
+footer p { max-width: 68ch; margin-bottom: 12px; }
+button { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; } button:hover { border-color: var(--muted); }
+#said { margin-left: 10px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Five Foot Step Labs</h1>
+<p>Every earlier version of the editor, the prototypes behind it and the work in progress. To make a map for your table, use <a href="../">the current editor</a>.</p>
+<p class="keep">Each entry here keeps its maps apart from the others and from the current editor. Save a map to a file if you want to keep it, because entries can change or go away. Most pages need a computer with a mouse.</p>
+</header>
+<section><h2>In progress</h2><p class="note">Not released, and still changing.</p><ul><li class="card">
+<a class="main" href="unreleased/"><img src="shots/unreleased.jpg" alt="" width="640" height="400" loading="lazy"><h3>Next release</h3></a>
+<time datetime="2026-12-24">Dec 24, 2026</time>
+<p>The editor as it stood on December 24, after 0.7.1. It adds Home with every kept map as a picture, true-scale print, TV mode and a crypt pack.</p>
+<div class="links"><a href="unreleased/">Open the editor</a><a href="unreleased/birdseye/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-editor/town/"><img src="shots/town-editor.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town editor in the app</h3></a>
+<time datetime="2026-12-23">Dec 23, 2026</time>
+<p>Draw a town or make one from a seed, then open battle maps for its buildings. The town file format may still change, so a town you save here might not open later.</p>
+<div class="links"><a href="town-editor/town/">Open the town editor</a><a href="town-editor/">Editor</a></div>
+</li>
+<li class="card">
+<a class="main" href="grid-layout/"><img src="shots/grid-layout.jpg" alt="" width="640" height="400" loading="lazy"><h3>Battle map editor, new layout</h3></a>
+<time datetime="2026-12-23">Dec 23, 2026</time>
+<p>The battle map editor rearranged to work like the town editor. It is a trial, and whether it goes into the app is open.</p>
+<div class="links"><a href="grid-layout/">Open the editor</a></div>
+</li></ul></section>
+<section><h2>Released versions</h2><p class="note">Each one is the whole site as that release published it.</p><ul><li class="card">
+<a class="main" href="v0.7.1/"><img src="shots/v0.7.1.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.7.1</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>Warns you when the browser cannot keep a copy of your map, and asks before anything replaces one.</p>
+<div class="links"><a href="v0.7.1/">Open the editor</a><a href="v0.7.1/birdseye/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.7.0/"><img src="shots/v0.7.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.7.0</h3></a>
+<time datetime="2026-12-21">Dec 21, 2026</time>
+<p>The code under the editor was rebuilt, and Bird’s-eye moved to a current three.js.</p>
+<div class="links"><a href="v0.7.0/">Open the editor</a><a href="v0.7.0/birdseye/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.6.0/"><img src="shots/v0.6.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.6.0</h3></a>
+<time datetime="2026-12-15">Dec 15, 2026</time>
+<p>78 creatures with numbers and rings, nine new settings, paper standees and two printing betas.</p>
+<div class="links"><a href="v0.6.0/">Open the editor</a><a href="v0.6.0/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.5.1/"><img src="shots/v0.5.1.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.5.1</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>The Levels panel shows beside the map while you walk or look from Bird’s-eye.</p>
+<div class="links"><a href="v0.5.1/">Open the editor</a><a href="v0.5.1/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.5.0/"><img src="shots/v0.5.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.5.0</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>The new layout: a rail of tools on the left with one panel beside it.</p>
+<div class="links"><a href="v0.5.0/">Open the editor</a><a href="v0.5.0/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.4.0/"><img src="shots/v0.4.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.4.0</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>Blank canvas, picture cards for walls and doors, and a clearer Share.</p>
+<div class="links"><a href="v0.4.0/">Open the editor</a><a href="v0.4.0/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.3.0/"><img src="shots/v0.3.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.3.0</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>The Measure and Erase tools, and a bar of options along the top of the map.</p>
+<div class="links"><a href="v0.3.0/">Open the editor</a><a href="v0.3.0/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.2.0/"><img src="shots/v0.2.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.2.0</h3></a>
+<time datetime="2026-12-09">Dec 9, 2026</time>
+<p>Sharper first person with High detail, and walking through walls with G.</p>
+<div class="links"><a href="v0.2.0/">Open the editor</a><a href="v0.2.0/prototypes/spike3d/">Bird’s-eye</a></div>
+</li>
+<li class="card">
+<a class="main" href="v0.1.0/"><img src="shots/v0.1.0.jpg" alt="" width="640" height="400" loading="lazy"><h3>0.1.0</h3></a>
+<time datetime="2026-12-07">Dec 7, 2026</time>
+<p>The first numbered release: 33 settings, 48 prebuilt rooms and three map styles.</p>
+<div class="links"><a href="v0.1.0/">Open the editor</a><a href="v0.1.0/next/">React app</a><a href="v0.1.0/prototypes/spike3d/">3D view</a><a href="v0.1.0/prototypes/style-lab/">Style Lab</a></div>
+</li></ul></section>
+<section><h2>Town prototypes</h2><p class="note">How the town editor and its generator took shape.</p><ul><li class="card">
+<a class="main" href="town-generator-2/before-and-after.html"><img src="shots/town-generator-2.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town generator, before and after</h3></a>
+<time datetime="2026-12-23">Dec 23, 2026</time>
+<p>24 generated towns, each beside the same seed after two rounds of repairs.</p>
+<div class="links"><a href="town-generator-2/before-and-after.html">Open the comparison</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-generator/round-1.html"><img src="shots/town-generator.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town generator</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>New towns at the press of a button, from a seed and a few choices.</p>
+<div class="links"><a href="town-generator/round-1.html">Open round 1</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-editor-2b/round-2b.html"><img src="shots/town-editor-2b.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town editor, round 2b</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>The invented town of Larkweir, with new trees and roofs and the findings of three testers repaired.</p>
+<div class="links"><a href="town-editor-2b/round-2b.html">Open round 2b</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-editor-2/round-2.html"><img src="shots/town-editor-2.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town editor, round 2</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>The first town editor you can draw in, with Painted, Ink and wash and Storybook styles.</p>
+<div class="links"><a href="town-editor-2/round-2.html">Open round 2</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-art/compare.html"><img src="shots/town-art.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town art</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>Evergreens and roofs drawn again for the Painted style, side by side with the old ones.</p>
+<div class="links"><a href="town-art/compare.html">Open the comparison</a><a href="town-art/round-2.html">Try it</a></div>
+</li>
+<li class="card">
+<a class="main" href="town-styles/round-1.html"><img src="shots/town-styles.jpg" alt="" width="640" height="400" loading="lazy"><h3>Town art styles</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>One town in three styles, the page on which the Painted style was chosen.</p>
+<div class="links"><a href="town-styles/round-1.html">Open round 1</a></div>
+</li></ul></section>
+<section><h2>Editor prototypes</h2><p class="note">Design rounds. Many of the pages are mock-ups, and some ideas shipped later in another form.</p><ul><li class="card">
+<a class="main" href="grid-layout-round/round-1.html"><img src="shots/grid-layout-round.jpg" alt="" width="640" height="400" loading="lazy"><h3>New layout, compared</h3></a>
+<time datetime="2026-12-23">Dec 23, 2026</time>
+<p>The battle map editor today and in the town editor’s layout, with what moved and why.</p>
+<div class="links"><a href="grid-layout-round/round-1.html">Open round 1</a></div>
+</li>
+<li class="card">
+<a class="main" href="account-screens/round-1.html"><img src="shots/account-screens.jpg" alt="" width="640" height="400" loading="lazy"><h3>Account screens</h3></a>
+<time datetime="2026-12-22">Dec 22, 2026</time>
+<p>A pretend account, to see how signing in could look. Nothing is sent anywhere, and there are no real accounts.</p>
+<div class="links"><a href="account-screens/round-1.html">Open round 1</a></div>
+</li>
+<li class="card">
+<a class="main" href="birdseye-upgrade/round-1.html"><img src="shots/birdseye-upgrade.jpg" alt="" width="640" height="400" loading="lazy"><h3>Bird’s-eye upgrade</h3></a>
+<time datetime="2026-12-20">Dec 20, 2026</time>
+<p>Looks for the 3D view, compared side by side.</p>
+<div class="links"><a href="birdseye-upgrade/round-1.html">Open round 1</a></div>
+</li>
+<li class="card">
+<a class="main" href="setting-dropdown/round-6.html"><img src="shots/setting-dropdown.jpg" alt="" width="640" height="400" loading="lazy"><h3>Setting picker gallery</h3></a>
+<time datetime="2026-12-18">Dec 18, 2026</time>
+<p>Six rounds on choosing a setting, from a dropdown to a gallery of real pictures.</p>
+<div class="links"><a href="setting-dropdown/round-6.html">Open round 6</a><span>Earlier:</span><a href="setting-dropdown/round-5.html" aria-label="Round 5">5</a><a href="setting-dropdown/round-4.html" aria-label="Round 4">4</a><a href="setting-dropdown/round-3.html" aria-label="Round 3">3</a><a href="setting-dropdown/round-2.html" aria-label="Round 2">2</a><a href="setting-dropdown/round-1.html" aria-label="Round 1">1</a></div>
+</li>
+<li class="card">
+<a class="main" href="print-drafts/try-154-print-look-r2.html"><img src="shots/print-drafts.jpg" alt="" width="640" height="400" loading="lazy"><h3>Print drafts</h3></a>
+<time datetime="2026-12-15">Dec 15, 2026</time>
+<p>Working copies of the editor with the Print look and the mat reference sheet, before they shipped in 0.6.0.</p>
+<div class="links"><a href="print-drafts/try-154-print-look-r2.html">Open the Print look</a><a href="print-drafts/try-161-mat-sheet-r2.html">Mat sheet</a><a href="print-drafts/try-154-print-look.html">First Print look</a><a href="print-drafts/try-161-mat-sheet.html">First mat sheet</a></div>
+</li>
+<li class="card">
+<a class="main" href="art-taste/round-1.html"><img src="shots/art-taste.jpg" alt="" width="640" height="400" loading="lazy"><h3>Art direction</h3></a>
+<time datetime="2026-12-12">Dec 12, 2026</time>
+<p>Object art as it was and as it could be, for choosing a direction.</p>
+<div class="links"><a href="art-taste/round-1.html">Open round 1</a></div>
+</li>
+<li class="card">
+<a class="main" href="left-dock-layouts/round-5.html"><img src="shots/left-dock-layouts.jpg" alt="" width="640" height="400" loading="lazy"><h3>Editor layouts</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>Five rounds that led to the rail of tools in 0.5.0.</p>
+<div class="links"><a href="left-dock-layouts/round-5.html">Open round 5</a><span>Earlier:</span><a href="left-dock-layouts/round-4.html" aria-label="Round 4">4</a><a href="left-dock-layouts/round-3.html" aria-label="Round 3">3</a><a href="left-dock-layouts/round-2.html" aria-label="Round 2">2</a><a href="left-dock-layouts/round-1.html" aria-label="Round 1">1</a></div>
+</li>
+<li class="card">
+<a class="main" href="picker-display-share/round-2.html"><img src="shots/picker-display-share.jpg" alt="" width="640" height="400" loading="lazy"><h3>Picker, wall cards and Share</h3></a>
+<time datetime="2026-12-11">Dec 11, 2026</time>
+<p>Two rounds that led to 0.4.0.</p>
+<div class="links"><a href="picker-display-share/round-2.html">Open round 2</a><span>Earlier:</span><a href="picker-display-share/round-1.html" aria-label="Round 1">1</a></div>
+</li>
+<li class="card">
+<a class="main" href="menu-reorg/round-3.html"><img src="shots/menu-reorg.jpg" alt="" width="640" height="400" loading="lazy"><h3>Menus</h3></a>
+<time datetime="2026-12-10">Dec 10, 2026</time>
+<p>Three rounds on where each option lives, which led to the top bar of 0.3.0.</p>
+<div class="links"><a href="menu-reorg/round-3.html">Open round 3</a><span>Earlier:</span><a href="menu-reorg/round-2.html" aria-label="Round 2">2</a><a href="menu-reorg/round-1.html" aria-label="Round 1">1</a></div>
+</li>
+<li class="card">
+<a class="main" href="setting-picker/"><img src="shots/setting-picker.jpg" alt="" width="640" height="400" loading="lazy"><h3>Setting picker</h3></a>
+<time datetime="2026-12-10">Dec 10, 2026</time>
+<p>Bigger thumbnails and clearer categories for the first screen.</p>
+<div class="links"><a href="setting-picker/">Open the page</a></div>
+</li>
+<li class="card">
+<a class="main" href="ux-studio/"><img src="shots/ux-studio.jpg" alt="" width="640" height="400" loading="lazy"><h3>UX studio</h3></a>
+<time datetime="2026-12-08">Dec 8, 2026</time>
+<p>A usability review with three working prototypes, made by GPT Astra.</p>
+<div class="links"><a href="ux-studio/">Open the review</a><a href="ux-studio/cartographers-bench.html">Cartographer’s Bench</a><a href="ux-studio/map-atlas.html">Map Atlas</a><a href="ux-studio/export-proof.html">Export Proof</a></div>
+</li></ul></section>
+<section><h2>Where it started</h2><p class="note">From before the repository existed, under the working name Gridwalk.</p><ul><li class="card">
+<a class="main" href="gridwalk/"><img src="shots/gridwalk.jpg" alt="" width="640" height="400" loading="lazy"><h3>Gridwalk Map Editor</h3></a>
+<time datetime="2026-12-06">Dec 6, 2026</time>
+<p>The first build, one file made in a chat.</p>
+<div class="links"><a href="gridwalk/">Open the editor</a><a href="gridwalk/3d-spike/">3D spike</a></div>
+</li></ul></section>
+<footer>
+<p>Labs entries keep their maps and settings in this browser. This button removes all of them. Maps in the current editor stay as they are.</p>
+<button type="button" id="clear">Remove everything Labs kept</button><span id="said" role="status"></span>
+</footer>
+</main>
+<script>
+document.getElementById('clear').addEventListener('click', async function () {
+  if (!confirm('Remove every map and setting that Labs entries kept in this browser? This cannot be undone.')) return;
+  var said = document.getElementById('said');
+  try {
+    Object.keys(localStorage).filter(function (k) { return k.indexOf('ffs-labs/') === 0; }).forEach(function (k) { localStorage.removeItem(k); });
+    var dbs = indexedDB.databases ? await indexedDB.databases() : [];
+    var left = (await Promise.all(dbs.filter(function (d) { return d.name.indexOf('ffs-labs/') === 0; }).map(function (d) {
+      return new Promise(function (done) { var r = indexedDB.deleteDatabase(d.name); r.onsuccess = function () { done(0); }; r.onerror = r.onblocked = function () { done(1); }; });
+    }))).filter(Boolean).length;
+    said.textContent = left ? 'Close the other Labs tabs, then try again.' : 'Removed.';
+  } catch (e) { said.textContent = 'This browser did not allow it.'; }
+});
+</script>
+</body>
+</html>

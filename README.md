@@ -1,0 +1,38 @@
+# Five Foot Step Labs
+
+This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-step/labs/: earlier versions of the editor, prototypes and work in progress. It shares no history with `main`, and it is never merged into `main`.
+
+| Path | What it is |
+|---|---|
+| `site/` | What the website serves at `/labs/`. It is build output, so do not edit it by hand |
+| `tools/catalog.mjs` | The list of entries, with their text, dates and pages |
+| `tools/assemble.mjs` | Copies each entry into `site/`, adds the storage guard and writes the index page |
+| `tools/guard.js` | The storage guard |
+| `tools/check.mjs` | The browser check, which also takes the pictures |
+| `tools/index.template.html` | The index page without its entries |
+
+## Why every page has a storage guard
+
+All pages under `projects.prisantlabs.com` share one browser storage. An old or unreleased editor uses the same names as the live editor, so without the guard it overwrites the visitor's maps there. The guard gives each entry names of its own (`ffs-labs/<id>/...`). It also limits all entries together to 1.5 million characters of `localStorage`, so the live editor keeps the rest.
+
+`tools/check.mjs` proves this in a browser. Run it with `--no-guard` to see it fail.
+
+## Adding an entry, such as a new release
+
+1. Export the version into a folder of its own, `builds/<name>/`, and run its `npm ci` and `npm run build:site` there. For example: `git archive v0.8.0 | tar -x -C builds/v0.8.0`.
+2. Add the entry to `tools/catalog.mjs`. Never change the `id` of a published entry, because it names the maps that visitors kept.
+3. Run `node tools/assemble.mjs <builds> <designs> <origin>`. An entry whose source is missing keeps the files it already has here, so pass a folder that does not exist for the sources you do not need.
+4. Run `node tools/check.mjs builds/<latest release>/_site <folder with playwright in node_modules> --shots`. Every line must say PASS.
+5. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
+
+The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copied into its `_site/`, because that branch leaves the town out of its website build.
+
+## What stays out
+
+- Anything drawn from a published adventure or traced from a supplied map.
+- The region, world and one-editor prototypes, until the owner settles their licence.
+- Sources, test evidence, logs, and pages that name folders on the owner's computer.
+
+## Licence
+
+The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. three.js is MIT licensed.

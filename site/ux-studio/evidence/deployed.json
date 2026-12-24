@@ -1,0 +1,27 @@
+{
+  "url": "https://projects.prisantlabs.com/ttrpg-five-foot-step/",
+  "liveBytes": 510172,
+  "liveDigest": "b8fc9af126f9f0f8b507a891ddc71ae2528ef4e3cb979a04356ec3c21f6e7a0d",
+  "localDigest": "fadc1e1eeb781a96272f889bb2a3eeb5837a744490fda7b5580f770269a1c24d",
+  "status": 200,
+  "picker": 33,
+  "toolbar": {
+    "client": 1280,
+    "scroll": 1466
+  },
+  "exportHasPreview": false,
+  "playerDefault": false,
+  "walkMode": "fp",
+  "viewerState": {
+    "fps": 51.03875211841152,
+    "calls": 671,
+    "tris": 57172,
+    "level": 0,
+    "mode": "over",
+    "x": 0,
+    "z": 0,
+    "y": 0
+  },
+  "viewerBar": "3D view of this map. Edits show after Refresh.\nRefresh\nOpen in new tab ↗\nBack to 2D",
+  "nextHeader": "Five Foot Step\nThe Sunken Keep · Dungeon\n2D edit\n3D\nUndo\nRedo\nSave JSON\nOpen JSON"
+}
