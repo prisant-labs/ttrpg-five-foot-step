@@ -112,6 +112,35 @@ const E2E = require('./browser.cjs');
   await page.keyboard.press('Escape');
   check('Esc goes back to the editor', await until(() => !Gridwalk.Raycaster.isActive()), null);
 
+  // ---- An object that blocks on the start square: the walker goes to the nearest open square of that room, or no key would move them.
+  const room = (walled) => G((walled) => { // level 1: one click starts on (6, 6). Level 2: tables cover where the walker stands and its Player start
+    const { Model: M, Editor } = Gridwalk, m = M.makeMap({ name: 'blocked start', settingId: 'dungeon', width: 14, height: 12 });
+    m.levels.push(JSON.parse(JSON.stringify(m.levels[0]))); m.levels[1].id += 'b'; m.levels[1].name = 'Upper';
+    for (const L of m.levels) for (let y = 1; y < 11; y++) for (let x = 1; x < 13; x++) L.cells[y][x] = M.makeCell('stone');
+    m.levels[0].objects = [M.makeObject(walled ? 'statue' : 'table', 6, 6, 0)];
+    m.levels[1].objects = [[6, 6], [6, 7], [9, 8]].map(([x, y]) => M.makeObject('table', x, y, 0)).concat(M.makeObject('player_start', 9, 8, 0));
+    if (walled) for (let x = 1; x < 13; x++) M.setEdge(m.levels[0], x, 6, 'n', { type: 'wall' });
+    Editor.setMap(m); Editor.setLevel(0); Editor.setTool('select'); Editor.fitView(); // setMap opens the level with a Player start
+  }, walled);
+  const startOnObject = async () => {
+    const p = await G(() => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return { x: r.left + v.ox + 6.5 * v.zoom, y: r.top + v.oy + 6.5 * v.zoom }; });
+    await page.mouse.click(p.x, p.y); await page.keyboard.press('Tab'); await until(() => Gridwalk.Raycaster.isActive());
+    return G(() => { const d = Gridwalk.Raycaster.debug(); return { x: d.x, y: d.y, free: Gridwalk.Raycaster.canStand(d.x, d.y) }; });
+  };
+  await room(false);
+  const byTable = await startOnObject();
+  await page.keyboard.down('w'); const moved = await until((y) => Math.abs(Gridwalk.Raycaster.debug().y - y) > 0.1, byTable.y, 3000); await page.keyboard.up('w');
+  check('a table on the clicked square: Walk starts on open floor and W moves the walker', byTable.free && moved, { start: byTable, moved });
+  if ((await dbg()).locked) { await page.keyboard.press('m'); await until(() => !Gridwalk.Raycaster.debug().locked); } // a taken mouse cannot reach the level button
+  await page.click('#btnLevel'); await page.click('#levelPick .mi[data-i="1"]');
+  const upper = await G(() => { const d = Gridwalk.Raycaster.debug(); return { level: d.level, x: d.x, y: d.y, free: Gridwalk.Raycaster.canStand(d.x, d.y) }; });
+  check('a table on the other level\'s Player start: the level list puts the walker on open floor', upper.level === 1 && upper.free, upper);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+  await room(true);
+  const byStatue = await startOnObject();
+  check('a statue against a wall: the walker stays in the statue\'s room', byStatue.free && byStatue.y > 6 && Math.hypot(byStatue.x - 6.5, byStatue.y - 6.5) <= 1.01, byStatue);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+
   // ---- Sound: the choice by setting, then the preference with real clicks.
   const walkMap = async (id) => { await G((i) => Gridwalk.Editor.setMap(Gridwalk.Generators.sample(i)), id); await page.keyboard.press('Tab'); return until(() => Gridwalk.Raycaster.isActive()); };
   for (const [id, bed, min] of [['desert', 'wind', 1], ['coast', 'sea', 0.5]]) {

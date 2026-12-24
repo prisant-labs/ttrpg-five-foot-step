@@ -487,6 +487,8 @@ Walk picks its starting square in this order of preference:
 4. The last square clicked.
 5. The first free floor square.
 
+Some of these squares can hold an object that blocks movement, such as a table. Walk then puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
+
 ### Keys and mouse
 
 | Key | Effect |

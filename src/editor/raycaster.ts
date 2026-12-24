@@ -961,10 +961,30 @@ const Raycaster: RaycasterSelf = (() => {
     if (!ghost) { ghost = true; say("Walking through walls. Press G to stop."); return; }
     ghost = false;
     if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
-    const best = nearestOpenFloor();
+    const best = openFloorFromHere();
     if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
     P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
     say("Walls block you again. You stepped back onto open floor.");
+  }
+  /** The nearest open square the walker can walk to from their own, through objects but across no edge that blocks them, so a statue against a wall does not put them in the
+      room behind it. Without one, the nearest open square anywhere; null when the level has none. */
+  function openFloorFromHere() {
+    const w = lv!.w, floor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < lv!.h && lv!.floor[y * w + x] >= 0;
+    const sx = Math.floor(P.x), sy = Math.floor(P.y), queue: [number, number][] = floor(sx, sy) ? [[sx, sy]] : [], seen = new Set([sy * w + sx]);
+    for (let i = 0; i < queue.length; i++) { // nearest first; south before the others, which is behind a walker who faces north
+      const [x, y] = queue[i];
+      if (canStand(x + 0.5, y + 0.5)) return { x: x + 0.5, y: y + 0.5 };
+      for (const [nx, ny, edge] of [[x, y + 1, lv!.eN[(y + 1) * w + x]], [x - 1, y, lv!.eW[y * (w + 1) + x]], [x + 1, y, lv!.eW[y * (w + 1) + x + 1]], [x, y - 1, lv!.eN[y * w + x]]]) {
+        if (!blocks(edge) && floor(nx, ny) && !seen.has(ny * w + nx)) { seen.add(ny * w + nx); queue.push([nx, ny]); }
+      }
+    }
+    return nearestOpenFloor();
+  }
+  /** A walker who cannot stand where they were put (an object that blocks is on the square) would answer no movement key: move them to openFloorFromHere(). */
+  function stepOffBlocked() {
+    if (canStand(P.x, P.y)) return;
+    const s = openFloorFromHere();
+    if (s) { P.x = s.x; P.y = s.y; }
   }
   /** The centre of the nearest square the player can stand on, or null if the level has none. */
   function nearestOpenFloor() {
@@ -1082,6 +1102,7 @@ const Raycaster: RaycasterSelf = (() => {
     if (i === levelIndex) return true;
     loadLevel(i);
     if (!canStand(P.x, P.y) && start) { P.x = start.x; P.y = start.y; P.a = start.angle || 0; }
+    stepOffBlocked(); // an object may cover that level's Player start
     P.vx = P.vy = 0; lastHazard = null; setFade(1);
     return true;
   }
@@ -1105,7 +1126,7 @@ const Raycaster: RaycasterSelf = (() => {
     levelIndex = i;
     if (stale || lv!.L !== map.levels[i]) {
       loadLevel(i);
-      if (!canStand(P.x, P.y)) { const s = nearestOpenFloor(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
+      if (!canStand(P.x, P.y)) { const s = openFloorFromHere(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
     }
     return i;
   }
@@ -1315,6 +1336,7 @@ const Raycaster: RaycasterSelf = (() => {
       setTNow(performance.now()); anims.length = 0;
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;
+      stepOffBlocked(); // the start may be a square that was clicked because of the object on it
       dropKeys();
       wrap!.hidden = false; active = true;
       ambResume();
