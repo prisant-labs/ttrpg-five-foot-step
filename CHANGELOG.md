@@ -21,7 +21,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
-- Creatures that looked alike now have shapes of their own, on the map, on standees, in Walk and in Bird's-eye (#177):
+- Creatures that looked alike now have shapes of their own, on the map, on standees and in Walk (#177):
   - The knight carries a long shield with a cross, on the side away from the number badge.
   - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck, a big black nose and black claws.
   - Both nagas have the head and hood of a cobra.
