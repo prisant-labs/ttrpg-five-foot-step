@@ -224,6 +224,8 @@ export interface Painter {
   dot(x: number, y: number, r: number, k: string): void;
   /** Set for a paper standee, which leaves out marks that would sit on its fold line. */
   paper?: boolean;
+  /** The pen's colour on a Parchment or Print map, which pales every other colour. A mark that must stay dark there is drawn in it. Not set in Tactical, Painted, Walk and on standees. */
+  ink?: string;
 }
 /** A creature body shape's drawing (Render2D.kit.FIGS), and how its token crops it: [scale, cx, cy]. */
 export interface CreatureFigure { (P: Painter, cr: CreatureLook): void; crop: [number, number, number] }

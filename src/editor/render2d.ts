@@ -1255,7 +1255,7 @@ const Render2D: Render2DSelf = (() => {
         P.pg([2, 24, -6, 8, -20, 1, -23, 6, -13, 18, -2, 28], mix(w, "#000000", 0.2), 0); P.bar(0, 25, -20, 3, 1.2, v);
         P.pg([6, 24, 14, 8, 36, 2, 46, 7, 34, 18, 14, 29], w, 0); P.bar(9, 25, 42, 7, 1.3, v); P.bar(10, 26, 32, 16, 1, v);
         for (const [x, u] of [[1, -7], [7, -1], [13, 6], [18, 13]]) { P.bar(x, 40, x + u * 0.8, 50, 1.6, d.g); P.bar(x + u * 0.8, 50, x + u * 0.8 - 3, 60, 1.4, d.g); }
-        P.bar(-13, 23, -26, 47, 3.2, "#f3dfcf");
+        P.bar(-13, 23, -26, 47, 3.2, P.ink || "#f3dfcf");
         P.orb(9, 33, 12, d.k); P.orb(12, 36, 7, "#d8564a"); P.orb(-9, 21, 7.5, d.k); P.orb(-11.5, 19.5, 2.6, "#f4d03a"); P.dot(-12, 19.5, 1.2, "#1a1418");
       }
     },
@@ -1264,7 +1264,7 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) {
         const v = mix(d.g, "#000000", 0.4), m = mix(d.k, "#ffffff", 0.25);
         for (const s of [-1, 1]) {
-          P.pg([4, 24, 15, 9, 30, 8, 46, 20, 40, 34, 33, 28, 26, 39, 19, 32, 12, 41, 5, 38].map((v, i) => (i % 2 ? v : v * s)), d.g, 2);
+          P.pg([4, 24, 15, 9, 30, 8, 46, 20, 40, 34, 33, 28, 26, 39, 19, 32, 12, 41, 5, 38].map((v, i) => (i % 2 ? v : v * s)), P.ink || d.g, 2); // ink wings in Parchment and Print, so the outline of a bat stands out
           P.bar(s * 16, 11, s * 26, 37, 1.2, v);
           P.pg([s * 1, 19, s * 5, 1.5, s * 10, 7, s * 10.5, 22], d.k, 0); P.pg([s * 3.5, 17, s * 6, 6.5, s * 8, 17], "#d89aa0", 0);
           P.bar(s * 3, 42, s * 4, 49, 1.8, v);
@@ -1277,19 +1277,19 @@ const Render2D: Render2DSelf = (() => {
     imp(P, d, front) { // a little devil on two legs: long curled horns, wide ears, a grin, small ragged wings behind and a spade tail curling up
       if (front === -1) d.skip = 1;
       if (front === 1) {
-        const b = "#ece0c0", y = 21;
-        for (const s of [-1, 1]) { P.pg([4, 36, 13, 24, 31, 18, 27, 27, 30, 35, 22, 34, 19, 42, 13, 38, 5, 43].map((v, i) => (i % 2 ? v : v * s)), d.g, 2); P.bar(s * 13, 25, s * 29, 19, 1.4, mix(d.g, "#000000", 0.35)); }
+        const b = P.ink || "#ece0c0", y = 21, face = P.ink ? mix(d.k, "#ffffff", 0.4) : d.k; // Parchment and Print pale every colour, so there the horns, the eyes and the grin are ink on a lighter face, and no wing crowds it
+        if (!P.ink) for (const s of [-1, 1]) { P.pg([4, 36, 13, 24, 31, 18, 27, 27, 30, 35, 22, 34, 19, 42, 13, 38, 5, 43].map((v, i) => (i % 2 ? v : v * s)), d.g, 2); P.bar(s * 13, 25, s * 29, 19, 1.4, mix(d.g, "#000000", 0.35)); }
         P.bar(-2, 47, -13, 53, 2.4, d.k); P.bar(-13, 53, -21, 48, 2.2, d.k); P.bar(-21, 48, -20, 41, 2, d.k); P.pg([-25, 43, -20, 34, -15.5, 42, -20, 41], d.k, 0);
         for (const s of [-1, 1]) { P.bar(s * 3, 48, s * 5, 59, 3.4, d.k); P.pg([s * 2, 59, s * 11, 63, s * 2, 63], mix(d.k, "#000000", 0.3), 0); }
         P.cyl(-6.5, 30, 13, 20, d.k); P.cyl(-3.5, 34, 7, 13, mix(d.k, "#ffffff", 0.25));
         for (const s of [-1, 1]) {
           P.bar(s * 6, 34, s * 12, 41, 2.8, d.k); P.bar(s * 12, 41, s * 7, 46, 2.6, d.k);
-          P.pg([s * 7, y - 2, s * 20, y - 7, s * 8, y + 5], d.k, 0);
+          P.pg([s * 7, y - 2, s * 20, y - 7, s * 8, y + 5], face, 0);
           P.pg([s * 2, y - 8, s * 8, y - 5, s * 14, y - 11, s * 13, y - 20, s * 9, y - 13], b, 0);
         }
-        P.orb(0, y, 10, d.k);
-        for (const s of [-1, 1]) P.pg([s * 1.2, y + 0.5, s * 6.5, y - 4, s * 6.5, y + 1.2], "#f4d03a", 0);
-        P.pg([-6, y + 3.4, 6, y + 3.4, 3.4, y + 7.4, -3.4, y + 7.4], "#f6f1e2", 0); P.box(-5, y + 4.9, 10, 0.8, "#3a1e1a", 0);
+        P.orb(0, y, 10, face);
+        for (const s of [-1, 1]) P.pg([s * 1.2, y + 0.5, s * 6.5, y - 4, s * 6.5, y + 1.2], P.ink || "#f4d03a", 0);
+        P.pg([-6, y + 3.4, 6, y + 3.4, 3.4, y + 7.4, -3.4, y + 7.4], P.ink || "#f6f1e2", 0); if (!P.ink) P.box(-5, y + 4.9, 10, 0.8, "#3a1e1a", 0);
       }
     },
     fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
@@ -1531,6 +1531,7 @@ const Render2D: Render2DSelf = (() => {
   function mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter {
     const X = (x: number) => (x - cx) * s, Y = (y: number) => (y - cy) * s;
     return {
+      ink: PRINT || SKETCH ? INK : undefined,
       box: (x, y, bw, bh, m, f) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], 0.01, f),
       cyl: (x, y, bw, bh, m) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], Math.min(bw, bh) * s / 2, 2),
       orb: (x, y, r, m) => kDisc(c, X(x), Y(y), r * s, [0, m]),
