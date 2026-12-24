@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { sectionSource } from "./helpers/section-source";
 import { BLOCKS, LIGHTS } from "../src/birdseye/data";
-import { CATALOG, CATALOG_BY_ID, Generators, Library, SETTINGS, catalogFor, effSize } from "../src/core";
+import { CATALOG_BY_ID, Generators, Library, Model, SETTINGS, buildNav, canStand, catalogFor, effSize } from "../src/core";
+import type { Level, MapObject } from "../src/core";
 
 // typeId, category, footprint, height in walls
 const pieces = [
@@ -15,7 +16,7 @@ const pieces = [
 ] as const;
 const ids: string[] = pieces.map(([id]) => id);
 const rooms = ["robbed_crypt", "crypt_chapel", "sealed_crypt"];
-// Too big to step over. They do not block yet (see the comment on their rows in the catalog), so the rooms are tested as if they did.
+// Too big to step over. They do not block yet (see the comment on their rows in the catalog), so the first two rooms are also tested as if they did.
 const BULKY = new Set(["burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "sealed_slab"]);
 
 describe("Crypt pack (#46)", () => {
@@ -55,30 +56,41 @@ describe("Crypt pack (#46)", () => {
     expect(Library.validate()).toEqual([]);
   });
 
-  it.each(rooms)("lets the party reach every free square of %s from its door, except behind the sealed slab", (id) => {
-    const pf = Library.get(id)!, at = (x: number, y: number) => x + "," + y;
-    const solid = new Set<string>(), slab = pf.objects.find((o) => o.typeId === "sealed_slab");
-    for (const o of pf.objects) {
-      if (!BULKY.has(o.typeId) && !CATALOG.find((e) => e.typeId === o.typeId)!.blocksMovement) continue;
-      const [w, h] = effSize(o);
-      for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) solid.add(at(x, y));
+  // The squares of a stamped room that a walker reaches from its door, by the rules of Walk (buildNav and canStand). Unlike the app, it can treat the bulky pieces as solid.
+  const walk = (id: string, turns: number, change: (L: Level, slab?: MapObject) => void = () => {}, solidPieces = false) => {
+    const pf = Library.get(id, turns)!, L = Model.makeMap({ settingId: "crypt", width: pf.w + 2, height: pf.h + 2 }).levels[0], key = (x: number, y: number) => x + "," + y;
+    pf.cells.forEach((row, y) => row.forEach((c, x) => { if (c) L.cells[y + 1][x + 1] = Model.makeCell(c); }));
+    for (const e of pf.edges) Model.setEdge(L, e.x + 1, e.y + 1, e.side, e);
+    for (const o of pf.objects) L.objects.push({ ...o, x: o.x + 1, y: o.y + 1 });
+    change(L, L.objects.find((o) => o.typeId === "sealed_slab"));
+    const nav = buildNav(L);
+    if (solidPieces) for (const o of L.objects) if (BULKY.has(o.typeId)) { const [w, h] = effSize(o); for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) nav.solid[y * nav.w + x] = 1; }
+    const free: string[] = [];
+    for (let y = 0; y < nav.h; y++) for (let x = 0; x < nav.w; x++) if (nav.floor[y * nav.w + x] && !nav.solid[y * nav.w + x]) free.push(key(x, y));
+    const door = L.edges.find((e) => e.type === "door")!, inside: [number, number] = L.cells[door.y][door.x] ? [door.x, door.y] : door.side === "w" ? [door.x - 1, door.y] : [door.x, door.y - 1];
+    const seen = new Set([key(...inside)]), todo = [inside];
+    for (const [x, y] of todo) for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      if (seen.has(key(x + dx, y + dy)) || ![0.25, 0.5, 0.75, 1].every((s) => canStand(nav, x + 0.5 + dx * s, y + 0.5 + dy * s))) continue;
+      seen.add(key(x + dx, y + dy)); todo.push([x + dx, y + dy]);
     }
-    const wall = (x: number, y: number, side: string) => pf.edges.some((e) => e.x === x && e.y === y && e.side === side && e.type === "wall");
-    const reach = (from: [number, number]) => {
-      const seen = new Set([at(...from)]), todo = [from];
-      for (const [x, y] of todo) {
-        for (const [nx, ny, shut] of [[x, y - 1, wall(x, y, "n")], [x, y + 1, wall(x, y + 1, "n")], [x - 1, y, wall(x, y, "w")], [x + 1, y, wall(x + 1, y, "w")]] as [number, number, boolean][]) {
-          if (shut || !pf.cells[ny]?.[nx] || solid.has(at(nx, ny)) || seen.has(at(nx, ny))) continue;
-          seen.add(at(nx, ny)); todo.push([nx, ny]);
-        }
-      }
-      return seen;
-    };
-    const free = pf.cells.flatMap((row, y) => row.map((c, x) => (c && !solid.has(at(x, y)) ? at(x, y) : ""))).filter(Boolean);
-    const door = pf.edges.find((e) => e.type === "door")!, start: [number, number] = door.side === "w" ? [door.x, door.y] : [door.x, door.y - 1];
-    if (!slab) { expect([...reach(start)].sort()).toEqual(free.sort()); return; }
-    expect([...reach(start)].every((k) => Number(k.split(",")[0]) < 6)).toBe(true); // the slab shuts the inner room
-    solid.delete(at(slab.x, slab.y)); // break the seal
-    expect([...reach(start)].filter((k) => k !== at(slab.x, slab.y)).sort()).toEqual(free.sort());
+    return { reached: [...seen].sort(), free: free.sort() };
+  };
+
+  it.each(["robbed_crypt", "crypt_chapel"])("leaves a way to every free square of %s, even if the bulky pieces blocked", (id) => {
+    for (const solidPieces of [false, true]) { const { reached, free } = walk(id, 0, undefined, solidPieces); expect(reached).toEqual(free); }
+  });
+
+  it.each([0, 1, 2, 3])("keeps the walker out of the sealed inner room until the wall behind the slab is erased (%i quarter turns)", (turns) => {
+    const shut = walk("sealed_crypt", turns), noSlab = walk("sealed_crypt", turns, (L, slab) => { L.objects.splice(L.objects.indexOf(slab!), 1); });
+    expect(shut.free).toHaveLength(44); // the urn stands on the 45th
+    expect(shut.reached).toHaveLength(30); // the outer room, 6 by 5
+    expect(noSlab.reached).toEqual(shut.reached); // the wall shuts the room, not the slab
+    const open = walk("sealed_crypt", turns, (L, slab) => {
+      const [side, dx, dy] = ([["w", 1, 0], ["n", 0, 1], ["w", 0, 0], ["n", 0, 0]] as const)[turns];
+      const x = slab!.x + dx, y = slab!.y + dy;
+      expect(L.edges.find((e) => e.x === x && e.y === y && e.side === side)?.type).toBe("wall");
+      Model.setEdge(L, x, y, side, { type: "none" });
+    });
+    expect(open.reached).toEqual(open.free);
   });
 });
