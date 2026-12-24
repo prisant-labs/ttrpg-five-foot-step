@@ -122,6 +122,12 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
     expect(new Set(plans).size, plans.join(", ")).toBe(3);
   });
 
+  it("has shops with names in nearly every village, and four of them in a small town", () => {
+    const named = ({ town }: (typeof towns)[number]) => town.buildings.filter((b) => b.kind === "shop" && town.names.some((n) => n.of === b.id)).length;
+    expect(towns.filter((t) => named(t) > 0).length, towns.map(named).join(" ")).toBeGreaterThan(20);
+    expect([0, 1, 2, 3].map((i) => named(generateTown(`shops-${i}`, { size: "town" })))).toEqual([4, 4, 4, 4]);
+  });
+
   it("has a house, a field, another road or something to see at the end of every lane", () => {
     const seen = new Set(["woodpile", "log", "haystack", "beehives", "sheepfold", "shrine", "stone-circle", "watchtower", "standing-stone", "crane"]), bare: string[] = []; let ends = 0;
     for (const { town } of towns) {

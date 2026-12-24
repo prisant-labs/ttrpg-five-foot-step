@@ -72,13 +72,13 @@ function grow(seed: string, c: TownChoices): TownDocument {
     else if (w.role === 'mill') call(id, 'Mill Lane'); else if (w.role === 'mine') call(id, 'Pit Lane'); else if (w.role === 'quay') call(id, 'Wharf Street'); else if (w.role === 'green') call(id, 'Green Lane')
     else if (w.role === 'farm') call(id, namer.farmLane()); else if (w.role === 'street' && (n % 3 !== 0 || c.size !== 'town')) call(id, namer.street())
   }
-  // the places that everyone knows are named first. A shop, a tavern or a farm is named only where its name does not lie across another
+  // the places that everyone knows are named first, then the taverns, the smithy and up to four shops. The map leaves out a name that has no room until somebody looks closer. A farm is named only where its name does not lie across another
   const hill = namer.hill(), per = size[0] / 1000, boxes: [number, number, number, number][] = []; let farms = 0, stores = 0, shops = 0; const first = (o: Built) => late.has(o) ? 1 : 0
   const claim = (text: string, x: number, y: number, must = false) => { const w = (text.length * 5.2 + 12) * per, h = 17 * per, b: [number, number, number, number] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (!must && boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true }
   for (const f of town.fields) { const n = names.find((z) => z.of === f.id); if (n && (f.shape.type === 'poly' || f.shape.type === 'free')) claim(n.text, ...polyCentroid(f.shape.points), true) }
   const RANK: Partial<Record<Purpose, number>> = { temple: 0, hall: 0, inn: 0, mill: 0, tower: 0, tavern: 1, smithy: 2, farmhouse: 3, warehouse: 4, shop: 5 }
   for (const o of plots.built.filter((z) => RANK[z.purpose] !== undefined).sort((x, y) => first(x) - first(y) || RANK[x.purpose]! - RANK[y.purpose]!)) {
-    const { id, x, y } = o.b, known = RANK[o.purpose] === 0 || o === plots.hayloft || (o.purpose === 'tavern' && c.size === 'hamlet'), tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
+    const { id, x, y } = o.b, known = RANK[o.purpose] !== 3 || o === plots.hayloft, tell = (text: string) => { const free = claim(text, x, y, known); if (free) call(id, text); return free }
     if (o.purpose === 'inn' || o.purpose === 'tavern') tell(namer.inn()); else if (o.purpose === 'temple') tell(namer.temple()); else if (o.purpose === 'hall') tell(c.size === 'town' ? 'Guild Hall' : 'Reeve\'s Hall')
     else if (o.purpose === 'smithy') tell(namer.smithy()); else if (o.purpose === 'mill') tell(namer.mill()); else if (o.purpose === 'tower') tell(`${hill} Tower`)
     else if (o.purpose === 'shop') { if (shops < 4 && tell(namer.shop())) shops++ } else if (o.purpose === 'farmhouse') { if ((farms < 4 || o === plots.hayloft) && tell(namer.farm() + (o === plots.hayloft ? ' & Hayloft' : ''))) farms++ }

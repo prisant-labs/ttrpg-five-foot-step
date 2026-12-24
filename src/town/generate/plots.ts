@@ -7,7 +7,7 @@ import type { Stream } from '../core/geometry'
 import type { RoadNet } from '../core/roads'
 import type { Building, BuildingKind, DoorSide, Point, Roof } from '../core/types'
 import type { Land } from './land'
-import { BUILT, FIELD, KEPT, OPEN, ROAD, WALL } from './ground'
+import { ANY, BUILT, FIELD, KEPT, OPEN, ROAD, WALL } from './ground'
 import type { Ground } from './ground'
 import type { Streets, Way } from './streets'
 import type { TownChoices } from './options'
@@ -23,6 +23,8 @@ export interface Plots {
   farms: Farm[]
   /** The farmhouse of a hamlet without an inn where a party can sleep in the hay. */
   hayloft: Built | null
+  /** The graveyard beside the temple. Nothing is given when there was no room for one. */
+  graves: { x: number; y: number; length: number; depth: number; angle: number; /** It lies beside the temple and not behind it. */ side: boolean } | null
   /** The share of the homes that the wall holds, from 0 to 1. The farmhouses outside count as well. */
   held: number
   /** One farm more, for much farmland, on the roads as they are now. Nothing that stands already moves for it. */
@@ -57,6 +59,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
 
   const spaces = [streets.middle, streets.quay].filter((o) => o !== null).map((o) => ({ ring: o.ring, box: boundsOf(o.ring) }))
   if (streets.mine) { const [x, y] = streets.mine.at, ring = Array.from({ length: 16 }, (_, i): Point => [x + cos(i / 8 * Math.PI) * 52, y + sin(i / 8 * Math.PI) * 52]); spaces.push({ ring, box: boundsOf(ring) }) }
+  let graves: Plots['graves'] = null
   /** The ground just outside a building's door. */
   const step = (b: Building): Point => { const a = rad(b.angle + DOOR[b.door]), d = (b.door === 'e' || b.door === 'w' ? b.length : b.depth) / 2 + 4; return [b.x + cos(a) * d, b.y + sin(a) * d] }
   /** Can a building stand here? Dry, on the map, off every road, square and wall, and `gap` feet from its neighbours. */
@@ -71,7 +74,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false; for (const s of spaces) if (x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3] && (inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 1)) return false }
     // the sharp corner of a square can reach in between those spots
     for (const { ring: open, box } of spaces) if (b.x > box[0] - r && b.x < box[2] + r && b.y > box[1] - r && b.y < box[3] + r && open.some((p) => inRect(b, ...p, 1))) return false
-    return !ground.hits(ring, taken)
+    return !(graves && rectsOverlap(b, graves, 1)) && !ground.hits(ring, taken)
   }
   const put = (b: Building, purpose: Purpose, back: Point, out: number) => { const o = { b, purpose, back, out }; built.push(o); ground.markArea(corners(b, 2.5), BUILT); return o }
   /** A building of a size on a front, `s` steps along it. `gable`: its narrow end faces the road. */
@@ -86,11 +89,11 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   }
   const outOf = (x: number, y: number) => hypot(x - C[0], y - C[1]) / radius
   /** Tries the best places first for a building with a purpose: `want` gives a place its cost, or nothing when it will not do. */
-  const settle = (purpose: Purpose, kind: BuildingKind, long: number, deep: number, look: { roof: Roof; storeys: number; gable?: boolean }, set: number, want: (x: number, y: number, f: Front) => number | null, gap = 2): Built | null => {
+  const settle = (purpose: Purpose, kind: BuildingKind, long: number, deep: number, look: { roof: Roof; storeys: number; gable?: boolean }, set: number, want: (x: number, y: number, f: Front) => number | null, gap = 2, also: (b: Building, back: Point) => boolean = () => true): Built | null => {
     const list: { f: Front; i: number; v: number }[] = []
     for (const f of fronts) for (let i = 2; i < f.pts.length - 2; i += 2) { const v = want(f.pts[i][0] + f.nx[i] * (set + deep / 2), f.pts[i][1] + f.ny[i] * (set + deep / 2), f); if (v !== null) list.push({ f, i, v: v + q() * 6 }) }
     list.sort((x, y) => x.v - y.v)
-    for (const { f, i } of list) { const o = onFront(f, i, kind, long, deep, set, look); if (o && fits(o.b, gap)) { o.b.id = id(); return put(o.b, purpose, o.back, outOf(o.b.x, o.b.y)) } }
+    for (const { f, i } of list) { const o = onFront(f, i, kind, long, deep, set, look); if (o && fits(o.b, gap) && also(o.b, o.back)) { o.b.id = id(); return put(o.b, purpose, o.back, outOf(o.b.x, o.b.y)) } }
     return null
   }
   const from = (p: Point, x: number, y: number) => hypot(x - p[0], y - p[1])
@@ -102,12 +105,24 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   const onMain = (f: Front) => f.way?.role === 'main', paved = !!streets.middle?.paved, atHeart = (f: Front, x: number, y: number) => paved ? (f.square ? 0 : 60) + from(heart, x, y) * .5 : from(heart, x, y)
   if (c.size === 'town' || (c.size === 'village' && q() < .6)) settle('hall', 'hall', pick(44, 48, 58), pick(26, 28, 32), { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 2 }, 5, (x, y, f) => inside(x, y) ? atHeart(f, x, y) : null, 5)
   if (streets.quay) { const mid = streets.quay.out[streets.quay.out.length >> 1]; for (let i = 0, n = pick(1, 2, 4); i < n; i++) settle('warehouse', 'granary', q.int(28, 36), q.int(20, 24), { roof: roofFor(0), storeys: 2, gable: q() < .5 }, 3, (x, y, f) => f.quay && from(mid, x, y) < 130 ? from(mid, x, y) : null, 3); settle('boathouse', 'shed', 24, 15, { roof: 'shingle', storeys: 1 }, 3, (x, y) => from(mid, x, y) < 190 ? Math.abs(from(mid, x, y) - 90) : null, 3) }
-  if (c.size !== 'hamlet') settle('temple', 'temple', pick(40, 46, 60), pick(22, 25, 30), { roof: 'slate', storeys: 3 }, 16, (x, y, f) => inside(x, y) && !onMain(f) ? Math.abs(from(heart, x, y) - radius * .42) - land.height(x, y) * 60 : null, 10)
+  // the graveyard lies behind the temple or beside it. It is set apart now, before the houses take the ground
+  const yardBy = (b: Building, back: Point): Plots['graves'] => {
+    const a: Point = [-back[1], back[0]]
+    for (const [s, d] of [[0, b.depth / 2 + 27], [b.length / 2 + 26, 4], [-b.length / 2 - 26, 4]]) for (const [l, w] of [[52, 40], [42, 34]]) {
+      const side = d < 10, r = { x: round1(b.x + a[0] * s + back[0] * d), y: round1(b.y + a[1] * s + back[1] * d), length: side ? w : l, depth: side ? l * .8 : w, angle: tidyAngle(b.angle), side }, ring = corners(r)
+      if (ring.every(([x, y]) => x > 8 && y > 8 && x < W - 8 && y < H - 8 && inside(x, y)) && !ground.hits(ring, ANY) && evenly(ring.concat([ring[0]]), 4).every(([x, y]) => roadAt(x, y) > 1.5) && !built.some((o) => rectsOverlap(r, o.b, 1)) && !rectsOverlap(r, b, .5) && !inRect(r, ...step(b), 1)) return r
+    }
+    return null
+  }
+  if (c.size !== 'hamlet') {
+    const look = { roof: 'slate' as const, storeys: 3 }, where = (x: number, y: number, f: Front) => inside(x, y) && !onMain(f) ? Math.abs(from(heart, x, y) - radius * .42) - land.height(x, y) * 60 : null, long = pick(40, 46, 60), deep = pick(22, 25, 30)
+    if (settle('temple', 'temple', long, deep, look, 16, where, 10, (b, back) => (graves = yardBy(b, back)) !== null)) ground.markArea(corners(graves!), KEPT); else settle('temple', 'temple', long, deep, look, 16, where, 10)
+  }
   // an inn stands wherever travellers come by. A hamlet round a mill or a mine may have no more than an alehouse
   if (c.size !== 'hamlet' || q() < .7 || (c.reason !== 'mill' && c.reason !== 'mine')) settle('inn', 'inn', pick(40, 46, 52), pick(24, 26, 28), { roof: roofFor(0) === 'thatch' ? 'tile' : palette[0][0], storeys: 2 }, 5, (x, y, f) => onMain(f) || f.square ? from(heart, x, y) * .7 + (f.square ? 20 : 0) : null, 4)
   for (let i = 0, n = pick(built.some((o) => o.purpose === 'inn') ? 0 : 1, 1, 2); i < n; i++) settle('tavern', 'tavern', 38, 24, { roof: roofFor(.2), storeys: 2 }, 4, (x, y, f) => (onMain(f) || f.square || f.way?.role === 'quay') ? Math.abs(from(heart, x, y) - radius * (.35 + i * .3)) : null, 3)
   settle('smithy', 'smithy', 30, 21, { roof: palette[0][0] === 'thatch' ? 'shingle' : 'slate', storeys: 1 }, 5, (x, y, f) => onMain(f) ? Math.abs(from(heart, x, y) - radius * .62) : null, 5)
-  const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 2.6, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') && from(heart, x, y) < radius * .62 ? atHeart(f, x, y) : null, 1.2)
+  const trade = c.reason === 'market' ? 2 : 0; for (let i = 0, n = pick(0, 2, 6) + (c.size === 'hamlet' ? 0 : trade); i < n; i++) settle('shop', 'shop', q.int(24, 30), q.int(19, 23), { roof: roofFor(0), storeys: 2, gable: q() < .35 }, 3, (x, y, f) => inside(x, y) && (f.square || onMain(f) || f.way?.role === 'quay') && from(heart, x, y) < radius * .62 ? atHeart(f, x, y) : null, 1.2)
   if (streets.mine) { const p = streets.mine.at; for (const [k, l, d] of [['granary', 28, 20], ['shed', 20, 13], ['smithy', 28, 20], ['shed', 17, 12]] as [BuildingKind, number, number][]) settle('minehouse', k, l, d, { roof: 'shingle', storeys: k === 'granary' ? 2 : 1 }, 6, (x, y, f) => f.way?.role === 'mine' && from(p, x, y) > 66 && from(p, x, y) < 230 ? from(p, x, y) : null, 6) }
   if (streets.hill && q() < .55) { const p = streets.hill, ruin = q() < .6, b: Building = { id: '', kind: ruin ? 'ruin' : 'tower', x: round1(p[0]), y: round1(p[1]), length: 25, depth: 25, angle: tidyAngle(q.range(-40, 40)), roof: 'none', storeys: 3, door: 's' }; for (const by of [22, 30, 38]) { const n = nearest(streets.ways.find((w) => w.role === 'hill')!.line.slice(0, 6), ...p), a = rad(n.angle + 180), o = { ...b, x: round1(p[0] + cos(a) * by), y: round1(p[1] + sin(a) * by), angle: tidyAngle(n.angle - 90) }; if (fits(o, 4)) { o.id = id(); put(o, 'tower', [cos(a), sin(a)], 2); break } } }
 
@@ -188,7 +203,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
   const barns = standing.filter((o) => o.purpose === 'barn'), hayloft = c.size !== 'hamlet' || standing.some((o) => o.purpose === 'inn') ? null : standing.filter((o) => o.purpose === 'farmhouse' && barns.some((z) => from([z.b.x, z.b.y], o.b.x, o.b.y) < 68)).sort((x, y) => x.out - y.out)[0] ?? null
   if (c.size === 'hamlet' && !hayloft) for (const o of standing) if (o.purpose === 'tavern') { o.purpose = 'inn'; o.b.kind = 'inn' }
   return {
-    built: standing, farms, hayloft, held: held(standing),
+    built: standing, farms, hayloft, graves, held: held(standing),
     another(now) {
       net = now; fronts = makeFronts(streets, net); taken |= FIELD; const had = built.length; if (!farmstead(stream(seed + '/another farm'))) return null
       const all = standing.concat(built.slice(had)); if (reached(all).length < all.length) return null

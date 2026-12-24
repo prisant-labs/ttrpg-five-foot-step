@@ -26,16 +26,9 @@ export function layYards(seed: string, c: TownChoices, land: Land, ground: Groun
   const room = (x: number, y: number, r: number, but = 0) => ground.free(x, y, r, ANY & ~but)
   const [W, H] = land.size, inMap = ([x, y]: Point) => x > 8 && y > 8 && x < W - 8 && y < H - 8, offRoad = (x: number, y: number) => streets.ways.every((o) => nearest(o.line, x, y).d > o.hw + 1.8)
 
-  const church = plots.built.find((o) => o.purpose === 'temple')
-  if (church) {
-    const { b, back } = church, a: Point = [-back[1], back[0]], at = (s: number, d: number): Point => [b.x + a[0] * s + back[0] * d, b.y + a[1] * s + back[1] * d]
-    {
-      // the graveyard, behind its own low wall
-      yard: for (const [s, d] of [[0, b.depth / 2 + 27], [b.length / 2 + 26, 4], [-b.length / 2 - 26, 4]]) for (const [l, w] of [[52, 40], [42, 34]]) {
-        const [x, y] = at(s, d), side = d < 10, r = { x: round1(x), y: round1(y), length: side ? w : l, depth: side ? l * .8 : w, angle: tidyAngle(b.angle) }, ring = ([[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]] as Point[]).map(([u, v]) => toWorld(r, u * r.length, v * r.depth)); if (!ring.every(inMap) || ground.hits(ring, ANY)) continue
-        out.fields.push({ shape: { type: 'rect', ...r }, crop: 'meadow', edge: 'wall', rows: r.angle }); const cut = side ? [[0, -9], [0, 9]] : [[-12, 0], [12, 0]]; for (const [u, v] of cut) put('graves', ...toWorld(r, u, v), r.angle, .85); ground.markArea(ring, KEPT); break yard
-      }
-    }
+  if (plots.graves && plots.built.some((o) => o.purpose === 'temple')) {
+    // the graveyard, behind its own low wall
+    const { side, ...r } = plots.graves; out.fields.push({ shape: { type: 'rect', ...r }, crop: 'meadow', edge: 'wall', rows: r.angle }); for (const [u, v] of side ? [[0, -9], [0, 9]] : [[-12, 0], [12, 0]]) put('graves', ...toWorld(r, u, v), r.angle, .85)
   }
   for (const o of plots.built) {
     const { b, back } = o, a: Point = [-back[1], back[0]], at = (s: number, d: number): Point => [b.x + a[0] * s + back[0] * d, b.y + a[1] * s + back[1] * d], near = (kind: string, tries: [number, number][], angle: number, grow = 1) => { const k = OBJECTS[kind], r = Math.max(k.length, k.depth) / 2 + grow; for (const [s, d] of tries) { const [x, y] = at(s, d); if (room(x, y, r)) return put(kind, x, y, angle) } return null }
