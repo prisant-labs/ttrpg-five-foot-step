@@ -706,7 +706,7 @@ The Share dialog offers up to three ways.
 
 ### The self-check
 
-Help has a **Run self-check** button. It runs 13 checks inside the page and lists each as PASS or FAIL. The checks cover save and reload, the sample maps, generator repeatability and migration of old saves. They also cover icons and first-person pictures for every object, creatures and the Player copy. The rest cover prebuilts, settings, share links, and undo and redo.
+Help has a **Run self-check** button. It runs 14 checks inside the page and lists each as PASS or FAIL. The checks cover save and reload, the sample maps, generator repeatability and migration of old saves. They also cover icons and first-person pictures for every object, creatures and the Player copy. The rest cover prebuilts, settings, share links, and undo and redo.
 
 ## 14. Preferences and what the browser remembers
 

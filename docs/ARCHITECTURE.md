@@ -572,7 +572,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 - **Earlier maps** are kept in IndexedDB, one record for each map. See [Earlier maps](#earlier-maps).
 - **Preferences** go through one small `store` helper that prefixes keys with `gridwalk.` and stores JSON. Every storage call is wrapped, so a browser that blocks storage still works.
 - **A hosted viewer.** The code checks for `window.claude` and `window.claude.hot`. When present, they provide downloads and carry the working map across a republish.
-- **The self-check** runs 13 checks inside the page against the real tables and renderers.
+- **The self-check** runs 14 checks inside the page against the real tables and renderers.
 
 [FEATURES.md](FEATURES.md) section 14 lists every storage key.
 

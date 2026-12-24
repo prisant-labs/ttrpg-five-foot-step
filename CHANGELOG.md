@@ -117,7 +117,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check still does not draw ordinary objects (`src/editor/render2d.ts`, `e2e/editor-drawing-guard.cjs`, #347).
+- An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check now draws every object and names one that throws, so it has 14 rows (`src/editor/render2d.ts`, `selfCheck()` in `src/editor/io.ts`, `e2e/editor-drawing-guard.cjs`, #347).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
 - In Bird's-eye, `buildLevel` and its helpers mark the geometries and materials that they make for one level with `levelOwn()`, and `releaseLevels()` lets go of those alone (`src/birdseye/release.ts`). A new geometry or material made for each level needs the mark, or it stays in graphics memory; a shared one must not have it. The player photo uses the same function (#184).
 - The light map of a level keeps its pixel array and no canvas. `lightGrid()` and `castLight()` are in `src/birdseye/light.ts`, and a level with more than 4,000 light sources is painted 4,000 a frame by `stepBakes()`. The photo finishes the light first (#184).

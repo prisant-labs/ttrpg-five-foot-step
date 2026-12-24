@@ -257,6 +257,27 @@ function helpers() {
       report(name, r.inside > 0 && r.outside === 0 && count('placeholder failed: table') === 1, { ...r, logs: count('placeholder failed: table') });
     });
 
+    add('10. a drawing that throws with 150 saves open, straight on the map', async (name) => {
+      const page = await fresh();
+      const r = await page.evaluate(() => {
+        const map = T.map(), boxes = T.boxes(map.levels[0]), good = T.picture(map, 'tactical'), a = T.data(good); // the second table is turned 45 degrees, so it is not painted into a copy first
+        Gridwalk.Render2D.ICONS.table = (c) => { for (let i = 0; i < 150; i++) { c.save(); c.translate(0.01, 0); } c.beginPath(); c.rect(0, 0, 0.01, 0.01); c.clip(); throw new Error('planted'); };
+        Gridwalk.Render2D.kit.cache.clear(); const bad = T.picture(map, 'tactical'); T.mend('table');
+        return T.diff(a, T.data(bad), bad.width, boxes, T.PX, 0, 0);
+      });
+      report(name, r.inside > 0 && r.outside === 0, r);
+    });
+
+    add('11. the self-check in Help names an object whose drawing throws', async (name) => {
+      const page = await fresh();
+      const r = await page.evaluate(() => {
+        const failed = () => Gridwalk.IO.selfCheck().filter((x) => !x.ok).map((x) => x.name + ': ' + x.detail);
+        const healthy = failed(); T.breakIcon('statue'); const broken = failed(); T.mend('statue'); Gridwalk.Render2D.kit.cache.clear();
+        return { healthy, broken };
+      });
+      report(name, !r.healthy.length && r.broken.length === 1 && /^Every object draws: .*statue: planted/.test(r.broken[0]), r);
+    });
+
     const only = process.env.GUARD_ONLY ? new RegExp(process.env.GUARD_ONLY) : null;
     for (const c of checks) {
       if (only && !only.test(c.name)) continue;
