@@ -134,7 +134,7 @@ The fuzzer was checked against two deliberate bugs in the decoder, and caught bo
 
 `tests/index-html.test.ts` checks that `index.html` holds exactly one script tag, and that the editor modules run their bodies in the order Render2D, Raycaster, Editor, UI, IO, then `src/editor/main.ts`. It walks the import lines of `main.ts`, `io.ts`, `ui.ts` and `editor.ts` the way an ES module loader does. Five mutation cases move one import line and assert the exact wrong order each gives, so the walk is shown to be able to fail. It also checks that every name an editor module imports is in the export line of the module it comes from, in `src/core/` or in `src/editor/`.
 
-`tests/run-suite-shards.test.ts` needs no browser. It checks that `e2e/run-suite.cjs --list` names the whole script list in order when no shard is given, that the shards of each count together run every script exactly once with none empty, and that a bad shard is refused.
+`tests/run-suite-shards.test.ts` needs no browser. It checks that `e2e/run-suite.cjs --list` names the whole script list in order when no shard is given, that the shards of each count together run every script exactly once with none empty, and that a bad shard is refused. It also reads `.github/workflows/e2e.yml` and checks that the Chromium job runs three shards, and that its name, `E2E_SHARD` and step name say the same count.
 
 ### Map sweep
 
