@@ -37,9 +37,9 @@ interface SnakeDims { sc: number; hr: number; hx: number; nm: number; tg: number
 interface BlobDims { a: number; b: number; k: string; g: string; skip?: number }
 interface FlyerDims {
   b: number; hr: number; bw: number; bl: number; wx: number; wy: number; top: number; wc: string; hc: string; bk: string; bc: string; lk: string; pl: number; dbl: number; k: string; g: string;
-  nl: number | boolean; lion?: boolean; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
+  nl: number | boolean; lion?: boolean; skip?: number; wfn: ((P: Painter, d: FlyerDims) => void) | null; hy: number; by: number;
 }
-interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
+interface DragonDims { b: number; bl: number; bh: number; ll: number; hr: number; wt: number; k: string; g: string; wc: string; nfl: number; nsn?: number; x0: number; x1: number; by: number; hx: number; hy: number; tx: number; ty: number }
 type Shape = "humanoid" | "beast" | "snake" | "blob" | "flyer" | "dragon";
 interface ShapeDims { humanoid: HumanoidDims; beast: BeastDims; snake: SnakeDims; blob: BlobDims; flyer: FlyerDims; dragon: DragonDims }
 type FeatFn<D> = (P: Painter, d: D, front: number) => void;
@@ -48,7 +48,7 @@ type CreatureEntry = CatalogEntry & { creature: CreatureLook };
 type EdgeAt = Pick<Edge, "x" | "y" | "side">;
 // What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
 type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & Partial<Pick<MapObject, "props">>;
-interface LabelBox { id?: string; x: number; y: number; w: number; h: number }
+interface LabelBox { x: number; y: number; w: number; h: number }
 // What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
 type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
 interface Clip { x: number; y: number; w: number; h: number; pad?: number }
@@ -1001,6 +1001,8 @@ const Render2D: Render2DSelf = (() => {
      One drawing therefore serves both views. FEATS holds each shape's features; a shape calls its feature three times, with front -1 (before anything is
      drawn; it may reshape d), 0 (after the torso, before the arms and head) and 1 (after everything). -1 is truthy, so `if (!front)` means phase 0 alone. ---- */
   const hairCap = (P: Painter, d: { hr: number; hy: number }, c: string) => { const r = d.hr, y = d.hy; P.pg([-r * 0.98, y - r * 0.05, -r * 0.8, y - r * 0.8, 0, y - r * 1.1, r * 0.8, y - r * 0.8, r * 0.98, y - r * 0.05, r * 0.7, y - r * 0.42, 0, y - r * 0.52, -r * 0.7, y - r * 0.42], c, 2); }; // hair over the forehead
+  /** A body of jelly standing on the ground: t is its outline from left to right, each point an x and a height. */
+  const jelly = (P: Painter, k: string, t: number[]) => P.pg(t.map((v, i) => (i % 2 ? 63 - v : v)), k, 2);
   const FEATS: { [S in Shape]: Record<string, FeatFn<ShapeDims[S]>> } = { humanoid: {
     ears(P, d, front) { if (!front) for (const s of [-1, 1]) P.pg([s * d.hr * 0.72, d.hy - d.hr * 0.3, s * d.hr * 2.05, d.hy - d.hr * 0.72, s * d.hr * 0.78, d.hy + d.hr * 0.38], d.k, 0); },
     club(P, d, front) { const x = -d.ax; if (!front) P.pg([x - 1.4, d.ay - 5, x + 1.4, d.ay - 4, x - 3, 63.5, x - 14, 60], "#9a6b3c", 2); },
@@ -1024,7 +1026,9 @@ const Render2D: Render2DSelf = (() => {
       const x = d.ax, y = d.ay, n = Math.min(20, 62 - y);
       if (!front) { P.pg([x + 0.5, y - n, x + 4.5, y - n * 0.6, x + 6, y, x + 4.5, y + n * 0.6, x + 0.5, y + n, x + 2.6, y + n * 0.55, x + 3.6, y, x + 2.6, y - n * 0.55], "#8a5a2c", 0); P.box(x + 0.2, y - n, 0.9, n * 2, "#e6dfce", 0); }
     },
-    shield(P, d, front) { if (front === 1) { const r = 6.5 * d.u, x = d.ax - 1, y = d.ay - 5 * d.u; P.orb(x, y, r, mix(d.g, "#ffffff", 0.18)); P.orb(x, y, r * 0.38, "#c8ced6"); } },
+    shield(P, d, front) { // a knight's long shield with a pale cross, on the side away from the number badge, which covers the token's lower right
+      if (front === 1) { const x = 3 - d.ax, y = d.sy + 5, k = "#2f4a7a", w = "#ece6d2"; P.pg([x - 9, y + 1.5, x, y, x + 9, y + 1.5, x + 9, y + 13, x + 5, y + 20, x, y + 24, x - 5, y + 20, x - 9, y + 13], k, 2); P.box(x - 1.8, y + 2.5, 3.6, 18, w, 0); P.box(x - 7, y + 7, 14, 3.6, w, 0); }
+    },
     staff(P, d, front) { const x = -d.ax; if (!front) { P.box(x - 1.1, 9, 2.2, 55, "#8a5a2c", 0); P.orb(x, 6, 4, "#a8d8f0"); } },
     claws(P, d, front) { if (front === 1) for (const s of [-1, 1]) for (const o of [-0.5, 0, 0.5]) { const x = s * d.ax + o * d.aw, y = d.ay + d.aw * 0.4; P.pg([x - 0.9, y, x + 0.9, y, x, y + 4.5 * d.u], "#2a2420", 0); } },
     bones(P, d, front) {
@@ -1062,6 +1066,25 @@ const Render2D: Render2DSelf = (() => {
     bear(P, d, front) { // a short snout, round ears, a stub of a tail, a hump at the shoulder
       if (front === -1) { d.sn = 0.55; d.ear = 1; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k);
+    },
+    polar(P, d, front) { // a polar bear: a small, long head on a long raised neck, a big black nose, no hump, and wide paws with black claws
+      if (front === -1) { d.bl = 49; d.nk = 5; d.hr = 9.5; d.sn = 0.95; d.sh = 0.95; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.13, d.k); }
+      if (front === 1) {
+        const r = d.hr, y = d.hy;
+        P.orb(d.x0 + r * 0.12, y + r * 0.35, r * 0.36, "#1a1418"); P.bar(d.x0 + r * 0.3, y + r * 0.92, d.hx - r * 0.35, y + r * 0.72, 0.9, "#1a1418");
+        for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) { P.cyl(x - 4, 57.5, d.lw + 5, 6.5, d.k); if (!P.paper) for (const o of [0, 2.6, 5.2]) P.pg([x - 4.5 + o, 61, x - 2.7 + o, 61, x - 5 + o, 63.8], "#1a1418", 0); }
+      }
+    },
+    frost(P, d, front) { // a winter wolf: a spiky ruff round the neck, shards of ice down the back, two sharp ears, a fang and a brush of a tail
+      const x = d.hx, y = d.hy, r = d.hr, ice = "#7fb2d2";
+      if (front === -1) { d.sn = 1.15; d.sh = 0.75; d.hr = 10; d.tl = (P: Painter, d: BeastDims) => { const x = d.bl / 2, y = d.by; P.pg([x - 3, y + 2, x + 7, y - 2, x + 17, y + 3, x + 24, y + 13, x + 14, y + 12, x + 12, y + 16, x + 6, y + 11, x - 3, y + 10], d.k, 2); }; }
+      if (!front) {
+        for (const [a, h] of [[-9, 13], [-1, 16], [8, 12], [16, 9], [23, 6]]) P.pg([a - 4, d.by + 2, a + 4, d.by + 2, a + 4.5, d.by - h], ice, 0);
+        const q: number[] = [], cx = x + r * 0.9, cy = y + r * 0.4; for (let i = 0; i < 15; i++) { const a = -0.8 + i * 0.24, l = r * (i % 2 ? 1.35 : 2.05); q.push(cx + Math.cos(a) * l, cy + Math.sin(a) * l); }
+        P.pg(q, mix(d.g, "#6f8ea2", 0.45), 2);
+        P.pg([x + r * 0.45, y - r * 0.7, x + r * 1.2, y - r * 1.75, x + r * 1.3, y - r * 0.2], mix(d.k, "#000000", 0.2), 0);
+      }
+      if (front === 1) P.pg([d.x0 + r * 0.45, y + r * 0.72, d.x0 + r * 0.8, y + r * 0.72, d.x0 + r * 0.6, y + r * 1.25], "#f6f1e2", 0);
     },
     tusks(P, d, front) { // a pig's disc nose, two pale tusks, a bristly ridge down the back
       if (front === -1) d.sn = 0.8;
@@ -1129,19 +1152,40 @@ const Render2D: Render2DSelf = (() => {
         P.dot(x, y, r * 0.28, "#12060e");
       }
     },
-    naga(P, d, front) { // a woman's face on a broad head, with a wide crest behind it and hair over it
-      if (front === -1) { d.hr *= 1.2; d.tg = d.eye = d.sn = 0; d.wide = 1; d.hx = 0; }
-      const x = d.hx, y = d.hy, r = d.hr;
-      if (!front) P.pg([x - r * 2, y + r * 1.1, x - r * 1.5, y - r * 0.5, x - r * 0.6, y - r * 1.2, x + r * 0.6, y - r * 1.2, x + r * 1.5, y - r * 0.5, x + r * 2, y + r * 1.1], d.g, 2);
+    naga(P, d, front) { // a cobra: a wide hood with a banded throat, a wedge of a head, slit eyes, fangs and a long forked tongue
+      if (front === -1) { d.hr *= 1.1; d.tg = d.eye = d.sn = 0; d.hx = 0; }
+      const y = d.hy, r = d.hr, dk = mix(d.k, "#000000", 0.45);
+      if (!front) {
+        P.pg([0, y - r * 0.9, -r * 1.1, y - r * 0.4, -r * 1.65, y + r * 0.2, -r * 1.85, y + r * 0.9, -r * 1.55, y + r * 1.8, -r * 0.6, y + r * 2.8, r * 0.6, y + r * 2.8, r * 1.55, y + r * 1.8, r * 1.85, y + r * 0.9, r * 1.65, y + r * 0.2, r * 1.1, y - r * 0.4], d.k, 2);
+        P.pg([-r * 0.62, y + r * 0.6, r * 0.62, y + r * 0.6, r * 0.5, y + r * 2.8, -r * 0.5, y + r * 2.8], d.g, 0);
+        for (let i = 0; i < 4; i++) P.box(-r * 0.55, y + r * (1.1 + i * 0.47), r * 1.1, r * 0.13, dk, 0);
+      }
       if (front === 1) {
-        P.pg([x - r * 1.08, y - r * 0.05, x - r * 0.88, y - r * 0.8, x, y - r * 1.1, x + r * 0.88, y - r * 0.8, x + r * 1.08, y - r * 0.05, x + r * 0.7, y - r * 0.42, x, y - r * 0.52, x - r * 0.7, y - r * 0.42], d.g, 2);
-        for (const s of [-1, 1]) { P.orb(x + s * r * 0.42, y, r * 0.2, "#f6f2e8"); P.dot(x + s * r * 0.42, y + r * 0.02, r * 0.1, "#1a1418"); }
-        P.dot(x, y + r * 0.27, Math.max(0.8, r * 0.07), mix(d.k, "#000000", 0.4)); P.box(x - r * 0.3, y + r * 0.52, r * 0.6, Math.max(1, r * 0.1), "#3a1e1a");
+        P.pg([-r * 0.62, y - r * 0.85, r * 0.62, y - r * 0.85, r * 1.12, y - r * 0.1, r * 0.8, y + r * 0.62, r * 0.36, y + r * 1.1, -r * 0.36, y + r * 1.1, -r * 0.8, y + r * 0.62, -r * 1.12, y - r * 0.1], d.k, 2);
+        P.pg([-r * 0.1, y + r * 1.05, r * 0.1, y + r * 1.05, r * 0.1, y + r * 1.75, r * 0.5, y + r * 2.3, 0, y + r * 1.95, -r * 0.5, y + r * 2.3, -r * 0.1, y + r * 1.75], "#c8372d", 0);
+        for (const s of [-1, 1]) {
+          P.pg([s * r * 0.24, y + r * 0.08, s * r * 0.4, y - r * 0.32, s * r * 0.92, y - r * 0.4, s * r * 0.72, y + r * 0.05], "#f4d03a", 0); P.pg([s * r * 0.5, y - r * 0.36, s * r * 0.64, y - r * 0.38, s * r * 0.56, y + r * 0.06], "#1a1418", 0);
+          P.pg([s * r * 0.3, y + r * 0.86, s * r * 0.54, y + r * 0.78, s * r * 0.4, y + r * 1.5], "#f6f1e2", 0); P.dot(s * r * 0.18, y + r * 0.62, Math.max(0.8, r * 0.08), "#1a1418");
+        }
       }
     },
   },
   /* The blob (front on): a dome of jelly with bubbles in it. Its shape builds d (a half width, b height of the dome, skip: the feature draws the whole animal). */
   blob: {
+    arms(P, d, front) { // the ochre jelly: a mound that rears up in two thick, round-headed arms, one higher than the other
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        jelly(P, d.k, [-37, 0, -36, 10, -32, 17, -31, 28, -29, 36, -24, 41, -18, 42, -13, 39, -10, 32, -9, 25, -6, 21, -2, 22, 0, 30, 1, 44, 4, 53, 9, 57, 15, 57, 20, 53, 23, 45, 24, 32, 27, 23, 32, 17, 36, 9, 37, 0]);
+        for (const [x, y, r] of [[-22, 30, 4.4], [11, 15, 4.6], [14, 31, 3], [-25, 49, 3], [-7, 52, 4], [18, 50, 4.8]]) P.orb(x, y, r, d.g);
+      }
+    },
+    puddle(P, d, front) { // the gray ooze: a wide, low pool with one swell in it
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        jelly(P, d.k, [-39, 0, -38, 8, -33, 13, -27, 16, -22, 24, -17, 31, -10, 34, -3, 31, 2, 23, 7, 17, 12, 16, 17, 20, 22, 21, 27, 18, 32, 12, 38, 8, 39, 0]);
+        for (const [x, y, r] of [[-11, 41, 5], [-27, 54, 3], [1, 53, 4], [20, 52, 3.4]]) P.orb(x, y, r, d.g);
+      }
+    },
     cube(P, d, front) { // a tall rounded block of jelly with a skull and a bone inside (lighter tones stand for see-through, since a sprite cannot be)
       if (front === -1) d.skip = 1;
       if (front === 1) {
@@ -1171,7 +1215,7 @@ const Render2D: Render2DSelf = (() => {
   },
   /* The flyer (front on, wings raised in a V). Its shape builds d (hr head radius, top the gap above the head, bw body half width, bl body length, wx the wing reach, wy the height of the wing tips,
      wc wing colour, hc head colour, bk body colour, bc belly colour, lk leg colour, pl how far the wing's trailing edge scallops in, dbl 1 for twice the points on it (a feathered edge),
-     wfn the wings drawn instead, nl 1 for no legs). */
+     wfn the wings drawn instead, nl 1 for no legs, skip: the feature draws the whole animal). */
   flyer: {
     bat(P, d, front) { // scalloped leathery wings, big ears, two small fangs
       if (front === -1) { d.pl = 0.34; d.top = 12; }
@@ -1192,7 +1236,7 @@ const Render2D: Render2DSelf = (() => {
         for (const s of [-1, 1]) P.dot(s * r * 0.14, y + r * 0.2, Math.max(0.7, r * 0.07), "#3a2a1c");
       }
     },
-    horns(P, d, front) { // small horns, a stern brow, two fangs and a thin tail with a spade tip: the imp and the gargoyle
+    horns(P, d, front) { // small horns, a stern brow, two fangs and a thin tail with a spade tip: the gargoyle
       if (front === -1) { d.pl = 0.3; d.top = 11; }
       if (!front) { const x = d.bw * 0.3, y = d.by + d.bl - 2, ex = x + d.bw * 2.8, ey = y + 2; P.bar(x, y, x + d.bw * 1.6, y + 7, 1.8, d.k); P.bar(x + d.bw * 1.6, y + 7, ex, ey, 1.6, d.k); P.pg([ex - 1.5, ey - 3.5, ex + 4.5, ey + 0.5, ex - 0.5, ey + 3.5], d.k, 0); }
       if (front === 1) {
@@ -1204,9 +1248,49 @@ const Render2D: Render2DSelf = (() => {
         }
       }
     },
-    nose(P, d, front) { // a stirge: a small head on a round dark body, and a long pale needle
-      if (front === -1) { d.pl = 0.3; d.top = 8; d.hr = 8; d.bw = 8; d.bl = 15; }
-      if (front === 1) P.pg([-1.6, d.hy + d.hr * 0.15, 1.6, d.hy + d.hr * 0.15, 0.5, d.hy + d.hr * 3.1, -0.5, d.hy + d.hr * 3.1], "#e8c8c0", 0);
+    nose(P, d, front) { // a stirge, side on: a swollen body on thin hooked legs, two narrow blades of wing swept back, and a long pale needle
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const w = mix(d.k, "#ffffff", 0.45), v = mix(d.g, "#000000", 0.3);
+        P.pg([2, 24, -6, 8, -20, 1, -23, 6, -13, 18, -2, 28], mix(w, "#000000", 0.2), 0); P.bar(0, 25, -20, 3, 1.2, v);
+        P.pg([6, 24, 14, 8, 36, 2, 46, 7, 34, 18, 14, 29], w, 0); P.bar(9, 25, 42, 7, 1.3, v); P.bar(10, 26, 32, 16, 1, v);
+        for (const [x, u] of [[1, -7], [7, -1], [13, 6], [18, 13]]) { P.bar(x, 40, x + u * 0.8, 50, 1.6, d.g); P.bar(x + u * 0.8, 50, x + u * 0.8 - 3, 60, 1.4, d.g); }
+        P.bar(-13, 23, -26, 47, 3.2, P.ink || "#f3dfcf");
+        P.orb(9, 33, 12, d.k); P.orb(12, 36, 7, "#d8564a"); P.orb(-9, 21, 7.5, d.k); P.orb(-11.5, 19.5, 2.6, "#f4d03a"); P.dot(-12, 19.5, 1.2, "#1a1418");
+      }
+    },
+    flit(P, d, front) { // a small bat: wide scalloped wings held level, a small furry body, and ears as tall as its head
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const v = mix(d.g, "#000000", 0.4), m = mix(d.k, "#ffffff", 0.25);
+        for (const s of [-1, 1]) {
+          P.pg([4, 24, 15, 9, 30, 8, 46, 20, 40, 34, 33, 28, 26, 39, 19, 32, 12, 41, 5, 38].map((v, i) => (i % 2 ? v : v * s)), P.ink || d.g, 2); // ink wings in Parchment and Print, so the outline of a bat stands out
+          P.bar(s * 16, 11, s * 26, 37, 1.2, v);
+          P.pg([s * 1, 19, s * 5, 1.5, s * 10, 7, s * 10.5, 22], d.k, 0); P.pg([s * 3.5, 17, s * 6, 6.5, s * 8, 17], "#d89aa0", 0);
+          P.bar(s * 3, 42, s * 4, 49, 1.8, v);
+        }
+        P.cyl(-7, 26, 14, 20, d.k); P.orb(0, 24, 10.5, d.k); P.orb(0, 27, 3.6, m);
+        for (const s of [-1, 1]) { P.dot(s * 3.8, 21.5, 1.5, "#1a1418"); P.pg([s * 0.8, 29.5, s * 2.6, 29.5, s * 1.7, 33], "#f6f1e2", 0); }
+        P.dot(0, 25.4, 1.2, "#1a1418");
+      }
+    },
+    imp(P, d, front) { // a little devil on two legs: long curled horns, wide ears, a grin, small ragged wings behind and a spade tail curling up
+      if (front === -1) d.skip = 1;
+      if (front === 1) {
+        const b = P.ink || "#ece0c0", y = 21, face = P.ink ? mix(d.k, "#ffffff", 0.4) : d.k; // Parchment and Print pale every colour, so there the horns, the eyes and the grin are ink on a lighter face, and no wing crowds it
+        if (!P.ink) for (const s of [-1, 1]) { P.pg([4, 36, 13, 24, 31, 18, 27, 27, 30, 35, 22, 34, 19, 42, 13, 38, 5, 43].map((v, i) => (i % 2 ? v : v * s)), d.g, 2); P.bar(s * 13, 25, s * 29, 19, 1.4, mix(d.g, "#000000", 0.35)); }
+        P.bar(-2, 47, -13, 53, 2.4, d.k); P.bar(-13, 53, -21, 48, 2.2, d.k); P.bar(-21, 48, -20, 41, 2, d.k); P.pg([-25, 43, -20, 34, -15.5, 42, -20, 41], d.k, 0);
+        for (const s of [-1, 1]) { P.bar(s * 3, 48, s * 5, 59, 3.4, d.k); P.pg([s * 2, 59, s * 11, 63, s * 2, 63], mix(d.k, "#000000", 0.3), 0); }
+        P.cyl(-6.5, 30, 13, 20, d.k); P.cyl(-3.5, 34, 7, 13, mix(d.k, "#ffffff", 0.25));
+        for (const s of [-1, 1]) {
+          P.bar(s * 6, 34, s * 12, 41, 2.8, d.k); P.bar(s * 12, 41, s * 7, 46, 2.6, d.k);
+          P.pg([s * 7, y - 2, s * 20, y - 7, s * 8, y + 5], face, 0);
+          P.pg([s * 2, y - 8, s * 8, y - 5, s * 14, y - 11, s * 13, y - 20, s * 9, y - 13], b, 0);
+        }
+        P.orb(0, y, 10, face);
+        for (const s of [-1, 1]) P.pg([s * 1.2, y + 0.5, s * 6.5, y - 4, s * 6.5, y + 1.2], P.ink || "#f4d03a", 0);
+        P.pg([-6, y + 3.4, 6, y + 3.4, 3.4, y + 7.4, -3.4, y + 7.4], P.ink || "#f6f1e2", 0); if (!P.ink) P.box(-5, y + 4.9, 10, 0.8, "#3a1e1a", 0);
+      }
     },
     fey(P, d, front) { // a tiny winged person: two pairs of dragonfly wings, a small pale face with pointed ears and a cap of hair, in a tunic
       if (front === -1) {
@@ -1236,7 +1320,7 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) { hairCap(P, d, h); P.box(-d.hr * 0.1, d.hy + d.hr * 0.12, d.hr * 0.2, d.hr * 0.22, mix(d.k, "#000000", 0.15), 0); }
     },
   },
-  /* The dragon (profile, facing the viewer's left, wings raised behind). Its shape builds d (b build 0 to 3, bl body length, bh body height, ll leg length, hr head radius, wt the wing's top, nfl 1 for no front legs,
+  /* The dragon (profile, facing the viewer's left, wings raised behind). Its shape builds d (b build 0 to 3, bl body length, bh body height, ll leg length, hr head radius, wt the wing's top, nfl 1 for no front legs, nsn 1 for a feature that draws the snout, jaw and eye itself,
      x0 and x1 the body's ends, by its top, hx and hy the head, tx and ty the tail's tip, wc wing colour). */
   dragon: {
     horns(P, d, front) { // two swept-back horns
@@ -1254,6 +1338,37 @@ const Render2D: Render2DSelf = (() => {
       if (front === 1) {
         const c = mix(d.g, "#000000", 0.3), a = [d.hx + d.hr * 0.8, d.hy - d.hr * 0.7], m = [d.x0 + d.bh * 0.9 + 3, d.by - 1], z = [d.x1 - 3, d.by - 1];
         for (let i = 0; i < 9; i++) { const t = i / 8, [p, q, u] = t < 0.5 ? [a, m, t * 2] : [m, z, t * 2 - 1], x = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u; P.pg([x - 2.2, y + 1.5, x + 2.2, y + 1.5, x + 0.8, y - 5], c, 0); }
+      }
+    },
+    maw(P, d, front) { // the black dragon: no horns, a small flat skull and a long mouth held wide open, with teeth above and below
+      if (front === -1) { d.hr = 8; d.nsn = 1; }
+      if (front === 1) {
+        const x = d.hx, y = d.hy, r = d.hr, t = "#f6f1e2";
+        P.pg([x - r * 0.2, y + r * 0.1, x - r * 1.7, y + r * 0.2, x - r * 1.5, y + r * 1.5, x, y + r * 1.0], "#7a2430", 0);
+        P.pg([x + r * 0.4, y + r * 0.5, x - r * 0.5, y + r * 0.85, x - r * 1.8, y + r * 1.75, x - r * 1.95, y + r * 2.15, x - r * 1.4, y + r * 2.15, x - r * 0.2, y + r * 1.5, x + r * 0.6, y + r * 1.0], mix(d.k, "#ffffff", 0.1), 2);
+        P.pg([x + r * 0.2, y - r * 0.85, x - r * 0.9, y - r * 0.75, x - r * 1.75, y - r * 0.8, x - r * 2.15, y - r * 0.55, x - r * 2.2, y - r * 0.05, x - r * 1.2, y + r * 0.1, x - r * 0.1, y + r * 0.35], mix(d.k, "#ffffff", 0.1), 2);
+        for (const u of [0.75, 1.25, 1.8]) { P.pg([x - r * (u - 0.16), y + r * 0.08, x - r * (u + 0.16), y + r * 0.04, x - r * u, y + r * 0.62], t, 0); P.pg([x - r * (u - 0.25), y + r * (0.62 + u * 0.55), x - r * (u + 0.05), y + r * (0.72 + u * 0.55), x - r * (u - 0.02), y + r * (0.12 + u * 0.55)], t, 0); }
+        P.dot(x - r * 0.35, y - r * 0.35, r * 0.24, "#f4d03a"); P.dot(x - r * 0.4, y - r * 0.35, r * 0.12, "#1a1418"); P.dot(x - r * 1.95, y - r * 0.5, r * 0.11, "#1a1418");
+      }
+    },
+    sail(P, d, front) { // the green dragon: no horns, and a tall sail on ribs that runs from the brow down the neck to the back
+      if (!front) {
+        const x = d.hx, y = d.hy, r = d.hr, ex = d.x0 + d.bh * 0.95, T = [[x + r * 0.1, y - r * 1.4], [x + r * 1.15, y - r * 1.55], [x + r * 2.1, y - r * 1.15], [x + r * 2.8, y - r * 0.15]], B = [[x + r * 0.1, y - r * 0.5], [x + r * 0.7, y], [x + r * 1.3, y + r * 0.6], [x + r * 2, y + r * 1.2]], q: number[] = [];
+        T.forEach((p, i) => { if (i) { const o = T[i - 1]; q.push((o[0] + p[0]) / 2 - r * 0.12, (o[1] + p[1]) / 2 + r * 0.4); } q.push(p[0], p[1]); });
+        P.pg([B[0][0] - r * 0.5, B[0][1], ...q, ex, d.by + 2, B[2][0], B[2][1] + r * 0.4], d.g, 2);
+        T.forEach((p, i) => P.bar(B[i][0], B[i][1], p[0], p[1], 1.4, mix(d.k, "#000000", 0.25)));
+      }
+    },
+    antlers(P, d, front) { // the gold dragon: branched antlers, and long whiskers and a beard under the jaw
+      const x = d.hx, y = d.hy, r = d.hr, a = "#efe4c8", b = "#b9a67e";
+      if (front === 1) {
+        for (const [o, c] of [[r * 0.45, b], [0, a]] as [number, string][]) {
+          const px = x + r * 0.15 + o, py = y - r * 0.75;
+          P.bar(px, py, px + r * 0.75, py - r * 0.42, 2.4, c); P.bar(px + r * 0.75, py - r * 0.42, px + r * 2.1, py - r * 0.6, 2.1, c);
+          P.bar(px + r * 0.6, py - r * 0.35, px + r * 0.35, py - r * 0.8, 1.8, c); P.bar(px + r * 1.3, py - r * 0.5, px + r * 1.75, py + r * 0.1, 1.8, c);
+        }
+        P.pg([x - r * 0.75, y + r * 0.95, x + r * 0.1, y + r * 0.95, x - r * 0.05, y + r * 1.7, x - r * 0.3, y + r * 1.5, x - r * 0.5, y + r * 2.3, x - r * 0.65, y + r * 1.6], d.g, 2);
+        P.bar(x - r * 1.6, y + r * 0.35, x - r * 1.75, y + r * 1.3, 1.3, a); P.bar(x - r * 1.75, y + r * 1.3, x - r * 1.35, y + r * 2.2, 1.2, a);
       }
     },
     stinger(P, d, front) { // the front legs are its wings; the tail ends in a barb
@@ -1341,6 +1456,7 @@ const Render2D: Render2DSelf = (() => {
       const b = clamp("TSMLHG".indexOf(cr.size) - 1, 0, 2), [hr, bw, bl, wx] = [[10, 7, 14, 46], [8, 8, 20, 46], [8, 11, 24, 48]][b], k = cr.skin, g = cr.garb;
       const f = FEATS.flyer[cr.feat] || (() => {}), d = { b, hr, bw, bl, wx, wy: 3, top: 6, wc: g, hc: k, bk: k, bc: mix(k, "#ffffff", 0.22), lk: mix(k, "#000000", 0.4), pl: 0, dbl: 0, nl: 0, wfn: null, k, g } as FlyerDims;
       f(P, d, -1);
+      if (d.skip) return f(P, d, 1);
       const hy = (d.hy = d.top + d.hr), by = (d.by = hy + d.hr * 0.55), W = [d.wx * 0.52, d.wy + 8];
       if (d.wfn) d.wfn(P, d);
       else {
@@ -1384,11 +1500,13 @@ const Render2D: Render2DSelf = (() => {
       f(P, d, 0);
       wing(0, d.wc, k);
       P.pg([hx + hr * 0.3, hy - hr * 0.7, hx + hr * 0.9 + (x0 - hx) * 0.45, hy + (by - hy) * 0.45 - hr * 0.55, x0 + bh * 0.9, by + 1, x0 + bh * 0.3, by + bh * 0.5, hx + (x0 - hx) * 0.3, hy + (by - hy) * 0.5 + hr * 0.4, hx - hr * 0.1, hy + hr * 0.95], k, 2);
-      P.pg([hx - hr * 1.5, hy + hr * 0.45, hx + hr * 0.2, hy + hr * 0.7, hx + hr * 0.5, hy + hr * 1.0, hx - hr * 0.6, hy + hr * 1.0], mix(k, "#000000", 0.18), 2);
+      if (!d.nsn) P.pg([hx - hr * 1.5, hy + hr * 0.45, hx + hr * 0.2, hy + hr * 0.7, hx + hr * 0.5, hy + hr * 1.0, hx - hr * 0.6, hy + hr * 1.0], mix(k, "#000000", 0.18), 2);
       P.orb(hx, hy, hr, k);
-      P.pg([hx, hy - hr * 0.5, hx - hr * 1.9, hy + hr * 0.1, hx - hr * 1.85, hy + hr * 0.5, hx, hy + hr * 0.85], mix(k, "#000000", 0.06), 2);
-      P.pg([hx - hr * 1.4, hy + hr * 0.5, hx - hr * 1.15, hy + hr * 0.5, hx - hr * 1.3, hy + hr * 0.85], "#f6f1e2", 0);
-      P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
+      if (!d.nsn) {
+        P.pg([hx, hy - hr * 0.5, hx - hr * 1.9, hy + hr * 0.1, hx - hr * 1.85, hy + hr * 0.5, hx, hy + hr * 0.85], mix(k, "#000000", 0.06), 2);
+        P.pg([hx - hr * 1.4, hy + hr * 0.5, hx - hr * 1.15, hy + hr * 0.5, hx - hr * 1.3, hy + hr * 0.85], "#f6f1e2", 0);
+        P.dot(hx - hr * 0.3, hy - hr * 0.1, Math.max(1, hr * 0.2), "#f4d03a"); P.dot(hx - hr * 0.35, hy - hr * 0.1, Math.max(0.6, hr * 0.1), "#1a1418"); P.dot(hx - hr * 1.75, hy + hr * 0.12, Math.max(0.8, hr * 0.1), "#1a1418");
+      }
       f(P, d, 1);
     },
   } satisfies Record<string, (P: Painter, cr: CreatureLook) => void> as unknown as Record<string, CreatureFigure>;
@@ -1399,6 +1517,9 @@ const Render2D: Render2DSelf = (() => {
   FIGS.blob.crop = [1.65, 0, 37];
   FIGS.flyer.crop = [2.3, 0, 28];
   FIGS.dragon.crop = [1.85, -17, 24];
+  // Three Tiny flyers show another part than their shape does, because a Tiny token is only about 20 px wide at 40 px a square: the stirge and the bat whole, the imp's face close up. Their ink is thinner too, or it would fill the picture.
+  // The gray ooze's pool is raised to the middle of the disc, clear of the number badge.
+  const FEAT_CROP: Record<string, [number, number, number]> = { nose: [1.8, 3, 27], flit: [1.65, 0, 25], imp: [3, 0, 19], puddle: [1.7, 0, 50] };
   // A token's ring colour by side, with a line pattern that says it again in Parchment and in a grey print: foe solid, ally doubled, neutral dashed.
   const SIDES = { foe: "#c8372d", ally: "#2f7fd0", neutral: "#d9a521" };
   // Print draws the token's outline, side ring and badge in near black and darker colours, so they read on paper: foe a solid dark red, ally a mid blue with a white line down it, neutral light amber dashes on black.
@@ -1411,6 +1532,7 @@ const Render2D: Render2DSelf = (() => {
   function mapPainter(c: Ctx, s: number, cx: number, cy: number): Painter {
     const X = (x: number) => (x - cx) * s, Y = (y: number) => (y - cy) * s;
     return {
+      ink: PRINT || SKETCH ? INK : undefined,
       box: (x, y, bw, bh, m, f) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], 0.01, f),
       cyl: (x, y, bw, bh, m) => kBlock(c, X(x), Y(y), bw * s, bh * s, [0, m], Math.min(bw, bh) * s / 2, 2),
       orb: (x, y, r, m) => kDisc(c, X(x), Y(y), r * s, [0, m]),
@@ -1421,9 +1543,9 @@ const Render2D: Render2DSelf = (() => {
   }
   /** A creature's figure, clipped to its disc and centred in a w x h box, drawn unguarded. Tests and the in-app self-check call it to find a row that throws. */
   function figure(c: Ctx, cr: CreatureLook, w: number, h: number) {
-    const R = creatureR(cr, w, h), fig = FIGS[cr.shape], [k, cx, cy] = fig.crop;
+    const R = creatureR(cr, w, h), fig = FIGS[cr.shape], own = FEAT_CROP[cr.feat], [k, cx, cy] = own || fig.crop;
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
-    try { thin(c, 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
+    try { thin(c, own && cr.size === "T" ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
   let figFails = 0; const figLogged = new Set<string>();
   /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
@@ -2328,28 +2450,41 @@ const Render2D: Render2DSelf = (() => {
       c.lineWidth = 1.5 * dpr; c.strokeStyle = sig; c.stroke();
       c.fillStyle = sk ? pal.ink : "#fff8e6"; c.fillText(text, bx + tw / 2, by + th / 2 + dpr * 0.5);
     }
-    // labels: try below, above, right, left; take the first spot that covers no other label or object
+    // labels: try the spots in the order of cands and take the first with nothing in it. When none is free, take the one that harms least: a name must not lie on another creature, because it would then name the wrong one.
     if (z >= 16 * dpr) {
-      const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, placed = [];
+      const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, th = fs + pad * 1.4, g = 2 * dpr, placed: LabelBox[] = [];
       c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
-      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o); return { id: o.id, x: ox + o.x * z, y: oy + o.y * z, w: ew * z, h: eh * z }; });
-      const hits = (b: LabelBox, list: LabelBox[], skip?: string) => { let n = 0; for (const q of list) if (q.id !== skip && b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) n++; return n; };
-      const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: ox - bx, y0: oy - by, x1: ox + level.width * z + bx, y1: oy + level.height * z + by } : null;
-      const labelled = level.objects.filter((o) => o.props && o.props.label).sort((a, b) => a.y - b.y || a.x - b.x);
-      const file = scene.wholeTokens ? { x0: 0, y0: 0, x1: W, y1: H } : null; // a picture file: a label on an outer square stays inside it
-      for (const o of labelled) {
-        const inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
-        const me = boxes.find((b) => b.id === o.id)!, tw = c.measureText(o.props.label).width + pad * 2, th = fs + pad * 1.4, g = 2 * dpr;
-        if (!scene.whole && (me.x + me.w < 0 || me.y + me.h < 0 || me.x > W || me.y > H)) continue;
-        const cands = [{ x: me.x + me.w / 2 - tw / 2, y: me.y + me.h + g }, { x: me.x + me.w / 2 - tw / 2, y: me.y - th - g }, { x: me.x + me.w + g, y: me.y + me.h / 2 - th / 2 }, { x: me.x - tw - g, y: me.y + me.h / 2 - th / 2 }];
-        if (within) for (const cd of cands.slice(0, 2)) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); // above or below, a label slides along the edge
-        if (within) for (const cd of cands.slice(2)) cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th));
-        const cut = (b: LabelBox) => !!within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1);
+      // Every label is placed, also one off the screen, and in pixels from the level's corner. So a label keeps its place while the map is panned.
+      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature) }; });
+      const meet = (b: LabelBox, q: LabelBox) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y;
+      const air = sk || PRINT ? fs * 0.3 : 0; // Parchment and Print draw a label with no box behind it, so two labels side by side need a clear space between them
+      const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: -bx, y0: -by, x1: level.width * z + bx, y1: level.height * z + by } : null;
+      const labelled = boxes.filter((q) => q.o.props && q.o.props.label).sort((a, b) => a.o.y - b.o.y || a.o.x - b.o.x);
+      const file = scene.wholeTokens ? { x0: -ox, y0: -oy, x1: W - ox, y1: H - oy } : null; // a picture file: a label on an outer square stays inside it
+      for (const me of labelled) {
+        const o = me.o, inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
+        const tw = c.measureText(o.props.label).width + pad * 2, mx = me.x + me.w / 2 - tw / 2, my = me.y + me.h / 2 - th / 2, up = me.y - th - g, dn = me.y + me.h + g;
+        // below, above, one line further below and above, right, left, and last on the creature or object itself
+        const cands = [{ x: mx, y: dn }, { x: mx, y: up }, { x: mx, y: dn + th + g }, { x: mx, y: up - th - g }, { x: me.x + me.w + g, y: my }, { x: me.x - tw - g, y: my }, { x: mx, y: me.y + me.h - th }, { x: mx, y: me.y }];
+        if (within) for (const cd of cands) if (cd.x === mx) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); else cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th)); // a label slides along the edge
+        const reach = { x: me.x - tw - g - air, y: me.y - 2 * (th + g), w: me.w + 2 * (tw + g + air), h: me.h + 4 * (th + g) }, things = boxes.filter((q) => q !== me && meet(reach, q)), names = placed.filter((q) => meet(reach, q));
         let best: LabelBox = null!, bestScore = 1e9;
-        for (const cd of cands) { const b = { x: cd.x, y: cd.y, w: tw, h: th }, score = hits(b, placed) * 10 + hits(b, boxes, o.id) + (cut(b) ? (inFile ? 1000 : 5) : 0); if (score < bestScore) { best = b; bestScore = score; } if (!score) break; }
-        if (inFile) best = { x: clamp(best.x, 0, Math.max(0, W - tw)), y: clamp(best.y, 0, Math.max(0, H - th)), w: tw, h: th }; // for a level so small that no spot fits
+        cands.forEach((cd, i) => {
+          if (!bestScore) return;
+          const b = { x: cd.x, y: cd.y, w: tw, h: th }, wide = { x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, px = b.x + tw / 2, py = b.y + th / 2;
+          const far = i === 2 || i === 3, span = far ? { x: b.x, y: i === 2 ? dn : b.y, w: tw, h: th * 2 + g } : b; // a line further away, nothing may stand between the name and its creature
+          let score = i > 5 ? 3 : 0; // on the creature itself the name hides part of it
+          for (const q of names) if (meet(wide, q)) score += 10;
+          for (const q of things) if (meet(span, q)) score += !q.cr ? (far ? 10 : 1) : px > q.x && px < q.x + q.w && (far || (py > q.y && py < q.y + q.h)) ? 100 : 10;
+          if (within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1)) score += 1000;
+          else if (far && file && (b.y < file.y0 || b.y + b.h > file.y1)) score += 1000; // a picture file ends there, also for a creature one square in
+          if (score < bestScore) { best = b; bestScore = score; }
+        });
+        if (inFile) best = { x: clamp(best.x, inFile.x0, Math.max(inFile.x0, inFile.x1 - tw)), y: clamp(best.y, inFile.y0, Math.max(inFile.y0, inFile.y1 - th)), w: tw, h: th }; // for a level so small that no spot fits
         placed.push(best);
+        if (!scene.whole && (ox + me.x + me.w < 0 || oy + me.y + me.h < 0 || ox + me.x > W || oy + me.y > H)) continue;
+        best = { ...best, x: ox + best.x, y: oy + best.y };
         if (PRINT) { c.lineWidth = 4 * dpr; c.lineJoin = "round"; c.strokeStyle = "#ffffff"; c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2 + dpr * 0.5); c.fillStyle = "#0a0a0a"; }
         else if (sk) { c.lineWidth = 3 * dpr; c.lineJoin = "round"; c.strokeStyle = rgba(pal.paper, 0.85); c.strokeText(o.props.label, best.x + tw / 2, best.y + th / 2); c.fillStyle = pal.ink; }
         else { c.fillStyle = "rgba(10,13,16,.78)"; roundPath(c, best.x, best.y, tw, th, 4 * dpr); c.fill(); c.fillStyle = "#fff8e6"; }
