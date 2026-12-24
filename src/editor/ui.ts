@@ -1981,6 +1981,9 @@ const UI: UISelf = (() => {
   /* ---------------- keyboard ---------------- */
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   let tvKeys: TvKeys | null = null; // TV mode takes every key while it is open, in every view, so no shortcut can change the map under it
+  /** The keys below that change the map, the selection, or how the map is shown. Bird's-eye covers the map and shows it as it was at the last Refresh, so there they
+      do nothing. The buttons in the top bar and in the panel still work. */
+  const MAP_KEYS = new Set(["r", "Delete", "Backspace", "0", "+", "=", "-", "_", "g", "h", "[", "]", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   /** Ctrl+S and Ctrl+O work on the map, in Walk, and while a field has the keyboard. In the start window Ctrl+O is its Load a file button. Otherwise an open
       window holds both back, so that the browser does not answer them. True when the key was one of them. */
   function fileKey(ev: KeyboardEvent): boolean {
@@ -2017,7 +2020,7 @@ const UI: UISelf = (() => {
     if (view3d && (lk === "l" || lk === "o" || lk === "p")) { if (!ev.repeat && !ev.altKey && !ev.shiftKey) send3d({ type: "gridwalk:key", key: lk }); ev.preventDefault(); return; } // the 3D light pools, soft shadows and particles: the page reads these keys itself, but after Refresh or the level list the keyboard is on the editor, so pass them on. Alt and Shift with one do nothing
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
-    if (view3d && !["Escape", "Tab", "?", " "].includes(lk)) return; // Bird's-eye covers the map and shows it as it was at the last Refresh, so no key may change the map, the selection or the map's view behind it. Its buttons and the panel's still do
+    if (view3d && MAP_KEYS.has(lk)) { ev.preventDefault(); return; } // held back from the browser too: in WebKit on Windows, Backspace would leave the page
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
