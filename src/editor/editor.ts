@@ -38,10 +38,11 @@ interface EditorSelf extends EditorApi {
    here and are never written into the map.
    ====================================================================== */
 const Bus: BusApi = (() => {
-  const subs: Record<string, ((data?: unknown) => void)[]> = {};
+  const subs: Record<string, ((data?: unknown) => void)[]> = {}; let quiet = false;
   return {
     on(evt: BusEvent, fn: (data?: unknown) => void) { (subs[evt] = subs[evt] || []).push(fn); },
-    emit(evt: BusEvent, data?: unknown) { (subs[evt] || []).forEach((fn) => fn(data)); },
+    emit(evt: BusEvent, data?: unknown) { if (!quiet) (subs[evt] || []).forEach((fn) => fn(data)); },
+    hush(fn) { quiet = true; try { return fn(); } finally { quiet = false; } },
   };
 })();
 

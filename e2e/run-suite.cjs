@@ -76,6 +76,7 @@ const SCRIPTS = [
   'editor-print.cjs',
   'editor-small-repairs.cjs',
   'editor-home.cjs',
+  'editor-keep-edits.cjs',
   'editor-table-safety.cjs',
   // ---- end lane C
 ];
