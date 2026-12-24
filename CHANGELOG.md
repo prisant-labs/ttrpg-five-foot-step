@@ -114,6 +114,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you open one map after another in the Bird's-eye tab, the page lets go of the map before. Until now it kept a part of each one in the graphics memory until you closed the tab (#184).
 - Bird's-eye opens a very large level with thousands of light sources, such as fields of lava, sooner. On a level with more than 4,000 light sources the page shows first, and the glow on the floor follows. Without a graphics card, the glow came about half a second to a second later on test levels with 8,000 and 10,000 light sources, and about 4 seconds later with 40,000. We measured this on one computer (#184).
 - If you edited a map file by hand and marked an archway as closed, torchlight in Bird's-eye now shines through it, as you can walk through it (#184).
+- Pressing Ctrl+Z with the mouse button still down, in the middle of a brush stroke or while you carry an object, now only calls off that stroke or that move. Before, it also undid the step you had finished before it, and Redo could not bring the stroke back. Ctrl+Y at such a moment also only calls the drag off.
 
 ### For developers
 

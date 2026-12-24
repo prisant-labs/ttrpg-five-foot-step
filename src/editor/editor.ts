@@ -650,7 +650,9 @@ const Editor: EditorSelf = (() => {
   function undo() { stepHistory("undo"); }
   function redo() { stepHistory("redo"); }
   function stepHistory(dir: "undo" | "redo") {
-    cancelDrag(); clearJustPlaced(); historyStep = dir;
+    const drag = cancelDrag(); clearJustPlaced();
+    if (drag && drag.back) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
+    historyStep = dir;
     try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) syncAfterHistory(dir, was, at); } finally { historyStep = null; }
   }
   /** Show the level that the step belongs to (History.leadsTo). While walking, the walker stays on its level instead (syncWalk). */
@@ -672,15 +674,17 @@ const Editor: EditorSelf = (() => {
     // A whole layout that was replaced can bring a level of the same name to the same place: the DM is still where they were.
     if (state.levelIndex !== at || L.name !== was.name || levelById(was.id)) UI.toast((dir === "undo" ? "Undo" : "Redo") + " took you to " + L.name + ".");
   }
+  /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
     if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) { back = true; dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
     state.drag = null; updateCursor();
+    const n = applied;
     edit(() => { if (History.inTransaction()) History.cancel(state.map); });
     if (back) changed();
-    return true;
+    return { back: back || applied !== n };
   }
   /** Esc: cancel a drag first, then clear a measurement, then clear the selection. Returns true if it did something. */
   function escape() {
