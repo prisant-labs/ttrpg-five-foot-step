@@ -494,7 +494,7 @@ export const PROPS: Dict = {
   },
   chandelier(k: Loose, w: Loose, h: Loose) { // hangs from the wall height on a chain; the ring is level with the light
     const cx = w / 2, cz = h / 2, Y = 1.45, SM = { low: true, small: true };
-    k.rod(cx, Y, cz, cx, WALL_H, cz, 0.012, C.iron, SM);
+    k.mesh(GEO.hanger, C.iron, cx, Y, cz, 1, (WALL_H - Y) / 0.35, 1, { small: true }); // four chains to a plate at the ceiling: the cue that shows from above when furniture covers the shadow ring on the floor (#179)
     k.mesh(GEO.lowhoop, C.gold, cx, Y, cz, 0.5, 0.8, 0.5, { small: true }); // small: no shadow, because a hoop of radius 0.5 around the light sits on the point-light shadow camera's near plane (0.5) and clips dark patches onto the walls
     for (const a of [0.785, -0.785]) k.rod(cx + Math.cos(a) * 0.5, Y, cz + Math.sin(a) * 0.5, cx - Math.cos(a) * 0.5, Y, cz - Math.sin(a) * 0.5, 0.014, C.gold, SM);
     k.mesh(GEO.wicks, 0xffc24a, cx, Y + 0.03, cz, 0.5, 1, 0.5, { emissive: 1.4, small: true });

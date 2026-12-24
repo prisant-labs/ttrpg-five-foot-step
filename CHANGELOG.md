@@ -70,6 +70,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
 - **A barred door and a curtain look like themselves in Bird's-eye.** Both were drawn as a solid door. The barred door is now an iron grille you can see through, and light from a torch passes it, as on the map. The curtain is red cloth on a brass rod that stops light and slides aside when it opens. Neither lets you walk through while it is closed. Secret doors still look like plain wall (#179).
+- In Bird's-eye, a chandelier now hangs by four chains from a plate at the ceiling's height. Before, one over a table looked like a ring lying on it, because the table covered its shadow (#179).
 - In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).

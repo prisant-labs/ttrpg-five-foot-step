@@ -167,6 +167,14 @@ GEO.spiralA = compose([0, 2, 4, 6].map((i) => [GEO.wedge, 0.5, 0, 0.5, 1, (i + 1
 GEO.pennant = (() => { const sh = new THREE.Shape(); [[-0.25, 0], [0.25, 0], [0.25, -0.72], [0, -0.56], [-0.25, -0.72]].forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); return new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })(); // the banner's cloth, hung from its top edge, with the icon's notch: one wide, 0.72 long, one thick
 GEO.markNpc = flatShape(circPts(0.5, 0.5, 0.42, 20), circPts(0.5, 0.5, 0.32, 20)); GEO.markBoss = flatShape(circPts(0.5, 0.5, 0.45, 20), circPts(0.5, 0.5, 0.35, 20)); GEO.markGoal = flatShape(circPts(0.5, 0.5, 0.2, 14), circPts(0.5, 0.5, 0.16, 14)); // the three markers' rings: 0.1, 0.1 and 0.04 wide
 GEO.star = prism(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.12 : 0.27; return [Math.cos(a) * r, Math.sin(a) * r]; })); // the objective's gold star, one tall
+GEO.hanger = (() => { // what a chandelier hangs by (#179): four chains from the hoop (radius 0.5, at y = 0) up to a round plate at y = 0.35, the ceiling. From above they make a tent over the hoop, which no table or lava under it can cover
+  const rods: Loose = [], up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = i * TAU / 4, foot = new THREE.Vector3(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5), run = new THREE.Vector3(0, 0.33, 0).sub(foot), len = run.length();
+    rods.push([new THREE.CylinderGeometry(0.022, 0.022, len, 4, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, run.clone().normalize())), foot.x + run.x / 2, foot.y + run.y / 2, foot.z + run.z / 2, 1, 1, 1]);
+  }
+  return compose([...rods, [GEO.lowcyl, 0, 0.335, 0, 0.13, 0.03, 0.13]]);
+})();
 /* Door leaves you can tell apart (#179): 0.76 wide from the hinge at x = 0, as the solid leaf is, and each is one part, so a prison full of gates draws no more calls than one full of doors. */
 GEO.gate = compose([...[0.03, 0.17, 0.31, 0.45, 0.59, 0.73].map((x, i) => [GEO.lowcyl, x, 0.75, 0, i % 5 ? 0.022 : 0.032, 1.5, i % 5 ? 0.022 : 0.032]), ...[0.12, 0.8, 1.4].map((y) => [GEO.box, 0.38, y, 0, 0.76, 0.06, 0.035])]); // a barred door: six upright bars, the outer two heavier, and three flat straps, 1.5 tall
 GEO.drape = (() => { // a curtain: one cloth in five deep folds, 1.4 tall, hanging from a rod

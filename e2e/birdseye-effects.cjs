@@ -248,6 +248,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
     check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
     check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
+    { // a chandelier over a table hides its shadow ring on the floor, so the chains it hangs by have to show from above (#179): straight down, some rays meet it well over its hoop (1.45), up to the ceiling's height and no higher
+      const two = (o) => Object.assign(o, { w: 2, h: 2 });
+      fs.writeFileSync(path.join(root, 'test', 'out', 'hanging.json'), JSON.stringify(mk([two(ob('rt', 'round_table', 6, 0)), two(ob('ch', 'chandelier', 6, 0))], [], 12)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'hanging.json')); await page.waitForFunction(() => Spike.world.map.levels[0].objects.some((o) => o.id === 'ch')); await page.waitForTimeout(300);
+      const hang = await page.evaluate(() => { const lv = Spike.world.levels[0], rc = new THREE.Raycaster(); lv.group.updateMatrixWorld(true); let over = 0, top = 0;
+        for (let i = 0; i < 30; i++) for (let j = 0; j < 30; j++) { rc.set(new THREE.Vector3(6.5 + (i + 0.5) / 30, 5, 0.5 + (j + 0.5) / 30), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObject(lv.group, true).filter((x) => !x.object.isPoints && !x.object.material.transparent)[0]; if (h && h.point.y > 1.52) over++; if (h) top = Math.max(top, h.point.y); }
+        return { over: over / 900, top }; });
+      check('a chandelier over a table shows from above what it hangs by (' + JSON.stringify(hang) + ')', hang.over > 0.08 && Math.abs(hang.top - 1.8) < 0.01);
+    }
     await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
     const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
     check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
