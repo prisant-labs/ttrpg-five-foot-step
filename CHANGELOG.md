@@ -25,6 +25,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- Creatures that looked alike now have shapes of their own, on the map, on standees and in Walk (#177):
+  - The knight carries a long shield with a cross, on the side away from the number badge.
+  - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck, a big black nose and black claws.
+  - Both nagas have the head and hood of a cobra.
+  - The ochre jelly rears up in two thick arms. The gray ooze is a low, wide pool with one swell in it.
+  - The stirge is drawn from the side, with a long needle. The bat has wide wings and tall ears. The imp is a horned little devil on two legs. In Parchment and Print the stirge's needle, the bat's wings and the imp's horns are drawn dark, so they do not fade into the paper. All three are still very small on the map. They are easiest to tell apart from about 40 pixels a square in Tactical and Painted, and from about 64 in Parchment and Print.
+  - The adult black dragon holds its long, toothed mouth open. The adult green dragon has a tall sail down its neck. The adult gold dragon has antlers and whiskers. The adult red and silver dragons look as before.
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
 - A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. Each kind counts on its own, and placing more creatures never changes that number, so it does not point at the creature you named. An automatic label such as "Goblin 3" stays (#175).
@@ -43,6 +50,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The names of creatures that stand close together no longer run into each other when there is room for them. A name goes below its creature, above it, or one line further away. Before, long names two squares apart, such as "Hobgoblin 1" and "Hobgoblin 2", ran into each other in every map style. In a tight block of creatures, a name with no free spot is now written across its own creature instead of a neighbour. In such a block the names can still overlap each other, most of all when you are zoomed out. A few names on the sample maps moved because of this (#177).
 - In Walk at High detail, many walls and floors in the distance sparkle less as you move. In our measurements a far stone floor changed about a third less. Some walls, such as sewer brick and cave rock, changed hardly at all. So did timber walls when Walk draws a sharp picture. The change is largest when Walk draws a coarser picture, and small when it draws a very sharp one. Normal detail looks exactly as before (#180).
 - In Walk at High detail, the crack in the plaster of a timber wall no longer repeats on every square (#180).
 - In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
@@ -93,6 +101,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The new creature features are `polar`, `frost`, `arms`, `puddle`, `flit`, `imp`, `maw`, `sail` and `antlers` in `FEATS` (`src/editor/render2d.ts`), and `shield`, `naga` and `nose` were redrawn. `FEAT_CROP` lets a feature choose its own part of the drawing for the map token. No creature that the issue does not name changed a pixel (#177).
+- The label placement in `drawOverlay` never counted a label placed earlier, because it compared two missing ids. It now does, and covering another creature costs as much as touching a label, or more when the name's middle would lie on that creature. Labels off the screen are placed too, so a label keeps its place while the map is panned (#177).
+- `Painter` has a new optional member, `ink`: the pen's colour, set only on a Parchment or Print map, where every other colour is made pale (#177).
 - At High, a prepared level holds each texture at half and quarter size too, and `render()` picks or mixes them for each wall column and floor row (`farMix` in `src/editor/fp-shared.ts`). Leaving Walk lets the pictures of the level go. `docs/FIRST-PERSON.md` has the rules and the measurements. The portcullis, curtain and archway textures changed at 128 px in every setting, and the four timber settings gained three wall versions (#180).
 - `Platform` has two new members: `keptMaps` (IndexedDB database `gridwalk-kept-maps` on the web, memory in the desktop stub) and `autosaveMark` (`gridwalk.autosave.kept.v1`, the note that ties the autosave to its kept copy). The rules are in `src/editor/earlier-maps.ts`, which uses no page elements. Saved maps keep schema version 2, and there is no new dependency. The new browser script is `e2e/editor-earlier-maps.cjs`.
 - Autosave has a latest moment as well as a pause (`saveSoon()` in `io.ts`), and runs on `visibilitychange` and `pagehide`. A save in the middle of typing reads the field as well (`textNow()` in `io.ts`), but never a level's width or height. The map on screen, Undo and Redo stay as they are (`History.tentative()`). `IO.restoreAutosave()` waits up to 1.5 seconds for the kept maps to say whether they have a newer text. A kept map has a new optional field, `texts`: checksums that find the record of an autosave with no note beside it, and say when the autosave had no room for a newer text. The note names the one writing of the autosave it belongs to, so a text that Undo put back is not taken for an older one. The new browser script is `e2e/editor-keep-edits.cjs`.
