@@ -53,7 +53,8 @@ jobs:
       - name: Install Chromium
         # The limit (issue #299). An install usually takes under a minute, but Ubuntu's package mirror is sometimes slow: of about 1,500 installs from
         # 2026-12-15 to 2026-12-24, 14 took more than 10 minutes and the longest took 44. 9 minutes leaves the test step its 20 inside the job's 30,
-        # so a slow or stuck install fails here, by name, and the job can be run again.
+        # so a slow or stuck install fails here, by name, and the job can be run again. The case that asked for a limit was a WebKit install on #278
+        # (run 50919627669), still downloading after 21 minutes when it was cancelled.
         timeout-minutes: 9
         # Two workarounds for apt, which --with-deps runs as `apt-get update && apt-get install`:
         # - The mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again. This does not help a mirror that is
@@ -127,10 +128,10 @@ jobs:
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ steps.playwright.outputs.version }}
       # Firefox and WebKit are Playwright's own builds. WebKit approximates Safari but is not Safari.
       - name: Install ${{ matrix.browser }}
-        # Normally under a minute. The limit is longer than the Chromium jobs' because WebKit needs 140 MB of system packages: on a slow mirror it took
-        # 13 to 21 minutes in jobs that then passed (issue #299). 22 minutes leaves the test step its 20 inside the job's 45. A slower install, such as the
-        # one that took 40 of the job's 45 minutes on 2026-12-24, fails here and the job can be run again.
-        timeout-minutes: 22
+        # Normally under a minute. A stalled mirror once took 40 of the job's 45 minutes, so the step gives up and the job can be run again.
+        # A WebKit install on #278 (run 50919627669) was still downloading after 21 minutes when it was cancelled. WebKit needs 140 MB of system
+        # packages, so on a slow mirror an install can also pass 10 minutes and still finish: 4 of 392 did, in jobs that then passed (issue #299).
+        timeout-minutes: 10
         # The two apt workarounds, as in the Chromium job: retry a stalled download, and remove every source but Ubuntu's.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null

@@ -394,10 +394,14 @@ The browser workflow does not run on a push to `main`. The pull request run is t
 | Chromium shards | 9 minutes | 30 and 20 | 18 minutes |
 | `fp-ab` | 9 minutes | 20 and 10 | 1.4 minutes |
 | Bird's-eye | 9 minutes | 25 and 15, or 40 and 30 | 18 minutes |
-| Firefox | 22 minutes | 45 and 20 | 44 minutes |
-| WebKit | 22 minutes | 45 and 20 | 40 minutes |
+| Firefox | 10 minutes | 45 and 20 | 44 minutes |
+| WebKit | 10 minutes | 45 and 20 | 40 minutes |
 
-The figures come from 200 runs of the workflow, 1,536 installs in all. Half of the installs took under half a minute, and 14 took more than 10 minutes. The slow ones that were read spent their time downloading system packages from Ubuntu's mirror, which kept sending, only very slowly. The 20-second timeout on a stalled download does not help with that. A limit can therefore cut an install that would have finished: in those runs, 9 minutes would have cut one Chromium shard install and two Bird's-eye installs in jobs that then passed. 22 minutes would have cut no Firefox or WebKit install in a job that passed. Run the failed job again when this happens.
+The figures come from 200 runs of the workflow, 1,536 installs in all. Half of the installs took under half a minute, and 14 took more than 10 minutes. The slow ones that were read spent their time downloading system packages from Ubuntu's mirror, which kept sending, only very slowly. The 20-second timeout on a stalled download does not help with that. The case the limits answer is the WebKit install of [#278](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/278) (run 50919627669), which was still downloading after 21 minutes when it was cancelled.
+
+A limit can also cut an install that would have finished. In those runs, the limits above would have cut one Chromium shard install, two Bird's-eye installs and four WebKit installs in jobs that then passed. Run the failed job again when this happens.
+
+The install limits do not follow the Bird's-eye rule of more than twice the longest time seen and never under 15 minutes (see [Bird's-eye browser checks](#birds-eye-browser-checks-and-reference-pictures)). That rule is for check steps. Twice the longest install is more than some whole job limits, so each install limit is chosen to leave the check step its own limit inside the job limit.
 
 Before the install, each step also deletes every file in `/etc/apt/sources.list.d` except `ubuntu.sources`, and prints the names. `--with-deps` runs `apt-get update && apt-get install`, so one source that answers with an error stops the install: the Firefox job of #258 failed on a 403 from `packages.microsoft.com`. The packages Playwright needs are all Ubuntu's. No error is ignored, so a package that cannot be installed, or a wrong Playwright version, still fails the step. If a later runner image keeps Ubuntu's sources under another name, the install fails and says which packages it cannot find.
 
