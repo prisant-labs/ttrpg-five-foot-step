@@ -61,6 +61,8 @@ All of these are data entries; none changes the save format.
 
 A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `src/birdseye/ink.ts`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
 
+A coast-like setting also sets `ambience: ["sea"]` in its own row, so Walk plays the sea everywhere in it, also under a ceiling. No shared code changes. A setting copied from Coast or Pirate cove inherits the field, and `tests/walk-sound.test.ts` names the settings that have it, so add the new id there.
+
 ### Where rows go: one block per lane
 
 Three lanes add content at the same time (#37 creatures, #46 objects and rooms for existing settings, #96 new settings), so every shared table has a marked block per lane. A lane appends rows only directly above its own end marker, and never edits another lane's lines. That keeps each lane's change in its own lines, so git merges the lanes without conflicts.

@@ -121,6 +121,19 @@ const E2E = require('./browser.cjs');
     await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   }
   check('still no AudioContext after walking three samples', (await G(() => window.__acCount)) === 0, null);
+  // Which settings always have the sea is setting data (#184). Walk one closed, dry room, where no water can bring the sea, and try every setting on it.
+  await G(() => { const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }); for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) m.levels[0].cells[y][x] = Model.makeCell('stone'); Editor.setMap(m); });
+  await page.keyboard.press('Tab');
+  check('the dry room enters first person', await until(() => Gridwalk.Raycaster.isActive()), null);
+  const sea = await G(() => {
+    const { Model, Editor, Raycaster } = Gridwalk, map = Editor.state.map, dungeon = Model.SETTING_BY_ID.dungeon;
+    const heard = () => Model.SETTINGS.map((s) => { map.settingId = s.settingId; const v = Raycaster.debug().ambience.beds.sea; return v ? s.settingId + ':' + v : ''; }).filter(Boolean).join();
+    const shipped = heard(); dungeon.ambience = ['sea']; const withRow = heard(); delete dungeon.ambience; map.settingId = 'dungeon';
+    return { shipped, withRow };
+  });
+  check('in a closed dry room, only Coast and Pirate cove have the sea', sea.shipped === 'coast:0.5,cove:0.5', sea.shipped);
+  check('a setting whose data lists the sea gets it too', sea.withRow === 'dungeon:0.5,coast:0.5,cove:0.5', sea.withRow);
+  await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   await page.click('#btnPrefs');
   const volOff = await page.isDisabled('#help-ambience-volume');
   check('Preferences: the volume slider is disabled while the box is off', volOff && !(await page.isChecked('#help-ambience')), null);
