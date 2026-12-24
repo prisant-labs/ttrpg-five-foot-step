@@ -298,8 +298,10 @@ function showTv(kit: TvModeKit): void {
   box.id = "tvMode"; box.setAttribute("aria-label", "TV mode");
   kit.takeKeys(keys);
   // The browser ends full screen itself on Escape and tells no key handler, so the end of full screen is what closes TV mode.
-  const stopFull = kit.fullScreen.onChange((on) => { if (on) full = true; else if (full) close(); });
-  void kit.fullScreen.enter(box.id).then((on) => { if (on && closed) kit.fullScreen.leave(); }); // refused: TV mode fills the window
+  // An Escape at the very start can end it before the page has heard that it began: entered covers that.
+  let entered = false;
+  const stopFull = kit.fullScreen.onChange((on) => { if (on) full = true; else if (full || entered) close(); });
+  void kit.fullScreen.enter(box.id).then((on) => { entered = on; if (on && closed) kit.fullScreen.leave(); }); // refused: TV mode fills the window
   let lastX = -1, lastY = -1; // a browser also reports a move when only the page under a still pointer changed
   box.addEventListener("pointermove", (ev) => { if (ev.clientX !== lastX || ev.clientY !== lastY) { lastX = ev.clientX; lastY = ev.clientY; wake(); } });
   box.addEventListener("pointerdown", wake);

@@ -448,8 +448,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     else E2E.skip('a window that full screen makes larger', 'this headless browser kept it at ' + screen.w + ' by ' + screen.h);
     await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed(); await page.setViewportSize({ width: 1280, height: 800 });
     // after a yes, the same doors are not asked about again; another one is
-    await page.click('#btnFile'); await page.click('#btnTvMode'); await mapShows(); check('after Open anyway, the next opening does not ask about the same door', !!(await tv()));
-    await G(() => (document.fullscreenElement ? document.exitFullscreen() : Gridwalk.UI.closeModal())); await tvClosed();
+    await page.click('#btnFile'); await page.click('#btnTvMode'); await mapShows(); check('after Open anyway, the next opening does not ask about the same door', !!(await tv())); await press('Escape'); await tvClosed();
     await G(() => Gridwalk.Editor.state.map.levels[1].edges.push({ x: 9, y: 9, side: 'n', type: 'secret' })); await page.click('#btnFile'); await page.click('#btnTvMode');
     check('one more secret door brings the question back', await G(() => !document.getElementById('tvMode') && /2 secret.doors/.test(document.querySelector('#modalRoot .modal').innerText))); await press('Enter');
     if (E2E.isChromium) { // a change of zoom while the map shows, and a picture as sharp as the screen at an uneven ratio
