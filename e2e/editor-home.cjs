@@ -440,6 +440,20 @@ function switches(start) {
       report('17. The same two keys in a start window opened from Walk', !!(await again) && saved === 0, saved);
     });
 
+    add('18. Home right after the first edit', async () => {
+      const page = await fresh(); await page.keyboard.press('Escape');
+      const file = { name: 'week.json', mimeType: 'application/json', buffer: Buffer.from(await ev(page, () => { const m = Gridwalk.Generators.sample('tavern'); m.name = 'Weekly'; return Gridwalk.IO.toJSON(m); })) };
+      await page.setInputFiles('#fileInput', file);
+      await until(async () => (await openName(page)) === 'Weekly'); await drawRoom(page); await home(page);
+      const t = await text(page);
+      report('18. Home right after the first edit shows the open map', /Weekly .*Open now/.test(t), t.slice(0, 200));
+      // Nothing can be stored: the first save is refused while Home opens.
+      const shut = await fresh({ blocked: true });
+      await ev(shut, () => { Storage.prototype.setItem = () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }; });
+      await create(shut, 'Nowhere'); await drawRoom(shut); await home(shut);
+      report('18. With storage refused, Home still opens and asks nothing', (await title(shut)) === 'Home' && /Nowhere .*Open now/.test(await text(shut)), (await text(shut)).slice(0, 250));
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

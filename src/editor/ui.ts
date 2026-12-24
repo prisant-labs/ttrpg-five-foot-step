@@ -1365,6 +1365,7 @@ const UI: UISelf = (() => {
   }
   /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen. replaceAnyway: the DM has already agreed to go on without the open map. */
   function openHomeScreen(back?: () => void, replaceAnyway?: boolean) {
+    IO.flushAutosave(); // an edit may still wait for its autosave, and a map with no save yet would be missing from the list. A refused save says so itself, and Home opens all the same
     const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from Home
     openHome({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway, whileOpen()), newMap: back || (() => openNewMap(false)), pickFile: () => IO.pickFile(replaceAnyway),
       openSample: (sm) => { if (replaceAnyway) openSample(sm); else IO.whenSafe(() => openSample(sm), () => askToReplace("The sample map “" + sm.name + "”", "Open anyway", () => openSample(sm)), false, whileOpen()); } }, S().styleId, { back: again });
