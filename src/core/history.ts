@@ -3,8 +3,9 @@ import type { GridMap, HistoryApi, Level, Op } from "./types";
 
 // An op as applyOp reads it: every kind but "order" and "levels" names a level in L, and the code reads op.L before it looks at op.t.
 type OpWithLevel = Op & { L?: string | null };
-// One undo step: a label and the ops it covers.
-interface Step { label: string; ops: Op[] }
+// One undo step: a label and the ops it covers. from and to are the ids of the level on screen before and after it. They are never saved,
+// and a step without them still works.
+interface Step { label: string; ops: Op[]; from?: string | null; to?: string | null }
 // applyOp picks op.a or op.b before it looks at op.t, so the value has a different shape in each case of the switch (a cell, an edge, an object, a level, a list of levels or ids, or any value for "prop").
 type LooseOpValue = any;
 
@@ -26,6 +27,10 @@ type LooseOpValue = any;
 function createHistory(): HistoryApi {
   const LIMIT = 400;
   let undoStack: Step[] = [], redoStack: Step[] = [], tx: Step | null = null;
+  let fresh: Step | null = null; // the newest step, until shown() says which level was on screen after it
+  let last: { step: Step; goal: string | null | undefined } | null = null; // what undo or redo just did, for leadsTo
+  const newStep = (label?: string): Step => ({ label: label || "Edit", ops: [], from: api.onScreen ? api.onScreen() : null });
+  const push = (step: Step) => { undoStack.push(step); redoStack = []; fresh = step; trim(); };
 
   function applyOp(map: GridMap, op: OpWithLevel, forward: boolean) {
     const v: LooseOpValue = forward ? op.b : op.a;
@@ -72,19 +77,20 @@ function createHistory(): HistoryApi {
 
   const api: HistoryApi = {
     onApply: null, // optional listener(op): the editor uses it to know what to redraw
+    onScreen: null, // optional: the id of the level on screen, which each step remembers
     /** Open a transaction. Ops executed until commit() become one undo step. */
-    begin(label) { if (tx) api.commit(); tx = { label: label || "Edit", ops: [] }; },
+    begin(label) { if (tx) api.commit(); tx = newStep(label); },
     /** Apply an op now and record it (in the open transaction, or as its own step). */
     exec(map, op) { applyOp(map, op, true); api.record(op); },
     /** Record an op that has already been applied (used after a live drag). */
     record(op, label) {
       if (tx) tx.ops.push(op);
-      else { undoStack.push({ label: label || "Edit", ops: [op] }); redoStack = []; trim(); }
+      else { const step = newStep(label); step.ops.push(op); push(step); }
     },
     /** Close the transaction. True when it became an undo step: with no op in it, it is dropped. */
     commit() {
       const step = !!tx && tx.ops.length > 0;
-      if (step) { undoStack.push(tx!); redoStack = []; trim(); }
+      if (step) push(tx!);
       tx = null;
       return step;
     },
@@ -97,28 +103,47 @@ function createHistory(): HistoryApi {
     undo(map) {
       if (tx) api.commit();
       const step = undoStack.pop();
+      last = null;
       if (!step) return null;
       for (let i = step.ops.length - 1; i >= 0; i--) applyOp(map, step.ops[i], false);
-      redoStack.push(step);
+      redoStack.push(step); fresh = null; last = { step, goal: step.from };
       return step.label;
     },
     redo(map) {
       if (tx) api.commit();
       const step = redoStack.pop();
+      last = null;
       if (!step) return null;
       for (const op of step.ops) applyOp(map, op, true);
-      undoStack.push(step);
+      undoStack.push(step); fresh = null; last = { step, goal: step.to || step.from };
       return step.label;
     },
-    clear() { undoStack = []; redoStack = []; tx = null; },
+    /** The level on screen now that an action is over. The step it made remembers it, for Redo. */
+    shown(levelId) { if (fresh) { fresh.to = levelId; fresh = null; } },
+    /** After undo() or redo(): the level to show, when the step changed a level other than current, or the list of levels. Null to stay. */
+    leadsTo(map, current) {
+      if (!last) return null;
+      const touched: string[] = [];
+      let list = false;
+      for (const op of last.step.ops) {
+        if (op.t === "order" || op.t === "levels" || (op.t === "level" && !(op.a && op.b))) list = true;
+        else if (op.t === "level") touched.push(op.id);
+        else if (op.L) touched.push(op.L);
+      }
+      if (!list && touched.every((id) => id === current)) return null;
+      let goal = last.goal;
+      if (!list && !(goal && touched.includes(goal))) goal = touched[0]; // a step that does not know its level, or never changed it
+      return goal && goal !== current && map.levels.some((l) => l.id === goal) ? goal : null;
+    },
+    clear() { undoStack = []; redoStack = []; tx = null; fresh = null; last = null; },
     /** What read() gives while change() counts. The step is taken back before anybody sees it, so the map, Undo and Redo stay as they were. Null when change()
         makes no step, and in the middle of a transaction. */
     tentative(map, change, read) {
       if (tx) return null;
-      const undo = undoStack.slice(), redo = redoStack, last = undo[undo.length - 1];
-      try { change(); return undoStack[undoStack.length - 1] === last ? null : read(); } finally {
-        while (undoStack.length && undoStack[undoStack.length - 1] !== last) { const { ops } = undoStack.pop()!; for (let i = ops.length - 1; i >= 0; i--) applyOp(map, ops[i], false); }
-        undoStack = undo; redoStack = redo;
+      const undo = undoStack.slice(), redo = redoStack, newest = undo[undo.length - 1], wasFresh = fresh;
+      try { change(); return undoStack[undoStack.length - 1] === newest ? null : read(); } finally {
+        while (undoStack.length && undoStack[undoStack.length - 1] !== newest) { const { ops } = undoStack.pop()!; for (let i = ops.length - 1; i >= 0; i--) applyOp(map, ops[i], false); }
+        undoStack = undo; redoStack = redo; fresh = wasFresh;
       }
     },
     canUndo: () => undoStack.length > 0 || !!(tx && tx.ops.length),

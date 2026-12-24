@@ -6,6 +6,7 @@ import { $, embedded, handSnapshot } from "./page.js";
 import { POOL, canvas, renderer, sceneCalls, scene, sun } from "./renderer.js";
 import { FX } from "./materials.js";
 import { buildLevel } from "./build.js";
+import { releaseLevels } from "./release.js";
 import { layout, state } from "./walk.js";
 import { endLift, lifting } from "./lift.js";
 import { flight, fly, flyFrame, limit, notice, orbitReason, stopFlight } from "./fly.js";
@@ -55,32 +56,10 @@ function restoreWorld() {
   if (dmWorld) { swapRoot(dmWorld); dmWorld = null; }
   if (S.world) S.flameSink = S.world.levels[S.world.levels.length - 1].flames;
 }
-function disposePhotoWorld() {
-  const shared = new Set(), owned = new Set<Loose>();
-  S.world.root.traverse((o?: Loose) => {
-    if (o.geometry) { shared.add(o.geometry); shared.add(o.geometry.userData.tileSource); }
-    if (o.material) shared.add(o.material);
-  });
-  photoWorld.root.traverse((o?: Loose) => {
-    if (o.isInstancedMesh) o.dispose(); // r128 keeps the instance matrix and colours on the mesh
-    if (o.shadow) o.shadow.dispose(); // releases a light's own render targets, if allocated
-    if (o.material && !shared.has(o.material)) owned.add(o.material);
-    const g = o.geometry;
-    if (!g || shared.has(g)) return;
-    if (g.userData.tileSource) {
-      // A tile owns its bounding sphere and vertex bindings. Its index and attributes belong to the source.
-      g.setIndex(null);
-      for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
-    }
-    owned.add(g);
-  });
-  for (const resource of owned) resource.dispose();
-  for (const lv of photoWorld.levels) if (lv.bake) lv.bake.tex.dispose();
-}
 function resetDiorama() {
   restoreWorld(); stopFlight();
   if (shot) shot = null;
-  if (photoWorld) disposePhotoWorld();
+  if (photoWorld) releaseLevels(photoWorld.levels);
   photoWorld = null; playerMap = null; sourceReason = editorOnly; S.rawCapture = null;
 }
 S.resetDiorama = resetDiorama;
@@ -112,6 +91,7 @@ function preparePhoto() {
   const cover = $("photoCover");
   cover.style.transition = "none"; cover.style.background = FX.reduced ? "#0d1114" : "white"; cover.style.opacity = "1"; coverPending = true;
   dmWorld = S.world; swapRoot(photoWorld);
+  if (FX.light) S.world.levels[state.level].bake?.finish();
   for (const [i, lv] of S.world.levels.entries()) lv.group.visible = i === state.level;
   if (S.failCapture) { S.failCapture = false; throw new Error("Photo capture interrupted"); }
 }

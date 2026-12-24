@@ -1942,7 +1942,7 @@ const UI: UISelf = (() => {
       frame that ignores the mouse; the first press or key removes it. */
   function close3d(now?: number | boolean) {
     if (!view3d) return;
-    const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; };
+    const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; for (const t of ["pointerdown", "keydown"]) window.removeEventListener(t, gone, true); };
     if (now || reduceMotionOn()) gone();
     else {
       send3d({ type: "gridwalk:leave", view: S().view }); leaving = win;

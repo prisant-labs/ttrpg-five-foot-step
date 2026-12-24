@@ -213,8 +213,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
     check('the help line names L', /L light/.test(await page.textContent('#help')));
-    const hash = () => page.evaluate(() => Spike.world.levels[0].bake.cv.toDataURL().length + ':' + Spike.world.levels[0].bake.cv.toDataURL().slice(-80));
-    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked canvas is the same after a second of frames, so it is static', h1 === await hash());
+    const hash = () => page.evaluate(() => Spike.photo.bake(0));
+    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked light is the same after a second of frames, so it is static', h1 === await hash());
     await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
     check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
     await page.context().close();
@@ -227,7 +227,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     fs.writeFileSync(path.join(root, 'test', 'out', 'baked.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1), ob('lv', 'lava', 10, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'wood' }], 12)));
     fs.writeFileSync(path.join(root, 'test', 'out', 'unlit.json'), JSON.stringify(mk([], [], 12)));
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'baked.json')); await page.waitForTimeout(1500);
-    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.cv.getContext('2d').getImageData(x * 8 + 4, y * 8 + 4, 1, 1).data; return d[0] + d[1] + d[2]; }, [cx, cy]);
+    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.tex.image.data, i = ((y * 8 + 4) * b.w + x * 8 + 4) * 4; return d[i] + d[i + 1] + d[i + 2]; }, [cx, cy]);
     const behind = await px(4, 1), near = await px(2, 1); check('a closed door stops the pool (beyond the door ' + behind + ', beside the torch ' + near + ')', near > 40 && behind === 0);
     check('the texels under a lava object are black', (await px(10, 1)) === 0 && (await px(9, 1)) > 0);
     await page.evaluate(() => { const P = Spike.state.P; Spike.setMode('walk'); P.x = 4.55; P.z = 1.5; P.a = Math.PI; Spike.interact(); }); await page.waitForTimeout(300);
@@ -248,7 +248,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return { blocked, leaf: hit / 400 };
       }));
     };
-    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed');
+    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed'), arch = await doorMap('door', 'archway', 'closed');
+    check('an archway that a hand-edited file marks closed lets the light and the walker through (' + JSON.stringify(arch) + ')', arch.leaf === null && arch.behind > 0 && arch.near > 40 && arch.blocked === 0);
     check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
     check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
     check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
@@ -285,6 +286,36 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
+    { // #184: the light of a level with more than 4,000 sources (BAKE_STEP) is painted over several frames, and ends as the same light that is painted in one go.
+      // The page counts its own frames from a fresh painting, all in one evaluate, so the machine's speed does not matter. The page's frame runs before this callback, so 8,401 sources need exactly three.
+      page = await open('/?embed=1'); const many = Array.from({ length: 8400 }, (_, i) => ob('lv' + i, 'lava', i % 200 * 2, Math.floor(i / 200) % 3)); // several on one square, because only their number counts, and every second column free, because the floor under lava stays black
+      fs.writeFileSync(path.join(root, 'test', 'out', 'crowded.json'), JSON.stringify(mk([...many, ob('t1', 'torch', 5, 1)], [], 400)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'crowded.json'));
+      await page.waitForFunction(() => Spike.world.map.id === 'baked' && !Spike.world.levels[0].bake.pending, null, { timeout: 60000 });
+      const r = await page.evaluate(async () => {
+        const b = Spike.world.levels[0].bake, loaded = Spike.photo.bake(0), px = b.tex.image.data, lit = px.some((v, i) => i % 4 < 3 && v > 0); let frames = 0;
+        px.fill(0); b.draw(); const pending = b.pending; while (b.pending && frames < 20) { await new Promise((q) => requestAnimationFrame(q)); frames++; }
+        const again = Spike.photo.bake(0) === loaded; px.fill(0); b.draw(); b.finish(); return { lit, pending, frames, again, same: Spike.photo.bake(0) === loaded };
+      });
+      check('a crowded level is lit over several frames, with the light that one go gives (' + JSON.stringify(r) + ')', r.lit && r.pending && r.frames === 3 && r.again && r.same);
+      await page.context().close();
+    }
+    { // #184: replacing the map lets go of the old one's own shapes, materials and buffers, and keeps the shared ones: twenty loads of two sample maps hold what two loads of each hold, and the picture stays the same to the byte
+      const ctx = await browser.newContext({ viewport: { width: 800, height: 500 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
+      await pg.addInitScript(() => { window.__live = 0; const P = WebGL2RenderingContext.prototype, mk = P.createBuffer, rm = P.deleteBuffer; P.createBuffer = function () { window.__live++; return mk.call(this); }; P.deleteBuffer = function (b) { if (b) window.__live--; return rm.call(this, b); }; });
+      await pg.goto('http://localhost:' + PORT + '/?embed=1'); await pg.waitForFunction(() => !!(window.Spike && Spike.world), null, { timeout: 30000 });
+      const held = await pg.evaluate(async () => {
+        const out = [], sel = document.getElementById('selMap'), next = () => new Promise((r) => requestAnimationFrame(r)); let picture = '';
+        for (let i = 0; i < 20; i++) {
+          const was = Spike.world; sel.value = ['taste-showcase', 'leaning-spire'][i % 2]; sel.onchange({ target: sel }); while (Spike.world === was) await new Promise((r) => setTimeout(r, 5));
+          for (let k = 0; k < 3; k++) await next(); // this callback runs after the page's own frame, so the canvas still holds the picture
+          picture = document.getElementById('gl').toDataURL(); const m = Spike.renderer.info.memory; out.push([m.geometries, m.textures, window.__live, picture]);
+        }
+        return { n: out.map((o) => o.slice(0, 3).join('/')), same: out[2][3] === out[18][3] && out[3][3] === out[19][3], drawn: picture.length };
+      });
+      check('twenty loads of two maps hold no more shapes, textures and buffers than four (' + [held.n[2], held.n[3], held.n[18], held.n[19]].join(', ') + ') and draw the same pictures', held.n[2] === held.n[18] && held.n[3] === held.n[19] && held.same && held.drawn > 20000);
+      await ctx.close();
+    }
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
@@ -354,7 +385,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await L.pg.evaluate((v) => Spike.lift.leave({ ox: v[0], oy: v[1], zoom: v[2] }), VIEW); st = await lstate(L.pg);
     check('in Walk, Map hides the page at once with no reverse', !st.on && st.op === '0' && st.cls === 'lift'); await L.ctx.close();
     // g. without &lift=, or with bad values, nothing plays
-    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&lift=322,78,23.9']) {
+    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&embed=1&lift=322,78,1e-307', '/?from=editor&lift=322,78,23.9']) {
       L = await openLift(q); await L.step(2); st = await lstate(L.pg); check('no lift for ' + q.slice(1), !st.on && st.cls === ''); await L.ctx.close();
     }
   }
