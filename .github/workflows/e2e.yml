@@ -64,6 +64,8 @@ jobs:
         #   error is ignored: a package that cannot be installed, or a wrong Playwright version, still fails the step.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          echo 'deb https://packages.invalid.example/x noble main' | sudo tee /etc/apt/sources.list.d/broken.list # TRIAL ONLY
+          ls -la /etc/apt/sources.list.d # TRIAL ONLY
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
           npx playwright install --with-deps --no-shell chromium
       - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/2)
@@ -135,8 +137,10 @@ jobs:
         # The two apt workarounds, as in the Chromium job: retry a stalled download, and remove every source but Ubuntu's.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          echo 'deb https://packages.invalid.example/x noble main' | sudo tee /etc/apt/sources.list.d/broken.list # TRIAL ONLY
+          ls -la /etc/apt/sources.list.d # TRIAL ONLY
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
-          npx playwright install --with-deps ${{ matrix.browser }}
+          npx playwright install --with-deps ${{ matrix.browser == 'webkit' && 'nosuchbrowser' || matrix.browser }} # TRIAL ONLY
       - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
         # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing.
         timeout-minutes: 20
@@ -310,6 +314,8 @@ jobs:
         timeout-minutes: 9
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          echo 'deb https://packages.invalid.example/x noble main' | sudo tee /etc/apt/sources.list.d/broken.list # TRIAL ONLY
+          ls -la /etc/apt/sources.list.d # TRIAL ONLY
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
           npx playwright install --with-deps --no-shell chromium
       - if: steps.baseline.outputs.run == 'true'
@@ -380,6 +386,8 @@ jobs:
         timeout-minutes: 9
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
+          echo 'deb https://packages.invalid.example/x noble main' | sudo tee /etc/apt/sources.list.d/broken.list # TRIAL ONLY
+          ls -la /etc/apt/sources.list.d # TRIAL ONLY
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
           npx playwright install --with-deps chromium
       - name: Build
