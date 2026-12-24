@@ -551,13 +551,19 @@ function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boole
   return false;
 }
 /** Whether the outline of a floor is drawn at one end of an edge of it: a wall, a door or a window of an outline touches that end, also round the corner. A secret door says nothing itself,
-    because the copy may leave it out too, so the outline is followed past it. A ring of secret doors only is drawn all round. */
-function outlineAtEnd(L: Level, e: Edge, end: 0 | 1, seen: Edge[] = []): boolean {
-  const x = e.x + (e.side === "n" ? end : 0), y = e.y + (e.side === "n" ? 0 : end); seen.push(e);
-  return ([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => {
-    const o = getEdge(L, ex, ey, side); if (!o || o === e || floorSides(L, ex, ey, side) !== 1) return false;
-    return o.type !== "secret" || seen.includes(o) || outlineAtEnd(L, o, ex === x && ey === y ? 1 : 0, seen);
-  });
+    because the copy may leave it out too, so the outline is followed past it. A ring of secret doors only is drawn all round.
+    A work list, not recursion: a long row of secret doors would overflow the stack. */
+function outlineAtEnd(L: Level, e: Edge, end: 0 | 1): boolean {
+  const seen = new Set([e]), work: [Edge, 0 | 1][] = [[e, end]];
+  for (let next = work.pop(); next; next = work.pop()) {
+    const [at, atEnd] = next, x = at.x + (at.side === "n" ? atEnd : 0), y = at.y + (at.side === "n" ? 0 : atEnd);
+    for (const [ex, ey, side] of [[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]) {
+      const o = getEdge(L, ex, ey, side); if (!o || o === at || floorSides(L, ex, ey, side) !== 1) continue;
+      if (o.type !== "secret" || seen.has(o)) return true;
+      seen.add(o); work.push([o, ex === x && ey === y ? 1 : 0]);
+    }
+  }
+  return false;
 }
 /** Whether a secret door on the outline of a floor stands in a drawn wall. From the door the outline is followed both ways, past doors, windows and other secret doors,
     to the first edge that says so: a wall, or an edge with nothing drawn. A way also ends, with no answer, where the outline turns into another part of the floor (a corridor

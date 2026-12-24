@@ -120,6 +120,16 @@ describe("playerView", () => {
       setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
       expect(playerView(L).edges).toEqual([]);
     });
+    it("follows a row of secret doors longer than any map without running out of stack", () => {
+      /** A row of squares with a door between each two, secret doors all along its top and a window at its near end. Only the first secret door is followed along the row. */
+      const first = (farWindow: boolean) => {
+        const n = 20000, L = makeLevel({ width: n + 2, height: 3 });
+        for (let x = 1; x <= n; x++) { L.cells[1][x] = makeCell("stone"); setEdge(L, x, 1, "n", { type: "secret" }); setEdge(L, x, 1, "w", { type: x > 1 ? "door" : "window" }); }
+        setEdge(L, 1, 2, "n", { type: "door" }); if (farWindow) setEdge(L, n + 1, 1, "w", { type: "window" });
+        return getEdge(playerView(L), 1, 1, "n")?.type || "none";
+      };
+      expect(first(false)).toBe("none"); expect(first(true)).toBe("wall");
+    });
     describe("beside walls that belong to other floor", () => {
       type E = [number, number, "n" | "w"];
       const paint = (L: Level, x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
@@ -155,6 +165,14 @@ describe("playerView", () => {
         const touch = (L: Level) => { drawn(L, 1, 1, 4, 4); paint(L, 5, 5, 9, 9); };
         for (const at of [[5, 5, "n"], [5, 5, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("none");
         for (const at of [[4, 5, "n"], [5, 4, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("wall");
+      });
+      it("is a wall where one wall of a partly drawn outline touches it", () => {
+        // A corridor square under a window across the floor. The way along its outline ends with no answer: above where the corridor meets the wider floor, below at a door.
+        const stub = (L: Level) => {
+          paint(L, 3, 2, 4, 2); paint(L, 4, 3, 4, 4); setEdge(L, 4, 2, "w", { type: "window" }); setEdge(L, 4, 4, "n", { type: "door" });
+          setEdge(L, 4, 4, "w", { type: "wall" }); setEdge(L, 5, 3, "w", { type: "wall" });
+        };
+        expect(shows(stub, [4, 3, "w"])).toBe("wall");
       });
       it("is left out beside one drawn wall on a brushed floor", () => {
         expect(shows((L) => { paint(L, 2, 2, 8, 8); setEdge(L, 4, 2, "n", { type: "wall" }); }, [5, 2, "n"])).toBe("none");
