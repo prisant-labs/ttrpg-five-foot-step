@@ -132,6 +132,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The section-dependency audit (`tests/section-deps/`) reads every module of `src/core/` and `src/editor/`, not only the ten sections of the old build, and fails by name for a module that it does not list. `docs/TESTING.md` explains each line of its golden file (#302).
 - An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check now draws every object and names one that throws, so it has 14 rows (`src/editor/render2d.ts`, `selfCheck()` in `src/editor/io.ts`, `e2e/editor-drawing-guard.cjs`, #347).
 - Walk reads which settings always have the sea from the setting's own row (`ambience: ["sea"]`), not from a list of ids in `raycaster.ts`, so a new coast-like setting needs no change there. Coast and Pirate cove carry the field, and what you hear is the same (#184).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
