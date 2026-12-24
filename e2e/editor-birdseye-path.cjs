@@ -88,6 +88,7 @@ const check = (name, ok, detail) => {
     check('a tool key still goes back to the map with that tool', (await page.evaluate(() => Gridwalk.Editor.state.tool)) === 'brush' && (await page.locator('.view3d').count()) === 0);
     await page.keyboard.press('Control+z');
     check('back on the map, Ctrl+Z works again', (await count()) === n, [n, await count()]);
+
     // A closed window leaves the keyboard on the map that Bird's-eye covers. Tab there must move the keyboard, not start Walk.
     const mode = () => page.evaluate(() => Gridwalk.Editor.state.mode), views = () => page.locator('.view3d iframe').count();
     const closed = () => page.waitForFunction(() => document.getElementById('modalRoot').hidden);
@@ -100,6 +101,22 @@ const check = (name, ok, detail) => {
     }
     await openBird(); await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
 
+    // A held Esc does its one thing, and the repeats do not go on to drop the selection.
+    const choose = () => page.evaluate(() => { const E = Gridwalk.Editor; E.setTool('select'); E.select({ kind: 'object', ids: [E.level().objects[0].id] }); Gridwalk.UI.focusMap(); });
+    const chosen = () => page.evaluate(() => (Gridwalk.Editor.state.selection ? Gridwalk.Editor.state.selection.ids.length : 0));
+    const holdEsc = async () => { await page.keyboard.down('Escape'); await page.waitForTimeout(150); for (let i = 0; i < 4; i++) { await page.keyboard.down('Escape'); await page.waitForTimeout(60); } await page.keyboard.up('Escape'); };
+    await choose(); await openBird(); await page.locator('#btnRefresh3d').focus(); await holdEsc();
+    check("Esc held in Bird's-eye closes the view and keeps the selection", (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
+    if (webgl) {
+      await choose(); await openBird(); await frame().waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
+      await frame().evaluate(() => window.focus()); await page.locator('.view3d iframe').focus(); await holdEsc();
+      await page.waitForFunction(() => !document.querySelector('.view3d iframe'), null, { timeout: 5000 }).catch(() => {});
+      check('the same from the 3D picture', (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
+    } else E2E.skip('Esc held in the 3D picture', 'the browser has no WebGL context');
+    await choose(); await page.click('#btnHelp'); await page.waitForSelector('#modalRoot .modal'); await holdEsc(); await closed();
+    check('Esc held over a window closes it and keeps the selection', (await chosen()) === 1, await chosen());
+    await page.keyboard.press('Escape');
+    check('the next press of Esc drops the selection', (await chosen()) === 0, await chosen());
   } finally {
     await browser.close();
   }

@@ -778,7 +778,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Alt, held | Preview and perform erasing with the current tool. |
 | Tab, while the map has the keyboard and Bird's-eye is closed | Start Walk. |
 | Tab and Shift+Tab, on a button or field | Move to the next or previous control **(new in v0.6.0)**. |
-| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
+| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. Holding the key down does not go on to clear the selection. |
 | `?` | Open the shortcut list. |
 
 On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. While a window such as Pick a setting is open, Ctrl+S does nothing. Ctrl+O works in Pick a setting only.

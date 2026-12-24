@@ -2037,7 +2037,7 @@ const UI: UISelf = (() => {
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
-      case "Escape": if (view3d) close3d(); else Editor.escape(); break;
+      case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
       case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
       case " ": st.spaceDown = true; Editor.updateCursor(); break;

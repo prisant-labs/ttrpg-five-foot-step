@@ -121,6 +121,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A double click on a button that closes a window, such as **Create blank map** or **Cancel**, no longer draws on the map that comes up under it. Before, a new blank map could open with one square of floor already painted.
 - **Ctrl+V** with a whole map on the clipboard now asks whether to load it, also after you have copied or duplicated an object. Before, it pasted the old objects again, and the question did not come back until you reloaded the page.
 - In Bird's-eye, **Tab** no longer starts Walk after you close a window such as Preferences. It moves the keyboard on, as Tab does elsewhere.
+- **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
 
 ### For developers
 
