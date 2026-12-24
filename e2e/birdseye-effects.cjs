@@ -240,7 +240,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const doorMap = async (type, variant, state) => {
       const file = ['leaf', type, variant, state].join('-') + '.json'; // a new name each time: choosing the same file again is no change to the page
       fs.writeFileSync(path.join(root, 'test', 'out', file), JSON.stringify(mk([ob('t1', 'torch', 1, 1)], [{ x: 4, y: 1, side: 'w', type, state, variant }], 12)));
-      await page.setInputFiles('#file', path.join(root, 'test', 'out', file)); await page.waitForFunction((v) => { const e = Spike.world.map.levels[0].edges[0]; return Spike.world.map.id === 'baked' && [e.type, e.variant, e.state].join() === v; }, [type, variant, state].join()); await page.waitForTimeout(300);
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', file)); await page.waitForFunction((v) => { const e = Spike.world.map.levels[0].edges[0]; return !!e && Spike.world.map.id === 'baked' && [e.type, e.variant, e.state].join() === v; }, [type, variant, state].join()); await page.waitForTimeout(300);
       return Object.assign({ behind: await px(4, 1), near: await px(2, 1) }, await page.evaluate(() => {
         const lv = Spike.world.levels[0], d = [...lv.doors.values()][0], blocked = lv.nav.bw[1 * 13 + 4]; if (!d) return { blocked, leaf: null };
         lv.group.updateMatrixWorld(true); const rc = new THREE.Raycaster(); let hit = 0;
