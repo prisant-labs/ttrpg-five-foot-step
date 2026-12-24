@@ -62,6 +62,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - The Below button appears only on a map with two or more levels.
 - Nine new settings, each with its own objects and prebuilt rooms: Dragon's lair, Haunted manor, Pirate cove, Sky island, Giant's hall, Fey glade, Prison, Lighthouse and sea cliffs, and Sunken ruins.
 - The Sluice pump house prebuilt for Sewers maps, with its wheel, pump, pipe and silt fan.
+- Three crypt prebuilts (Robbed crypt, Crypt chapel and Sealed crypt) and seven crypt pieces: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods.
 - Barred doors, curtains and archways, and arrow-slit and stained-glass windows.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
