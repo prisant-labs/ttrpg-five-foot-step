@@ -149,6 +149,12 @@ describe("what a town is made of", { timeout: 120_000 }, () => {
       expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
   });
 
+  it("has no door that opens against the wall of the graveyard", () => {
+    // two villages where a cottage did. The sweep holds every town to the same rule
+    for (const [seed, wishes] of [["old oak 61", { size: "village", reason: "mine", water: "pond", walls: "walls", layout: "planned" }], ["salt 64", { size: "village", reason: "mill", water: "pond", walls: "walls", layout: "planned", farmland: 0 }]] as [string, TownWishes][])
+      expect(checkTown(make(seed, wishes)).problems, seed).toEqual([]);
+  });
+
   it("opens without a notice, and holds only kinds that the editor has", () => {
     for (const { town, choices } of towns) {
       expect(missing(town, choices)).toEqual([]);

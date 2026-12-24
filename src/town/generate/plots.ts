@@ -74,7 +74,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - .5) * (b.length + 1), v = (j / nv - .5) * (b.depth + 1), x = b.x + u * cs - v * sn, y = b.y + u * sn + v * cs; if (roadAt(x, y) < road || water.depth(x, y) > -1.5) return false; for (const s of spaces) if (x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3] && (inPoly(s.ring, x, y) || nearest(s.ring, x, y).d < 1)) return false }
     // the sharp corner of a square can reach in between those spots
     for (const { ring: open, box } of spaces) if (b.x > box[0] - r && b.x < box[2] + r && b.y > box[1] - r && b.y < box[3] + r && open.some((p) => inRect(b, ...p, 1))) return false
-    return !(graves && rectsOverlap(b, graves, 1)) && !ground.hits(ring, taken)
+    return !(graves && (rectsOverlap(b, graves, 1) || inRect(graves, ...door, 1))) && !ground.hits(ring, taken)
   }
   const put = (b: Building, purpose: Purpose, back: Point, out: number) => { const o = { b, purpose, back, out }; built.push(o); ground.markArea(corners(b, 2.5), BUILT); return o }
   /** A building of a size on a front, `s` steps along it. `gable`: its narrow end faces the road. */
@@ -110,7 +110,7 @@ export function buildPlots(seed: string, c: TownChoices, land: Land, ground: Gro
     const a: Point = [-back[1], back[0]]
     for (const [s, d] of [[0, b.depth / 2 + 27], [b.length / 2 + 26, 4], [-b.length / 2 - 26, 4]]) for (const [l, w] of [[52, 40], [42, 34]]) {
       const side = d < 10, r = { x: round1(b.x + a[0] * s + back[0] * d), y: round1(b.y + a[1] * s + back[1] * d), length: side ? w : l, depth: side ? l * .8 : w, angle: tidyAngle(b.angle), side }, ring = corners(r)
-      if (ring.every(([x, y]) => x > 8 && y > 8 && x < W - 8 && y < H - 8 && inside(x, y)) && !ground.hits(ring, ANY) && evenly(ring.concat([ring[0]]), 4).every(([x, y]) => roadAt(x, y) > 1.5) && !built.some((o) => rectsOverlap(r, o.b, 1)) && !rectsOverlap(r, b, .5) && !inRect(r, ...step(b), 1)) return r
+      if (ring.every(([x, y]) => x > 8 && y > 8 && x < W - 8 && y < H - 8 && inside(x, y)) && !ground.hits(ring, ANY) && evenly(ring.concat([ring[0]]), 4).every(([x, y]) => roadAt(x, y) > 1.5) && !built.some((o) => rectsOverlap(r, o.b, 1) || inRect(r, ...step(o.b), 1)) && !rectsOverlap(r, b, .5) && !inRect(r, ...step(b), 1)) return r
     }
     return null
   }

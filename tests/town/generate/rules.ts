@@ -94,6 +94,10 @@ const far = Math.min(...roads.roads.map((r) => nearest(r.line, b.door.outX, b.do
     if (far > 80 && !yard && !["tower", "ruin"].includes(b.kind)) say("every building stands near a road", b.id);
   }
 
+  // ---- no door opens against the wall of the graveyard ----
+  const graves = doc.objects.filter((o) => o.kind === "graves");
+  for (const f of scene.fields) if (graves.some((g) => inside(f.area, g.x, g.y))) for (const b of scene.buildings) if (inside(f.area, b.door.outX, b.door.outY)) say("no door opens on a graveyard", b.id);
+
   // ---- no road lies hidden under another ----
   for (const a of roads.roads) for (const b of roads.roads) {
     if (a === b) continue;
