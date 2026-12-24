@@ -463,6 +463,26 @@ function switches(start) {
       report('19. A click at that place a moment later draws', await until(async () => (await drawnOn()) === '1,1', 2000), await drawnOn());
     });
 
+    /** Enter held down: the press, then the repeats once what the press opened has the keyboard. */
+    async function holdEnter(page, opened) {
+      await page.keyboard.down('Enter'); await opened();
+      for (let i = 0; i < 4; i++) { await page.keyboard.down('Enter'); await pause(60); }
+      await page.keyboard.up('Enter'); await pause(400);
+    }
+
+    add('20. Enter held on a button of a window acts once', async () => {
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await home(page);
+      const was = await openName(page), onCard = () => until(async () => /kept-open/.test(await focus(page)));
+      await page.focus(card('The Gilded Flagon') + ' .kept-remove'); await page.keyboard.press('Enter'); await titled(page, 'Remove “The Gilded Flagon”?');
+      await page.focus('#modalRoot .foot button:has-text("Remove")'); await holdEnter(page, onCard);
+      report('20. Enter held on Remove removes that map and opens no other', (await title(page)) === 'Home' && (await openName(page)) === was && (await stored(page)).length === 2, [await title(page), await openName(page), (await stored(page)).length]);
+      await E2E.reloadEditor(page); await page.focus('#new-earlier'); await holdEnter(page, onCard);
+      report('20. Enter held on Earlier maps… opens Home and no map', (await title(page)) === 'Home' && (await openName(page)) === was, [await title(page), await openName(page)]);
+      await onCard(); await page.keyboard.press('Enter');
+      report('20. A new press of Enter opens the map the keyboard is on', await until(async () => (await title(page)) === '' && (await openName(page)) !== was, 3000), [await title(page), await openName(page)]);
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }
