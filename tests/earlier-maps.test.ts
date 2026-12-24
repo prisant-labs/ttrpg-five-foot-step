@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await null; };
 /** One browser: a slot, its mark and a store that outlive a tab. tab() opens the editor in it. */
 function browser() {
   const { platform } = memoryRig();
-  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
+  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, noRoom: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
   const gate = async () => {
     if (s.hold) await new Promise<void>((r) => { s.held.push(r); });
     if (s.refuse) throw Object.assign(new Error("no"), { name: s.refuse });
@@ -36,7 +36,7 @@ function browser() {
     const never = new Promise<never>(() => {});
     /** A closed page asks nothing more, and hears no answer. s.silent: the save is done, and the page closes before it hears so. */
     const mine = <A extends unknown[], R>(call: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { if (gone) return never; const r = await call(...a); return gone || s.silent ? never : r; };
-    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); if (s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
+    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); if (s.noRoom || s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
     const keeper = createKeeper({ store: own, slot: autosave, mark, now: () => s.now, later: (fn, ms) => { if (s.later) s.later.push({ fn, ms }); else void Promise.resolve().then(fn); } });
     keeper.begin();
     /** What io.ts does at an autosave. True when the slot was written. */
@@ -900,7 +900,7 @@ describe("a file that a kept map already has", () => {
   });
   it("a map that nobody edited, saved to a file: the first edit makes it one the DM worked on", async () => {
     const b = browser(), t = b.tab(); t.show("starter", text("A", 1)); await settle();
-    t.show("file", text("A", 1)); t.edit(text("A", 2)); await settle();
+    t.show("file", text("A", 1)); await settle(); t.edit(text("A", 2)); await settle();
     expect((await b.k.list()).map((m) => [m.untouched, m.rev])).toEqual([[false, 2]]);
   });
   it("another tab has the same map open and goes on: both versions are kept, whoever saves first", async () => {
@@ -955,11 +955,39 @@ describe("a file that a kept map already has", () => {
       expect([how, next.goOn(), (await sorted(b)).includes(text("A", 2).doc)]).toEqual([how, text("A", 2).doc, true]);
     }
   });
-  it("the store does not answer, and the edited map is continued and left again before it does: the edit is kept", async () => {
+  /** Every card of the list opens the map it names, and removing one takes only that one. */
+  async function cards(b: ReturnType<typeof browser>, t: ReturnType<ReturnType<typeof browser>["tab"]>) {
+    const all = await t.keeper.list(), seen: string[] = [];
+    for (const m of all) seen.push(m.name + " opens " + (await t.keeper.read(m.id))!.name);
+    return { all, seen: seen.sort() };
+  }
+  it("a full store that still answers, and the file is opened while a later version of its map waits: each card opens and removes its own version", async () => {
+    for (const how of ["at once", "after the store answered"]) for (const gone of ["U", "V"]) {
+      const b = browser(), t = b.tab(); t.show("starter", text("A")); t.edit(text("A", 1)); await settle(); t.keeper.savedToFile(text("A", 1).doc);
+      b.s.noRoom = true;
+      t.edit(text("U", 1)); if (how !== "at once") await settle();
+      t.show("file", text("A", 1)); if (how !== "at once") await settle();
+      t.edit(text("V", 1)); await settle();
+      t.keeper.letGo(); t.show("starter", text("Other")); await settle();
+      const { all, seen } = await cards(b, t);
+      expect([how, seen.filter((x) => !x.startsWith("A "))]).toEqual([how, ["Other opens Other", "U opens U", "V opens V"]]);
+      expect(await t.keeper.remove(all.find((m) => m.name === gone)!.id)).toBe(true);
+      const left = gone === "U" ? "V" : "U";
+      expect([how, gone, (await t.keeper.list()).map((m) => m.name).filter((n) => n === "U" || n === "V")]).toEqual([how, gone, [left]]);
+      b.s.noRoom = false; t.keeper.keep(text("Other")); await settle(); t.close();
+      expect([how, gone, (await sorted(b)).includes(text(left, 1).doc), (await sorted(b)).includes(text(gone, 1).doc)]).toEqual([how, gone, true, false]);
+    }
+  });
+  it("the store does not answer, and the edited map is continued and left again before it does: both versions are kept", async () => {
     const b = await filed(), t = b.tab(); await settle();
     b.s.hold = true; t.show("file", text("A", 1)); await settle(); expect(t.edit(text("A", 2))).toBe(true); await settle();
     expect(t.goOn()).toBe(text("A", 2).doc); t.show("starter", text("B")); await b.release();
-    expect(await sorted(b)).toEqual([...docs(2), text("B").doc]);
+    expect(await sorted(b)).toEqual([...docs(1, 2), text("B").doc]);
+  });
+  it("the first edit is saved before the store says which map the file is: a map of its own, and the kept one stays as it is", async () => {
+    const b = await filed(), t = b.tab(); await settle(); const [was] = await b.k.list();
+    b.s.hold = true; t.show("file", text("A", 1)); t.edit(text("A", 2)); await settle(); t.edit(text("A", 3)); await b.release();
+    expect([await sorted(b), (await b.k.list()).find((m) => m.id === was.id)!.rev, b.slot()]).toEqual([docs(1, 3), was.rev, text("A", 3).doc]);
   });
   it("the store stops working after the file was opened: the next map may have the autosave, because the file has this one", async () => {
     const b = await filed(), t = b.tab(); await settle(); t.show("file", text("A", 1)); await settle();
