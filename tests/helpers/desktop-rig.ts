@@ -33,6 +33,7 @@ export const DESKTOP_SKIPPED: Record<string, string> = {
   "startup.arrive-held": "no host hands the stub a link while it runs",
   "startup.single-handler": "no host hands the stub a link while it runs",
   "links.external-sync": "the stub opens no outside link: openExternal() is always false",
+  "full-screen.enter-sync": "the stub has no window to make full screen: enter() always resolves false",
   "app.online-change": "the stub is always online and no host changes that",
 };
 /** The ids of the checks the desktop rig runs. */
@@ -61,6 +62,7 @@ export function desktopRig(name = "desktop stub"): ContractRig {
     },
     links: { openExternal: (u) => current.links.openExternal(u) },
     pointerLock: { get supported() { return current.pointerLock.supported; } },
+    fullScreen: { enter: (id) => current.fullScreen.enter(id), leave: () => current.fullScreen.leave(), onChange: (h) => current.fullScreen.onChange(h) },
   };
   return { ...base, name, platform, remembersPlaces: false, fillsUp: false, reset() { base.reset(); current = createDesktopStub(); } };
 }
