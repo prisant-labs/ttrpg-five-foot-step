@@ -118,6 +118,8 @@ const Editor: EditorSelf = (() => {
     else dirtyAll();
   };
 
+  History.onScreen = () => state.levelId;
+
   /* ---- drawing / notifications ---- */
   function invalidate() {
     if (rafPending || !canvas) return;
@@ -160,7 +162,7 @@ const Editor: EditorSelf = (() => {
   /** Run something that may turn out to change nothing, such as a stroke over floor that is already there. Only a real change counts as one: the others would mark the map as unsaved, and keep it. */
   function edit(fn: () => void) { const n = applied; fn(); if (applied !== n) changed(); else invalidate(); }
   /** Call after any map mutation. */
-  function changed() { fixLevelIndex(); validateSelection(); invalidate(); Bus.emit("change"); }
+  function changed() { fixLevelIndex(); History.shown(state.levelId); validateSelection(); invalidate(); Bus.emit("change"); }
 
   function handles() {
     const s = state.selection;
@@ -341,12 +343,16 @@ const Editor: EditorSelf = (() => {
     syncPaletteToSetting(true);
     Bus.emit("tool"); changed();
   }
+  /** Make level i the current one. What belonged to the other level goes: the selection, the measure line, the place to walk from. */
+  function openLevel(i: number) {
+    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; state.measure = null; clearJustPlaced(); dirtyAll();
+    Bus.emit("selection");
+  }
   function setLevel(i: number, keepView?: boolean) {
     if (i < 0 || i >= state.map.levels.length) return;
     cancelDrag();
     const same = state.map.levels[i].width === level().width && state.map.levels[i].height === level().height;
-    state.levelIndex = i; state.levelId = level().id; state.selection = null; state.anchor = null; state.hoverTarget = null; state.measure = null; clearJustPlaced(); dirtyAll();
-    Bus.emit("selection"); Bus.emit("map");
+    openLevel(i); Bus.emit("map");
     if (!keepView && !same) fitView();
     invalidate();
   }
@@ -641,12 +647,30 @@ const Editor: EditorSelf = (() => {
     if (ids.length) edit(() => inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))));
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
-  function undo() { cancelDrag(); clearJustPlaced(); historyStep = "undo"; try { if (History.undo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
-  function redo() { cancelDrag(); clearJustPlaced(); historyStep = "redo"; try { if (History.redo(state.map) !== null) syncAfterHistory(); } finally { historyStep = null; } }
-  function syncAfterHistory() {
+  function undo() { stepHistory("undo"); }
+  function redo() { stepHistory("redo"); }
+  function stepHistory(dir: "undo" | "redo") {
+    cancelDrag(); clearJustPlaced(); historyStep = dir;
+    try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) syncAfterHistory(dir, was, at); } finally { historyStep = null; }
+  }
+  /** Show the level that the step belongs to (History.leadsTo). While walking, the walker stays on its level instead (syncWalk). */
+  function followHistory(current: string) {
+    const goal = state.mode === "fp" ? null : History.leadsTo(state.map, current);
+    if (goal) openLevel(state.map.levels.findIndex((l) => l.id === goal));
+  }
+  /** was and at: the level on screen before the step, and its place in the list. */
+  function syncAfterHistory(dir: "undo" | "redo", was: Level, at: number) {
+    const walking = state.mode === "fp";
+    followHistory(was.id);
     if (!TERRAIN_BY_ID[state.terrainId] && state.terrainId !== VOID_BRUSH) state.terrainId = getSetting(state.map.settingId).defaultTerrain;
     fixLevelIndex(); // first: the "tool" listeners redraw the bar, which reads the current level, and an undone Add level may have removed it
+    if (walking) followHistory(state.levelId); // the step ended Walk, so the map is on screen now
     dirtyAll(); Bus.emit("tool"); changed(); Bus.emit("map");
+    const L = level();
+    if (state.mode === "fp" || L.id === was.id) return;
+    if (L.width !== was.width || L.height !== was.height) fitView(); // as when the DM picks the level in the list
+    // A whole layout that was replaced can bring a level of the same name to the same place: the DM is still where they were.
+    if (state.levelIndex !== at || L.name !== was.name || levelById(was.id)) UI.toast((dir === "undo" ? "Undo" : "Redo") + " took you to " + L.name + ".");
   }
   function cancelDrag() {
     const d: DragWithBefore | null = state.drag;

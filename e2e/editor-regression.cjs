@@ -252,6 +252,45 @@ const only = process.argv[2] || 'all';
     await G(() => document.querySelectorAll('.toast').forEach((t) => t.click()));
   }
 
+  // ---------- Undo and Redo show the level their step belongs to, and say so when the view moves
+  // go() runs one action and gives the level on screen, its zoom and place, the selection, and what the status line said ("-" when it said nothing).
+  await G(() => {
+    const { Editor, UI } = Gridwalk;
+    window.go = (act) => {
+      UI.toast('quiet'); const v0 = JSON.stringify(Editor.state.view);
+      if (typeof act === 'string') document.getElementById(act).click(); else act();
+      const s = Editor.state, said = document.getElementById('status').innerText;
+      return [Editor.level().name, s.map.levels[s.levelIndex].id === s.levelId, said.includes('quiet') ? '-' : (/(Undo|Redo) took you to .*?\./.exec(said) || ['?'])[0], JSON.stringify(s.view) === v0, s.selection];
+    };
+    window.fresh = () => { // First (12 by 12), Second (20 by 15), Third (12 by 12), each with floor; First is on screen
+      const M = Gridwalk.Model, L = (name, w, h) => { const l = M.makeLevel({ name, width: w, height: h }); for (const r of l.cells) r.fill(null).forEach((_, x) => { r[x] = M.makeCell('stone_floor'); }); return l; };
+      const m = M.makeMap({}); m.levels = [L('First', 12, 12), L('Second', 20, 15), L('Third', 12, 12)]; Editor.setMap(m); Editor.setLevel(0);
+    };
+  });
+  const undoCase = async (name, fn, want) => { const got = await G(fn); verdict('undo-level ' + name, got, JSON.stringify(got) === JSON.stringify(want)); };
+  await undoCase('edit on the level on screen', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, '-', true, null], ['First', true, '-', true, null]]);
+  await undoCase('edit on another level', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); E.setLevel(2); E.select({ kind: 'cell', x: 5, y: 5 }); const u = go('btnUndo'); E.setLevel(2); return [u, go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['First', true, 'Redo took you to First.', true, null]]);
+  await undoCase('a level of another size is fitted, as from the list', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); E.setLevel(1); const u = go('btnUndo'), v = JSON.stringify(E.state.view); E.setLevel(1); E.setLevel(0); return [u.slice(0, 4), v === JSON.stringify(E.state.view)]; },
+    [['First', true, 'Undo took you to First.', false], true]);
+  await undoCase('Delete', () => { fresh(); const E = Gridwalk.Editor; E.setLevel(1); E.deleteLevel(); E.setLevel(1); return [go('btnUndo').slice(0, 3), go('btnRedo').slice(0, 3)]; },
+    [['Second', true, 'Undo took you to Second.'], ['First', true, 'Redo took you to First.']]);
+  await undoCase('Delete of the first level', () => { fresh(); Gridwalk.Editor.deleteLevel(); return go('btnUndo').slice(0, 3); }, ['First', true, 'Undo took you to First.']);
+  await undoCase('Add level', () => { fresh(); Gridwalk.Editor.addLevel(); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['Level 4', true, 'Redo took you to Level 4.', true, null]]);
+  await undoCase('Duplicate', () => { fresh(); Gridwalk.Editor.duplicateLevel(); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['First copy', true, 'Redo took you to First copy.', true, null]]);
+  await undoCase('rename', () => { fresh(); const E = Gridwalk.Editor; E.setProp(E.state.levelId, 'name', 'Crypt'); const a = [go('btnUndo'), go('btnRedo')]; E.setLevel(2); return [...a, go('btnUndo')]; },
+    [['First', true, '-', true, null], ['Crypt', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null]]);
+  await undoCase('reorder', () => { fresh(); const E = Gridwalk.Editor; E.moveLevel(1); const a = [go('btnUndo'), go('btnRedo')]; E.setLevel(2); return [...a, go('btnUndo')]; },
+    [['First', true, '-', true, null], ['First', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null]]);
+  await undoCase('linked stairs touch two levels', () => { fresh(); const E = Gridwalk.Editor, ids = E.state.map.levels.map((l) => l.id), o = Gridwalk.Model.makeObject('stairs_down', 3, 3, 0); E.addObject(o); E.createCounterpart(o.id, ids[2]); const a = go('btnUndo'); go('btnRedo'); E.setLevel(2); return [a, go('btnUndo'), E.state.map.levels[2].objects.length]; },
+    [['First', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null], 0]);
+  await undoCase('Generate starter layout, from the second level', () => { fresh(); const E = Gridwalk.Editor; E.setLevel(1); E.generate('u', { levels: 2 }); const u = go('btnUndo').slice(0, 3), r = go('btnRedo'); return [u, r[1], E.state.levelIndex]; },
+    [['Second', true, 'Undo took you to Second.'], true, 0]);
+  await undoCase('a map-wide change moves nothing', () => { fresh(); const E = Gridwalk.Editor; E.setProp(null, 'name', 'New name'); E.setLevel(2); return go('btnUndo'); }, ['Third', true, '-', true, null]);
+
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {
     const { Editor, Render2D, Generators } = Gridwalk; const m = Generators.sample('dungeon'); Editor.setMap(m);
