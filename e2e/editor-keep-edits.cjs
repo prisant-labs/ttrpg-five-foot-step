@@ -847,6 +847,21 @@ function watchSlot(key) {
       report('25. Ctrl+Z on a press that has moved nothing undoes the step before, as always', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
     });
 
+    add('26. A press on a handle', async () => {
+      const page = await dragTab();
+      for (const [what, object, which, moved] of [['resize', ['goblin', 5, 5], 'resize', 'goblin 5,5 2x2 r0'], ['rotate', ['table', 5, 5, 90], 'rotate', 'table 5,5 2x1 r0']]) {
+        const press = async () => {
+          const p = await ev(page, (which) => { const { Editor, Model } = Gridwalk, v = Editor.state.view, o = Editor.level().objects[0], [w, h] = Model.effSize(o), b = document.getElementById('cv').getBoundingClientRect(); return which === 'resize' ? [b.left + v.ox + (o.x + w) * v.zoom + 4, b.top + v.oy + (o.y + h) * v.zoom + 4] : [b.left + v.ox + (o.x + w / 2) * v.zoom, b.top + v.oy + o.y * v.zoom - 24]; }, which);
+          await page.mouse.move(p[0], p[1]); await page.mouse.down(); return p;
+        };
+        await bare(page, [object]); const start = await state(page), wrong = [];
+        for (const d of [1, 3]) { const p = await press(); await page.mouse.move(p[0] + d, p[1]); await page.mouse.up(); if ((await state(page)) !== start) wrong.push(d + ' px: ' + await state(page)); }
+        report('26. A press on the ' + what + ' handle that moves 1 or 3 pixels changes nothing', !wrong.length, wrong);
+        await bare(page, [object]); const p = await press(); await page.mouse.move(p[0] + 7, p[1]); await page.mouse.move(p[0] + 1, p[1]); await page.mouse.up();
+        report('26. Past 4 pixels the ' + what + ' drag acts, also back near the press', (await state(page)) === '280 floor [' + moved + '] undo 1 redo 0', await state(page));
+      }
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

@@ -211,7 +211,7 @@ The Select tool can select objects, one wall or door, or one square.
 - **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
 - **Move:** drag. A group keeps its shape at the edge of the map.
 - **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side. When the map is shown small, a press on a creature that is only a few pixels wide moves that creature, also where the handle of the selected one lies over it. Zoom in to reach the handle there.
-- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
+- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns. A drag from either handle starts once the pointer has moved 4 pixels, so a press with a twitch of the hand changes nothing.
 - **Nudge:** the arrow keys move the selection one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
 - **Delete:** Delete or Backspace.
