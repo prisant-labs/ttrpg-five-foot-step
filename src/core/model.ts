@@ -551,7 +551,7 @@ function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boole
   return false;
 }
 /** Whether the outline of a floor is drawn at one end of an edge of it: a wall, a door or a window of an outline touches that end, also round the corner. A secret door says nothing itself,
-    because the copy may leave it out too, so the outline is followed past it. */
+    because the copy may leave it out too, so the outline is followed past it. A ring of secret doors only is drawn all round. */
 function outlineAtEnd(L: Level, e: Edge, end: 0 | 1, seen: Edge[] = []): boolean {
   const x = e.x + (e.side === "n" ? end : 0), y = e.y + (e.side === "n" ? 0 : end); seen.push(e);
   return ([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => {

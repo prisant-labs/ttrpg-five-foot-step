@@ -198,6 +198,9 @@ describe("playerView", () => {
           expect(shows((L) => { paint(L, 3, 3, 6, 5); outlined(L); for (const e of [...L.edges]) setEdge(L, e.x, e.y, e.side, { type: "window" }); }, [4, 3, "n"])).toBe("wall"); // windows all round
           expect(shows((L) => { cells(L); for (let x = 3; x <= 7; x++) setEdge(L, x, 5, "n", { type: "window" }); }, [5, 5, "n"])).toBe("wall"); // a row of windows, and nothing else of the outline
         });
+        it("is a wall in a ring of secret doors only, which stays whole", () => {
+          expect(shows(shaft("secret", "secret"), [5, 5, "n"], [5, 4, "n"], [5, 4, "w"], [6, 4, "w"])).toBe("wall,wall,wall,wall");
+        });
         it("is left out when only another secret door is there, and nothing is drawn past it", () => {
           for (const [a, b] of pairs.slice(5)) { expect(shows(wings(a, b, false), [5, 5, "n"]), "wings " + a + " " + b).toBe("none"); expect(shows((L) => { shaft(a, b, false)(L); setEdge(L, 5, 9, "n", { type: "door" }); }, [5, 5, "n"]), "shaft " + a + " " + b).toBe("none"); }
           expect(shows(cells, [4, 5, "n"], [5, 5, "n"], [6, 5, "n"])).toBe("none,none,none");
