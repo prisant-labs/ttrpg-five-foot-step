@@ -15,7 +15,7 @@ This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-
 
 All pages under `projects.prisantlabs.com` share one browser storage. An old or unreleased editor uses the same names as the live editor, so without the guard it overwrites the visitor's maps there. The guard gives each entry names of its own (`ffs-labs/<id>/...`). It also limits all entries together to 1.5 million characters of `localStorage`, so the live editor keeps the rest.
 
-`tools/check.mjs` proves this in a browser. Run it with `--no-guard` to see it fail.
+`tools/check.mjs` proves this in a browser. Run it with `--no-guard` to see it fail, and with `--browser=firefox` and `--browser=webkit` after a change to the guard. A browser in which the guard cannot work shows a message instead of the page.
 
 ## Adding an entry, such as a new release
 
@@ -35,4 +35,4 @@ The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copi
 
 ## Licence
 
-The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. three.js is MIT licensed.
+The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-editor` and `grid-layout` entries are builds of branches that are not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.

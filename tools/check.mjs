@@ -1,5 +1,5 @@
 // Opens every Labs page the way the website serves it, and proves that none of them touches what the live editor keeps in the browser.
-// Usage: node tools/check.mjs <root site folder> <folder whose node_modules holds playwright> [--shots] [--no-guard]
+// Usage: node tools/check.mjs <root site folder> <folder whose node_modules holds playwright> [--shots] [--no-guard] [--browser=firefox|webkit] [--live=<address of the site>]
 //   --shots     also writes the picture of each entry to site/shots/
 //   --no-guard  serves the pages without the storage guard. The storage check must then FAIL, which shows that it can.
 import http from "node:http";
@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { sections } from "./catalog.mjs";
 
 const [rootSite, modules, ...flags] = process.argv.slice(2);
-const { chromium } = createRequire(join(resolve(modules), "x.js"))("playwright");
+const flag = (n) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3);
+const engine = createRequire(join(resolve(modules), "x.js"))("playwright")[flag("browser") ?? "chromium"];
 const site = join(dirname(fileURLToPath(import.meta.url)), "..", "site"), BASE = "/ttrpg-five-foot-step/";
 const bare = flags.includes("--no-guard"), shots = flags.includes("--shots");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".wasm": "application/wasm" };
@@ -27,7 +28,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const origin = `http://127.0.0.1:${server.address().port}`, live = origin + BASE;
+const origin = flag("live") ? new URL(flag("live")).origin : `http://127.0.0.1:${server.address().port}`, live = origin + BASE;
 let failed = 0;
 const say = (ok, name, detail) => { if (!ok) failed++; console.log((ok ? "PASS" : "FAIL") + ": " + name + (ok || detail === undefined ? "" : "  " + JSON.stringify(detail).slice(0, 700))); };
 
@@ -61,7 +62,7 @@ async function draw(page) {
   await page.waitForTimeout(500);
 }
 
-const browser = await chromium.launch();
+const browser = await engine.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 0.5 });
   const seed = await context.newPage();

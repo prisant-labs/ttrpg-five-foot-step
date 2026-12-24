@@ -6,6 +6,12 @@
    so an old or unreleased editor can never read, change or delete a map that the live editor kept. */
 (function () {
   if (window.__labsGuard) return;
+  // Without the guard this page could change the live editor's maps, so a browser that does not allow it gets a message instead of the page.
+  function halt() {
+    window.stop();
+    document.documentElement.innerHTML = '<body style="font:16px system-ui;margin:3em">This Labs page cannot keep its storage apart from the current editor in this browser, so it did not open.</body>';
+    throw new Error('Labs storage guard: not possible in this browser');
+  }
   var SPACE = 'v0.3.0', ALL = 'ffs-labs/', PRE = ALL + SPACE + '/';
   // localStorage holds about 5 million characters for the whole site. All Labs entries together may use this many, so the live editor keeps the rest.
   var CAP = 1500000;
@@ -15,7 +21,7 @@
 
   function guard(name, capped) {
     var found = Object.getOwnPropertyDescriptor(window, name);
-    if (!found || !found.get) return;
+    if (!found || !found.get || !found.configurable) halt();
     var real = function () { return found.get.call(window); }; // throws when storage is blocked, as the browser's own does
     var P = window.Storage.prototype, get = P.getItem, set = P.setItem, del = P.removeItem, at = P.key;
     var size = Object.getOwnPropertyDescriptor(P, 'length').get;
@@ -46,6 +52,7 @@
       getOwnPropertyDescriptor: function (t, k) { var v = own(k) ? api.getItem(k) : null; return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true }; }
     });
     Object.defineProperty(window, name, { configurable: true, enumerable: true, get: function () { real(); return box; } });
+    if (Object.getOwnPropertyDescriptor(window, name).get === found.get) halt();
     return box;
   }
   var local = guard('localStorage', true);
