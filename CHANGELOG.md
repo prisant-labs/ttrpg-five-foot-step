@@ -67,6 +67,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A name or a note that you are still typing is also kept when you close the page or open another map. A field you have emptied counts when you leave it, so the old text is still there if you close the page first.
 - In Firefox and Safari, a name you had just typed was lost when you clicked another object on the map. It is kept now. If you have changed a level's width or height, or emptied a field, press Tab first: a click on another object leaves the old value there.
 - When the browser's storage is almost full, **Continue** now opens your newest version of the map. Before, it could open an older one.
+- On Linux, moving the map with the middle mouse button no longer pastes text into the field you are typing in.
 - Work you bring back with Undo stays back when you close or reload the page right after it. The same holds for a drag you cancel with Escape.
 - If the browser cannot tell which of two versions of a map is newer, it keeps both. **Continue** opens one of them, and the other is in Home. This can happen when the browser's storage is full.
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
