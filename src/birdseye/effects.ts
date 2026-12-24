@@ -115,12 +115,13 @@ export function stepBakes() {
   const todo = (lv?: Loose) => lv.bake && lv.bake.pending && lv.group.visible, cur = S.world.levels[S.state.level], lv = todo(cur) ? cur : S.world.levels.find(todo);
   if (lv) lv.bake.step(BAKE_STEP);
 }
-/** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice). */
+/** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice).
+    In the overview the light map stays on the floors and L turns only its strength to 0: taking the map off needs another shader, and the first press held the page still while it was compiled (#184). */
 export function applyBake(walk?: Loose) {
   for (const lv of S.world.levels) {
     if (!lv.bake) continue;
     const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
-    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake; m.needsUpdate = true; } }
+    for (const m of lv.floorMats) { const want = walk ? null : lv.bake.tex; if (m.lightMap !== want) { m.lightMap = want; m.needsUpdate = true; } m.lightMapIntensity = on ? (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake : 0; }
   }
 }
 let dotTex: Loose = null;

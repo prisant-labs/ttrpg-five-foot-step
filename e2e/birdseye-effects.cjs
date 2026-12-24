@@ -92,6 +92,19 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     });
     check('each soft-shadow mesh costs one draw call (' + n.meshes + ' meshes, ' + n.cost + ' calls)', n.meshes > 0 && n.cost === n.meshes);
   }
+  { // #184: the clock left running for a few frames. Every frame moves the smoke, the flames flicker and the draw calls stay under the limit meanwhile; Reduce motion stops the smoke and puts each flame at rest
+    const watch = () => page.evaluate(async () => {
+      const lv = Spike.world.levels.find((l) => l.group.visible && l.flames.length), smoke = lv.parts.group.children.find((c) => c.geometry.attributes.puff).geometry.attributes.position;
+      const frame = () => new Promise(requestAnimationFrame), seen = [];
+      await frame(); await frame(); // the switch of Reduce motion is drawn
+      for (let i = 0; i < 5; i++) { await frame(); seen.push({ smoke: smoke.array.join(), flames: lv.flames.map((f) => f.m.scale.toArray().join()).join(';'), rest: lv.flames.every((f) => f.m.scale.equals(f.s0)), calls: Spike.info().calls }); }
+      return { smoke: new Set(seen.map((s) => s.smoke)).size, flames: new Set(seen.map((s) => s.flames)).size, rest: seen.every((s) => s.rest), calls: Math.max(...seen.map((s) => s.calls)) };
+    });
+    const moving = await watch(); await page.evaluate(() => Spike.fx.setReduced(true)); const held = await watch(); await page.evaluate(() => Spike.fx.setReduced(false));
+    check('with the clock running, the smoke moves in every frame and the flames flicker (' + JSON.stringify(moving) + ')', moving.smoke === 5 && moving.flames > 1 && !moving.rest);
+    check('and the draw calls stay within ' + LIMIT + ' while they move', moving.calls > 0 && moving.calls <= LIMIT);
+    check('Reduce motion stops the smoke and puts every flame at rest (' + JSON.stringify(held) + ')', held.smoke === 1 && held.flames === 1 && held.rest);
+  }
   const flick = await page.evaluate(async () => {
     const flames = Spike.world.levels[0].flames;
     if (!flames.length) return null;
@@ -221,7 +234,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const lit = (p) => p.evaluate(() => Spike.fx.bake().map((b) => b && b.on));
     page = await open('/?embed=1'); await load(page, 'taste-showcase');
     check('the overview lights the floors of a level with a light source', (await lit(page))[0] === true);
-    await page.keyboard.press('l'); check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
+    // #184: a floor that changes shaders on L holds the page still while the new one is compiled, so neither way of the first press may make a program
+    const programs = (p) => p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.renderer.info.programs.length; });
+    const onStart = await programs(page);
+    await page.keyboard.press('l'); const firstOff = await programs(page);
+    check('the first press of L, light off, compiles no shader (' + onStart + ' programs, then ' + firstOff + ')', firstOff === onStart);
+    check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
     await page.keyboard.press('l'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(400);
     check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
@@ -233,6 +251,9 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await page.context().close();
     page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:' + PORT + '/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
     check('?light=0 wins over the saved choice', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)));
+    const offStart = await programs(page);
+    await page.keyboard.press('l'); const firstOn = await programs(page);
+    check('the first press of L, light on, compiles no shader either (' + offStart + ' programs, then ' + firstOn + ')', (await lit(page))[0] === true && firstOn === offStart);
     await page.context().close();
     // a hall with a torch, a closed door at x = 4 and lava far to the east: the pool stops at the door, opens with it, and the lava's own cell stays black
     const mk = (objects, edges, w) => ({ schemaVersion: 2, id: 'baked', name: 'baked', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: w, height: 3, cells: Array.from({ length: 3 }, () => Array.from({ length: w }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))), edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] });

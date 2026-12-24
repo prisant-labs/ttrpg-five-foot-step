@@ -114,6 +114,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you open one map after another in the Bird's-eye tab, the page lets go of the map before. Until now it kept a part of each one in the graphics memory until you closed the tab (#184).
 - Bird's-eye opens a very large level with thousands of light sources, such as fields of lava, sooner. On a level with more than 4,000 light sources the page shows first, and the glow on the floor follows. Without a graphics card, the glow came about half a second to a second later on test levels with 8,000 and 10,000 light sources, and about 4 seconds later with 40,000. We measured this on one computer (#184).
 - If you edited a map file by hand and marked an archway as closed, torchlight in Bird's-eye now shines through it, as you can walk through it (#184).
+- In Bird's-eye, pressing L for the first time no longer holds the picture still for a moment while the light goes off or on (#184).
 
 ### For developers
 
