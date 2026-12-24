@@ -424,6 +424,36 @@ function switches(start) {
       }
     });
 
+    add('17. The keys of the start window', async () => {
+      const page = await fresh();
+      await ev(page, () => { window.__held = []; window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.length === 1) window.__held.push(e.key + e.defaultPrevented); }); });
+      let saved = 0; page.on('download', () => saved++);
+      await page.focus('#new-name'); await page.keyboard.press('Control+s'); await pause(300);
+      report('17. Ctrl+S in the start window is held back and saves nothing', saved === 0 && (await title(page)) === 'Pick a setting' && (await ev(page, () => window.__held.join())) === 'strue', [saved, await ev(page, () => window.__held.join())]);
+      const asks = page.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null); await page.keyboard.press('Control+o'); const chooser = await asks;
+      report('17. Ctrl+O in the start window asks for a file, as Load a file does', !!chooser && (await title(page)) === '', [!!chooser, await title(page)]);
+      if (chooser) await chooser.setFiles([]); else await page.keyboard.press('Escape');
+      await ev(page, () => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+      await ev(page, () => Gridwalk.UI.goFirstPerson()); await page.click('#btnFile'); await page.click('#btnNew'); await titled(page, 'Pick a setting');
+      await page.keyboard.press('Control+s'); await pause(300);
+      const again = page.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null); await page.keyboard.press('Control+o');
+      report('17. The same two keys in a start window opened from Walk', !!(await again) && saved === 0, saved);
+    });
+
+    add('18. Home right after the first edit', async () => {
+      const page = await fresh(); await page.keyboard.press('Escape');
+      const file = { name: 'week.json', mimeType: 'application/json', buffer: Buffer.from(await ev(page, () => { const m = Gridwalk.Generators.sample('tavern'); m.name = 'Weekly'; return Gridwalk.IO.toJSON(m); })) };
+      await page.setInputFiles('#fileInput', file);
+      await until(async () => (await openName(page)) === 'Weekly'); await drawRoom(page); await home(page);
+      const t = await text(page);
+      report('18. Home right after the first edit shows the open map', /Weekly .*Open now/.test(t), t.slice(0, 200));
+      // Nothing can be stored: the first save is refused while Home opens.
+      const shut = await fresh({ blocked: true });
+      await ev(shut, () => { Storage.prototype.setItem = () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }; });
+      await create(shut, 'Nowhere'); await drawRoom(shut); await home(shut);
+      report('18. With storage refused, Home still opens and asks nothing', (await title(shut)) === 'Home' && /Nowhere .*Open now/.test(await text(shut)), (await text(shut)).slice(0, 250));
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

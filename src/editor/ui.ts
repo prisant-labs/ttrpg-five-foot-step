@@ -1365,6 +1365,7 @@ const UI: UISelf = (() => {
   }
   /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen. replaceAnyway: the DM has already agreed to go on without the open map. */
   function openHomeScreen(back?: () => void, replaceAnyway?: boolean) {
+    IO.flushAutosave(); // an edit may still wait for its autosave, and a map with no save yet would be missing from the list. A refused save says so itself, and Home opens all the same
     const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from Home
     openHome({ h, openModal, closeModal, confirmBox, toast, openMap: (id) => IO.openEarlier(id, replaceAnyway, whileOpen()), newMap: back || (() => openNewMap(false)), pickFile: () => IO.pickFile(replaceAnyway),
       openSample: (sm) => { if (replaceAnyway) openSample(sm); else IO.whenSafe(() => openSample(sm), () => askToReplace("The sample map “" + sm.name + "”", "Open anyway", () => openSample(sm)), false, whileOpen()); } }, S().styleId, { back: again });
@@ -1543,7 +1544,7 @@ const UI: UISelf = (() => {
             h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
               h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
             sample,
-            btn("Load a file", () => { closeModal(); IO.pickFile(replaceAnyway); })))),
+            h("button", { class: "btn", type: "button", id: "new-load", text: "Load a file", onclick: () => { closeModal(); IO.pickFile(replaceAnyway); } })))),
     ], null, "picker");
     if (!list.isConnected) return; // a dialog that is still drawing stays open, and this one did not open
     showEarlier();
@@ -1554,7 +1555,7 @@ const UI: UISelf = (() => {
   const SHORTCUTS: [string, string][] = [
     ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
-    ["Nudge selection / pan", "Arrow keys"], ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Y"], ["Save JSON", "Ctrl+S"], ["Open a map file", "Ctrl+O"],
+    ["Nudge selection / pan", "Arrow keys"], ["Undo, also while walking", "Ctrl+Z"], ["Redo, also while walking", "Ctrl+Y"], ["Save JSON, also while walking", "Ctrl+S"], ["Open a map file, also while walking", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
     ["Walk view (first person), when the map has the keyboard (click it first)", "Tab"], ["Back to the map from Walk", "Tab or Esc"], ["Move between buttons and fields", "Tab, Shift+Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
@@ -1565,7 +1566,8 @@ const UI: UISelf = (() => {
     const results = h("ul", { class: "checks" });
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field." }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. While the 3D picture has the keyboard, Ctrl+S and Ctrl+O do not work: click outside it\u00a0first." }),
+      h("p", { text: "Walk shows the DM's own view, with traps and\u00a0creatures." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
       results,
@@ -1979,6 +1981,20 @@ const UI: UISelf = (() => {
   /* ---------------- keyboard ---------------- */
   let pasteTimer: ReturnType<typeof setTimeout> | null = null;
   let tvKeys: TvKeys | null = null; // TV mode takes every key while it is open, in every view, so no shortcut can change the map under it
+  /** The keys below that change the map, the selection, or how the map is shown. Bird's-eye covers the map and shows it as it was at the last Refresh, so there they
+      do nothing. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, by mouse and by key: the panel shows what they changed. */
+  const MAP_KEYS = new Set(["r", "Delete", "Backspace", "0", "+", "=", "-", "_", "g", "h", "[", "]", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+  /** Ctrl+S and Ctrl+O work on the map, in Walk, and while a field has the keyboard. In the start window Ctrl+O is its Load a file button. Otherwise an open
+      window holds both back, so that the browser does not answer them. True when the key was one of them. */
+  function fileKey(ev: KeyboardEvent): boolean {
+    const lk = ev.key.toLowerCase();
+    if (!(ev.ctrlKey || ev.metaKey) || (lk !== "s" && lk !== "o")) return false;
+    ev.preventDefault();
+    if (modalOpen()) { if (lk === "o") document.getElementById("new-load")?.click(); return true; }
+    Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
+    if (lk === "s") void IO.save(); else IO.pickFile();
+    return true;
+  }
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -1988,14 +2004,13 @@ const UI: UISelf = (() => {
     }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
-      if (lk === "s") { ev.preventDefault(); IO.save(); return; }
-      if (lk === "o") { ev.preventDefault(); IO.pickFile(); return; }
       if (typing) return; // leave native undo and copy alone inside fields
+      if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + ". Ctrl+V pastes at the pointer."); }
+        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
@@ -2005,6 +2020,7 @@ const UI: UISelf = (() => {
     if (view3d && (lk === "l" || lk === "o" || lk === "p")) { if (!ev.repeat && !ev.altKey && !ev.shiftKey) send3d({ type: "gridwalk:key", key: lk }); ev.preventDefault(); return; } // the 3D light pools, soft shadows and particles: the page reads these keys itself, but after Refresh or the level list the keyboard is on the editor, so pass them on. Alt and Shift with one do nothing
     const tool = TOOLS.find((x) => x.key.toLowerCase() === lk);
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
+    if (view3d && MAP_KEYS.has(lk)) { ev.preventDefault(); return; } // held back from the browser too: in WebKit on Windows, Backspace would leave the page
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
@@ -2040,6 +2056,7 @@ const UI: UISelf = (() => {
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
@@ -2141,6 +2158,7 @@ const UI: UISelf = (() => {
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
       if (tvKeys && tvKeys(ev)) { ev.stopImmediatePropagation(); return; }
+      if (fileKey(ev)) return;
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
