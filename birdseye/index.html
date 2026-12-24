@@ -45,7 +45,7 @@ html.lift #info, html.lift #help, html.lift #card { visibility: hidden; }
 /* With the Parchment ink on, the key hints take the setting's ink colour with a paper halo, so they read on the pale paper (cream with a black halo is 1.4:1 there). Tactical keeps the cream. */
 html.ink-on #info, html.ink-on #help { color: var(--ink-ink); text-shadow: 0 0 2px var(--ink-paper), 0 0 4px var(--ink-paper), 0 0 8px var(--ink-paper); }
 #photoCover { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; pointer-events: none; }
+#dioramaStatus { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; box-sizing: border-box; background: var(--panel); color: var(--text); border-radius: 5px; padding: 6px 12px; text-align: center; text-wrap: balance; pointer-events: none; }
 #dioramaStatus:empty { display: none; }
 @media (max-width: 1200px) { #bFly span { display: none; } }
 </style>

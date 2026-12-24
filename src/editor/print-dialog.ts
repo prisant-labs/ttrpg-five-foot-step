@@ -29,12 +29,14 @@ interface PrintDialogKit {
   showGrid: boolean; showLight: boolean;
 }
 
+/** What a Player copy still gives away, for the windows that make one. lone: how many secret doors it shows as a wall on its own (loneSecrets). */
+const loneText = (lone: number): string => (lone === 1 ? "a secret door shows as a lone wall. Draw walls beside it to hide\u00a0it." : lone + " secret doors show as lone walls. Draw walls beside them to hide\u00a0them.");
 /** The line beside the buttons that says which copy a picture or a print is. It is brass when the picture gives a secret away.
     labels: the DM copy shows labels, which Export PNG can leave out. lone: the secret doors that a Player copy shows as a wall on its own (loneSecrets). */
 function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: number): void {
   line.textContent = !player ? "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes."
     : !lone ? "This is the Player copy, without\u00a0secrets."
-    : "This is the Player copy, but " + (lone === 1 ? "a secret door shows as a lone wall. Draw walls beside it to hide\u00a0it." : lone + " secret doors show as lone walls. Draw walls beside them to hide\u00a0them.");
+    : "This is the Player copy, but " + loneText(lone);
   line.classList.toggle("dm", !player || lone > 0);
 }
 /** What the Player copy box does, for the windows that have one with Creatures beside it. */
@@ -299,4 +301,4 @@ function openPrintDialog(kit: PrintDialogKit): void {
   refresh();
 }
 
-export { PLAYER_HINT, openPrintDialog, showCopy };
+export { PLAYER_HINT, loneText, openPrintDialog, showCopy };

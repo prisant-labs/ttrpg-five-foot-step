@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { PATIENCE_MS, SETTLE_MS, changedWords, checksum, createKeeper } from "../src/editor/earlier-maps";
 import { memoryRig } from "./helpers/memory-platform";
-import type { KeptMaps } from "../src/platform/types";
+import type { KeptMaps, SyncSlot } from "../src/platform/types";
 
 const text = (name: string, n = 0) => ({ doc: JSON.stringify({ name, settingId: "dungeon", levels: [n] }), name, settingId: "dungeon" });
 const settle = async () => { for (let i = 0; i < 60; i++) await null; };
@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await null; };
 /** One browser: a slot, its mark and a store that outlive a tab. tab() opens the editor in it. */
 function browser() {
   const { platform } = memoryRig();
-  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
+  const s = { refuse: null as null | string, held: [] as (() => void)[], hold: false, slotFull: false, markFull: false, silent: false, fullFor: [] as string[], now: 1_000_000, puts: 0, later: null as null | { fn: () => void; ms: number }[] };
   const gate = async () => {
     if (s.hold) await new Promise<void>((r) => { s.held.push(r); });
     if (s.refuse) throw Object.assign(new Error("no"), { name: s.refuse });
@@ -21,22 +21,37 @@ function browser() {
   const store: KeptMaps = {
     list: async () => { if (s.refuse === "SecurityError") throw Object.assign(new Error("no"), { name: s.refuse }); return k.list(); },
     get: async (id) => { await gate(); return k.get(id); },
-    put: async (d, r) => { s.puts++; await gate(); return k.put(d, r); },
+    put: async (d, r) => k.put(d, r),
     remove: async (id, r) => { if (s.refuse === "SecurityError") throw Object.assign(new Error("no"), { name: s.refuse }); return k.remove(id, r); },
   };
+  /** Let the first call that waits go on, and no other. */
+  const releaseOne = async () => { s.held.shift()!(); await settle(); };
   const release = async () => { s.hold = false; s.held.splice(0).forEach((r) => r()); await settle(); };
   const docs = async () => Promise.all((await k.list()).map(async (m) => (await k.get(m.id))!.doc));
+  /** Full, as a browser is full: a value may be replaced by one that fits in its place. */
+  const refusing = (slot: SyncSlot, full: (x: string, was: string) => boolean): SyncSlot => ({ key: slot.key, read: () => slot.read(), write: (x) => { if (full(x, slot.read() || "")) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); slot.write(x); } });
+  const autosave = refusing(platform.autosave, (x, was) => s.slotFull && x !== was), mark = refusing(platform.autosaveMark, (x, was) => s.markFull && x.length > was.length);
   function tab() {
-    const keeper = createKeeper({ store, slot: platform.autosave, mark: platform.autosaveMark, now: () => s.now, later: (fn, ms) => { if (s.later) s.later.push({ fn, ms }); else void Promise.resolve().then(fn); } });
+    let gone = false;
+    const never = new Promise<never>(() => {});
+    /** A closed page asks nothing more, and hears no answer. s.silent: the save is done, and the page closes before it hears so. */
+    const mine = <A extends unknown[], R>(call: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { if (gone) return never; const r = await call(...a); return gone || s.silent ? never : r; };
+    const own: KeptMaps = { list: mine(store.list), get: mine(store.get), put: mine(async (d, r) => { s.puts++; await gate(); if (s.fullFor.includes(d.doc)) throw Object.assign(new Error("no"), { name: "QuotaExceededError" }); return gone ? never : k.put(d, r); }), remove: mine(store.remove) };
+    const keeper = createKeeper({ store: own, slot: autosave, mark, now: () => s.now, later: (fn, ms) => { if (s.later) s.later.push({ fn, ms }); else void Promise.resolve().then(fn); } });
     keeper.begin();
     /** What io.ts does at an autosave. True when the slot was written. */
-    const save = (m: ReturnType<typeof text>) => { keeper.keep(m); const free = keeper.slotFree(); if (free) { platform.autosave.write(m.doc); keeper.slotTaken(m.doc); } return free; };
+    const save = (m: ReturnType<typeof text>) => { keeper.keep(m); const free = keeper.slotFree(); if (!free) return false; try { autosave.write(m.doc); } catch (e) { return false; } keeper.slotTaken(m.doc); return true; };
     const edit = (m: ReturnType<typeof text>) => { keeper.touched(); return save(m); };
     const show = (how: Parameters<typeof keeper.arrived>[0], m: ReturnType<typeof text>, raw?: string) => { keeper.replaced(); keeper.arrived(how, () => m, raw); };
-    const goOn = () => { const raw = platform.autosave.read()!; const m = JSON.parse(raw); show("continued", { doc: raw, name: m.name, settingId: m.settingId }, raw); };
-    return { keeper, save, edit, show, goOn };
+    /** Continue, as io.ts does it once the store has answered. Gives the text it opened. */
+    const goOn = () => {
+      const raw = platform.autosave.read()!, newer = keeper.newest(raw), m = JSON.parse(raw);
+      if (newer) { keeper.replaced(); keeper.opened(newer, newer); } else show("continued", { doc: raw, name: m.name, settingId: m.settingId }, raw);
+      return newer ? newer.doc : raw;
+    };
+    return { keeper, save, edit, show, goOn, close: () => { gone = true; } };
   }
-  return { s, k, platform, release, docs, tab, slot: () => platform.autosave.read() };
+  return { s, k, platform, release, releaseOne, docs, tab, slot: () => platform.autosave.read() };
 }
 
 describe("which maps are kept", () => {
@@ -193,6 +208,18 @@ describe("after a reload", () => {
     t.goOn(); t.edit(text("A", 3)); await settle();
     expect(await b.docs()).toEqual([text("A", 3).doc]);
   });
+  it("a new map that is edited and closed before the tab hears that its first text was stored stays one map, with the edit", async () => {
+    for (const how of ["starter", "pasted"] as const) {
+      const b = browser(), first = b.tab();
+      b.s.silent = true; first.show(how, text("A")); await settle(); first.edit(text("A", 1)); await settle(); first.close(); b.s.silent = false;
+      expect(await b.docs()).toEqual([text("A").doc]);
+      const t = b.tab(); await settle();
+      expect((await b.k.list()).map((m) => m.untouched)).toEqual([false]);
+      expect([await b.docs(), t.goOn()]).toEqual([[text("A", 1).doc], text("A", 1).doc]);
+      t.edit(text("A", 2)); await settle();
+      expect(await b.docs()).toEqual([text("A", 2).doc]);
+    }
+  });
   it("an autosave from 0.7.1, with no mark, gets a record at start, once", async () => {
     const b = browser();
     b.platform.autosave.write(text("Old", 1).doc);
@@ -269,6 +296,424 @@ describe("two tabs", () => {
   });
 });
 
+describe("a slot too full for the newest text", () => {
+  /** The slot holds A at 1, the store holds A at 3, and the page is closed. */
+  async function behind(b: ReturnType<typeof browser>, noMark = false) {
+    const t = b.tab();
+    b.s.markFull = noMark;
+    t.show("starter", text("A")); t.edit(text("A", 1)); await settle();
+    b.s.slotFull = true;
+    for (const n of [2, 3]) { expect(t.edit(text("A", n))).toBe(false); await settle(); }
+    expect(b.slot()).toBe(text("A", 1).doc);
+    expect(await b.docs()).toEqual([text("A", 3).doc]);
+  }
+  for (const noMark of [false, true]) {
+    // With no note, nobody can say whether the slot was written before or after the record (an Undo), so the slot's text is kept too. Once.
+    const how = noMark ? ", and no note beside it (the older text is kept too, once)" : "", beside = noMark ? [text("A", 1).doc] : [];
+    it("Continue opens the newest text, and the map stays one record" + how, async () => {
+      const b = browser(); await behind(b, noMark);
+      const t = b.tab(); await settle();
+      expect(t.keeper.newest(b.slot()!)).toMatchObject({ doc: text("A", 3).doc, name: "A", rev: 4 });
+      expect(t.goOn()).toBe(text("A", 3).doc);
+      expect((await t.keeper.list()).length).toBe(1 + beside.length);
+      expect((await t.keeper.list())[0].id).toBe(t.keeper.openId());
+      t.edit(text("A", 4)); await settle();
+      expect((await b.docs()).sort()).toEqual([...beside, text("A", 4).doc]);
+      b.s.slotFull = b.s.markFull = false; t.edit(text("A", 5)); await settle();
+      const u = b.tab(); await settle();
+      expect(u.goOn()).toBe(text("A", 5).doc);
+      expect((await b.docs()).sort()).toEqual([...beside, text("A", 5).doc]);
+    });
+    it("a visit that changes nothing adds and changes nothing" + how, async () => {
+      const b = browser(); await behind(b, noMark);
+      if (noMark) { b.tab(); await settle(); }
+      const before = await b.k.list();
+      expect((await b.docs()).sort()).toEqual([...beside, text("A", 3).doc]);
+      for (let i = 0; i < 4; i++) { b.s.now += 5000; const t = b.tab(); await settle(); if (i > 1) t.goOn(); await settle(); }
+      expect(await b.k.list()).toEqual(before);
+    });
+  }
+  it("an autosave from 0.7.1 with no room for a note is kept beside its newest text, once, however often it is opened and edited", async () => {
+    const b = browser();
+    b.platform.autosave.write(text("Old", 1).doc); b.s.slotFull = b.s.markFull = true;
+    for (let i = 2; i < 6; i++) {
+      for (let j = 0; j < 2; j++) { b.tab(); await settle(); }
+      const t = b.tab(); await settle(); t.goOn(); t.edit(text("Old", i)); await settle();
+      expect((await b.docs()).sort()).toEqual([...(i > 2 ? [text("Old", 1).doc] : []), text("Old", i).doc]);
+    }
+  });
+  it("a map that was never edited stays unedited when the note is missing", async () => {
+    const b = browser(), t = b.tab();
+    b.s.markFull = true;
+    t.show("starter", text("A")); await settle(); t.save(text("A")); await settle();
+    const before = await b.k.list();
+    b.s.now += 5000; b.tab(); await settle();
+    expect(await b.k.list()).toEqual(before);
+  });
+  it("Continue before the store has answered opens the older text; an edit there is a map of its own, and the newest text is not touched", async () => {
+    for (const noMark of [false, true]) {
+      const b = browser(); await behind(b, noMark);
+      b.s.hold = true;
+      const t = b.tab(); await settle();
+      expect(t.keeper.newest(b.slot()!)).toBe(undefined);
+      expect(t.goOn()).toBe(text("A", 1).doc);
+      await b.release();
+      const newest = (await t.keeper.list()).find((m) => m.rev > 1)!;
+      expect(newest.id).not.toBe(t.keeper.openId());
+      t.edit(text("A", 9)); await settle();
+      expect((await b.docs()).sort()).toEqual([text("A", 3).doc, text("A", 9).doc]);
+    }
+  });
+  it("that older text adds no map when another one replaces it unedited", async () => {
+    const b = browser(); await behind(b);
+    b.s.hold = true;
+    const t = b.tab(); await settle(); expect(t.goOn()).toBe(text("A", 1).doc); await b.release();
+    await t.keeper.list();
+    expect(t.keeper.worthKeeping()).toBe(false);
+    t.show("starter", text("B")); await settle();
+    expect((await b.docs()).sort()).toEqual([text("A", 3).doc, text("B").doc]);
+  });
+  it("the same, with the edit made before the store answers", async () => {
+    for (const noMark of [false, true]) {
+      const b = browser(); await behind(b, noMark);
+      b.s.hold = true;
+      const t = b.tab(); await settle(); t.goOn(); t.edit(text("A", 9)); await b.release();
+      expect((await b.docs()).sort()).toEqual([text("A", 3).doc, text("A", 9).doc]);
+    }
+  });
+  it("another map may have the slot once the store has the newer text", async () => {
+    const b = browser(); await behind(b);
+    b.s.slotFull = false;
+    const t = b.tab(); await settle(); t.show("starter", text("B"));
+    expect(t.edit(text("B", 1))).toBe(true); await settle();
+    expect((await b.docs()).sort()).toEqual([text("A", 3).doc, text("B", 1).doc]);
+  });
+  it("a store that cannot be read leaves the slot's text to Continue, and keeps the slot for it", async () => {
+    const b = browser(); await behind(b, true);
+    b.s.refuse = "SecurityError"; b.s.slotFull = b.s.markFull = false;
+    const t = b.tab(); await settle();
+    expect(t.keeper.newest(b.slot()!)).toBe(null);
+    t.show("starter", text("B")); expect(t.edit(text("B", 1))).toBe(false); await settle();
+    expect(b.slot()).toBe(text("A", 1).doc);
+    b.s.refuse = null; const u = b.tab(); await settle();
+    expect(u.goOn()).toBe(text("A", 3).doc);
+    expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 3).doc]);
+  });
+});
+
+describe("an Undo puts the slot's earlier text back: A, B, A", () => {
+  const A = text("A", 1), B = text("A", 2);
+  /** A and then B are saved, and the slot has B. */
+  async function saved(b: ReturnType<typeof browser>) {
+    const t = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle(); t.edit(B); await settle();
+    expect([b.slot(), await b.docs()]).toEqual([B.doc, [B.doc]]);
+    return t;
+  }
+  /** Open the editor again and again: what Continue opens, and what is kept after the third time. Then one more edit goes on in the open map. */
+  async function after(b: ReturnType<typeof browser>) {
+    for (let i = 0; i < 2; i++) { const u = b.tab(); await settle(); u.close(); }
+    const t = b.tab(); await settle();
+    const opens = t.goOn(), docs = (await b.docs()).sort();
+    t.edit(text("A", 9)); await settle();
+    expect((await b.docs()).sort()).toEqual([...docs.filter((d) => d !== opens), text("A", 9).doc]);
+    return { opens, docs };
+  }
+  it("the page closes before the Undo is stored: Continue opens A, and the map stays one record", async () => {
+    const b = browser(), t = await saved(b);
+    b.s.hold = true; t.edit(A); await settle(); t.close(); await b.release();
+    expect(b.slot()).toBe(A.doc);
+    expect(await b.docs()).toEqual([B.doc]);
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc] });
+  });
+  it("the store refuses the Undo, or cannot be opened: the same", async () => {
+    for (const refuse of ["QuotaExceededError", "SecurityError"]) {
+      const b = browser(), t = await saved(b);
+      b.s.refuse = refuse; t.edit(A); await settle(); t.save(A); await settle(); t.close();
+      b.s.refuse = null;
+      expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc] });
+    }
+  });
+  it("B is still on its way at the Undo, and lands before the page closes: the same", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+    b.s.hold = true; t.edit(B); await settle(); t.edit(A); await settle(); await b.releaseOne();
+    expect(await b.docs()).toEqual([B.doc]);
+    t.close(); await b.release();
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc] });
+  });
+  it("B lands, and the page closes before it hears so: the record is ahead of the note, so both are kept, and Continue opens A", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+    b.s.silent = true; t.edit(B); await settle(); t.edit(A); await settle(); t.close(); b.s.silent = false;
+    expect([b.slot(), await b.docs()]).toEqual([A.doc, [B.doc]]);
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc, B.doc] });
+  });
+  it("the slot had no room for B: the Undo still counts, with a save under way or not", async () => {
+    for (const silent of [false, true]) {
+      const b = browser(), t = b.tab();
+      t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+      b.s.slotFull = b.s.markFull = true; b.s.silent = silent;
+      expect(t.edit(B)).toBe(false); await settle();
+      b.s.hold = true; expect(t.edit(A)).toBe(true); await settle(); t.close(); b.s.silent = false; await b.release();
+      b.s.slotFull = b.s.markFull = false;
+      expect(await b.docs()).toEqual([B.doc]);
+      expect([silent, await after(b)]).toEqual([silent, { opens: A.doc, docs: silent ? [A.doc, B.doc] : [A.doc] }]);
+    }
+  });
+  it("the same, but the note's place is too small for a new note: the old note does not speak for the slot, and both are kept", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+    b.platform.autosaveMark.write(b.platform.autosaveMark.read()!.trim());
+    b.s.slotFull = b.s.markFull = true;
+    expect(t.edit(B)).toBe(false); await settle();
+    b.platform.autosaveMark.write(b.platform.autosaveMark.read()!.replace(/"at":\d+/, '"at":1'));
+    b.s.hold = true; expect(t.edit(A)).toBe(true); await settle(); t.close(); await b.release();
+    expect(b.platform.autosaveMark.read()).toBe("");
+    b.s.slotFull = b.s.markFull = false;
+    expect((await after(b)).docs).toEqual([A.doc, B.doc]);
+  });
+  it("no note at all: A is a map of its own, and both are kept", async () => {
+    const b = browser(), t = await saved(b);
+    b.platform.autosaveMark.write(""); b.s.markFull = true;
+    b.s.hold = true; t.edit(A); await settle(); t.close(); await b.release();
+    b.s.markFull = false;
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc, B.doc] });
+  });
+  it("a tab from 0.7.1 goes from A to its own text and back with Undo, and a new tab saves B in between: all three are kept", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+    const other = text("A", 5);
+    b.platform.autosave.write(other.doc); t.edit(B); await settle(); t.save(B); await settle();
+    expect(b.slot()).toBe(B.doc);
+    b.platform.autosave.write(A.doc); t.close(); // it knows no note
+    expect(await after(b)).toEqual({ opens: A.doc, docs: [A.doc, B.doc, other.doc] });
+  });
+  it("another tab that saw A before does not take the slot from the A that an Undo put back", async () => {
+    const b = browser(), t = b.tab(), other = b.tab();
+    t.show("starter", text("A")); await settle(); t.edit(A); await settle();
+    other.show("starter", text("Z")); await settle(); expect(other.keeper.slotFree()).toBe(true); // it has seen A, stored
+    t.edit(B); await settle();
+    b.s.hold = true; t.edit(A); await settle(); t.close();
+    expect(other.edit(text("Z", 1))).toBe(false);
+    expect(b.slot()).toBe(A.doc);
+    await b.release(); other.save(text("Z", 1)); await settle();
+    expect(b.slot()).toBe(text("Z", 1).doc);
+    expect((await b.docs()).sort()).toEqual([A.doc, text("Z", 1).doc]);
+  });
+});
+
+describe("the store refuses, and two tabs have the same map open", () => {
+  const M0 = text("M"), M1 = text("M", 1), M2 = text("M", 2), M3 = text("M", 3), Z1 = text("Z", 1);
+  /** M1 is stored. Then the store refuses, and M2 is only in the slot. */
+  async function refused(b: ReturnType<typeof browser>, how = "QuotaExceededError") {
+    const t = b.tab();
+    t.show("starter", M0); await settle(); t.edit(M1); await settle();
+    b.s.refuse = how; t.edit(M2); await settle();
+    expect([b.slot(), await b.docs()]).toEqual([M2.doc, [M1.doc]]);
+    return t;
+  }
+  /** Another tab continues the map in the slot and closes. Its page saves as it goes, so the same text is written once more. */
+  async function visit(b: ReturnType<typeof browser>) { const u = b.tab(); await settle(); u.goOn(); expect(u.save({ ...M0, doc: b.slot()! })).toBe(true); await settle(); u.close(); }
+  /** What the next start opens and keeps, once the store works again. */
+  async function next(b: ReturnType<typeof browser>) { b.s.refuse = null; const v = b.tab(); await settle(); const opens = v.goOn(); await settle(); return { opens, docs: (await b.docs()).sort() }; }
+
+  for (const how of ["QuotaExceededError", "SecurityError"]) it("the second tab continues the map and closes: the first tab still has the slot, for an edit and for an Undo (" + how + ")", async () => {
+    for (const then of [M3, M1]) {
+      const b = browser(), t = await refused(b, how);
+      await visit(b);
+      expect(t.edit(then)).toBe(true); await settle();
+      expect(b.slot()).toBe(then.doc);
+      expect(t.keeper.inSlot(then.doc)).toBe(true);
+      t.close();
+      expect(await next(b)).toEqual({ opens: then.doc, docs: [then.doc] });
+    }
+  });
+  it("the same while the store does not answer", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", M0); await settle(); t.edit(M1); await settle();
+    b.s.hold = true; t.edit(M2); await settle();
+    await visit(b);
+    expect(t.edit(M3)).toBe(true); t.close(); await b.release();
+    const got = await next(b);
+    expect(got.opens).toBe(M3.doc);
+    expect(got.docs).toContain(M3.doc);
+  });
+  it("the first tab went on to another map: it may still not take the slot, and going back to the first map gives the slot back", async () => {
+    const b = browser(), t = await refused(b), id = t.keeper.openId()!;
+    t.show("starter", text("Z")); await visit(b);
+    expect(t.edit(Z1)).toBe(false);
+    const from = (await t.keeper.read(id))!; t.keeper.replaced(); t.keeper.opened(from, M2);
+    expect(t.edit(M3)).toBe(true);
+    expect(b.slot()).toBe(M3.doc);
+  });
+  it("the second tab saved an edit and took it back, and the store has not heard of that: the first tab may go on, and the text put back is kept too", async () => {
+    for (const works of [true, false]) {
+      const b = browser(), t = b.tab();
+      t.show("starter", M0); await settle(); t.edit(M1); await settle();
+      const u = b.tab(); await settle(); u.goOn(); u.edit(M2); await settle();
+      b.s.hold = true; u.edit(M1); await settle(); u.close(); await b.release();
+      expect([b.slot(), await b.docs()]).toEqual([M1.doc, [M2.doc]]);
+      if (!works) b.s.refuse = "QuotaExceededError";
+      expect(t.edit(M3)).toBe(true); await settle(); // it had M1 on screen itself, and went on from it
+      expect(b.slot()).toBe(M3.doc);
+      if (works) expect(await b.docs()).toEqual(expect.arrayContaining([M1.doc, M3.doc]));
+      t.close();
+      expect(await next(b)).toMatchObject({ opens: M3.doc, docs: expect.arrayContaining([M3.doc]) });
+    }
+  });
+  /** The first tab takes M2 back with Undo. The store needs no write for that, because it has M1 already, so it confirms it. */
+  async function undone(b: ReturnType<typeof browser>, t: { save: (m: typeof M1) => boolean; edit: (m: typeof M1) => boolean }) { b.s.refuse = null; b.s.fullFor = [M2.doc]; expect(t.edit(M1)).toBe(true); await settle(); expect(JSON.parse(b.platform.autosaveMark.read()!)).toMatchObject({ kept: true }); b.s.fullFor = []; }
+  it("the second tab found a text in the slot that the first tab then took back: it does not save that text over the map", async () => {
+    for (const then of ["closes", "starts another map"]) {
+      const b = browser(), t = await refused(b), u = b.tab(); await settle();
+      await undone(b, t);
+      if (then === "starts another map") { t.show("starter", text("Y")); await settle(); expect(t.edit(text("Y", 1))).toBe(true); await settle(); }
+      t.close();
+      u.show("starter", text("Z")); await settle(); expect(u.edit(Z1)).toBe(true); await settle();
+      const docs = await b.docs();
+      expect([then, docs.includes(M1.doc), docs.includes(Z1.doc)]).toEqual([then, true, true]);
+      if (then === "closes") expect(docs.length).toBe(2); // the note says that the first tab went on, so M2 is not kept
+    }
+  });
+  it("the second tab has that text on screen: it becomes a map of its own, edited or not", async () => {
+    for (const edited of [true, false]) {
+      const b = browser(), t = await refused(b), u = b.tab(); await settle(); u.goOn();
+      await undone(b, t); t.close();
+      if (edited) u.edit(M3); else u.save(M2);
+      await settle(); u.close();
+      expect(await next(b)).toMatchObject({ docs: [M1.doc, edited ? M3.doc : M2.doc] });
+    }
+  });
+  it("a text found in the slot is kept when a 0.7.1 tab writes over it, and the record it belongs to stays as it is", async () => {
+    const b = browser(), t = await refused(b); t.close();
+    const u = b.tab(); await settle();
+    b.platform.autosave.write(text("Old").doc); b.s.refuse = null;
+    u.show("starter", text("Z")); await settle(); u.edit(Z1); await settle(); u.edit(Z1); await settle();
+    expect(await b.docs()).toEqual(expect.arrayContaining([M2.doc, text("Old").doc, Z1.doc]));
+  });
+});
+
+describe("the open map was changed in another tab", () => {
+  async function shared() {
+    const b = browser(), one = b.tab();
+    one.show("starter", text("A")); one.edit(text("A", 1)); await settle();
+    const two = b.tab(); await settle(); two.goOn(); two.edit(text("A", 2)); await settle();
+    return { b, one, two };
+  }
+  /** What io.ts does before another map replaces the open one. The map was edited here, so its text on screen goes to the autosave once more. */
+  const leave = (t: ReturnType<ReturnType<typeof browser>["tab"]>, m: ReturnType<typeof text>) => { t.save(m); };
+  it("a look at the list changes nothing: the map stays the open one, so it cannot be removed here, and the autosave keeps the text on screen", async () => {
+    for (const newMapFirst of [true, false]) { // New map and Escape write the text on screen into the autosave again
+      const { b, one, two } = await shared(); two.close();
+      if (newMapFirst) one.save(text("A", 1));
+      const slot = b.slot(), list = await one.keeper.list(), id = list[0].id;
+      expect([list.length, one.keeper.openId(), await one.keeper.remove(id)]).toEqual([1, id, false]);
+      await one.keeper.list(); await settle(); one.close();
+      expect([newMapFirst, b.slot()]).toEqual([newMapFirst, slot]);
+      const next = b.tab(); await settle();
+      expect(next.goOn()).toBe(text("A", newMapFirst ? 1 : 2).doc);
+      expect((await b.docs()).sort()).toEqual((newMapFirst ? [1, 2] : [2]).map((n) => text("A", n).doc));
+    }
+  });
+  it("a pasted map that nobody edited here: a share link still puts it into the autosave, after a look at the list as well", async () => {
+    for (const looked of [true, false]) {
+      const b = browser(), one = b.tab();
+      one.show("pasted", text("A")); await settle();
+      const two = b.tab(); await settle(); two.keeper.replaced(); two.keeper.opened((await two.keeper.read((await two.keeper.list())[0].id))!, text("A")); two.edit(text("A", 2)); await settle(); two.close();
+      if (looked) await one.keeper.list();
+      expect([looked, one.keeper.worthKeeping(), one.save(text("A")), b.slot()]).toEqual([looked, true, true, text("A").doc]); // io.ts forces this save for a link
+      one.show("link", text("L")); await settle(); one.close();
+      const next = b.tab(); await settle();
+      expect(next.goOn()).toBe(text("A").doc);
+      expect(await b.docs()).toEqual(expect.arrayContaining([text("A").doc, text("A", 2).doc]));
+    }
+  });
+  for (const looked of [true, false]) for (const how of ["starter", "blank", "sample", "file"] as const) it("the text on screen becomes a map of its own when another map replaces it (" + how + (looked ? ", after a look at the list)" : ")"), async () => {
+    const { b, one, two } = await shared(); two.close();
+    if (looked) await one.keeper.list();
+    leave(one, text("A", 1)); one.show(how, text("B")); await settle(); one.edit(text("B", 1)); await settle();
+    expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 2).doc, text("B", 1).doc]);
+  });
+  it("the same when the store refuses or does not answer: the autosave keeps the text on screen, and the next map does not get it", async () => {
+    for (const how of ["QuotaExceededError", "hangs"]) {
+      const { b, one, two } = await shared(); two.close();
+      await one.keeper.list();
+      if (how === "hangs") b.s.hold = true; else b.s.refuse = how;
+      leave(one, text("A", 1)); one.show("starter", text("B")); await settle();
+      expect([how, one.edit(text("B", 1)), b.slot()]).toEqual([how, false, text("A", 1).doc]);
+      one.close(); b.s.refuse = null; await b.release();
+      const next = b.tab(); await settle();
+      expect(next.goOn()).toBe(text("A", 1).doc);
+      expect(await b.docs()).toEqual(expect.arrayContaining([text("A", 1).doc, text("A", 2).doc]));
+    }
+  });
+  it("the slot had no room for the other tab's text, so it still holds the one on screen: that one is kept before the slot goes to the next map", async () => {
+    for (const looked of [true, false]) {
+      const b = browser(), one = b.tab();
+      one.show("starter", text("A")); one.edit(text("A", 1)); await settle();
+      const two = b.tab(); await settle(); two.goOn(); b.s.slotFull = true; expect(two.edit(text("A", 2))).toBe(false); await settle(); two.close(); b.s.slotFull = false;
+      if (looked) await one.keeper.list();
+      leave(one, text("A", 1)); one.show("starter", text("B")); await settle(); expect(one.edit(text("B", 1))).toBe(true); await settle();
+      expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 2).doc, text("B", 1).doc]);
+    }
+  });
+  it("the other tab takes its edit back after the look: the text on screen is still kept", async () => {
+    const { b, one, two } = await shared();
+    await one.keeper.list();
+    two.edit(text("A", 1)); await settle(); two.edit(text("A", 5)); await settle(); two.close();
+    leave(one, text("A", 1)); one.show("starter", text("B")); await settle(); one.edit(text("B", 1)); await settle();
+    expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 5).doc, text("B", 1).doc]);
+  });
+  it("the page closes right after a share link was opened: the new map, which nobody edited, does not push the pasted one out of the autosave", async () => {
+    const b = browser(), one = b.tab();
+    one.show("pasted", text("A")); await settle();
+    const two = b.tab(); await settle(); two.keeper.replaced(); two.keeper.opened((await two.keeper.read((await two.keeper.list())[0].id))!, text("A")); two.edit(text("A", 2)); await settle(); two.close();
+    one.save(text("A")); one.show("link", text("L"));
+    if (one.keeper.onItsWay()) one.save(text("L")); // io.ts, leaving
+    one.close(); expect(b.slot()).toBe(text("A").doc);
+    const next = b.tab(); await settle();
+    expect([next.goOn(), (await b.docs()).includes(text("A", 2).doc)]).toEqual([text("A").doc, true]);
+  });
+  it("with no other map in the autosave, a new map that nobody edited goes there when the page closes at once", async () => {
+    const b = browser(), one = b.tab();
+    one.show("pasted", text("A"));
+    expect(one.keeper.onItsWay()).toBe(true); one.save(text("A")); one.close();
+    const next = b.tab(); await settle(); expect(next.goOn()).toBe(text("A").doc);
+  });
+  it("an edit made here just before the list opens is still kept, as a map of its own", async () => {
+    const { b, one } = await shared();
+    one.keeper.touched(); // the autosave has not run yet
+    await one.keeper.list();
+    expect(one.keeper.worthKeeping()).toBe(true);
+    one.save(text("A", 7)); await settle();
+    expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("A", 7).doc]);
+    expect((await b.k.list()).every((m) => !m.untouched)).toBe(true);
+  });
+  it("the map was opened here and not edited, so nothing is saved before another one replaces it: the store then gets the text on screen", async () => {
+    for (const looked of [true, false]) {
+      const { b, one, two } = await shared(); one.close();
+      const third = b.tab(); await settle(); third.goOn(); two.edit(text("A", 5)); await settle(); two.close();
+      if (looked) await third.keeper.list();
+      third.show("sample", text("B")); await settle();
+      expect((await b.docs()).sort()).toEqual([text("A", 2).doc, text("A", 5).doc]);
+    }
+  });
+});
+
+describe("a tab from 0.7.1 beside a new one", () => {
+  it("every text it leaves in the autosave is kept: two older tabs can have the same map open, so none may replace another", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("New")); await settle();
+    const old = (tab: string, n: number) => JSON.stringify({ id: "same map", name: "Old", settingId: "dungeon", levels: [tab, n] });
+    const left: string[] = [];
+    for (let i = 1; i < 4; i++) for (const who of ["one", "two"]) { left.push(old(who, i)); b.platform.autosave.write(old(who, i)); t.edit(text("New", left.length)); await settle(); t.edit(text("New", left.length)); await settle(); }
+    const docs = await b.docs();
+    for (const doc of left) expect(docs).toContain(doc);
+    expect(docs.length).toBe(left.length + 1);
+  });
+});
+
 describe("a map that the store no longer has", () => {
   it("removed in another tab, or cleared with the browser's data, it is saved again when it leaves the screen, before the slot is given away", async () => {
     for (const how of ["removed in another tab", "store cleared", "store and slot cleared"]) {
@@ -283,6 +728,15 @@ describe("a map that the store no longer has", () => {
       expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("B", 1).doc]);
       expect((await b.k.list()).find((m) => m.name === "A")).toMatchObject({ id: was.id, changedAt: 500, untouched: false });
     }
+  });
+  it("removed and kept again under the same id with another text: the slot's map is saved beside it, once", async () => {
+    const b = browser(), t = b.tab();
+    t.show("starter", text("A")); t.edit(text("A", 1)); await settle();
+    const [was] = await b.k.list();
+    await b.k.remove(was.id); await b.k.put({ id: was.id, ...text("A", 50), changedAt: 5, untouched: false }, null);
+    b.s.markFull = true; // the note stays as it was
+    for (let i = 0; i < 3; i++) { b.tab(); await settle(); }
+    expect((await b.docs()).sort()).toEqual([text("A", 1).doc, text("A", 50).doc]);
   });
   it("while that is being looked up, the slot is not given away", async () => {
     const b = browser(), t = b.tab();
@@ -356,6 +810,25 @@ describe("opening and removing a kept map", () => {
     expect(b.slot()).toBe("");
     b.tab(); await settle();
     expect((await b.k.list()).map((m) => m.name)).toEqual(["B"]);
+  });
+  it("the map that Continue names is gone when another tab removed it and went on with its own; not when it is only edited there, or when the store does not answer", async () => {
+    const b = browser(), one = b.tab();
+    one.show("starter", text("A")); one.edit(text("A", 1)); await settle(); one.close();
+    const start = b.tab(), other = b.tab(), late = b.tab(); await settle();
+    for (const t of [start, late]) t.keeper.continueNamed();
+    expect(await start.keeper.namedGone()).toBe(false);
+    b.s.later = [];
+    other.goOn(); other.edit(text("A", 2)); await settle();
+    expect(await start.keeper.namedGone()).toBe(false);
+    other.show("starter", text("B")); await settle(); other.edit(text("B", 1)); await settle();
+    expect(b.slot()).toBe(text("B", 1).doc);
+    expect(await start.keeper.namedGone()).toBe(false); // the map is still kept
+    await other.keeper.remove((await b.k.list()).find((m) => m.name === "A")!.id);
+    expect(await start.keeper.namedGone()).toBe(true);
+    b.s.hold = true; b.s.later = [];
+    const answer = late.keeper.namedGone(); await settle();
+    b.s.later.filter((x) => x.ms === PATIENCE_MS).forEach((x) => x.fn());
+    expect(await answer).toBe(false);
   });
   it("a map removed while its save is on its way does not come back", async () => {
     const b = browser(), t = b.tab();

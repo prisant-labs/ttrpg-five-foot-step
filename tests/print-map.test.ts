@@ -9,8 +9,8 @@ import { PRINT_MAP_DPI, PRINT_MIN_MARGIN, PRINT_PAPER, fewerPagesOrientation, pl
 const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? 20261222 : Math.floor(Math.random() * 2 ** 31);
 const D = PRINT_MAP_DPI, dots = (v: number) => Math.round(v * D);
 
-function run<T>(name: string, arb: fc.Arbitrary<T>, predicate: (v: T) => void, numRuns = 300) {
-  try { fc.assert(fc.property(arb, (v) => { predicate(v); }), { seed: SEED, numRuns }); } catch (e) { throw new Error(name + ": " + (e as Error).message + "\nReplay: FC_SEED=" + SEED + " npx vitest run tests/print-map.test.ts"); }
+async function run<T>(name: string, arb: fc.Arbitrary<T>, predicate: (v: T) => void, numRuns = 300) {
+  try { await fc.assert(fc.property(arb, (v) => { predicate(v); }), { seed: SEED, numRuns }); } catch (e) { throw new Error(name + ": " + (e as Error).message + "\nReplay: FC_SEED=" + SEED + " npx vitest run tests/print-map.test.ts"); }
 }
 
 const inputs = fc.record({
@@ -91,10 +91,10 @@ describe("planPages: properties", () => {
     expect(rects.length).toBe(plan.cols * plan.rows);
   };
 
-  it("covers every point of the map area", () => { run("coverage", inputs, (i) => covers(planPages(i))); });
+  it("covers every point of the map area", async () => { await run("coverage", inputs, (i) => covers(planPages(i))); });
 
-  it("covers every point, checked on sampled points of the map area", () => {
-    run("sampled coverage", fc.tuple(inputs, fc.array(fc.tuple(fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true })), { minLength: 5, maxLength: 20 })), ([i, pts]) => {
+  it("covers every point, checked on sampled points of the map area", async () => {
+    await run("sampled coverage", fc.tuple(inputs, fc.array(fc.tuple(fc.double({ min: 0, max: 1, noNaN: true }), fc.double({ min: 0, max: 1, noNaN: true })), { minLength: 5, maxLength: 20 })), ([i, pts]) => {
       const plan = planPages(i), W = plan.mapW, H = plan.mapH;
       for (const [u, v] of [...pts, [0, 0], [1, 1], [0, 1], [1, 0]]) {
         const x = u * W, y = v * H;
@@ -103,8 +103,8 @@ describe("planPages: properties", () => {
     });
   });
 
-  it("shares exactly the overlap between neighbours, and nothing between pages two apart", () => {
-    run("overlap", inputs, (i) => {
+  it("shares exactly the overlap between neighbours, and nothing between pages two apart", async () => {
+    await run("overlap", inputs, (i) => {
       const plan = planPages(i), ov = dots(plan.overlap), at = (r: number, c: number) => rect(plan.pages[r * plan.cols + c]);
       for (let r = 0; r < plan.rows; r++) for (let c = 0; c < plan.cols; c++) {
         const a = at(r, c);
@@ -116,8 +116,8 @@ describe("planPages: properties", () => {
     });
   });
 
-  it("makes every page except the last of a row or column a full printable sheet", () => {
-    run("full sheets", inputs, (i) => {
+  it("makes every page except the last of a row or column a full printable sheet", async () => {
+    await run("full sheets", inputs, (i) => {
       const plan = planPages(i), pw = dots(plan.printW), ph = dots(plan.printH);
       for (const p of plan.pages) {
         const r = rect(p);
@@ -129,8 +129,8 @@ describe("planPages: properties", () => {
     });
   });
 
-  it("never makes a needless page: one fewer column or row could not cover the map", () => {
-    run("no needless page", inputs, (i) => {
+  it("never makes a needless page: one fewer column or row could not cover the map", async () => {
+    await run("no needless page", inputs, (i) => {
       const plan = planPages(i), pw = dots(plan.printW), ph = dots(plan.printH), ov = dots(plan.overlap);
       // n sheets reach pw + (n - 1) * (pw - ov); with one fewer sheet the squares of the level must not be reached. The band around the level is no reason for a sheet.
       if (plan.cols > 1) expect(pw + (plan.cols - 2) * (pw - ov)).toBeLessThan(i.width * D);
@@ -145,8 +145,8 @@ describe("planPages: properties", () => {
     });
   });
 
-  it("keeps every drawn rectangle inside the margins of the sheet", () => {
-    run("inside margins", inputs, (i) => {
+  it("keeps every drawn rectangle inside the margins of the sheet", async () => {
+    await run("inside margins", inputs, (i) => {
       const plan = planPages(i), m = dots(plan.margin), low = dots(plan.marginBottom);
       expect(plan.margin).toBeGreaterThanOrEqual(PRINT_MIN_MARGIN);
       for (const p of plan.pages) {
@@ -157,8 +157,8 @@ describe("planPages: properties", () => {
     });
   });
 
-  it("puts a page's map and paper position on whole dots", () => {
-    run("whole dots", inputs, (i) => {
+  it("puts a page's map and paper position on whole dots", async () => {
+    await run("whole dots", inputs, (i) => {
       for (const p of planPages(i).pages) for (const v of [p.map.x0, p.map.y0, p.map.x1, p.map.y1, p.paper.x, p.paper.y]) expect(Math.abs(v * D - Math.round(v * D))).toBeLessThan(1e-6);
     });
   });
@@ -191,8 +191,8 @@ describe("planPages: the band around the level", () => {
   it("never adds a sheet to what the level alone needs, for every square level on both papers", () => {
     for (let n = 1; n <= 100; n++) for (const look of ["print", "parchment"]) for (const paper of ["letter", "a4"] as const) expect(best(n, n, look, paper).pages.length, `${n} ${look} ${paper}`).toBe(best(n, n, look, paper, true).pages.length);
   });
-  it("shows every square whole, and squares no earlier sheet shows on the last sheet of each row and column", () => {
-    run("squares", inputs, (i) => {
+  it("shows every square whole, and squares no earlier sheet shows on the last sheet of each row and column", async () => {
+    await run("squares", inputs, (i) => {
       const plan = planPages(i), ex = dots(plan.extraX), ey = dots(plan.extraY), row = plan.pages.filter((p) => p.row === 0).map(rect), col = plan.pages.filter((p) => p.col === 0).map(rect);
       const covered = (parts: { a: number; b: number }[], from: number, to: number) => { let at = from; for (const q of parts) if (q.a <= at && q.b > at) at = q.b; return at >= to; };
       for (let x = 0; x < i.width; x++) expect(covered(row.map((r) => ({ a: r.x0, b: r.x1 })), ex + x * D, ex + (x + 1) * D), `column ${x}`).toBe(true);
@@ -201,8 +201,8 @@ describe("planPages: the band around the level", () => {
       if (col.length > 1) expect(col[col.length - 2].y1).toBeLessThan(ey + i.height * D);
     });
   });
-  it("keeps the whole band unless one more dot on each side would need another sheet", () => {
-    run("band", inputs, (i) => {
+  it("keeps the whole band unless one more dot on each side would need another sheet", async () => {
+    await run("band", inputs, (i) => {
       const plan = planPages(i), pw = dots(plan.printW), ph = dots(plan.printH), ov = dots(plan.overlap), asked = dots(i.extra);
       expect(dots(plan.mapW)).toBe(i.width * D + 2 * dots(plan.extraX)); expect(dots(plan.mapH)).toBe(i.height * D + 2 * dots(plan.extraY));
       for (const [got, len, n, print] of [[dots(plan.extraX), i.width, plan.cols, pw], [dots(plan.extraY), i.height, plan.rows, ph]]) {
@@ -219,8 +219,8 @@ describe("fewerPagesOrientation", () => {
     expect(fewerPagesOrientation(base(10, 7))).toBe("landscape");
     expect(fewerPagesOrientation(base(7, 10))).toBe("portrait");
   });
-  it("returns the orientation with the fewer pages, and leaves a tie to the map's shape", () => {
-    run("fewer pages", inputs, (i) => {
+  it("returns the orientation with the fewer pages, and leaves a tie to the map's shape", async () => {
+    await run("fewer pages", inputs, (i) => {
       const { orientation: _unused, ...rest } = i; void _unused;
       const pick = fewerPagesOrientation(rest), other = pick === "portrait" ? "landscape" : "portrait";
       const a = planPages({ ...rest, orientation: pick }).pages.length, b = planPages({ ...rest, orientation: other }).pages.length;

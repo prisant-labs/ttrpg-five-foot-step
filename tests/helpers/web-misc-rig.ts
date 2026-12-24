@@ -11,7 +11,7 @@
 //                   link opens no window: a tab on a real site is not wanted in a test, so its spy answers with a stand-in.
 import type { HostCall } from "../platform-contract";
 
-type MiscRefusal = "open-window" | "clipboard-write" | "external-link";
+type MiscRefusal = "open-window" | "clipboard-write" | "external-link" | "full-screen";
 
 export interface WebMiscHost {
   /** Called before every check: nothing refused, online, the address bar without a fragment, the window the last check opened closed. */
@@ -24,6 +24,8 @@ export interface WebMiscHost {
   setAddressHash(raw: string): void;
   /** A link pasted into the open tab: the address bar's fragment changes and hashchange fires. Resolves once the page could have heard. */
   arriveHash(raw: string): Promise<void>;
+  /** The person ends full screen (the Escape key), and fullscreenchange fires. */
+  endFullScreen(): Promise<void>;
   /** What the window that openWindow() last opened reads from its own localStorage under key, or null (also when no window was opened). */
   readInOpenedWindow(key: string): string | null;
 }
@@ -44,12 +46,31 @@ function behaviour(calls: HostCall[]) {
       calls.push({ kind, detail: kind === "external-link" ? url : name + " " + url });
       return true;
     },
+    /** requestFullscreen was called and allowed. */
+    asked(id: string) { calls.push({ kind: "full-screen", detail: id }); },
     /** navigator.clipboard.writeText was called. */
     wrote(text: string): Promise<void> {
       if (refused.has("clipboard-write")) return Promise.reject(new Error("The clipboard refused the write."));
       calls.push({ kind: "clipboard-write", detail: text });
       return Promise.resolve();
     },
+  };
+}
+
+/** Full screen on a document, whose own calls would need a real click: an element's requestFullscreen, exitFullscreen, fullscreenElement and the
+    fullscreenchange event. b() is the host made last. Nothing really becomes full screen. */
+function fullScreenSpies(b: () => ReturnType<typeof behaviour> | null, fire: () => void) {
+  let on: unknown = null;
+  const set = (el: unknown) => { if (el !== on) { on = el; fire(); } };
+  return {
+    get element() { return on; },
+    request(el: { id: string }): Promise<void> {
+      if (!b() || b()!.refused.has("full-screen")) return Promise.reject(new TypeError("Permissions check failed"));
+      b()!.asked(el.id); set(el);
+      return Promise.resolve();
+    },
+    exit(): Promise<void> { set(null); return Promise.resolve(); },
+    clear() { on = null; },
   };
 }
 
@@ -76,8 +97,20 @@ export function nodeMiscHost(host: { win: Record<string, unknown>; dispatch(type
     if (name !== "_blank") last = w;
     return w;
   };
+  // The stand-in document of nodeFilesHost() (web-files-rig.ts), when there is one, learns full screen.
+  const heard = new Set<() => void>(), doc = (globalThis as unknown as { document?: Record<string, unknown> }).document;
+  const full = fullScreenSpies(() => b, () => { for (const fn of [...heard]) fn(); });
+  if (doc) {
+    const find = doc.getElementById as (id: string) => Record<string, unknown> | null;
+    doc.getElementById = (id: string) => { const el = find(id); if (el) el.requestFullscreen = () => full.request(el as { id: string }); return el; };
+    Object.defineProperty(doc, "fullscreenElement", { configurable: true, get: () => full.element });
+    doc.exitFullscreen = () => full.exit();
+    doc.addEventListener = (type: string, fn: () => void) => { if (type === "fullscreenchange") heard.add(fn); };
+    doc.removeEventListener = (_type: string, fn: () => void) => { heard.delete(fn); };
+  }
   return {
-    reset() { b.reset(); hash = ""; last = null; },
+    reset() { b.reset(); hash = ""; last = null; full.clear(); heard.clear(); },
+    async endFullScreen() { await full.exit(); await tick(); },
     setRefused(kind, on) { if (on) b.refused.add(kind); else b.refused.delete(kind); },
     setOnline(on) { b.online = on; host.dispatch(on ? "online" : "offline"); },
     setAddressHash(raw) { hash = raw === "#" ? "" : raw; },
@@ -88,7 +121,7 @@ export function nodeMiscHost(host: { win: Record<string, unknown>; dispatch(type
 
 /* ---------------------------------------------------------------- the page: the real window, wrapped */
 
-interface PageState { b: ReturnType<typeof behaviour> | null; wrapped?: boolean; last: Window | null }
+interface PageState { b: ReturnType<typeof behaviour> | null; wrapped?: boolean; last: Window | null; full?: ReturnType<typeof fullScreenSpies> }
 const pageState = (): PageState => ((globalThis as unknown as { __ffsMiscRig?: PageState }).__ffsMiscRig ??= { b: null, last: null });
 
 /** The page's own window. window.open, navigator.clipboard and navigator.onLine are replaced once, and answer the host made last. */
@@ -107,13 +140,18 @@ export function pageMiscHost(calls: HostCall[]): WebMiscHost {
       if (popup) st.last = popup;
       return popup;
     } as typeof window.open;
+    const full = st.full = fullScreenSpies(() => st.b, () => document.dispatchEvent(new Event("fullscreenchange")));
+    Element.prototype.requestFullscreen = function () { return full.request(this); };
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => full.element });
+    document.exitFullscreen = () => full.exit();
     const clip = { writeText: (t: string) => (st.b ? st.b.wrote(t) : Promise.resolve()) };
     Object.defineProperty(navigator, "clipboard", { configurable: true, get: () => clip });
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => (st.b ? st.b.online : true) });
   }
   const setHash = (raw: string) => window.history.replaceState(null, "", window.location.pathname + window.location.search + (raw === "#" ? "" : raw));
   return {
-    reset() { b.reset(); setHash(""); if (st.last) { try { st.last.close(); } catch (e) { /* already gone */ } st.last = null; } },
+    async endFullScreen() { await st.full!.exit(); await tick(); },
+    reset() { b.reset(); st.full!.clear(); setHash(""); if (st.last) { try { st.last.close(); } catch (e) { /* already gone */ } st.last = null; } },
     setRefused(kind, on) { if (on) b.refused.add(kind); else b.refused.delete(kind); },
     setOnline(on) { b.online = on; window.dispatchEvent(new Event(on ? "online" : "offline")); },
     setAddressHash: setHash,

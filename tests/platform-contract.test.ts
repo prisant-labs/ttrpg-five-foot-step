@@ -87,7 +87,7 @@ describe("the platform contract", () => {
     const ids = new Set(CHECKS.map((c) => c.id));
     for (const [id, why] of Object.entries(DESKTOP_SKIPPED)) { expect(ids.has(id), id).toBe(true); expect(why.length, id).toBeGreaterThan(10); }
     expect(CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).map((c) => c.id)).toEqual(["prefs.roundtrip", "autosave.roundtrip", "autosave.mark", "kept.roundtrip", "kept.gone-revision", "files.open-cancel", "birdseye.open-window-refused", "clipboard.refused",
-      "share.base", "links.external-refused", "pointer-lock.flag", "app.facts", "accounts.members"]);
+      "share.base", "links.external-refused", "pointer-lock.flag", "full-screen.refused", "app.facts", "accounts.members"]);
     expect(Object.keys(DESKTOP_SKIPPED).length + CHECKS.filter((c) => DESKTOP_CHECKS(c.id)).length).toBe(CHECKS.length);
   });
   it("the desktop stub says target desktop, carries the marker, and refuses what it cannot do", async () => {
@@ -107,7 +107,7 @@ describe("the platform contract", () => {
   it("covers every row of the capability table", () => {
     const rows = new Set(CHECKS.flatMap((c) => c.row.split(", ")));
     for (const row of ["Preferences", "Autosave slot", "Earlier maps", "Map library", "Open a map file", "Save a map file", "Export a PNG", "Open Bird's-eye", "Clipboard",
-      "Public address for share links", "Start-up link", "Sign-in", "Open an outside link", "Pointer lock in Walk", "App facts"]) expect(rows.has(row), row).toBe(true);
+      "Public address for share links", "Start-up link", "Sign-in", "Open an outside link", "Pointer lock in Walk", "Full screen in TV mode", "App facts"]) expect(rows.has(row), row).toBe(true);
     expect(new Set(CHECKS.map((c) => c.id)).size).toBe(CHECKS.length);
   });
 });
@@ -178,6 +178,10 @@ const DEFECTS: { name: string; check: string; detail: RegExp; edit: (p: Platform
     edit: (p) => ({ birdseye: { ...p.birdseye, handoff: { ...p.birdseye.handoff, write: (t) => swallow(() => p.birdseye.handoff.write(t)) } } }) },
   { name: "openWindow awaits before window.open", check: "birdseye.open-window-sync", detail: /had not been opened/,
     edit: (p) => ({ birdseye: { ...p.birdseye, openWindow: ((a: string, n: string) => later(() => p.birdseye.openWindow(a, n))) as unknown as Platform["birdseye"]["openWindow"] } }) },
+  { name: "enter awaits before it asks for full screen", check: "full-screen.enter-sync", detail: /had not been asked for/,
+    edit: (p) => ({ fullScreen: { ...p.fullScreen, enter: (id) => later(() => p.fullScreen.enter(id)) } }) },
+  { name: "a refused full screen rejects", check: "full-screen.refused", detail: /refused/,
+    edit: (p) => ({ fullScreen: { ...p.fullScreen, enter: (id) => p.fullScreen.enter(id).then((on) => { if (!on) throw new Error("full screen was refused"); return on; }) } }) },
   { name: "writeText awaits before the clipboard write", check: "clipboard.write-sync", detail: /had not started/,
     edit: (p) => ({ clipboard: { writeText: (t) => later(() => p.clipboard.writeText(t)) } }) },
   { name: "open awaits before the picker", check: "files.open-starts-picker", detail: /picker had not started/,
@@ -582,8 +586,8 @@ describe("routeStartupLink", () => {
     expect(linkKeys("#=x&a=1&a=2&b&c=")).toEqual(["a", "c"]);
     expect(routeStartupLink("#garbage", [MAP])).toEqual({ kind: "unclaimed", raw: "#garbage", keys: [] });
   });
-  it("never throws, and gives back the text it was given", () => {
-    fc.assert(fc.property(fc.string(), (s) => {
+  it("never throws, and gives back the text it was given", async () => {
+    await fc.assert(fc.property(fc.string(), (s) => {
       const r = routeStartupLink(s, [SHARE, MAP]);
       if (s === "" || s === "#") return r.kind === "none";
       return r.kind !== "none" && r.raw === s;
@@ -636,6 +640,7 @@ const FROZEN_KEYS = [
   "gridwalk.readings", // Preferences: show speed readings in Walk and Bird's-eye
   "gridwalk.reduceMotion",
   "gridwalk.style",
+  "gridwalk.tvScale", // TV mode: how wide a bank card is on this screen, with the device pixel ratio it was matched at
 ];
 
 /** The town editor has a door of its own (src/platform/town.ts), so its store is no member of Platform. The same checks run on each browser's IndexedDB in

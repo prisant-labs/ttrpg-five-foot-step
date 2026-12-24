@@ -108,6 +108,16 @@ function createHistory(): HistoryApi {
       return step.label;
     },
     clear() { undoStack = []; redoStack = []; tx = null; },
+    /** What read() gives while change() counts. The step is taken back before anybody sees it, so the map, Undo and Redo stay as they were. Null when change()
+        makes no step, and in the middle of a transaction. */
+    tentative(map, change, read) {
+      if (tx) return null;
+      const undo = undoStack.slice(), redo = redoStack, last = undo[undo.length - 1];
+      try { change(); return undoStack[undoStack.length - 1] === last ? null : read(); } finally {
+        while (undoStack.length && undoStack[undoStack.length - 1] !== last) { const { ops } = undoStack.pop()!; for (let i = ops.length - 1; i >= 0; i--) applyOp(map, ops[i], false); }
+        undoStack = undo; redoStack = redo;
+      }
+    },
     canUndo: () => undoStack.length > 0 || !!(tx && tx.ops.length),
     canRedo: () => redoStack.length > 0,
     sizes: () => ({ undo: undoStack.length, redo: redoStack.length }),

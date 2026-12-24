@@ -156,6 +156,26 @@ describe("history", () => {
     h.undo(m); h.undo(m); expect(json(m)).toBe(before);
     h.redo(m); h.redo(m); expect(json(m)).toBe(after);
   });
+  it("a tentative step counts for one look at the map only: the map, Undo and Redo are then what they were", () => {
+    const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
+    for (const steps of [0, 2, 400]) { // no step yet, a few, and as many as the history holds
+      h.clear(); m.name = "Zero"; for (let i = 1; i <= steps; i++) name("Step " + i);
+      if (steps) h.undo(m);
+      const was = JSON.stringify(serialize(m)), sizes = h.sizes();
+      expect(h.tentative(m, () => { name("Half"); name("Half typed"); }, () => m.name)).toBe("Half typed");
+      expect([JSON.stringify(serialize(m)), h.sizes()]).toEqual([was, sizes]);
+      expect(() => h.tentative(m, () => name("Half"), () => { throw new Error("no"); })).toThrow("no");
+      expect([JSON.stringify(serialize(m)), h.sizes()]).toEqual([was, sizes]);
+      if (steps) { h.redo(m); expect(m.name).toBe("Step " + steps); h.undo(m); h.undo(m); h.redo(m); expect(JSON.stringify(serialize(m))).toBe(was); }
+    }
+  });
+  it("a tentative change that is no step gives nothing, and neither does one in the middle of a stroke", () => {
+    const m = makeMap({}), h = createHistory(), name = (b: string) => h.exec(m, { t: "prop", L: null, key: "name", a: m.name, b });
+    expect(h.tentative(m, () => {}, () => m.name)).toBe(null);
+    h.begin("Stroke"); name("One");
+    expect(h.tentative(m, () => name("Half"), () => m.name)).toBe(null);
+    h.commit(); expect([m.name, h.sizes()]).toEqual(["One", { undo: 1, redo: 0 }]);
+  });
 });
 
 describe("navigation and 3D build", () => {

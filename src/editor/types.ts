@@ -25,6 +25,8 @@ export type BusEvent = "change" | "hover" | "map" | "mode" | "selection" | "tool
 export interface BusApi {
   on(evt: BusEvent, fn: (data?: unknown) => void): void;
   emit(evt: BusEvent, data?: unknown): void;
+  /** Run fn, and tell nobody what it does: for a change that is taken back before it returns (IO, textNow). */
+  hush<T>(fn: () => T): T;
 }
 
 /* ====================================================================== TOOLS (src/editor/editor.js) */
@@ -224,6 +226,8 @@ export interface Painter {
   dot(x: number, y: number, r: number, k: string): void;
   /** Set for a paper standee, which leaves out marks that would sit on its fold line. */
   paper?: boolean;
+  /** The pen's colour on a Parchment or Print map, which pales every other colour. A mark that must stay dark there is drawn in it. Not set in Tactical, Painted, Walk and on standees. */
+  ink?: string;
 }
 /** A creature body shape's drawing (Render2D.kit.FIGS), and how its token crops it: [scale, cx, cy]. */
 export interface CreatureFigure { (P: Painter, cr: CreatureLook): void; crop: [number, number, number] }
@@ -319,6 +323,10 @@ export interface UIApi {
   askToReplace(what: string, yes: string, onYes: () => void): void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
+  /** The panel's field with the keyboard in it, when the DM typed there and the map has not heard of it. Null for an emptied field, and for a level's width or height, which could cut the level. */
+  typing(): HTMLInputElement | HTMLTextAreaElement | null;
+  /** Let that field tell the map its text, as it does when it is left. It still counts as not told. */
+  tell(field: HTMLInputElement | HTMLTextAreaElement): void;
   /** The share-link parameters of the last generation, tied to the current map; null forgets them. */
   rememberGen(params: Partial<LinkParams> | null): void;
 }
@@ -364,7 +372,8 @@ export interface IOApi {
   markClean(label?: string): void;
   /** The autosaved map's name and text, or null. */
   peekAutosave(): { name: string; raw: string } | null;
-  restoreAutosave(): void;
+  /** Open the map in the autosave, or the newer text of it that the browser keeps. It closes the dialog it was chosen in; wanted: see whenSafe. */
+  restoreAutosave(wanted?: () => boolean): Promise<void>;
   selfCheck(): SelfCheckResult[];
   toJSON(map: GridMap): string;
   /** "<name>.battlemap.json". Reads only map.name. */

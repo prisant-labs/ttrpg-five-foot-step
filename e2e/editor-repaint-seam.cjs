@@ -17,6 +17,13 @@
 // (Chromium 2026-12, Windows): main 736, 243, 161, 40, 573 and 239 (Tactical, Parchment, Painted at 32 and 13.5 px); this fix 0, 2, 15, 6, 0 and 0.
 // RUN_MAX is twice the fix's run, and at least 8 pixels. With the creature level (30 more edits: 870 in all) the longest runs are 4, 3, 15, 5, 4 and 3 in the same order,
 // and the creature level sets the longest in four of the six categories.
+// Tolerance kept for issue 182, measured on 2026-12-23 (software canvas, Chromium, Windows) over 417 edits of more kinds (walls, doors, erased and filled cells,
+// deleted objects) at 13.5, 21.7, 32 and 64 px a cell, and at 47.3 with dpr 2. The longest runs are in Parchment: 27 px at 64 px a cell and 21 at 47.3, up to 97
+// levels. The two looked at (64 px) were on the level frame's ink lines, along one half-covered edge of a dark line, and read as the same line. Tactical, Painted and
+// Print stayed at 4 px or less in those edits. A repaint edge that cuts a big creature's token gives longer runs: with one Hill giant (1 x 1 to 6 x 6) and one painted floor square,
+// at 32, 47.3 and 64 px a cell, up to 8 px in Tactical and Painted, 13 in Print and 11 in Parchment. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted and Print by 2 levels at
+// most, and in Parchment by up to 94 levels, in runs of 7 px or less of 16 levels or more. The cause was not traced. Repeated draws of one sheet differ by up to
+// 3 levels on a GPU canvas (RTX 3070 Ti) and not at all in software.
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
@@ -132,6 +139,31 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     }
     return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad };
   }, [RUN_MAX, RUN_LEVEL]);
+  // Issue 182: walls and doors that meet at a corner are drawn over each other there. A change to one, then Undo, must leave the picture and the save as they were.
+  const undone = await page.evaluate(() => {
+    const { Model, Render2D, IO, History } = Gridwalk, bad = [], z = 64, W = 8 * z + 100;
+    let n = 0;
+    const save = (map) => IO.toJSON(map).replace(/"modified":"[^"]*"/, '');
+    const mk = () => { const cv = document.createElement('canvas'); cv.width = cv.height = W; return cv; };
+    const data = (cv) => cv.getContext('2d').getImageData(0, 0, W, W).data;
+    const pairs = [['a west door and a north door at one corner', [3, 3, 'w'], [3, 3, 'n']], ['a north door and a west door at one corner', [2, 3, 'n'], [3, 3, 'w']], ['two north doors side by side', [3, 3, 'n'], [4, 3, 'n']]];
+    for (const [name, first, second] of pairs) for (const type of ['door', 'wall']) for (const style of ['tactical', 'parchment', 'painted', 'print']) {
+      const map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell('stone');
+      for (const [x, y, s] of [first, second]) Model.setEdge(L, x, y, s, type === 'door' ? { type, variant: 'barred', state: 'closed' } : { type });
+      L.edges.sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : 1)); // as a saved map opens
+      const scene = { map, level: L, pxPerCell: z, originX: 50, originY: 50, dpr: 1, styleId: style, showGrid: true, showLight: true, below: null, overlay: {} };
+      const before = data((() => { const f = mk(); Render2D.createCache().present(f.getContext('2d'), W, W, scene, 'all', false); return f; })()), saved = save(map);
+      const kept = mk(), cache = Render2D.createCache(); cache.present(kept.getContext('2d'), W, W, scene, 'all', false);
+      const [x, y, s] = first, a = Object.assign({}, Model.getEdge(L, x, y, s)), b = type === 'door' ? Object.assign({}, a, { state: 'open' }) : null, dirty = { x0: x - 1, y0: y - 1, x1: x, y1: y };
+      History.exec(map, { t: 'edge', L: L.id, x, y, side: s, a, b }); cache.present(kept.getContext('2d'), W, W, scene, dirty, false);
+      History.undo(map); cache.present(kept.getContext('2d'), W, W, scene, dirty, false);
+      const after = data(kept); let differ = 0; for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) differ++;
+      n++; if (differ || save(map) !== saved) bad.push(name + ', ' + type + ', ' + style + ': ' + differ + ' values differ' + (save(map) !== saved ? ', and the save changed' : ''));
+    }
+    return { n, bad };
+  });
+  check('a change to one of two walls or barred doors that meet, then Undo, leaves the same picture and the same save at 64 px a cell (' + undone.n + ' cases)', undone.n === 24 && undone.bad.length === 0, undone.bad.slice(0, 8).concat([undone.bad.length + ' differ']));
   check('no repaint leaves a line: in every sample map, four styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
   for (const [k, v] of Object.entries(r.longest)) console.log('  longest run ' + k + ': ' + v.run + ', ' + v.what);
   check('the issue repro (village level 2, Tactical, 32 px a cell, move the counter): the column at the repaint\'s left edge differs from a fresh draw in at most ' + SEAM_MAX + ' pixels', r.seam && r.seam.n <= SEAM_MAX, r.seam);

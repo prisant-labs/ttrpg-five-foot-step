@@ -12,7 +12,7 @@ import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv
 import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
 
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
-interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number }
+interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number; crack?: number }
 /** One generator of GEN: colours a and b, the texture's seeded stream r, options o, the detail stream h, and sf for a ceiling. */
 type GenFn = (c: Ctx, a: string, b: string, r: Rand, o: GenOpts, h?: Rand | null, sf?: boolean) => void;
 /** One ground kind of HI_NOISE: the High-only detail of GEN.noise. */
@@ -241,6 +241,8 @@ const Raycaster: RaycasterSelf = (() => {
       hiGrit(c, h, 0, 0, T, T, 36, 0.09, 0.05);
     },
   };
+  // The versions of the timber wall's plaster crack (GenOpts.crack): down the left panel, none, low on the right panel, and high on the right panel.
+  const CRACKS: ([number, number, number, number, number] | null)[] = [[8, 14, 8, 3, 12], null, [38, 6, 30, 2, 9], [48, 8, 8, 2, 8]];
   type GenName = "paper" | "blocks" | "hall" | "vaulted" | "fungal" | "spores" | "flowstone" | "stalactites" | "planks" | "timber" | "noise" | "cobble" | "trunks" | "strata" | "water";
   const GEN: Record<GenName, GenFn> = {
     paper(c, a, b, r, o, h) {
@@ -446,9 +448,12 @@ const Raycaster: RaycasterSelf = (() => {
         }
         for (const [x, y] of [[2.5, 2.5], [T - 2.5, 2.5], [2.5, T - 3], [T - 2.5, T - 3], [32, 2.5], [32, T - 3], [6.9, 53.8], [27.1, 10.2], [57.1, 53.8], [36.9, 10.2]]) hiRivet(c, x, y);
         for (let i = 0; i < 16; i++) { c.fillStyle = h() < 0.6 ? "rgba(0,0,0,.07)" : "rgba(255,255,255,.06)"; c.fillRect(q2(5 + h() * 22), q2(5 + h() * 52), 0.5 + ((h() * 2) | 0) * 0.5, 0.5); }
-        let cx = q2(8 + h() * 14), cy = 8; c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
-        for (let i = 0; i < 3; i++) { cx += (h() - 0.5) * 4; cy += 12; c.lineTo(cx, cy); }
-        c.stroke();
+        const ck = CRACKS[o.crack || 0]; // where the crack starts, how far that may move, and its steps
+        if (ck) {
+          let cx = q2(ck[0] + h() * ck[1]), cy = ck[2]; c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.beginPath(); c.moveTo(cx, cy);
+          for (let i = 0; i < ck[3]; i++) { cx += (h() - 0.5) * 4; cy += ck[4]; c.lineTo(cx, cy); }
+          c.stroke();
+        }
         c.restore();
       }
     },
@@ -571,9 +576,9 @@ const Raycaster: RaycasterSelf = (() => {
     },
   };
   const glowOf = (spec: string, seed: number): GlowFn | null => { if (!GLOW[spec]) return null; const r = prng(seed + 101); return (c) => GLOW[spec](c, r); };
-  function genTex(spec: string, colors: string[], seed: number, soft?: boolean): TexFn { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
+  function genTex(spec: string, colors: string[], seed: number, soft?: boolean, crack?: number): TexFn { // soft: a ceiling, which takes the High-only detail in a broad, faint form (#45 part 2)
     const [kind, o] = GEN_OF[spec] || ["noise", {}], r = prng(seed);
-    return (c, h) => GEN[kind](c, colors[0], colors[1], r, o, h, soft);
+    return (c, h) => GEN[kind](c, colors[0], colors[1], r, crack ? { ...o, crack } : o, h, soft);
   }
   /** RIPPLE_N frames of a water texture: frame 0 is the texture itself, the others shift its rows and columns by a wave that moves from frame to frame. The shifts wrap,
       so the tile still joins its neighbours, and they are whole texels, so no per-pixel trigonometry happens while drawing. */
@@ -590,6 +595,23 @@ const Raycaster: RaycasterSelf = (() => {
     }
     return frames;
   }
+  /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
+      so the holes in a gate keep their size and a far fungus still glows. */
+  function halve(t: Tex): Tex {
+    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
+      const i = y * 2 * S + x * 2; let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
+      for (const c of [t[i], t[i + 1], t[i + S], t[i + S + 1]]) {
+        const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
+        n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+      }
+      const lit = (all: number, glow: number) => (glow + (all - glow) * 0.4) / n; // a texel half on a glow is dimmer, so far fungus does not look larger. The rest counts at 0.4, as rock in a dim cave
+      out[y * h + x] = gn > 1 ? ((200 << 24) | (lit(b, gb) << 16) | (lit(g, gg) << 8) | lit(r, gr)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+    }
+    return out;
+  }
+  const smallOf = new WeakMap<Tex, Tex[]>(); // the smaller copies of a texture, made once: [itself, half size, quarter size]
+  function shrink(t: Tex): Tex[] { let s = smallOf.get(t); if (!s) { const half = halve(t); s = [t, half, halve(half)]; smallOf.set(t, s); } return s; }
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
   function textureSet(setting: Setting, size: number): TexSet {
@@ -646,7 +668,7 @@ const Raycaster: RaycasterSelf = (() => {
       c.fillStyle = "#3d4148"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 4, T); for (let y = 6; y < T; y += 18) c.fillRect(0, y, T, 3); c.fillStyle = "#6d737c"; for (let x = 4; x < T; x += 12) c.fillRect(x, 0, 1, T);
       if (h) { // High: each bar is rounded (a shaded far edge), the cross bars are bevelled, the crossings are riveted, and the iron is pitted; the gaps stay clear
         c.save();
-        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x + 3.5, 0, 0.5, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1, 0, 1, T); }
+        for (let x = 4; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(x + 3, 0, 1, T); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x + 1, 0, 1, T); } // the shade is a whole unit wide: at half a unit it came and went on far gates (#180)
         for (let y = 6; y < T; y += 18) { hiBevel(c, 0, y, T, 3, 0.14, 0.28); for (let x = 4; x < T; x += 12) hiRivet(c, x + 2, y + 1.5); }
         for (let i = 0; i < 14; i++) { c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(q2(4 + ((h() * 5) | 0) * 12 + 0.5 + h() * 2.5), q2(h() * (T - 1)), 0.5, 0.5 + ((h() * 3) | 0) * 0.5); }
         c.restore();
@@ -699,21 +721,26 @@ const Raycaster: RaycasterSelf = (() => {
         }
         c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(0, 7, T, 1);
         for (let x = 6; x < T; x += 12) { c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(x, 0, 1.5, 7); c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(x - 1, 2, 1, 4); }
-        c.fillStyle = "rgba(255,255,255,.14)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 0.5);
+        c.fillStyle = "rgba(255,255,255,.07)"; for (let x = 1; x < T; x += 4) c.fillRect(x, T - 5, 2, 1); // a whole unit high and faint: at half a unit the hem flickered as the player walked up to it (#180)
         c.restore();
       }
     }, 8, 42);
     s.edge[E_ARCH] = add((c, h) => { // a stone arch: the opening is clear to the floor
       wall2(c, h);
-      if (h) { // High: the arch is built of wedge stones and the jambs of courses; drawn before the cut, so the opening stays clear
-        c.save(); c.strokeStyle = "rgba(0,0,0,.22)"; c.lineWidth = 0.5;
+      if (h) { // High: a narrow stone frame round the opening, wedge stones in the arch and courses in the jambs. The joints run from the opening to the frame's outer edge and stop
+        // there: a line that ended in the open wall read as a crack (#180). Drawn before the cut, so the opening stays clear.
+        c.save();
+        c.strokeStyle = "rgba(255,255,255,.1)"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(8.25, T); c.lineTo(8.25, 26); c.arc(32, 26, 23.75, Math.PI, 0); c.lineTo(55.75, T); c.stroke(); // no dark line round it: that flickered as the player moved
+        c.strokeStyle = "rgba(0,0,0,.16)"; c.lineWidth = 1;
         for (let k = 1; k < 10; k++) {
           if (k === 5) continue;
           const an = Math.PI * (1 + k / 10), cs = Math.cos(an), sn = Math.sin(an);
-          c.beginPath(); c.moveTo(32 + 21.5 * cs, 26 + 21.5 * sn); c.lineTo(32 + 29 * cs, 26 + 29 * sn); c.stroke();
+          c.beginPath(); c.moveTo(32 + 21.5 * cs, 26 + 21.5 * sn); c.lineTo(32 + 25 * cs, 26 + 25 * sn); c.stroke();
         }
-        c.fillStyle = "rgba(0,0,0,.2)";
-        for (let y = 33 + h() * 4; y < T; y += 9 + h() * 3) { c.fillRect(5, q2(y), 6, 0.5); c.fillRect(53, q2(y), 6, 0.5); }
+        // The courses fall on the wall's own rows of blocks. A wall with no rows (timber, rock, trees) has a course every 8 units.
+        const [kind, o] = GEN_OF[t3.wall.gen] || ["noise", {}], rows = kind === "blocks" ? o.rows || 4 : kind === "hall" ? 3 : 8;
+        c.fillStyle = "rgba(0,0,0,.16)";
+        for (let k = 1; k < rows; k++) { const y = q2(k * T / rows - 0.5); if (y > 27) { c.fillRect(7, y, 4, 1); c.fillRect(53, y, 4, 1); } }
         c.restore();
       }
       const arch = (c2: Ctx) => { c2.beginPath(); c2.moveTo(11, T); c2.lineTo(11, 26); c2.arc(32, 26, 21, Math.PI, 0); c2.lineTo(53, T); c2.closePath(); };
@@ -721,7 +748,6 @@ const Raycaster: RaycasterSelf = (() => {
       c.save(); arch(c); c.strokeStyle = "rgba(0,0,0,.5)"; c.lineWidth = 3; c.stroke(); c.restore();
       c.save(); c.beginPath(); c.arc(32, 26, 22.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 1; c.stroke(); c.restore();
       c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect(31, 1, 2, 4); // the keystone's joint
-      if (h) { c.save(); c.beginPath(); c.arc(32, 26, 24.5, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = "rgba(0,0,0,.14)"; c.lineWidth = 0.5; c.stroke(); c.restore(); } // a moulding under the arch
     }, 12, 43);
     s.edge[E_SLIT] = add((c, h) => { // a narrow slit: a thin see-through sliver
       wall2(c, h);
@@ -753,6 +779,8 @@ const Raycaster: RaycasterSelf = (() => {
         c.restore();
       }
     }, 8, 45);
+    // High: every wall cell shares one texture, so a crack in the plaster showed again on every cell (#180). A timber wall gets a version for each entry of CRACKS, alike but for the crack.
+    if (size > T && t3.wall.gen === "timber_frame") s.cracks = CRACKS.map((_, i) => (i ? add(genTex(t3.wall.gen, t3.wall.colors, 11, false, i), 14, 1, wallGlow) : s!.edge[E_WALL]));
     texSets.set(key, s);
     return s;
   }
@@ -858,6 +886,12 @@ const Raycaster: RaycasterSelf = (() => {
         }
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
+    }
+    if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
+      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
+      v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
+      v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
+      v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));
     }
     applyLight(v);
     return v;
@@ -1052,7 +1086,7 @@ const Raycaster: RaycasterSelf = (() => {
     return true;
   }
   function loadLevel(i: number) {
-    levelIndex = i; levelId = map.levels[i].id; stale = false; setLv(prepare(map.levels[i]));
+    levelIndex = i; levelId = map.levels[i].id; stale = false; ambLevel = null; setLv(prepare(map.levels[i]));
     try { miniBase = Render2D.renderToCanvas(map, map.levels[i], Math.max(3, Math.round(160 / Math.max(lv!.w, lv!.h))), { labels: false, showLight: false }); } catch (e) { miniBase = null; }
   }
   /** The editor's History listener passes every applied op here while walking. An op that can change what the walked level looks like
@@ -1294,6 +1328,7 @@ const Raycaster: RaycasterSelf = (() => {
     window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap!.hidden = true; ambQuiet();
+    setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }

@@ -220,9 +220,9 @@ function mutations(m: Move): Partial<Record<Kind, (r: number[]) => Move>> {
 }
 
 describe("check:move --moved, property tests", { timeout: 60_000 }, () => {
-  it(`passes every generated pure move (${RUNS} cases, seed ${SEED})`, () => {
+  it(`passes every generated pure move (${RUNS} cases, seed ${SEED})`, async () => {
     let two = 0, dedented = 0;
-    fc.assert(fc.property(moveArb, (m) => {
+    await fc.assert(fc.property(moveArb, (m) => {
       const r = check(m);
       expect(r.failures).toEqual([]);
       expect(r.method).toBe("exact search");
@@ -236,9 +236,9 @@ describe("check:move --moved, property tests", { timeout: 60_000 }, () => {
     expect(dedented).toBeGreaterThan(RUNS / 10);
   });
 
-  it(`fails every single mutation of a generated pure move (${RUNS} cases, seed ${SEED})`, () => {
+  it(`fails every single mutation of a generated pure move (${RUNS} cases, seed ${SEED})`, async () => {
     const seen: Record<string, number> = {};
-    fc.assert(fc.property(moveArb, fc.nat(), fc.array(fc.nat(), { minLength: 4, maxLength: 4 }), (m, pick, r) => {
+    await fc.assert(fc.property(moveArb, fc.nat(), fc.array(fc.nat(), { minLength: 4, maxLength: 4 }), (m, pick, r) => {
       const all = mutations(m);
       const kinds = KINDS.filter((k) => all[k]);
       const kind = kinds[pick % kinds.length];

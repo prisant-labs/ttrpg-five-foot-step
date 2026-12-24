@@ -117,6 +117,22 @@
         "message": "Use platform.startupLink from src/platform/."
       },
       {
+        "property": "requestFullscreen",
+        "message": "Use platform.fullScreen.enter() from src/platform/."
+      },
+      {
+        "property": "exitFullscreen",
+        "message": "Use platform.fullScreen.leave() from src/platform/."
+      },
+      {
+        "property": "fullscreenElement",
+        "message": "Use platform.fullScreen.onChange() from src/platform/."
+      },
+      {
+        "property": "onfullscreenchange",
+        "message": "Use platform.fullScreen.onChange() from src/platform/."
+      },
+      {
         "property": "download",
         "message": "Use platform.files.save() from src/platform/ (a download link is the web adapter's job)."
       },

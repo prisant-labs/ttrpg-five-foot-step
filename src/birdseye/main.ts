@@ -9,6 +9,7 @@ import "./worldstate.js";
 import "./effects.js";
 import "./ink.js";
 import "./standees.js";
+import "./pins.js";
 import "./build.js";
 import "./walk.js";
 import "./lift.js";

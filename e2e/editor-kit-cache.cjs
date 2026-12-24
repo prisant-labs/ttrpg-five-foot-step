@@ -122,6 +122,22 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   console.log('ancient red dragon, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + drag.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
   console.log('purple worm, copied smaller and blitted up (sharpness ratio against the export, difference in levels): ' + worm.filter((r) => r.k < 1).map((r) => r.style + '@' + r.px + ' k ' + r.k + ' ratio ' + r.ratio + ' mad ' + r.mad).join('; '));
 
+  // 1f. A creature that fits a full-size copy is the same drawing on the map and in an export, so an export keeps no second copy (issue 183).
+  const one = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell('stone');
+    L.objects.push(Model.makeObject('goblin', 1, 1), Model.makeObject('ogre', 3, 3));
+    const out = [];
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
+      const m = Render2D.STYLES[styleId].sketch ? 40 : 0, cv = document.createElement('canvas'); cv.width = cv.height = 8 * 40 + 2 * m;
+      K.clear(); Render2D.createCache().present(cv.getContext('2d'), cv.width, cv.height, { map, level: L, pxPerCell: 40, originX: m, originY: m, dpr: 1, styleId, showGrid: true, showLight: false, below: null, overlay: {} }, 'all', false);
+      const live = K.stats(); Render2D.renderToCanvas(map, L, 40, { styleId, showLight: false, labels: false });
+      out.push({ styleId, live, exported: K.stats() });
+    }
+    return out;
+  });
+  check('an export of a creature that fits at full size leaves one copy of it in the cache (four styles)', one.every((r) => r.live.entries === 2 && r.exported.entries === 2 && r.exported.built === r.live.built), one);
+
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {
     const { Generators, Render2D } = Gridwalk, bad = [];

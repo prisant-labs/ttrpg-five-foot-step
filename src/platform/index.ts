@@ -7,7 +7,7 @@ import type { Platform } from "./types";
 import { webStorage } from "./web-storage";
 import { webKeptMaps } from "./web-kept-maps";
 import { webFiles } from "./web-files";
-import { webApp, webBirdseyeWindow, webClipboard, webPointerLock } from "./web-misc";
+import { webApp, webBirdseyeWindow, webClipboard, webFullScreen, webPointerLock } from "./web-misc";
 import { webLinks, webShare, webStartupLink } from "./web-links";
 import { createDesktopStub } from "./desktop";
 
@@ -29,4 +29,5 @@ export const platform: Platform = typeof __FFS_TARGET__ !== "undefined" && __FFS
     startupLink: webStartupLink,
     links: webLinks,
     pointerLock: webPointerLock, // not spread: its flag is read when Walk asks, not at import
+    fullScreen: webFullScreen,
   };

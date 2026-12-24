@@ -52,11 +52,56 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       const map = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }), L = map.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects.push(Model.makeObject('goblin', 1, 1), Model.makeObject('ogre', 3, 3));
       Render2D.renderToCanvas(map, L, 40, { styleId: 'tactical', showLight: false }); mapOk = true;
       selfBad = Gridwalk.IO.selfCheck().filter((r) => !r.ok).map((r) => r.name);
-    } finally { K.FEATS.humanoid.ears = saved; console.error = err; K.cache.clear(); }
+    } finally { K.FEATS.humanoid.ears = saved; console.error = err; }
     return { mapOk, added: K.figFails() - before, logged, selfBad };
   });
   check('a figure that throws leaves the map drawing, is counted and logged once per type, and fails the self-check', guard.mapOk && guard.added >= 1 && guard.logged >= 1 && guard.selfBad.some((n) => /creature/i.test(n)), guard);
-  await G(() => Gridwalk.Render2D.kit.cache.clear());
+  const retry = await G(() => { // a figure that throws once is drawn again by the next redraw, and the cache keeps what it held (issue 183)
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit, saved = K.FEATS.humanoid.ears, err = console.error;
+    const map = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }), L = map.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = Model.makeCell('stone');
+    L.objects.push(Model.makeObject('goblin', 1, 1), Model.makeObject('chest', 3, 3));
+    const draw = () => Array.from(Render2D.renderToCanvas(map, L, 47, { styleId: 'tactical', showLight: false, labels: false }).getContext('2d').getImageData(0, 0, 282, 282).data);
+    const differ = (a, b) => a.reduce((n, v, i) => n + (v !== b[i] ? 1 : 0), 0);
+    K.cache.off(true); const healthy = draw(); K.cache.off(false); // drawn with no copy read or kept
+    const before = K.cache.stats().entries;
+    let thrown = 0; console.error = () => {};
+    K.FEATS.humanoid.ears = (P, d, front) => { if (!thrown++) throw new Error('once'); return saved(P, d, front); };
+    let first, second;
+    try { first = draw(); second = draw(); } finally { K.FEATS.humanoid.ears = saved; console.error = err; }
+    return { thrown: thrown > 0, first: differ(first, healthy), second: differ(second, healthy), before, after: K.cache.stats().entries };
+  });
+  check('a figure that fails once is drawn whole by the next redraw, with the other copies kept in the cache', retry.thrown && retry.first > 0 && retry.second === 0 && retry.before > 0 && retry.after >= retry.before + 2, retry);
+  // The editor draws the map through the picture of the level it keeps (createCache().present), which an idle frame or a pan only copies. A figure that failed must come back there too,
+  // whole, with no edit; an edit whose repaint edge cuts the token must not leave half of it; and a painter that always fails must not have the whole level drawn on every frame.
+  const keptPic = await G(() => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit, fig = K.FIGS.humanoid, err = console.error, out = [], W = 1320, H = 420;
+    for (const [px, dpr, mode] of [[32, 1, 'level'], [128, 1, 'view']]) for (const styleId of ['tactical', 'parchment', 'painted', 'print']) { // 40 squares at 128 px pass the kept picture's 3,072 px, so only the view is kept
+      const map = Model.makeMap({ settingId: 'dungeon', width: 40, height: 12 }), L = map.levels[0]; for (let y = 0; y < 12; y++) for (let x = 0; x < 40; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject('hill_giant', 4, 0); o.w = o.h = 3; L.objects.push(o);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+      const scene = (dx) => ({ map, level: L, pxPerCell: px, originX: dx, originY: 0, dpr, styleId, showGrid: true, showLight: false, below: null, overlay: {} });
+      const token = (dx) => c.getImageData(4 * px + dx, 0, 3 * px, 3 * px).data; // the token's box
+      const wrong = (a, b) => { let left = 0, right = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) { if ((i / 4) % (3 * px) < 1.5 * px) left++; else right++; } return [left, right]; };
+      Render2D.createCache().present(c, W, H, scene(0), 'all', false); const good = token(0);
+      let calls = 0, fails = 0; // the painter throws while fails is over 0
+      K.FIGS.humanoid = Object.assign((P, cr) => { calls++; if (fails > 0) { fails--; throw new Error('test'); } fig(P, cr); }, { crop: fig.crop }); console.error = () => {};
+      try {
+        const run = (n, steps) => { K.cache.clear(); calls = 0; fails = n; const cache = Render2D.createCache(); return steps.map(([dirty, dx, before]) => { if (before) before(); cache.present(c, W, H, scene(dx), dirty, false); return wrong(token(dx), good); }); };
+        const grass = () => { L.cells[1][18] = Model.makeCell('grass'); }, stone = () => { L.cells[1][18] = Model.makeCell('stone'); }; // 18 less the 13 squares a repaint reaches is 5: its edge cuts the token
+        const cut = { x0: 18, y0: 1, x1: 18, y1: 1 };
+        const idle = run(1, [['all', 0], [null, 0]]), pan = run(1, [['all', 0], [null, 9]]), edit = run(1, [['all', 0], [cut, 0, grass]]); stone();
+        const late = run(0, [['all', 0], [cut, 0, () => { K.cache.clear(); fails = 1; grass(); }], [null, 0]]); stone();
+        const always = run(1e9, Array.from({ length: 10 }, (_, i) => [i ? null : 'all', 0])), tries = calls;
+        out.push({ at: styleId + ' ' + mode, blank: idle[0], idle: idle[1], pan: pan[1], edit: edit[1], failedInEdit: late[1], late: late[2], tries, always: always[9] });
+      } finally { K.FIGS.humanoid = fig; console.error = err; }
+    }
+    return out;
+  });
+  const whole = (p) => p[0] + p[1] === 0, blankTok = (p) => p[0] > 100 && p[1] > 100;
+  const keptBad = (fn) => keptPic.filter((r) => !fn(r));
+  check('a creature that fails once is whole again on the next frame of the kept map: idle, after a pan, and after an edit whose repaint edge cuts its token (four styles, kept level and kept view)', keptPic.length === 8 && keptBad((r) => blankTok(r.blank) && whole(r.idle) && whole(r.pan) && whole(r.edit)).length === 0, keptBad((r) => blankTok(r.blank) && whole(r.idle) && whole(r.pan) && whole(r.edit)));
+  check('a creature that fails while an edit is repainted is whole again on the next frame', keptBad((r) => r.failedInEdit[0] + r.failedInEdit[1] > 100 && whole(r.late)).length === 0, keptBad((r) => r.failedInEdit[0] + r.failedInEdit[1] > 100 && whole(r.late)));
+  check('a creature that always fails is tried three times, not on every frame', keptBad((r) => r.tries === 3 && blankTok(r.always)).length === 0, keptBad((r) => r.tries === 3 && blankTok(r.always)));
 
   // ---- 2. A token stands upright: the same pixels at every turn, in three styles
   const rot = await G(() => {
@@ -224,6 +269,59 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     return { n, bad };
   });
   check('no creature sprite has ink on its outermost column at 64 or 128 px (' + edge.n + ' sprites)', edge.bad.length === 0, edge.bad);
+
+  // ---- 9b. The pieces of issue 177 tell apart without colour. Walk: the outlines alone (alpha) of each pair differ. Map: the knight's shield shows beside the number badge, and
+  // two long labels two squares apart do not touch. Only shapes are measured here. Whether a person can name each piece is a matter for the contact sheets.
+  const apart = await G(() => {
+    const { Model, Render2D, Raycaster } = Gridwalk, out = { outline: {}, shield: {}, labels: {} };
+    const mask = (id) => { const d = Raycaster.spriteCanvas(id, 128).getContext('2d').getImageData(0, 0, 128, 128).data, m = []; for (let i = 3; i < d.length; i += 4) m.push(d[i] >= 64); return m; };
+    for (const [a, b] of [['winter_wolf', 'polar_bear'], ['ochre_jelly', 'gray_ooze'], ['stirge', 'bat'], ['bat', 'imp'], ['stirge', 'imp'], ['adult_red_dragon', 'adult_black_dragon'], ['adult_red_dragon', 'adult_green_dragon'], ['adult_black_dragon', 'adult_green_dragon'], ['adult_gold_dragon', 'adult_silver_dragon']]) {
+      const p = mask(a), q = mask(b); let differ = 0, any = 0; for (let i = 0; i < p.length; i++) { if (p[i] !== q[i]) differ++; if (p[i] || q[i]) any++; } out.outline[a + '/' + b] = +(100 * differ / any).toFixed(1);
+    }
+    const room = (w, objs) => { const map = Model.makeMap({ settingId: 'dungeon', width: w, height: 5 }), L = map.levels[0]; for (let y = 0; y < 5; y++) for (let x = 0; x < w; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = objs.map(([id, x, label]) => { const o = Model.makeObject(id, x, 2); o.props.label = label; return o; }); return [map, L]; };
+    const cr = Model.CATALOG_BY_ID.knight.creature, feat = cr.feat;
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const z of [27, 40, 64]) { // the share of the disc that the shield changes, with the badge drawn over it
+      const [map, L] = room(5, [['knight', 2, 'Knight 3']]), shot = () => { Render2D.kit.cache.clear(); const cv = Render2D.renderToCanvas(map, L, z, { styleId, showLight: false, labels: false }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+      const a = shot(); cr.feat = ''; let b; try { b = shot(); } finally { cr.feat = feat; Render2D.kit.cache.clear(); }
+      let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++; out.shield[styleId + ' ' + z] = +(100 * n / (Math.PI * (0.43 * z) ** 2)).toFixed(1);
+    }
+    const P = CanvasRenderingContext2D.prototype, fill = P.fillText;
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const name of ['Hobgoblin', 'Giant poisonous snake']) {
+      const id = name === 'Hobgoblin' ? 'hobgoblin' : 'giant_poisonous_snake', [map, L] = room(13, [[id, 5, name + ' 1'], [id, 7, name + ' 2']]), boxes = [];
+      P.fillText = function (t, x, y, ...r) { if (t.startsWith(name)) { const w = this.measureText(t).width, h = parseFloat(/([\d.]+)px/.exec(this.font)[1]); boxes.push({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }); } return fill.call(this, t, x, y, ...r); };
+      try { Render2D.renderToCanvas(map, L, 27, { styleId, showLight: false }); } finally { P.fillText = fill; }
+      const [a, b] = boxes; out.labels[styleId + ' ' + name] = boxes.length === 2 && (a.x1 + 3 < b.x0 || b.x1 + 3 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0);
+    }
+    // groups: a name must never lie on another creature, or be parted from its own by one, since it would then name the wrong one. In these small groups no two names touch either
+    const groups = { row: [[4, 3], [5, 3], [6, 3]], rowOfFive: [[4, 3], [5, 3], [6, 3], [7, 3], [8, 3]], twoRows: [[4, 3], [5, 3], [6, 3], [5, 4], [6, 4]], column: [[5, 2], [5, 3], [5, 4], [5, 5]], block: [[4, 2], [5, 2], [6, 2], [4, 3], [5, 3], [6, 3], [4, 4], [5, 4], [6, 4]] };
+    const names = (L, draw) => { const at = {}; P.fillText = function (t, x, y, ...r) { if (/^(Bandit|Hobgoblin) \d$/.test(t)) at[t] = { x, y, w: this.measureText(t).width, h: parseFloat(/([\d.]+)px/.exec(this.font)[1]) }; return fill.call(this, t, x, y, ...r); }; try { draw(); } finally { P.fillText = fill; } return at; };
+    const group = (id, at) => { const map = Model.makeMap({ settingId: 'dungeon', width: 13, height: 9 }), L = map.levels[0], name = Model.CATALOG_BY_ID[id].name; for (let y = 0; y < 9; y++) for (let x = 0; x < 13; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = at.map(([x, y], i) => { const o = Model.makeObject(id, x, y); o.props.label = name + ' ' + (i + 1); return o; }); return [map, L]; };
+    out.wrong = []; out.touch = []; out.named = 0;
+    for (const g in groups) for (const id of ['bandit', 'hobgoblin']) for (const styleId of ['tactical', 'parchment', 'print']) for (const z of [16, 27, 40]) {
+      const [map, L] = group(id, groups[g]), off = styleId === 'parchment' ? z : 0, at = names(L, () => Render2D.renderToCanvas(map, L, z, { styleId, showLight: false })), all = Object.values(at), what = [g, id, styleId, z].join(' ');
+      for (const o of L.objects) {
+        const n = at[o.props.label]; if (!n) continue; out.named++;
+        const x = (n.x - off) / z, y = (n.y - off) / z, y0 = Math.min(y, o.y + 0.5), y1 = Math.max(y, o.y + 0.5);
+        if (L.objects.some((q) => q !== o && x > q.x && x < q.x + 1 && q.y + 1 > y0 && q.y < y1)) out.wrong.push(what + ' ' + o.props.label);
+      }
+      if (g !== 'block' && z > 16) all.forEach((n, i) => all.forEach((m, j) => { if (j > i && (n.w + m.w) / 2 > Math.abs(n.x - m.x) && (n.h + m.h) / 2 > Math.abs(n.y - m.y)) out.touch.push(what); }));
+    }
+    // a picture file ends where the level does: a name that moves a line further away must not be cut there
+    out.cut = []; for (const id of ['bandit', 'hobgoblin']) for (const styleId of ['tactical', 'print']) for (const y of [1, 7]) { const [map, L] = group(id, [[4, y], [5, y], [6, y], [4, 4], [5, 4], [6, 4]].concat(y === 1 ? [[4, 2], [5, 2], [6, 2]] : [[4, 6], [5, 6], [6, 6]])), at = names(L, () => Render2D.renderToCanvas(map, L, 27, { styleId, showLight: false, wholeTokens: true })); for (const t in at) if (at[t].y - at[t].h / 2 < 0 || at[t].y + at[t].h / 2 > 9 * 27) out.cut.push([id, styleId, y, t].join(' ')); }
+    // panning: a name keeps its place beside its creature when a neighbour leaves the view, also at a part of a pixel
+    const [pm, pl] = group('hobgoblin', [[2, 3], [4, 3], [6, 3], [8, 3]]), cv = document.createElement('canvas'), pc = cv.getContext('2d'); cv.width = 400; cv.height = 250;
+    out.pan = [0, -40.3, -83.7, -140.1, -190.6].map((ox) => { const at = names(pl, () => Render2D.drawOverlay(pc, 400, 250, { map: pm, level: pl, pxPerCell: 27, originX: ox, originY: 0, dpr: 1, styleId: 'tactical', overlay: {} })); return Object.fromEntries(Object.entries(at).map(([t, n]) => [t, [+(n.x - ox).toFixed(2), +n.y.toFixed(2)].join()])); });
+    return out;
+  });
+  console.log('issue 177: percent of the outline that differs in Walk ' + JSON.stringify(apart.outline) + '; percent of the disc that the shield changes ' + JSON.stringify(apart.shield));
+  check('in Walk the outlines of each look-alike pair of issue 177 differ (at least 4 percent of the area they cover)', Object.values(apart.outline).every((v) => v >= 4), apart.outline);
+  check('the knight\'s shield changes at least 12 percent of its token with a number badge on it, at 27, 40 and 64 px, in four styles', Object.values(apart.shield).every((v) => v >= 12), apart.shield);
+  check('two long labels two squares apart at 27 px a square do not touch, in four styles', Object.values(apart.labels).every(Boolean), apart.labels);
+
+  check('in groups of 3 to 9 creatures at 16, 27 and 40 px a square, no name lies on another creature or beyond one (' + apart.named + ' names)', apart.named === 468 && apart.wrong.length === 0, [apart.named, apart.wrong]);
+  check('in rows, two rows and a column of up to five creatures at 27 and 40 px a square, no two names touch', apart.touch.length === 0, apart.touch);
+  check('in a picture file no name is cut by the top or bottom edge, also when its creature stands one square in', apart.cut.length === 0, apart.cut);
+  check('a name keeps its place when the map is panned and its neighbours leave the view', Object.keys(apart.pan[4]).length === 1 && apart.pan.every((v) => Object.keys(v).every((t) => v[t] === apart.pan[0][t])), apart.pan);
 
   // ---- 10. Raycaster.drawSprite into a canvas of a set size
   const ds = await G(() => {

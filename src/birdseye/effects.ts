@@ -61,7 +61,7 @@ export function buildAO(L?: Loose, edges?: Loose) {
 export const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
 export const BAKE_GAINS: Dict = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
-const seesThrough = (e?: Loose) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis"))); // edgeBlocksSight in src/core/model.js, except that a closed barred door stops light here: this page draws every door but the portcullis as a solid panel, so a pool behind one would look wrong
+const seesThrough = (e?: Loose) => !(e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"))); // edgeBlocksSight in src/core/model.ts: a grille or a portcullis lets light through closed, and a curtain stops it
 /** castRay in src/core/model.js, over this page's edge map (which also holds the implicit walls where floor meets empty space; the cell test already stops a ray there). */
 function castLight(L?: Loose, edges?: Loose, ox?: Loose, oy?: Loose, dx?: Loose, dy?: Loose, maxDist?: Loose) {
   let cx = Math.floor(ox), cy = Math.floor(oy);
