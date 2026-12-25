@@ -199,6 +199,13 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* The Objects panel's three ways to work, and the pictures of Dress a room and Scatter. */
 .seg.three { display: grid; grid-template-columns: auto auto auto; }
 .seg.three button { padding: 5px 4px; white-space: nowrap; }
+/* A window narrower than the rail and the panel together cuts the panel off: a tool's choices keep to the part that shows. */
+@media (max-width: 349px) {
+  #optSection { max-width: calc(100vw - 74px); }
+  #optSection .opt-row { flex-wrap: wrap; }
+  .seg.three button { white-space: normal; }
+  .cat-grid.looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .opt-label { font-size: 11px; color: var(--muted); }
 .swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .swatch { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; text-align: left; min-width: 0; }

@@ -1,0 +1,186 @@
+// Browser check of Dress a room and Scatter in the Objects panel (#40), with real mouse and keyboard input.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/dress-*.png, exits non-zero on any failure.
+// What goes where in a room is tested in tests/dress.test.ts, and the steps, the messages and Undo in tests/dress-tool.test.ts.
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const E2E = require('./browser.cjs');
+const { WIDE } = require('./text-fit.cjs');
+let failed = 0;
+const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
+
+async function open(ctx, errors, size) {
+  const page = await ctx.newPage();
+  if (size) await page.setViewportSize(size);
+  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /willReadFrequently/.test(m.text())) return; // Chromium's advice about colour() below
+    if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await E2E.openEditor(page);
+  const G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 60);
+  if (await page.locator('#new-blank').count()) { await page.click('#new-blank'); await page.click('#new-create'); await wait(200); }
+  /** Two rooms with a door between them, the first with a table of the DM's own, and an open cave below. */
+  const rooms = () => G(() => {
+    const M = Gridwalk.Model, E = Gridwalk.Editor, m = M.makeMap({ name: 'Dress test', width: 40, height: 40 }), L = m.levels[0];
+    L.id = 'lvl_dress'; // the level is part of the seed
+    for (const x0 of [2, 11]) {
+      for (let y = 2; y < 9; y++) for (let x = x0; x < x0 + 9; x++) L.cells[y][x] = M.makeCell('stone');
+      for (let x = x0; x < x0 + 9; x++) { M.setEdge(L, x, 2, 'n', { type: 'wall' }); M.setEdge(L, x, 9, 'n', { type: 'wall' }); }
+      for (let y = 2; y < 9; y++) { M.setEdge(L, x0, y, 'w', { type: 'wall' }); M.setEdge(L, x0 + 9, y, 'w', { type: 'wall' }); }
+    }
+    M.setEdge(L, 11, 5, 'w', { type: 'door' });
+    for (let y = 11; y < 40; y++) for (let x = 0; x < 40; x++) L.cells[y][x] = M.makeCell('cave');
+    for (let y = 11; y < 40; y++) for (let x = 0; x < 40; x++) if (x + y < 14) L.cells[y][x] = null;
+    const own = M.makeObject('table', 5, 5); own.id = 'own'; L.objects.push(own);
+    E.setMap(m); const v = E.state.view; v.zoom = 26; v.ox = 150; v.oy = 20; E.invalidate();
+  });
+  const at = async (x, y) => { const v = await G(() => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return { z: v.zoom, x: r.left + v.ox, y: r.top + v.oy }; }); return [v.x + x * v.z, v.y + y * v.z]; };
+  const move = async (x, y) => { await page.mouse.move(...(await at(x, y))); await wait(40); };
+  const click = async (x, y) => { await move(x, y); await page.mouse.down(); await page.mouse.up(); await wait(); };
+  const text = () => G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
+  const undos = () => G(() => Gridwalk.History.sizes().undo);
+  const objects = () => G(() => Gridwalk.Editor.level().objects.map((o) => ({ t: o.typeId, x: o.x, y: o.y, id: o.id })));
+  const said = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
+  const hush = () => G(() => document.querySelector('#toasts .toast')?.click());
+  const mode = async (n) => { await page.locator('#objectModes button').nth(n).click(); await wait(); };
+  /** The mean colour of a square in the middle of the map's canvas, as it is on screen. */
+  const colour = async (x, y) => { const p = await at(x, y); return G(([px, py]) => { const c = document.getElementById('cv'), r = c.getBoundingClientRect(), k = c.width / r.width, d = c.getContext('2d').getImageData(Math.round((px - r.left) * k) - 3, Math.round((py - r.top) * k) - 3, 6, 6).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) s[j] += d[i + j]; return s.map((v) => Math.round(v / (d.length / 4))); }, p); };
+  return { page, G, wait, rooms, at, move, click, text, undos, objects, said, hush, mode, colour, press: async (k) => { await page.keyboard.press(k); await wait(); } };
+}
+/** The panel's texts whose last line is one word (a no-break space holds two together), and anything that sticks out of the panel. */
+const faults = (page) => page.evaluate(() => {
+  const out = [], panel = document.getElementById('left').getBoundingClientRect();
+  for (const p of document.querySelectorAll('#optHow, #optSection button, #optSection .opt-label, #toasts .toast')) {
+    if (!p.offsetParent && getComputedStyle(p).position !== 'fixed') continue;
+    const lines = new Map(), walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[^ \n]+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); for (const b of r.getClientRects()) { const k = Math.round(b.top); lines.set(k, (lines.get(k) || []).concat(m[0].split('\u00a0'))); } }
+    const rows = [...lines].sort((a, b) => a[0] - b[0]);
+    if (rows.length > 1 && rows[rows.length - 1][1].length === 1) out.push('one word: ' + p.textContent);
+    const r = p.getBoundingClientRect(); if (p.closest('#left') && (r.left < panel.left || r.right > panel.right + 0.5 || p.scrollWidth > p.clientWidth + 1)) out.push('sticks out: ' + p.textContent);
+  }
+  return out;
+});
+
+(async () => {
+  const browser = await E2E.launch(), errors = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await open(ctx, errors), { page, G } = p;
+    await p.rooms();
+    const start = await p.text();
+
+    // ---- 1. The panel: pictures up front, and the object list as it was behind One by one.
+    await p.press('o');
+    check('the Objects panel starts on One by one, with the object list', /^One by.one$/.test(await page.locator('#objectModes button.on').innerText()) && await page.locator('#catalogSection').isVisible() && await page.locator('#catalog .cat-item').count() > 0);
+    await p.mode(1);
+    const cards = await page.$$eval('[data-look]', (els) => els.map((b) => { const c = b.querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4 * 37) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return { name: b.innerText.trim(), colours: seen.size, w: c.getBoundingClientRect().width }; }));
+    check('Dress a room shows a drawn picture for each of the twelve themes, and no object list', cards.length === 12 && cards.every((c) => c.name && c.colours > 20 && c.w > 90) && !(await page.locator('#catalogSection').isVisible()), cards);
+    check('the chosen theme is outlined, with no thicker left edge', await page.$eval('[data-look].on', (b) => { const s = getComputedStyle(b); return b.getAttribute('aria-pressed') === 'true' && s.borderLeftWidth === s.borderRightWidth && s.borderLeftColor === s.borderTopColor; }));
+    check('the bar along the bottom names the theme and the keys', /Dress\s*Storeroom/.test(await page.locator('#mbChoice').innerText()) && /R\s*another arrangement/.test(await page.locator('#mbKeys').innerText()), await page.locator('#mapBar').innerText());
+    check('Another arrangement waits for a room', (await page.getAttribute('#dressAgain', 'aria-disabled')) === 'true');
+    check('the panel is as wide as it should be, and no text ends in one word', (await faults(page)).length === 0, await faults(page));
+
+    // ---- 2. The outline before the click.
+    await p.move(30.5, 1.5); const plain = await p.colour(4.7, 3.7), other = await p.colour(13.7, 3.7);
+    await p.move(3.5, 7.5); const lit = await p.colour(4.7, 3.7);
+    check('the room under the pointer is marked, the one next to it is not', lit[2] - lit[0] > plain[2] - plain[0] + 15 && JSON.stringify(await p.colour(13.7, 3.7)) === JSON.stringify(other), [plain, lit]);
+    await page.screenshot({ path: 'e2e/out/dress-1-outline.png' });
+    check('pointing changes nothing', (await p.text()) === start);
+
+    // ---- 3. A click, Undo, another arrangement by key and by button.
+    await page.click('[data-look="crypt"]'); await p.click(3.5, 7.5);
+    const first = await p.text(), one = await p.objects();
+    check('the finished room is not tinted, only outlined', JSON.stringify(await G(() => { const E = Gridwalk.Editor, ov = {}; E.dress.show(ov, E.state.hover, null, false); return [!!ov.squares, ov.edges.length > 0]; })) === '[false,true]');
+    check('a click fills the room, in one step', one.length > 8 && one.every((o) => o.x < 11 && o.y < 9) && (await p.undos()) === 1 && one.some((o) => o.id === 'own' && o.x === 5 && o.y === 5), one.length);
+    check('and says so', new RegExp('^Crypt: ' + (one.length - 1) + ' things added').test(await p.said()), await p.said());
+    await page.screenshot({ path: 'e2e/out/dress-2-crypt.png' });
+    await p.press('Control+z'); check('one Undo empties it again', (await p.text()) === start && (await p.undos()) === 0);
+    check('and Another arrangement has nothing to replace', (await page.getAttribute('#dressAgain', 'aria-disabled')) === 'true');
+    await p.press('Control+y'); check('Redo fills it as it was', (await p.text()) === first && (await page.getAttribute('#dressAgain', 'aria-disabled')) === null);
+    await p.press('r'); const second = await p.text();
+    check('R gives another arrangement, in one step', second !== first && (await p.undos()) === 2 && (await p.objects()).some((o) => o.id === 'own'));
+    await p.press('Control+z'); check('the first Undo goes back to the arrangement before it', (await p.text()) === first);
+    await p.press('Control+y'); await page.click('#dressAgain'); await p.wait();
+    check('the button does the same as R', (await p.undos()) === 3 && ![first, second].includes(await p.text()));
+    await page.keyboard.down('r'); await page.keyboard.down('r'); await page.keyboard.down('r'); await page.keyboard.up('r'); await p.wait();
+    check('a held R gives one arrangement', (await p.undos()) === 4, await p.undos());
+    await p.press('b'); await p.click(20.5, 12.5); await p.press('o');
+    const painted = await p.text(), steps = await p.undos(); await p.press('r');
+    check('after any other change R leaves the room alone, and says why', steps > 4 && (await p.text()) === painted && /while nothing else has.changed/.test(await p.said()), await p.said());
+    await p.hush(); check('and the button is off', (await page.getAttribute('#dressAgain', 'aria-disabled')) === 'true');
+    while (await p.undos()) await p.press('Control+z');
+    check('Undo to the start gives the map back', (await p.text()) === start);
+
+    // ---- 4. A double click, Alt+click, and squares where nothing can go.
+    await p.move(13.5, 4.5); await page.mouse.dblclick(...(await p.at(13.5, 4.5))); await p.wait();
+    check('a double click fills once', (await p.undos()) === 1);
+    const crate = (await p.objects()).find((o) => o.t === 'urn'); await page.keyboard.down('Alt'); await p.click(crate.x + 0.5, crate.y + 0.5); await page.keyboard.up('Alt');
+    check('Alt+click removes one object, as with one object at a time', !(await p.objects()).some((o) => o.id === crate.id) && (await p.undos()) === 2);
+    await p.press('Control+z'); await p.press('Control+z');
+    await p.click(30.5, 1.5); check('a square with no floor says so', /There is no floor here/.test(await p.said()) && (await p.undos()) === 0, await p.said());
+    check('and the message has no one-word line', (await faults(page)).length === 0, await faults(page));
+    await p.hush(); await p.click(20.5, 28.5);
+    check('an open cave says which part was filled', /within 50 feet of your click/.test(await p.said()) && (await p.undos()) === 1 && (await p.objects()).every((o) => o.id === 'own' || Math.hypot(o.x - 20, o.y - 28) <= 10), await p.said());
+    await page.screenshot({ path: 'e2e/out/dress-3-cave.png' }); await p.hush(); await p.press('Control+z');
+
+    // ---- 5. By keyboard: the theme, how full, and the arrangement. The keyboard stays where it was.
+    const focused = () => G(() => document.activeElement.dataset.keep || document.activeElement.id);
+    await page.locator('#objectModes button').nth(1).focus(); const seen = [];
+    for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); seen.push(await focused()); }
+    check('Tab goes through every choice', ['mode2', 'full0', 'full1', 'full2', 'again', 'storeroom', 'crypt'].every((k, i) => seen[i] === k), seen);
+    await page.locator('[data-look="barracks"]').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await p.wait();
+    check('Enter picks a theme and keeps the keyboard on it', (await G(() => Gridwalk.Editor.state.dressThemeId)) === 'barracks' && (await focused()) === 'barracks', await focused());
+    await page.locator('[data-keep="full1"]').focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await p.wait();
+    check('Enter picks Crowded, and keeps the keyboard', (await G(() => Gridwalk.Editor.state.dressDensity)) === 'crowded' && (await focused()) === 'full2', await focused());
+    await p.click(3.5, 7.5); const crowded = (await p.objects()).length; await G(() => Gridwalk.Editor.setOption('dressDensity', 'sparse')); await p.press('r');
+    check('Crowded holds more than Sparse', crowded > (await p.objects()).length + 5, [crowded, (await p.objects()).length]);
+    await p.press('Control+z'); await p.press('Control+z'); await G(() => Gridwalk.Editor.setOption('dressDensity', 'normal'));
+
+    // ---- 6. Scatter.
+    await p.mode(2);
+    check('Scatter shows a picture for each of its eight kinds', (await page.locator('[data-look] canvas').count()) === 8 && (await faults(page)).length === 0, await faults(page));
+    await page.screenshot({ path: 'e2e/out/dress-4-scatter-panel.png' });
+    const stroke = async (o = {}) => { await p.move(3.5, 3.5); if (o.alt) await page.keyboard.down('Alt'); await page.mouse.down(); for (const q of [[9.5, 3.5], [9.5, 7.5], [3.5, 7.5]]) await page.mouse.move(...(await p.at(...q)), { steps: 3 }); await p.wait(); if (o.hold) return; await page.mouse.up(); if (o.alt) await page.keyboard.up('Alt'); await p.wait(); };
+    await stroke({ hold: true });
+    check('nothing changes until the button goes up', (await p.text()) === start && (await G(() => Gridwalk.Editor.state.drag.type)) === 'scatter');
+    await page.screenshot({ path: 'e2e/out/dress-5-stroke.png' });
+    await p.press('r'); await p.press('Control+z'); await page.mouse.up(); await p.wait();
+    check('Undo during the stroke only calls it off', (await p.text()) === start && (await p.undos()) === 0);
+    await stroke({ hold: true }); await p.press('Escape'); await page.mouse.up(); await p.wait(); check('and so does Esc', (await p.text()) === start);
+    await stroke(); const bones = await p.objects(), once = await p.text();
+    check('one stroke sprinkles bones, in one step', bones.length > 3 && bones.every((o) => o.id === 'own' || o.t === 'bones') && (await p.undos()) === 1, bones);
+    await stroke(); await stroke();
+    check('the same squares again add nothing, and say so', (await p.text()) === once && (await p.undos()) === 1 && /already have their share of.bones/.test(await p.said()), await p.said());
+    await page.screenshot({ path: 'e2e/out/dress-6-bones.png' }); await p.hush();
+    await stroke({ alt: true }); check('Alt+drag takes them away again', (await p.objects()).length === 1 && (await p.undos()) === 2, await p.objects());
+    await p.press('['); await p.press('['); check('[ and ] change the scatter brush, not the floor brush', await G(() => Gridwalk.Editor.state.scatterSize === 1 && Gridwalk.Editor.state.brushSize === 1)); await p.press(']'); await p.press(']'); await p.press(']');
+    check('and stop at three squares', await G(() => Gridwalk.Editor.state.scatterSize === 3 && Gridwalk.Editor.state.brushSize === 1));
+    while (await p.undos()) await p.press('Control+z');
+
+    // ---- 7. One object at a time still works as it did, and the result is a map like any other.
+    await p.mode(1); await p.click(13.5, 4.5); const saved = await G(() => { const t = Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); return t === Gridwalk.IO.toJSON(Gridwalk.Model.migrate(JSON.parse(t)).map || Gridwalk.Model.migrate(JSON.parse(t))); });
+    check('a dressed map saves and loads byte for byte', saved);
+    await p.mode(0); await page.locator('#catalog .cat-item').first().click(); await p.click(25.5, 20.5);
+    check('One by one places one object, with its turn arrow', (await p.undos()) === 2 && (await G(() => !!Gridwalk.Editor.badge())));
+    await p.mode(1); check('and the arrow goes away with the mode', !(await G(() => !!Gridwalk.Editor.badge())));
+    await p.press('v'); check('another tool keeps the panel', (await G(() => Gridwalk.Editor.state.tool)) === 'select' && await page.locator('#objectModes').isVisible());
+    await page.click('[data-look="library"]'); check('a theme picked there takes the Object tool up again', (await G(() => Gridwalk.Editor.state.tool)) === 'object' && (await G(() => Gridwalk.Editor.state.dressThemeId)) === 'library');
+    const checks = await G(() => Gridwalk.IO.selfCheck().filter((r) => !r.ok)); check('the self-check passes', checks.length === 0, checks);
+
+    // ---- 8. Reading: the wide letters of Firefox on Linux, and a window of 310 by 480.
+    await page.addStyleTag({ content: WIDE }); for (const m of [0, 1, 2]) { await p.mode(m); check('wide letters: nothing sticks out and no line of one word, choice ' + (m + 1), (await faults(page)).length === 0, await faults(page)); }
+    const t = await open(ctx, errors, { width: 310, height: 480 }); await t.rooms(); await t.page.keyboard.press('o');
+    if (!(await t.page.locator('#left').isVisible())) await t.page.click('#btnLeft'); await t.wait(); await t.mode(1);
+    await t.page.screenshot({ path: 'e2e/out/dress-7-small.png' });
+    check('310 x 480: the choices and the first themes are in the window', await t.page.$$eval('#objectModes button, #dressAgain', (els) => els.every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.bottom <= innerHeight; })) && (await t.page.$eval('[data-look]', (b) => b.getBoundingClientRect().top)) < 480);
+    for (const m of [0, 2, 1]) { await t.mode(m); const wide = await t.page.$$eval('#optHow, #optSection button', (els) => els.filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent)); check('310 x 480: nothing is cut off and no line of one word, choice ' + (m + 1), wide.length === 0 && (await faults(t.page)).length === 0, [wide, await faults(t.page)]); }
+    await t.G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 20; v.ox = -20; v.oy = 100; }); await t.page.click('[data-look="crypt"]'); await t.page.click('#btnLeft'); await t.wait();
+    await t.click(6.5, 7.5); check('310 x 480: with the panel closed a click fills the room', (await t.undos()) === 1);
+    await t.page.screenshot({ path: 'e2e/out/dress-8-small-map.png' });
+    await t.page.click('#btnLeft'); await t.page.click('#dressAgain'); await t.wait(); check('310 x 480: and the panel gives another arrangement', (await t.undos()) === 2);
+    await t.page.click('#btnLeft'); await t.page.setViewportSize({ width: 800, height: 600 }); await t.wait(150);
+    check('800 x 600, panel closed: the line along the bottom offers it', await t.page.evaluate(() => { const b = document.getElementById('mbAgain'), r = b && b.getBoundingClientRect(); return !!r && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+    await t.page.click('#mbAgain'); await t.wait(); check('and it works', (await t.undos()) === 3);
+    await t.page.click('#btnLeft'); await t.wait(); check('with the panel open, only the panel has it', (await t.page.locator('#mbAgain').count()) === 0 && await t.page.locator('#dressAgain').isVisible());
+    check('no console errors', errors.length === 0, errors);
+  } finally { await browser.close(); }
+  console.log(failed ? failed + ' failed' : 'all passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

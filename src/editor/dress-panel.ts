@@ -24,8 +24,8 @@ interface DressPanelKit {
 }
 
 const MODES: [ObjectMode, string, string][] = [
-  ["one", "One by one", "A click on the map places one object"],
-  ["dress", "Dress a room", "A click on the map fills the whole room under the pointer"],
+  ["one", "One by\u00a0one", "A click on the map places one object"],
+  ["dress", "Dress a\u00a0room", "A click on the map fills the whole room under the pointer"],
   ["scatter", "Scatter", "A drag on the map sprinkles small things, such as bones or flowers"],
 ];
 const FULL: [DressDensity, string, string][] = [["sparse", "Sparse", "About half as many things"], ["normal", "Normal", "The usual number of things"], ["crowded", "Crowded", "Nearly twice as many things"]];
@@ -70,11 +70,11 @@ function press(g: HTMLElement, row: string): HTMLElement {
 
 function dressPanel(kit: DressPanelKit, st: EditorState): HTMLElement[] {
   const { h, set } = kit, dress = st.objectMode === "dress", key = dress ? "dressThemeId" : "scatterKindId", row = (label: string, g: HTMLElement) => h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: label }), g);
-  const feet = st.map.gridFeetPerCell, out: HTMLElement[] = [row("How full", press(kit.seg(FULL, st.dressDensity, (v) => set("dressDensity", v)), "full"))];
+  const feet = st.map.gridFeetPerCell, out: HTMLElement[] = [row("Amount", press(kit.seg(FULL, st.dressDensity, (v) => set("dressDensity", v)), "full"))];
   if (dress) out.push(h("button", { class: "btn", type: "button", id: "dressAgain", "data-keep": "again", "aria-disabled": kit.canAgain ? null : "true", text: "Another arrangement (R)",
     title: kit.canAgain ? "Replace what the last click added with a new arrangement. Undo brings the old one back." : "Click a room first. This replaces the last arrangement, while nothing else has changed.", onclick: () => kit.again() }));
   else out.push(row("Brush size", press(kit.seg([1, 2, 3].map((n) => [n, n * feet + " ft", "A " + n * feet + " ft square. [ and ] change it"]), st.scatterSize, (v) => set("scatterSize", v)), "size")));
-  out.push(h("div", { class: "cat-grid" + (dress ? " pre" : ""), role: "group", "aria-label": dress ? "Theme" : "What to scatter" }, (dress ? DRESS_THEMES : SCATTER_KINDS).map((t) =>
+  out.push(h("div", { class: "cat-grid looks" + (dress ? " pre" : ""), role: "group", "aria-label": dress ? "Theme" : "What to scatter" }, (dress ? DRESS_THEMES : SCATTER_KINDS).map((t) =>
     h("button", { type: "button", class: "cat-item" + (dress ? " pre" : "") + (st[key] === t.id ? " on" : ""), "data-look": t.id, "data-keep": t.id, "aria-pressed": st[key] === t.id ? "true" : "false", title: dress ? t.name + ". Pick it, then click a room on the map" : t.name + ". Pick it, then drag over the floor", onclick: () => set(key, t.id) },
       picture(t.id, st.map.settingId), h("span", { text: t.name })))));
   return out;

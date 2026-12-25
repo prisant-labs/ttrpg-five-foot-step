@@ -1,14 +1,14 @@
-// Dress this room and the scatter brush (issue #40), src/core/dress.ts. It is imported directly: src/core/index.ts does not re-export it yet.
+// Dress this room and the scatter brush (issue #40), src/core/dress.ts. The editor's half is in tests/dress-tool.test.ts and e2e/editor-dress-room.cjs.
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { CATALOG_BY_ID, Generators, SETTINGS, buildNav, canStand, clone, effSize, getCell, getEdge, makeCell, makeLevel, makeMap, makeObject, setEdge, type GridMap, type Level, type MapObject } from "../src/core";
-import { DRESS_THEMES, SCATTER_KINDS, dressRoom, roomAt, scatterDecor, type DressDensity } from "../src/core/dress";
+import { CATALOG_BY_ID, DRESS_THEMES, Generators, SCATTER_KINDS, SETTINGS, buildNav, canStand, clone, dressRoom, effSize, getCell, getEdge, makeCell, makeLevel, makeMap, makeObject, roomAt, scatterDecor, setEdge, type DressDensity, type GridMap, type Level, type MapObject } from "../src/core";
 
 const DENSITIES: DressDensity[] = ["sparse", "normal", "crowded"];
 
 /** A map of one level, all floor over the rectangle, with walls round it. */
 function hall(w: number, h: number): { map: GridMap; L: Level } {
   const map = makeMap({ width: w, height: h }), L = map.levels[0];
+  L.id = "lvl_hall"; // the level is part of the seed, and makeMap draws a new id each time
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) L.cells[y][x] = makeCell("stone");
   for (let x = 0; x < w; x++) { setEdge(L, x, 0, "n", { type: "wall" }); setEdge(L, x, h, "n", { type: "wall" }); }
   for (let y = 0; y < h; y++) { setEdge(L, 0, y, "w", { type: "wall" }); setEdge(L, w, y, "w", { type: "wall" }); }
@@ -105,6 +105,28 @@ describe("roomAt", () => {
     expect(near.cells.length).toBe(29);
     expect(roomAt(L, 40, 40, { radius: 100, maxCells: 50 })).toMatchObject({ cutOff: true });
     expect(roomAt(L, 40, 40, { radius: 100, maxCells: 50 }).cells.length).toBe(50);
+  });
+  it("takes a walled hall whole, however long, and only a part of one with more than 1,500 squares", () => {
+    for (const [w, h] of [[42, 35], [100, 2]]) {
+      const { L } = hall(w, h), room = roomAt(L, 0, 0);
+      expect([room.cells.length, room.cutOff]).toEqual([w * h, false]);
+    }
+    const { L } = hall(60, 40), room = roomAt(L, 30, 20);
+    expect(room.cutOff).toBe(true);
+    expect(room.cells.every((c) => (c.x - 30) ** 2 + (c.y - 20) ** 2 <= 100)).toBe(true);
+    expect(room.cells.length).toBeGreaterThan(280);
+  });
+  it("takes a small cave whole, and only a part of a larger one, of a street and of a forest", () => {
+    const cave = (w: number, h: number) => { const L = makeLevel({ width: w, height: h }); for (const r of L.cells) r.fill(makeCell("cave")); return L; };
+    expect(roomAt(cave(20, 20), 0, 0)).toMatchObject({ cutOff: false });
+    expect(roomAt(cave(21, 20), 10, 10)).toMatchObject({ cutOff: true });
+    for (const setting of ["cavern", "forest", "town"]) {
+      const L = Generators.newMap(setting, 1, { width: 40, height: 40 }).levels[0];
+      let most = 0;
+      for (let y = 0; y < 40; y += 3) for (let x = 0; x < 40; x += 3) most = Math.max(most, roomAt(L, x, y).cells.length);
+      expect(most, setting).toBeGreaterThan(150);
+      expect(most, setting).toBeLessThanOrEqual(400);
+    }
   });
   it("is empty off the floor", () => {
     const L = makeLevel({ width: 5, height: 5 });
@@ -210,6 +232,61 @@ describe("dressRoom", () => {
       setEdge(L, door.x, door.y, door.side, { type: "door" });
       const altar = dressRoom(map, L.id, 1, 1, "temple", 1).objects.find((o) => o.typeId === "altar")!;
       expect([altar.y, altar.rotation]).toEqual(side === 0 ? [0, 0] : [6, 180]);
+    }
+  });
+  it("puts the focal piece on another wall when the first has no room, with its companions beside it", () => {
+    const { map, L } = hall(9, 8);
+    setEdge(L, 4, 8, "n", { type: "door" });
+    for (let x = 0; x < 9; x++) add(L, "crate", x, 0);
+    for (const seed of [1, 2, 3, 4]) {
+      const got = dressRoom(map, L.id, 4, 4, "temple", seed).objects, altar = got.find((o) => o.typeId === "altar")!;
+      expect(altar, "seed " + seed).toBeTruthy();
+      expect([90, 270]).toContain(altar.rotation);
+      expect(altar.x).toBe(altar.rotation === 270 ? 0 : 8);
+      const statues = got.filter((o) => o.typeId === "statue");
+      expect(statues.length).toBeGreaterThan(0);
+      for (const o of statues) expect(o.x, "a statue on the altar's wall").toBe(altar.x);
+      expectSound(map, L, got);
+    }
+  });
+  it("faces an altar that the DM placed", () => {
+    const { map, L } = hall(9, 9);
+    setEdge(L, 4, 9, "n", { type: "door" });
+    const own = makeObject("altar", 0, 3, 270); own.id = "own"; L.objects.push(own); // against the west wall, not the far one
+    const got = dressRoom(map, L.id, 4, 4, "temple", 1).objects;
+    expect(got.some((o) => o.typeId === "altar")).toBe(false);
+    const by = got.filter((o) => o.typeId === "statue" || o.typeId === "candles");
+    expect(by.length).toBeGreaterThan(2);
+    for (const o of by) expect([o.x, o.rotation]).toEqual([0, 270]);
+  });
+  it("gives no seats to a table that has its own, and gives them to one that has none", () => {
+    const { map, L } = hall(9, 6); // the room's share is two tables, and both are there
+    add(L, "table", 2, 2); add(L, "chair", 2, 1); add(L, "table", 5, 4);
+    const beside = (o: MapObject, x: number, y: number) => o.x >= x - 1 && o.x <= x + 2 && o.y >= y - 1 && o.y <= y + 1 && !((o.x < x || o.x > x + 1) && o.y !== y);
+    let given = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const stools = dressRoom(map, L.id, 0, 0, "barracks", seed).objects.filter((o) => o.typeId === "stool");
+      expect(stools.filter((o) => beside(o, 2, 2)), "seed " + seed).toEqual([]);
+      given += stools.filter((o) => beside(o, 5, 4)).length;
+    }
+    expect(given).toBeGreaterThan(0);
+  });
+  it("keeps the only way over a chasm open: a square nobody can walk on is no way round", () => {
+    const { map, L } = hall(9, 5);
+    setEdge(L, 0, 2, "w", { type: "door" }); setEdge(L, 9, 2, "w", { type: "door" });
+    for (let y = 0; y < 5; y++) if (y !== 2) L.cells[y][4]!.passable = false;
+    for (let k = 0; k < 6; k++) for (const t of DRESS_THEMES) for (const o of dressRoom(map, L.id, 1, 1, t.id, k, { density: "crowded" }).objects) {
+      for (const [x, y] of squares(o)) expect(L.cells[y][x]!.passable, t.id + " on the chasm").toBe(true);
+      if (CATALOG_BY_ID[o.typeId].blocksMovement) for (const q of [[3, 2], [4, 2], [5, 2]]) expect(squares(o), t.id + " seed " + k).not.toContainEqual(q);
+    }
+  });
+  it("counts what is there: a room dressed again and again soon gets nothing more", () => {
+    for (const t of DRESS_THEMES) {
+      const { map, L } = hall(9, 8);
+      setEdge(L, 4, 8, "n", { type: "door" });
+      const added = [1, 2, 3, 4].map((seed) => { const got = dressRoom(map, L.id, 1, 1, t.id, seed).objects; L.objects.push(...got); return got.length; });
+      expect(added[1] + added[2], t.id + ": " + added.join()).toBeLessThanOrEqual(Math.max(2, Math.round(added[0] * 0.25)));
+      expect(added[3], t.id).toBe(0);
     }
   });
   it("sets benches mirrored about an aisle, in odd and even widths", () => {

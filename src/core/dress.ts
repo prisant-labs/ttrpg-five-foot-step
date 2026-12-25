@@ -161,10 +161,11 @@ const SCATTER_KINDS: ScatterKind[] = [
   { id: "plants", name: "Undergrowth", ids: ["bush", "reeds", "flowers"] },
 ];
 
-// A place with walls all round is taken whole up to this many squares. Past that it counts as open ground, and only the part near the click is taken.
+// A place with walls all round is taken whole up to this many squares. One that is larger, or that ends at bare rock or at the map's edge and holds more than
+// OPEN_MAX_CELLS (a cave, a street, a forest), counts as open ground, and only the part near the click is taken.
 const HALL_MAX_CELLS = 1500;
-/** How far from the click an open cave is taken, in squares. */
-const OPEN_RADIUS = 10;
+/** How far from the click open ground is taken, in squares. A little under ten, so that the round patch has no single squares sticking out of it. */
+const OPEN_RADIUS = 9.7;
 const OPEN_MAX_CELLS = 400;
 const DRESS_FACTOR: Record<DressDensity, number> = { sparse: 0.5, normal: 1, crowded: 1.7 };
 const SCATTER_RATE: Record<DressDensity, number> = { sparse: 0.08, normal: 0.16, crowded: 0.3 };
@@ -184,14 +185,20 @@ function sideEdge(L: Level, x: number, y: number, s: number): Edge | null {
 const isDoor = (e: Edge | null): boolean => !!e && (e.type === "door" || e.type === "secret");
 
 /** The floor squares of the room around (x, y): a flood fill that stops at every wall, window and door, open archways included.
- *  An open cave has no such edge to stop at, so it ends at the limits and says it was cut off. With no limits given, a place that is closed all round
- *  is taken whole, however long it is, and only one too large for that is cut off near (x, y). */
+ *  An open cave has no such edge to stop at, so it ends at the limits and says it was cut off. With no limits given, a walled hall is taken whole, however
+ *  long it is, and open ground is cut off near (x, y). */
 function roomAt(level: Level, x: number, y: number, limits: RoomLimits = {}): Room {
   if (limits.radius === undefined && limits.maxCells === undefined) {
     const whole = flood(level, x, y, Infinity, HALL_MAX_CELLS);
-    if (!whole.cutOff) return whole;
+    if (!whole.cutOff && (whole.cells.length <= OPEN_MAX_CELLS || walled(level, whole))) return whole;
   }
   return flood(level, x, y, limits.radius ?? OPEN_RADIUS, limits.maxCells ?? OPEN_MAX_CELLS);
+}
+/** Whether nearly all of a room's border is walls, windows and doors. */
+function walled(level: Level, room: Room): boolean {
+  let edges = 0, bare = 0;
+  for (const c of room.cells) for (let s = 0; s < 4; s++) { if (sideEdge(level, c.x, c.y, s)) edges++; else if (!getCell(level, c.x + STEP[s][0], c.y + STEP[s][1])) bare++; }
+  return bare * 10 <= edges;
 }
 function flood(level: Level, x: number, y: number, radius: number, max: number): Room {
   if (!getCell(level, x, y) || max < 1) return { cells: [], cutOff: false };

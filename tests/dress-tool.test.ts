@@ -1,0 +1,239 @@
+// Dress a room and Scatter in the editor (issue #40, src/editor/dress-tool.ts), without a page: what a click, a stroke and Another arrangement do to the
+// map and to Undo, and what the DM is told. What goes where is tested in tests/dress.test.ts. The panel, the pointer and the keys are in e2e/editor-dress-room.cjs.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CATALOG_BY_ID, DRESS_THEMES, Generators, History, SCATTER_KINDS, getCell, makeCell, makeMap, makeObject, canonical, setEdge, type GridMap, type Level } from "../src/core";
+import { createDressTool } from "../src/editor/dress-tool";
+import type { EditorState, Hover, Overlay } from "../src/editor/types";
+
+/** The editor as far as the tool sees it. said: every message, a banner's with its kind. */
+function editor(map: GridMap) {
+  const state = { map, levelIndex: 0, levelId: map.levels[0].id, mode: "2d", tool: "object", objectMode: "dress", dressThemeId: "crypt", scatterKindId: "bones", dressDensity: "normal", scatterSize: 1, dressSeed: "" } as unknown as EditorState;
+  const said: { text: string; kind?: string }[] = [];
+  const level = (): Level => state.map.levels.find((l) => l.id === state.levelId)!;
+  const tool = createDressTool({ state, level, changed: () => {}, toast: (text, kind) => { said.push({ text, kind }); } });
+  History.clear();
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  return {
+    state, tool, level, text: () => JSON.stringify(canonical(state.map)), steps: () => History.sizes().undo, last: () => said[said.length - 1],
+    said, undo: () => History.undo(state.map), redo: () => History.redo(state.map),
+    /** A click, long enough after the one before not to be a double click. */
+    click: (x: number, y: number, later = 5000) => { clock += later; tool.fill(at(x, y)); },
+    stroke: (points: [number, number][], erase = false) => { const d = tool.start(at(...points[0]), erase); for (const p of points.slice(1)) tool.pull(d, at(...p)); tool.drop(d); return d; },
+    show: (x: number, y: number, alt = false): Overlay => { const ov: Overlay = {}; tool.show(ov, at(x, y), null, alt); return ov; },
+  };
+}
+const at = (cx: number, cy: number): Hover => ({ cx, cy, wx: cx + 0.5, wy: cy + 0.5, px: 0, py: 0, inside: cx >= 0 && cy >= 0, edge: null });
+/** Two rooms of 8 by 7 with a door between them, a table that the DM placed in the first, and empty map to the right. */
+function plan() {
+  const map = makeMap({ width: 24, height: 9 }), L = map.levels[0];
+  L.id = "lvl_plan"; // the level is part of the seed, and makeMap draws a new id each time
+  for (const x0 of [0, 8]) {
+    for (let y = 0; y < 7; y++) for (let x = x0; x < x0 + 8; x++) L.cells[y][x] = makeCell("stone");
+    for (let x = x0; x < x0 + 8; x++) for (const y of [0, 7]) setEdge(L, x, y, "n", { type: "wall" });
+    for (let y = 0; y < 7; y++) for (const x of [x0, x0 + 8]) setEdge(L, x, y, "w", { type: x === 8 && y === 3 ? "door" : "wall" });
+  }
+  const own = makeObject("table", 3, 3); own.id = "own"; L.objects.push(own);
+  return map;
+}
+const layout = (L: Level) => L.objects.map((o) => o.typeId + o.x + "," + o.y).sort().join();
+
+beforeEach(() => { vi.restoreAllMocks(); });
+
+describe("Dress a room", () => {
+  it("a click fills the room in one step, keeps what was there, and one Undo takes it all back", () => {
+    const e = editor(plan()), before = e.text();
+    e.click(1, 1);
+    expect(e.level().objects.length).toBeGreaterThan(8);
+    expect(e.level().objects[0]).toMatchObject({ id: "own", x: 3, y: 3 });
+    expect(e.level().objects.every((o) => o.x < 8)).toBe(true);
+    expect(e.steps()).toBe(1);
+    expect(e.last().text).toMatch(/^Crypt: \d+ things added\. R tries another\u00a0arrangement\.$/);
+    e.undo();
+    expect(e.text()).toBe(before);
+  });
+  it("the outline is the room's own border, and a square without floor has none", () => {
+    const e = editor(plan()), ov = e.show(10, 2);
+    expect([...ov.squares!.cells]).toHaveLength(56);
+    expect(ov.edges).toHaveLength(30);
+    expect(ov.edges).toContainEqual({ x: 8, y: 3, side: "w" });
+    expect(ov.edges!.every((q) => q.x >= 8)).toBe(true);
+    expect(e.show(20, 2)).toEqual({});
+    e.click(10, 2); expect(e.show(10, 4).squares, "no tint over the finished room").toBeUndefined(); expect(e.show(10, 4).edges).toHaveLength(30); expect(e.show(1, 1).squares).toBeTruthy();
+    // It follows a change of the walls.
+    History.exec(e.state.map, { t: "edge", L: e.state.levelId, x: 8, y: 3, side: "w", a: { x: 8, y: 3, side: "w", type: "door", state: "closed" }, b: null } as never);
+    expect(e.show(10, 2).edges).toHaveLength(46);
+    expect([...e.show(1, 1).squares!.cells]).toHaveLength(112);
+  });
+  it("the second press of a double click adds nothing, and says nothing", () => {
+    const e = editor(plan());
+    e.click(1, 1); const once = e.text();
+    e.click(2, 1, 200);
+    expect([e.text(), e.steps(), e.said.length]).toEqual([once, 1, 1]);
+    e.click(9, 1, 200); // another room at once is meant
+    expect(e.steps()).toBe(2);
+  });
+  it("uses the seed it is given once, and a new one after that", () => {
+    const map = plan(), same = structuredClone(map), a = editor(map); a.state.dressSeed = "pin"; a.click(1, 1);
+    const first = layout(a.level()); expect(a.state.dressSeed).toBe("");
+    const b = editor(same); b.state.dressSeed = "pin"; b.click(1, 1);
+    expect(layout(b.level())).toBe(first);
+  });
+});
+
+describe("Another arrangement", () => {
+  it("replaces the last dressing in one step, and Undo goes back to the arrangement before it", () => {
+    const e = editor(plan());
+    e.click(1, 1); const one = e.text(), was = layout(e.level());
+    e.tool.again(); const two = e.text();
+    expect(layout(e.level())).not.toBe(was);
+    expect(e.level().objects[0].id).toBe("own");
+    expect(e.steps()).toBe(2);
+    e.undo(); expect(e.text()).toBe(one);
+    expect(e.tool.last(), "it goes on from there").toBe(true);
+    e.redo(); expect(e.text()).toBe(two);
+    e.undo(); e.tool.again(); expect(e.steps()).toBe(2);
+    e.undo(); e.undo(); expect(e.level().objects).toHaveLength(1);
+  });
+  it("does not pile up over many turns", () => {
+    const e = editor(plan()); e.click(1, 1);
+    for (let i = 0; i < 30; i++) e.tool.again();
+    const cells = new Set<string>();
+    for (const o of e.level().objects) { expect(cells.has(o.x + "," + o.y)).toBe(false); cells.add(o.x + "," + o.y); }
+    expect(new Set(e.level().objects.map((o) => o.id)).size).toBe(e.level().objects.length);
+    expect(e.steps()).toBe(31);
+    while (e.steps()) e.undo();
+    expect(e.level().objects).toHaveLength(1);
+  });
+  it("takes the theme and the fullness that are chosen now", () => {
+    const e = editor(plan()); e.click(1, 1);
+    e.state.dressThemeId = "library"; e.tool.again();
+    expect(e.level().objects.some((o) => o.typeId === "bookshelf")).toBe(true);
+    expect(e.level().objects.some((o) => o.typeId === "sarcophagus")).toBe(false);
+  });
+  it("leaves the room alone after any other change, and works again once that is undone", () => {
+    const e = editor(plan()); e.click(1, 1);
+    const L = e.level(), moved = L.objects[2], b = { ...moved, x: moved.x, rotation: (moved.rotation + 90) % 360 };
+    History.exec(e.state.map, { t: "obj", L: L.id, id: moved.id, idx: null, a: { ...moved }, b });
+    const text = e.text();
+    expect(e.tool.last()).toBe(false);
+    e.tool.again();
+    expect(e.text()).toBe(text);
+    expect(e.last()).toMatchObject({ kind: "warn" }); expect(e.last().text).toMatch(/while nothing else has\u00a0changed/);
+    e.undo(); expect(e.tool.last()).toBe(true);
+    e.tool.again(); expect(e.text()).not.toBe(text);
+  });
+  it("does nothing before the first room, on another level and on another map", () => {
+    const map = plan(), up = structuredClone(map.levels[0]); up.id = "up"; up.objects[0].id = "upstairs"; map.levels.push(up);
+    const e = editor(map); e.tool.again(); expect([e.steps(), e.last().kind]).toEqual([0, "warn"]);
+    e.click(1, 1); e.state.levelId = "up"; expect(e.tool.last()).toBe(false);
+    const text = e.text(); e.tool.again(); expect(e.text()).toBe(text);
+    e.state.levelId = map.levels[0].id; expect(e.tool.last()).toBe(true);
+    History.clear(); e.state.map = plan(); e.state.levelId = e.state.map.levels[0].id; expect(e.tool.last()).toBe(false);
+  });
+  it("says so when nothing else fits", () => {
+    const map = makeMap({ width: 5, height: 5 }); map.levels[0].cells[2][2] = makeCell("stone"); // one square
+    const e = editor(map); e.state.dressThemeId = "kitchen"; e.click(2, 2);
+    expect(e.level().objects.length).toBe(1);
+    const n = e.steps(); for (let i = 0; i < 20 && e.last().kind !== "warn"; i++) e.tool.again();
+    expect(e.level().objects.length).toBe(1);
+    expect(e.steps()).toBeGreaterThanOrEqual(n);
+  });
+});
+
+describe("why nothing happened, in plain words", () => {
+  const refused = (e: ReturnType<typeof editor>, x: number, y: number) => { const before = e.text(); e.click(x, y); expect(e.text()).toBe(before); expect(e.steps()).toBe(0); expect(e.last().kind).toBe("warn"); return e.last().text; };
+  it("no floor, floor that holds nothing, a full room, a room that has it all, and no room left", () => {
+    expect(refused(editor(plan()), 20, 3)).toMatch(/There is no floor here/);
+    const wet = plan(); for (const row of wet.levels[0].cells) for (let x = 0; x < 8; x++) if (row[x]) row[x] = makeCell("water");
+    expect(refused(editor(wet), 1, 1)).toMatch(/Nothing can stand on this floor/);
+    const full = plan(); for (let y = 0; y < 7; y++) for (let x = 0; x < 8; x++) full.levels[0].objects.push(makeObject("crate", x, y));
+    expect(refused(editor(full), 1, 1)).toMatch(/every square of this room/);
+    const tiny = makeMap({ width: 3, height: 3 }); tiny.levels[0].cells[1][1] = makeCell("stone"); setEdge(tiny.levels[0], 1, 1, "n", { type: "door" });
+    const t = editor(tiny); t.state.dressThemeId = "barracks"; expect(refused(t, 1, 1)).toMatch(/would block a door/);
+    const e = editor(plan()); for (let i = 0; i < 6; i++) e.click(1, 1);
+    expect(e.last().text).toMatch(/already has its share of crypt things/);
+  });
+  it("an open cave: says which part was filled, in feet", () => {
+    const map = makeMap({ width: 60, height: 60 }); for (const row of map.levels[0].cells) row.fill(makeCell("cave"));
+    const e = editor(map); e.click(30, 30);
+    expect(e.last()).toMatchObject({ kind: "warn" }); expect(e.last().text).toMatch(/only the part within 50 feet of your click was filled/);
+    for (const o of e.level().objects) expect(Math.hypot(o.x - 30, o.y - 30)).toBeLessThanOrEqual(10);
+    expect(e.show(40, 30).edges).not.toEqual(e.show(30, 30).edges);
+  });
+  it("every message keeps its last two words together", () => {
+    const texts = [...new Set(collect())];
+    expect(texts.length).toBeGreaterThan(8);
+    for (const m of texts) expect(m, m).toMatch(/\u00a0\S+$/);
+  });
+  function collect(): string[] {
+    const all: string[] = [];
+    const run = (map: GridMap, fn: (e: ReturnType<typeof editor>) => void) => { const e = editor(map); fn(e); all.push(...e.said.map((s) => s.text)); };
+    run(plan(), (e) => { e.tool.again(); e.click(20, 3); for (let i = 0; i < 6; i++) e.click(1, 1); e.stroke([[20, 1]]); e.state.scatterKindId = "cobwebs"; e.stroke([[10, 3]]); e.stroke([[3, 3]]); });
+    run(plan(), (e) => { e.stroke([[10, 3]]); e.stroke([[10, 3]]); });
+    const wet = plan(); for (const row of wet.levels[0].cells) for (let x = 0; x < 8; x++) if (row[x]) row[x] = makeCell("water");
+    run(wet, (e) => e.click(1, 1));
+    const cave = makeMap({ width: 60, height: 60 }); for (const row of cave.levels[0].cells) row.fill(makeCell("cave"));
+    run(cave, (e) => e.click(30, 30));
+    return all;
+  }
+});
+
+describe("Scatter", () => {
+  it("one stroke is one step, on the painted squares only, with no gap in a fast drag", () => {
+    const e = editor(plan()), before = e.text(); e.state.dressDensity = "crowded";
+    const d = e.stroke([[8, 1], [15, 1], [15, 6]]);
+    expect(d.cells.size).toBe(13);
+    const on = e.level().objects.filter((o) => o.typeId === "bones");
+    expect(on.length).toBeGreaterThan(2);
+    for (const o of on) expect(o.y === 1 || o.x === 15).toBe(true);
+    expect(e.steps()).toBe(1);
+    e.undo(); expect(e.text()).toBe(before);
+  });
+  it("the same squares again add nothing, make no step, and say why", () => {
+    for (const kind of SCATTER_KINDS) {
+      const e = editor(plan()); e.state.scatterKindId = kind.id; e.state.scatterSize = 3;
+      const over: [number, number][] = [[9, 1], [14, 1], [14, 5], [9, 5]];
+      e.stroke(over); const text = e.text(); expect(e.steps(), kind.id).toBe(1);
+      for (let i = 0; i < 4; i++) e.stroke(over);
+      expect([e.text(), e.steps()], kind.id).toEqual([text, 1]);
+      expect(e.last().text).toMatch(/already have their share/);
+    }
+  });
+  it("the brush is as wide as it says, and stops at the map's edge", () => {
+    const e = editor(plan()); e.state.scatterSize = 3;
+    expect([...e.stroke([[10, 3]]).cells.values()].map((c) => c.x + "," + c.y).sort()).toEqual(["10,2", "10,3", "10,4", "11,2", "11,3", "11,4", "9,2", "9,3", "9,4"]);
+    expect(e.stroke([[0, 0]]).cells.size).toBe(4);
+    expect(e.stroke([[-5, -5]]).cells.size).toBe(0);
+  });
+  it("Alt takes the chosen kind away again, and nothing else", () => {
+    const e = editor(plan()); e.state.scatterSize = 3; e.state.dressDensity = "crowded";
+    e.stroke([[1, 1], [6, 1], [6, 5], [1, 5]]); const n = e.level().objects.length; expect(n).toBeGreaterThan(3);
+    e.state.scatterKindId = "flowers"; e.stroke([[1, 1], [6, 5]], true); expect(e.steps()).toBe(1);
+    e.state.scatterKindId = "bones"; e.stroke([[1, 1], [6, 1], [6, 5], [1, 5], [3, 3]], true);
+    expect(e.level().objects.map((o) => o.id)).toEqual(["own"]);
+    expect(e.steps()).toBe(2);
+    e.undo(); expect(e.level().objects.length).toBe(n);
+  });
+  it("cobwebs away from a wall: says where they hang", () => {
+    const e = editor(plan()); e.state.scatterKindId = "cobwebs"; e.stroke([[10, 3], [12, 3]]);
+    expect(e.steps()).toBe(0); expect(e.last().text).toMatch(/Cobwebs hang on walls/);
+  });
+});
+
+it("on generated maps every click gives one step or a reason, and Undo gives the map back", () => {
+  for (const setting of ["dungeon", "caverns", "city", "sewers"]) {
+    const map = Generators.newMap(Generators.hasGenerator(setting) ? setting : "dungeon", "dress", { width: 30, height: 30 }), e = editor(map), before = e.text();
+    for (let k = 0; k < 40; k++) {
+      const x = (k * 7) % 30, y = (k * 11) % 30, n = e.steps(), said = e.said.length;
+      e.state.dressThemeId = DRESS_THEMES[k % DRESS_THEMES.length].id;
+      e.click(x, y);
+      expect(e.said.length).toBe(said + 1);
+      if (e.steps() === n) expect(e.last().kind).toBe("warn"); else expect(getCell(e.level(), x, y)).toBeTruthy();
+      if (k % 3 === 0) e.tool.again();
+    }
+    for (const o of e.level().objects) expect(CATALOG_BY_ID[o.typeId]).toBeTruthy();
+    while (e.steps()) e.undo();
+    expect(e.text()).toBe(before);
+  }
+});

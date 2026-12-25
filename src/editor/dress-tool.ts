@@ -85,7 +85,7 @@ function createDressTool(kit: DressKit): DressTool {
     const { objects, cutOff } = dressRoom(state.map, L.id, at.x, at.y, theme().id, takeSeed(), { density: state.dressDensity });
     if (!objects.length) { kit.toast(whyNothing(room), "warn"); return; }
     commit("Dress a room", [], objects, { at });
-    if (cutOff) kit.toast("This place is open or very large, so only the part within " + OPEN_RADIUS * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.", "warn");
+    if (cutOff) kit.toast("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.", "warn");
     else kit.toast(said(objects.length));
   }
   /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. */
@@ -140,8 +140,9 @@ function createDressTool(kit: DressKit): DressTool {
         if (d) ov.squares = { cells: d.cells.values(), erase: d.erase };
         if (h) ov.brush = { x: h.cx - off, y: h.cy - off, n, erase: d ? d.erase : alt };
       } else if (h && !d && h.inside && getCell(level(), h.cx, h.cy)) {
-        const r = roomUnder({ x: h.cx, y: h.cy });
-        ov.squares = { cells: r.room.cells, erase: false }; ov.edges = r.edges;
+        const r = roomUnder({ x: h.cx, y: h.cy }), fresh = last();
+        ov.edges = r.edges;
+        if (!fresh || !r.room.cells.some((c) => c.x === fresh.at.x && c.y === fresh.at.y)) ov.squares = { cells: r.room.cells, erase: false }; // no tint over a room that was just dressed: the DM is looking at it
       }
     },
   };
