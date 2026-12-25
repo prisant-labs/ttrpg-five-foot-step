@@ -326,6 +326,21 @@ describe("the web adapter's files part (src/platform/web-files.ts)", () => {
     stage.dispatch("drop", { dataTransfer: { files: [file("odd-name")] } }); await settle();
     expect(got).toEqual([["b.prebuilts.json", ["C.JSON"]], ["a.png", []], ["odd-name", []]]);
     expect(read).toEqual(["b.prebuilts.json", "C.JSON", "a.png", "odd-name"]); // a folder of pictures is not read as text
+    // The names that mail programs and browsers give a copy count as well. A backup, an archive or a picture beside the map does not: the map is what opens.
+    got.length = 0; stage.dispatch("drop", { dataTransfer: { files: ["m.json.bak", "m.json.zip", "m.json.png", "m.json~", "m.json", "n.json.txt", "o.json (1)", "p.json(2)"].map(file) } }); await settle();
+    expect(got).toEqual([["m.json", ["n.json.txt", "o.json (1)", "p.json(2)"]]]);
+  });
+  it("while the page is closed to files, a file is refused: no highlight, the pointer says no, the browser does not open it, and nothing arrives", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const got: string[] = [], hover: boolean[] = [], prevented: string[] = []; let closed = true;
+    const stop = files.watchArrivals({ dropZone: "stage", closed: () => closed, hover: (o) => hover.push(o), arrive: (f) => got.push(f.name) });
+    const drag = (types: string[]) => { const dataTransfer = { types, files: types.includes("Files") ? [text("x.json", "{}")] : [], dropEffect: "copy" }; for (const type of ["dragenter", "dragover", "drop"]) stage.dispatch(type, { dataTransfer, preventDefault: () => prevented.push(type) }); return dataTransfer.dropEffect; };
+    expect(drag(["Files"])).toBe("none"); await settle();
+    expect(got).toEqual([]); expect(hover).toEqual([false]); expect(prevented).toEqual(["dragenter", "dragover", "drop"]);
+    prevented.length = 0; expect(drag(["text/uri-list"])).toBe("copy"); expect(prevented).toEqual(["dragover", "drop"]); // a link is no file, and the browser must not open it either
+    closed = false; hover.length = 0; expect(drag(["Files"])).toBe("copy"); await settle();
+    expect(got).toEqual(["x.json"]); expect(hover).toEqual([true, false]);
+    stop(); prevented.length = 0; drag(["Files"]); await settle(); expect(prevented).toEqual([]); expect(got).toEqual(["x.json"]);
   });
   it("dragged text is no file: it gives no highlight, a text field still takes it, and elsewhere the browser does not open it", () => {
     const { files, stage } = webFilesOnStandIn();

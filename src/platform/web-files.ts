@@ -141,20 +141,22 @@ export function createWebFiles(): MapFiles {
       // A drag of text or a link has types without "Files". It is no file to open, and a text field in the zone takes dragged text as it always did.
       const noFiles = (ev: Event) => { const types = (ev as DragEvent).dataTransfer?.types; return !!types && ![...types].includes("Files"); };
       const forField = (ev: Event) => noFiles(ev) && !!(ev.target as Element | null)?.closest?.("input, textarea");
-      on("dragenter", (ev) => { if (noFiles(ev)) return; ev.preventDefault(); depth++; if (watcher.hover) watcher.hover(true); });
-      on("dragover", (ev) => { if (!forField(ev)) ev.preventDefault(); }); // a browser only allows a drop when dragover and drop are both cancelled
+      const closed = () => !!watcher.closed && watcher.closed();
+      on("dragenter", (ev) => { if (noFiles(ev)) return; ev.preventDefault(); depth++; if (watcher.hover && !closed()) watcher.hover(true); });
+      on("dragover", (ev) => { // a browser only allows a drop when dragover and drop are both cancelled, and opens the file itself when neither is
+        if (forField(ev)) return;
+        ev.preventDefault();
+        if (closed() && !noFiles(ev)) { const dt = (ev as DragEvent).dataTransfer; if (dt) dt.dropEffect = "none"; } // the pointer says no, and most browsers then send no drop
+      });
       on("dragleave", (ev) => { if (noFiles(ev)) return; depth = Math.max(0, depth - 1); if (!depth && watcher.hover) watcher.hover(false); });
       on("drop", (ev) => {
         if (forField(ev)) return;
         ev.preventDefault(); depth = 0; if (watcher.hover) watcher.hover(false);
-        const all = [...((ev as DragEvent).dataTransfer?.files || [])], json = all.filter((f) => /\.json\b/i.test(f.name)); // also "keep.json.txt" and "keep.json (1)", as mail programs and browsers name them
+        if (closed()) return;
+        const all = [...((ev as DragEvent).dataTransfer?.files || [])], json = all.filter((f) => /\.json(\.txt| ?\(\d+\))?$/i.test(f.name)); // also "keep.json.txt" and "keep.json (1)", as mail programs and browsers name them, but no "keep.json.bak"
         const wanted = all.length > 1 && json.length ? json : all.slice(0, 1); // a folder of pictures is not read as text
         if (wanted.length) Promise.all(wanted.map(read)).then(([first, ...others]) => deliver(first, others));
       });
-      // Outside the zone (an open window of the editor) a file is refused. If nobody cancelled the drag, the browser would open the file itself, in this tab or a new one.
-      const refuse = (ev: Event) => { if (ev.defaultPrevented || noFiles(ev)) return; ev.preventDefault(); const dt = (ev as DragEvent).dataTransfer; if (dt) dt.dropEffect = "none"; };
-      const page = (zone as Partial<Element>).ownerDocument?.defaultView; // none when the zone is the window itself
-      if (page) for (const type of ["dragover", "drop"]) { page.addEventListener(type, refuse); stops.push(() => page.removeEventListener(type, refuse)); }
       const mine = { watcher, stop: () => { for (const s of stops) s(); } };
       watching = mine;
       let live = true;

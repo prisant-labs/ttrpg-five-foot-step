@@ -494,8 +494,9 @@ const IO: IOSelf = (() => {
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;
-    // The whole editor, so that a file dropped on the list of prebuilts arrives too. An open window lies outside #app, so a map dropped on it does not replace the one behind it.
-    platform.files.watchArrivals({ dropZone: "app", hover: (over) => stage.classList.toggle("dropping", over), arrive: openDropped });
+    // The whole window, so that a file dropped on the list of prebuilts, on an open menu or on a message arrives too. While a dialog is open nothing is taken, so a map dropped on it does not replace the one behind it.
+    const dialogs = document.getElementById("modalRoot") as HTMLElement;
+    platform.files.watchArrivals({ dropZone: "window", closed: () => !dialogs.hidden, hover: (over) => stage.classList.toggle("dropping", over), arrive: openDropped });
   }
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----

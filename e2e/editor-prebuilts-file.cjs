@@ -40,7 +40,11 @@ async function open(ctx, errors) {
   const said = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
   /** What a file that arrives changes: the stored prebuilts, the open map or the message. A file is read in the background, so wait for that and not for a time. */
   const seen = () => G((k) => [localStorage.getItem(k), Gridwalk.Editor.state.map.name, Gridwalk.History.sizes().undo, document.getElementById('toasts').innerText, document.getElementById('stTool').textContent].join('|'), KEY);
-  const arrival = async (act) => { const was = await seen(); await act(); for (let i = 0; i < 200 && (await seen()) === was; i++) await wait(50); await wait(); };
+  const arrival = async (act) => {
+    let was = await seen(); await act();
+    for (let i = 0; i < 200; i++) { const now = await seen(); if (now !== was) { if (await said()) break; was = now; } await wait(50); } // an older message that goes away is not the answer
+    await wait();
+  };
   const hush = async () => { const t = page.locator('#toasts .toast'); if (await t.count()) await t.first().click(); };
   /** Press a button that opens the file chooser, and pick a file from the disk in it. */
   const choose = async (press, file) => { await hush(); const [c] = await Promise.all([page.waitForEvent('filechooser'), press()]); await arrival(() => c.setFiles(file)); };
@@ -131,10 +135,17 @@ const runts = (page, sel) => page.evaluate((sel) => {
     } else await p.dropOn('#catalog', ['from-disk.prebuilts.json', fileOf(named('From the disk'))]);
     await page.click('#btnFile'); await page.click('#btnNew'); await p.wait(); const before = await p.names(), refused = await G((text) => {
       const on = document.querySelector('#modalRoot .modal'), files = new DataTransfer(), words = new DataTransfer(); files.items.add(new File([text], 'on-a-window.prebuilts.json')); words.setData('text/plain', 'cave');
-      const sent = (type, dataTransfer) => { const ev = new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }); on.dispatchEvent(ev); return ev.defaultPrevented; };
-      return [sent('dragover', files), sent('drop', files), sent('dragover', words)];
+      const field = document.createElement('input'); on.append(field);
+      const sent = (at, type, dataTransfer) => { const ev = new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }); at.dispatchEvent(ev); return ev.defaultPrevented; };
+      const out = [sent(on, 'dragenter', files), sent(on, 'dragover', files), !document.querySelector('.dropping'), sent(on, 'drop', files), sent(field, 'dragover', words), sent(on, 'dragover', words)]; field.remove(); return out;
     }, fileOf(named('On a window'))); await p.wait(200); await page.keyboard.press('Escape'); await p.wait();
-    check('a file dropped on an open window is refused, and dragged text is left alone', same(refused, [true, true, false]) && same(await p.names(), before) && !(await p.modal().count()), [refused, await p.names()]);
+    check('a file dropped on an open window is refused with no outline, and only a text field takes dragged text', same(refused, [true, true, true, true, false, true]) && same(await p.names(), before) && !(await p.modal().count()), [refused, await p.names()]);
+    // Menus and messages lie beside the editor in the page, and a second file is often dropped while the first one's message still shows.
+    await G(() => Gridwalk.UI.toast('Only a message.', 'warn')); const onMessage = await G((text) => {
+      const files = new DataTransfer(); files.items.add(new File([text], 'on-a-message.prebuilts.json'));
+      return ['dragenter', 'dragover', 'drop'].map((type) => { const ev = new DragEvent(type, { dataTransfer: files, bubbles: true, cancelable: true }); document.querySelector('#toasts .toast').dispatchEvent(ev); return ev.defaultPrevented; });
+    }, fileOf(named('On a message'))); for (let i = 0; i < 100 && (await p.names()).at(-1) !== 'On a message'; i++) await p.wait(50);
+    check('a file dropped on a message is added', same(onMessage, [true, true, true]) && (await p.names()).at(-1) === 'On a message', [onMessage, await p.names()]);
     const mapNow = await G(() => Gridwalk.IO.toJSON(Object.assign(Gridwalk.Generators.newMap('dungeon', 'beside', { levels: 1 }), { name: 'Beside' })));
     await p.dropOn('#stage', ['m1.prebuilts.json', fileOf(named('M1'))], ['beside.battlemap.json', mapNow], ['m2.prebuilts.json.txt', fileOf(named('M2'))]);
     check('of several files, all prebuilts are added, and the message names the one that was not used', same((await p.names()).slice(-2), ['M1', 'M2']) && /^Added 2 prebuilts under My prebuilts\. “beside\.battlemap\.json” was not used, because it holds no prebuilts\. To open a map, drop it on its\s+own\.$/.test(await p.said()) && (await p.map()) === edited, [await p.names(), await p.said()]);
