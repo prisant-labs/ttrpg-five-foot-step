@@ -362,6 +362,10 @@ Ops are plain JSON. That is why the same log can drive a second renderer, and co
 
 Section 7 covers it.
 
+### `src/core/dress.ts`
+
+The core of "Dress this room" and of the scatter brush (issue #40). Nothing in the editor calls it yet, and `index.ts` does not re-export it. `roomAt` flood-fills the floor around a square and stops at every edge, open archways included. Open caves end at a limit by radius and by count. `dressRoom` and `scatterDecor` take a map and a seed and return the objects to add. They do not change the map, so the caller can add the objects as one history step. The themes and scatter kinds are data in the same file. A solid piece is placed only where the squares beside it stay joined. That check uses the walls and solid squares of `buildNav`, with every door taken as openable. The seeded stream is a copy of the generators' own, so no generated map can change.
+
 ## 4. The editor
 
 ### The build
