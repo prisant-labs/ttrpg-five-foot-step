@@ -420,17 +420,18 @@ const IO: IOSelf = (() => {
       const m = migrate(old);
       return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0]!.passable === true) || "unexpected migration result";
     });
-    check("A player copy hides every secret door, hazard, marker and note", () => {
+    check("A player copy hides secret doors, hidden traps, DM markers and notes", () => {
       const L = makeLevel({ width: 6, height: 4 });
       for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone", x === 0 && y === 0 ? "DM note" : "");
       setEdge(L, 2, 2, "n", { type: "secret" }); setEdge(L, 2, 0, "n", { type: "secret" }); // one between two floors, one on the outline, where no wall is drawn
       const lbl = makeObject("chest", 1, 1); lbl.props.label = "Hoard";
       L.objects.push(lbl, makeObject("pit", 2, 1), makeObject("monster_spawn", 3, 1), makeObject("note_pin", 4, 1), makeObject("lava", 5, 1), makeObject("boss", 4, 2));
+      L.objects.push(makeObject("npc", 1, 2), makeObject("objective", 2, 2), makeObject("treasure", 3, 2), makeObject("player_start", 5, 2));
       const before = JSON.stringify(L), P = playerView(L), types = P.objects.map((o) => o.typeId).sort().join(",");
       if (JSON.stringify(L) !== before) return "playerView changed the level it was given";
       if (P.edges.some((e) => e.type === "secret") || getEdge(P, 2, 2, "n")?.type !== "wall") return "the secret door was not turned into a wall";
       if (getEdge(P, 2, 0, "n")) return "a secret door on the outline shows as the only wall drawn there";
-      if (types !== "chest,lava") return "expected chest and lava to remain, got " + types;
+      if (types !== "chest,lava,player_start") return "expected the chest, the lava and the player start to remain, got " + types;
       if (P.objects.some((o) => o.props.label)) return "a label survived";
       if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
         return true;
