@@ -189,7 +189,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,043 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 363 | 29,818 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `src/core/history.ts` (was `02-history.js`) | 161 | 8,251 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
