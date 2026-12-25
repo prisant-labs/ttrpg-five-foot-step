@@ -48,4 +48,3 @@ function fenceBoxes(edges: Iterable<Pick<Edge, "x" | "y" | "side" | "type" | "va
 }
 
 export { FENCES, fenceBoxes, isFence };
-export type { FenceBox };

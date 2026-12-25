@@ -667,14 +667,15 @@ const IO: IOSelf = (() => {
   const MAT_FAMILIES: Record<string, string> = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
   const MAT_EDGES: Record<string, [string, string]> = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
     portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"],
-    window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], fence: ["F", FENCES.fence], railing: ["R", FENCES.railing], hedge: ["H", FENCES.hedge], secret: ["S", "Secret door"] };
+    window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], secret: ["S", "Secret door"] };
   function matEdge(e: Edge) {
+    if (isFence(e)) return { mark: e.variant![0].toUpperCase(), name: FENCES[e.variant!], low: true }; // F, R and H
     const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant!) ? e.variant! : "wood")
-      : e.type === "window" && (WINDOW_VARIANTS.includes(e.variant!) || isFence(e)) ? e.variant! : e.type;
+      : e.type === "window" && WINDOW_VARIANTS.includes(e.variant!) ? e.variant! : e.type;
     const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
     if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
     if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
-    return isFence(e) ? { mark, name, low: true } : { mark, name };
+    return { mark, name };
   }
   function matTint(id: string) {
     const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);

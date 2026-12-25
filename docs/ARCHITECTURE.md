@@ -194,7 +194,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 654 | 40,200 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
-| `src/core/fences.ts` | 51 | 3,809 | `FENCES`, `isFence`, `fenceBoxes` | Fences, railings and hedges (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
+| `src/core/fences.ts` | 50 | 3,783 | `FENCES`, `isFence`, `fenceBoxes` | Fences, railings and hedges (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 9, 49 | 10,040, 234, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,192 | 79,805 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,760 | 252,882 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
