@@ -129,11 +129,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
 - **Esc** held down a moment to close the Style list in **Pick a setting** no longer closes that window too, so what you typed there stays.
 - **Tab** held down a moment no longer flips between the map and Walk. **Esc** held down to close a window in Walk no longer leaves Walk as well.
+- **Ctrl+S** held down a moment saves one file, not one for every moment you hold it. **Ctrl+O** held down asks for a file once.
 - The **Print mat sheet** window now says when a Player copy shows a secret door as a lone wall, as the picture window does. Before, it printed the lone wall without a word.
 - In Bird's-eye, pressing L for the first time no longer holds the picture still for a moment while the light goes off or on (#184).
 
 ### For developers
 
+- In CI, a browser install whose system packages come in too slowly gets one more try, from another mirror, before the step gives up. An error still fails the step at once (`.github/scripts/download-browser-packages.sh`, `docs/TESTING.md`, #299).
 - An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check now draws every object and names one that throws, so it has 14 rows (`src/editor/render2d.ts`, `selfCheck()` in `src/editor/io.ts`, `e2e/editor-drawing-guard.cjs`, #347).
 - Walk reads which settings always have the sea from the setting's own row (`ambience: ["sea"]`), not from a list of ids in `raycaster.ts`, so a new coast-like setting needs no change there. Coast and Pirate cove carry the field, and what you hear is the same (#184).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
@@ -159,6 +161,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 - The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
 - Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. In the 16 fixed pictures of `npm run b3d-ab`, drawn in software, at most 203 pixels differ, each by 1 step of 255. On a graphics card a few thousand pixels can differ, by up to about 13 steps, which nobody can see (#341).
+- On GitHub, every browser install in `e2e.yml` now has a time limit: 9 minutes for Chromium, beside the 10 minutes for Firefox and WebKit. Each install step first removes every apt source except Ubuntu's own, so a third-party source that is down no longer fails a job (#299).
+- Bird's-eye draws more calls than it did on three.js r128 mainly because the map that holds one of every object grew. Going from 146 to 186 objects added 109 calls, and the upgrade itself added 3. The limit stays at 783, and `docs/TESTING.md` ("The draw-call limit") holds the table (#304).
 
 ## [0.7.1] - 2026-12-22
 
