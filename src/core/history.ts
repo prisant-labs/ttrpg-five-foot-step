@@ -136,14 +136,15 @@ function createHistory(): HistoryApi {
       return goal && goal !== current && map.levels.some((l) => l.id === goal) ? goal : null;
     },
     clear() { undoStack = []; redoStack = []; tx = null; fresh = null; last = null; },
-    /** What read() gives while change() counts. The step is taken back before anybody sees it, so the map, Undo and Redo stay as they were. Null when change()
-        makes no step, and in the middle of a transaction. */
+    /** What read() gives while change() counts. The step is taken back before anybody sees it, so the map, Undo and Redo stay as they were, and onApply hears
+        nothing: whoever counts ops there would take the step for an edit. Null when change() makes no step, and in the middle of a transaction. */
     tentative(map, change, read) {
       if (tx) return null;
-      const undo = undoStack.slice(), redo = redoStack, newest = undo[undo.length - 1], wasFresh = fresh;
+      const undo = undoStack.slice(), redo = redoStack, newest = undo[undo.length - 1], wasFresh = fresh, listener = api.onApply;
+      api.onApply = null;
       try { change(); return undoStack[undoStack.length - 1] === newest ? null : read(); } finally {
         while (undoStack.length && undoStack[undoStack.length - 1] !== newest) { const { ops } = undoStack.pop()!; for (let i = ops.length - 1; i >= 0; i--) applyOp(map, ops[i], false); }
-        undoStack = undo; redoStack = redo; fresh = wasFresh;
+        undoStack = undo; redoStack = redo; fresh = wasFresh; api.onApply = listener;
       }
     },
     /** The first op of the step that Undo would take back, or null. It tells one step from another, for whoever keeps something beside a step. */

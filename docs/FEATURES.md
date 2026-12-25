@@ -153,6 +153,8 @@ The left part shows the current tool, its keys and its current choice. In Walk i
 
 The right part shows messages, the square under the pointer in squares and feet, the zoom, and the save state.
 
+A choice you can click, as with Select, Erase, Dress a room and Scatter, stands before the keys **(unreleased)**, so it stays in its place while the keys come and go. With Dress a room and Scatter, a message in a narrow window takes the place of the keys. If that is not enough, the note about a dressed room is shorter, such as "Storeroom: 24 things added." If there is still no room, the message covers the save state too. That happens in a narrow window, with a long message, or when the save state is long because the autosave is not working. After about four seconds everything shows again, in the same place.
+
 ### Menus and dialogs
 
 | Name | Opens from | What it holds |
@@ -201,7 +203,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 ### How the tools behave
 
 - **Room** adds a wall only on an outside edge that has nothing on it already.
-- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
+- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers. A double click stamps once **(unreleased)**. To stamp again on the same place, wait a moment or turn it first.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
 - **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(unreleased)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
@@ -258,11 +260,12 @@ An archway has no state, because it is always open.
 | Keep it for other maps | **Save as prebuilt…**, described in section 6 |
 
 - **Each of these is one undo step.** Undo and Redo take the outline along.
-- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit.
+- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit. So does a reload of the page, or opening the map again: what the area lies on then does not come back.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
 - **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
-- **Stairs and ladders where the area lands are removed**, by a move, a turn, a paste or a duplicate. The editor does not ask, because a question would interrupt a drag. A message names them, and one Undo brings them back. A prebuilt stamped from the Prebuilts list, yours or built-in, removes them without a message.
+- **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
+- **What you cut comes back as it was.** The first paste brings the creatures back with their labels, also on another level. On the level you cut them from, players see the same numbers as before. A label such as "Goblin 1" changes only when another creature on the level has it by then, and a message says so. If the area first lands on that creature, no message names it, because the area brings one with the same label. When you move the area on, that creature is back, the pasted one gets a new number, and the message comes then. A second paste is a copy. So is a paste in another tab of the editor, because that tab cannot know about the cut. Both tell you which numbers changed.
 - A copy can be up to 100 by 100 squares.
 
 By keyboard: press V, go back from the map to the switch with Shift+Tab, and choose Area with Enter. Ctrl+A then marks the whole level, and the keys above work on it. A smaller area needs a pointer, because the Select tool has no cursor of its own.
@@ -310,6 +313,7 @@ Every object has a size in squares, and flags for blocking movement and blocking
 - Doors, stairs and the ways between them stay free. So does the floor in front of them.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
 - **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
+- **On a touch screen**, the outline shows when your finger is down, and the room fills when you lift it. A pinch that starts in a room zooms and fills nothing. A finger that you drag fills nothing either.
 - **Another arrangement**, in the panel or with R, gives the room you clicked last a new arrangement. If you clicked that room more than once, with no other change in between, all that those clicks added is replaced. Things you added from another theme stay. It uses the theme and the amount that are chosen now. It works as long as the last change to the map is that click. Where the room allows it, a new arrangement moves at least a quarter of the things. If a small room has no other arrangement, the message does not offer R. The note that offers R at the bottom of the window goes away when R would do something else. This also holds after Undo and Redo.
 - Another arrangement is an undo step of its own. The first Undo brings back the arrangement you saw before, and the next one empties the room.
 - **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
@@ -435,7 +439,7 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Delete | Removes the level. A map keeps at least one level. Undo brings it back. |
 | Rename | Changes the name. |
 | Move up, Move down | Changes the order of the list. |
-| Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. |
+| Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. If stairs or another connector are among them, the other end loses its link **(unreleased)**. |
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |
@@ -655,7 +659,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
-No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. Tab does not start Walk there: it moves the keyboard to another control. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, also while the 3D picture has the keyboard. A held key then asks once. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you paste the text of a whole map, the editor asks first, as it does on the map.
+No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. Tab does not start Walk there: it moves the keyboard to another control. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, also while the 3D picture has the keyboard. A held key then asks once. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. The buttons for a marked area **(unreleased)** go back to the map first, so that you see what they do to the room. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you paste the text of a whole map, the editor asks first, as it does on the map.
 
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 

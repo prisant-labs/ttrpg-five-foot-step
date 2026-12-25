@@ -15,7 +15,7 @@ function now(m: GridMap, op: Op): unknown {
   if (op.t === "cell") return getCell(L, op.x, op.y);
   if (op.t === "edge") return getEdge(L, op.x, op.y, op.side);
   if (op.t !== "obj") throw new Error("an unexpected op: " + op.t);
-  return (op.b && op.a ? L.objects.find((o) => o.id === op.id) : L.objects[op.idx!]) ?? null;
+  return (op.a && !op.b ? L.objects[op.idx!] : L.objects.find((o) => o.id === op.id)) ?? null; // an add may go between two objects, but its id must be new
 }
 /** Runs ops as one undo step, as the editor does. */
 function run(m: GridMap, ...steps: (() => Op[])[]) {
@@ -386,6 +386,21 @@ describe("property: areas of generated maps", () => {
       if (h.sizes().undo) h.undo(m);
       expect(canon(m)).toBe(before);
     }));
+
+  it("an area that is cut and stamped back with its origin is the very same: ids, labels, places in the list and the numbers players see", async () => {
+    let whole = 0;
+    const both = (m: GridMap, L: Level, rect: Parameters<typeof cutArea>[1]) => {
+      const { piece, ids, leftOut } = cutArea(L, rect)!, list = L.objects.map((o) => o.id), before = canon(m), numbers = seen(L); let renamed: [string, string][] = [];
+      const h = run(m, () => eraseArea(m, L, rect), () => { const s = stampArea(m, L, piece, { x: rect.x0, y: rect.y0 }, { ids, list }); renamed = s.renamed; expect(s.leftOut).toEqual([]); return s.ops; });
+      expect(L.objects.map((o) => o.id)).toEqual(list.filter((id) => !leftOut.some((o) => o.id === id)));
+      if (!leftOut.length && !renamed.length) { whole++; expect(canon(m)).toBe(before); expect(seen(L)).toEqual(numbers); }
+      if (h.sizes().undo) h.undo(m);
+      expect(canon(m)).toBe(before);
+    };
+    await check(crowd, (p) => { const { m, L, rect } = crowded(p); both(m, L, rect); });
+    await check(place, (p) => { const { m, L, rect } = pick(p); both(m, L, rect); });
+    expect(whole).toBeGreaterThan(60);
+  });
 
   it("an area stamped on an empty level of the same size is the same", () =>
     check(place, (p) => {

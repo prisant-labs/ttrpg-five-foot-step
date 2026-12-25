@@ -31,15 +31,15 @@ const check = (name, ok, detail) => {
     check('the address carries from=editor and embed=1', url.searchParams.get('from') === 'editor' && url.searchParams.get('embed') === '1', src);
     check('the address is relative, so the site under a folder works', !/^([a-z]+:)?\/\//i.test(src) && !src.startsWith('/'), src);
 
-    const frame = () => page.frames().find((f) => /\/birdseye\/index\.html/.test(f.url()));
+    const frame = async () => { for (let i = 0; ; i++) { const f = page.frames().find((x) => /\/birdseye\/index\.html/.test(x.url())); if (f || i > 200) return f; await page.waitForTimeout(50); } }; // the frame is there before its page is
     await page.waitForFunction(() => { const f = document.querySelector('.view3d iframe'); return !!(f && f.contentDocument && /\/birdseye\/index\.html/.test(f.contentDocument.URL) && f.contentDocument.readyState === 'complete'); }); // the page itself: the empty frame that is there first is complete too
     if (!webgl) {
       E2E.skip("the map reaches the Bird's-eye page, and Esc closes the view", 'the browser has no WebGL context');
     } else {
-      await frame().waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
-      const pageName = await frame().evaluate(() => window.Spike.world.map.name);
+      await (await frame()).waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
+      const pageName = await (await frame()).evaluate(() => window.Spike.world.map.name);
       check("the map arrives in the Bird's-eye page: its name matches the editor's", !!editorName && pageName === editorName, { editorName, pageName });
-      await frame().evaluate(() => window.focus());
+      await (await frame()).evaluate(() => window.focus());
       await page.locator('.view3d iframe').focus();
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.view3d iframe'), null, { timeout: 5000 }).catch(() => {});
@@ -112,8 +112,8 @@ const check = (name, ok, detail) => {
     await choose(); await openBird(); await page.locator('#btnRefresh3d').focus(); await holdEsc();
     check("Esc held in Bird's-eye closes the view and keeps the selection", (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
     if (webgl) {
-      await choose(); await openBird(); await frame().waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
-      await frame().evaluate(() => window.focus()); await page.locator('.view3d iframe').focus(); await holdEsc();
+      await choose(); await openBird(); await (await frame()).waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
+      await (await frame()).evaluate(() => window.focus()); await page.locator('.view3d iframe').focus(); await holdEsc();
       await page.waitForFunction(() => !document.querySelector('.view3d iframe'), null, { timeout: 5000 }).catch(() => {});
       check('the same from the 3D picture', (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
     } else E2E.skip('Esc held in the 3D picture', 'the browser has no WebGL context');

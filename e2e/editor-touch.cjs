@@ -295,6 +295,56 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       check('and the next tap paints as usual', (await map()).floor.length === 1);
     }
 
+    /* ---- 4b. Dress a room: a finger that lifts where it came down fills the room, and a pinch does not ---- */
+    const things = async () => { const m = await map(); return { placed: m.objects.length - 1, undo: m.undo }; }; // without the barrel of furnish()
+    await fresh();
+    await pick('object');
+    await tap('#objectModes button >> nth=1');
+    check('a tap on Dress a room chooses it', (await G(() => Gridwalk.Editor.state.objectMode)) === 'dress');
+    await furnish();
+    await tapAt(await at(7.5, 6.5));
+    let filled = await things();
+    check('a tap on a room fills it, as one undo step', filled.placed > 3 && filled.undo === 1, filled);
+    await tap('#btnUndo');
+    { const p = await at(7.5, 6.5); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y); await frames(); }
+    filled = await things();
+    check('two quick taps fill it once', filled.placed > 3 && filled.undo === 1, filled);
+    if (cdp) {
+      const look = () => G(() => document.getElementById('cv').toDataURL());
+      const start = async () => { await fresh(); await furnish(); };
+      const none = (t) => t.placed === 0 && t.undo === 0;
+      for (const [what, pause] of [['at once', 0], ['after a moment', 400]]) {
+        await start(); v0 = await view();
+        const a = await at(4.5, 5.5), b = await at(8.5, 7.5);
+        await send('touchStart', [a]); await page.waitForTimeout(pause);
+        await twoFingers(a, b, { x: a.x - 40, y: a.y }, { x: b.x + 40, y: b.y });
+        const z = await view();
+        check('a pinch that starts on a room zooms and fills nothing, with the second finger down ' + what, z.zoom > v0.zoom * 1.2 && none(await things()), { zoom: [v0.zoom, z.zoom], now: await things() });
+      }
+      await start();
+      const empty = await look(), p = await at(7.5, 6.5);
+      await send('touchStart', [p]); await frames();
+      check('the room shows its outline as soon as the finger is down, and is still empty', (await look()) !== empty && none(await things()), await things());
+      await send('touchMove', [{ x: p.x + 5, y: p.y - 4, id: 1 }]); await send('touchEnd', []); await frames();
+      filled = await things();
+      check('a finger that trembles a little still fills it', filled.placed > 3 && filled.undo === 1, filled);
+      await start(); v0 = await view();
+      await drag(await at(4.5, 6.5), await at(8.5, 6.5));
+      check('a finger dragged over the room fills nothing, and the map does not move', none(await things()) && JSON.stringify(await view()) === JSON.stringify(v0), { now: await things(), view: await view() });
+      await send('touchStart', [p]); for (const x of [40, 80, 40, 0]) await send('touchMove', [{ x: p.x + x, y: p.y, id: 1 }]); await send('touchEnd', []); await frames();
+      check('nor does one that comes back to where it started', none(await things()), await things());
+      await send('touchStart', [p]); await frames(); await send('touchCancel', []); await frames();
+      check('a touch that the system cancels fills nothing', none(await things()), await things());
+      await send('touchStart', [p]); await frames(); await page.keyboard.press('Escape'); await send('touchEnd', []); await frames();
+      check('and neither does one that Esc calls off', none(await things()), await things());
+      await tapAt(p); filled = await things();
+      check('and the next tap fills the room', filled.placed > 3 && filled.undo === 1, filled);
+      await tap('#objectModes button >> nth=2'); await start();
+      await drag(await at(3.5, 7.5), await at(9.5, 7.5)); filled = await things();
+      check('with Scatter, a finger dragged over the floor sprinkles things, as one undo step', filled.placed > 0 && filled.undo === 1, filled);
+    }
+    await tap('#objectModes button >> nth=0');
+
     /* ---- 5. Menus, windows and lists ---- */
     await fresh();
     await pick('brush');

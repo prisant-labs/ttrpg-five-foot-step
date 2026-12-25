@@ -13,7 +13,8 @@ import type { Cell, Edge, EdgeSide, GridMap, Level, MapObject, Op } from "./type
    transaction of the History, so that one Undo takes them back.
 
    To move or turn an area, call moveArea. An eraseArea and then a stampArea is
-   a cut and a paste: the creatures are new ones, and can get other numbers.
+   a cut and a paste: the creatures are new ones, and can get other numbers,
+   unless the stamp is told where they came from (Origin).
 
    One rule says which objects belong to an area: any that covers at least one
    of its squares, so an object can stick out past the piece. Every function
@@ -29,6 +30,8 @@ type PieceObject = Omit<MapObject, "id">;
 interface Piece { w: number; h: number; cells: (Cell | null)[][]; edges: Edge[]; objects: PieceObject[] }
 /** ids: the objects of the piece, now on the level. removed: the objects that stood in the way, and the stairs of a moved area. leftOut: objects of the piece that would stick out past the level. */
 interface Stamped { ops: Op[]; ids: string[]; removed: MapObject[]; leftOut: PieceObject[] }
+/** What a stamp of cut objects needs to bring the same ones back. ids: theirs, in the order of piece.objects. list: every id on the level before the cut, in the order of its list. */
+interface Origin { ids: string[]; list: string[] }
 
 const byPlace = (a: Edge, b: Edge): number => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0);
 
@@ -60,21 +63,21 @@ function eachEdge(w: number, h: number, fn: (x: number, y: number, side: EdgeSid
   for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) { if (x < w) fn(x, y, "n"); if (y < h) fn(x, y, "w"); }
 }
 
-/** A copy of an area, or null when the rectangle lies off the level. Stairs, ladders and other ways between levels are not in it, because a copy
-    would lead nowhere: leftOut lists them, so that the editor can say so. */
-function cutArea(level: Level, rect: Rect): { piece: Piece; leftOut: MapObject[] } | null {
+/** A copy of an area, or null when the rectangle lies off the level. ids: its objects, in the order of piece.objects. Stairs, ladders and other ways between
+    levels are not in it, because a copy would lead nowhere: leftOut lists them, so that the editor can say so. */
+function cutArea(level: Level, rect: Rect): { piece: Piece; ids: string[]; leftOut: MapObject[] } | null {
   const r = clip(level, rect);
   if (!r) return null;
-  const { x0, y0, x1, y1 } = r, w = x1 - x0 + 1, h = y1 - y0 + 1, piece: Piece = { w, h, cells: [], edges: [], objects: [] }, leftOut: MapObject[] = [];
+  const { x0, y0, x1, y1 } = r, w = x1 - x0 + 1, h = y1 - y0 + 1, piece: Piece = { w, h, cells: [], edges: [], objects: [] }, ids: string[] = [], leftOut: MapObject[] = [];
   for (let y = y0; y <= y1; y++) piece.cells.push(clone(level.cells[y].slice(x0, x1 + 1)));
   eachEdge(w, h, (x, y, side) => { const e = getEdge(level, x0 + x, y0 + y, side); if (e) piece.edges.push(Object.assign({}, e, { x, y })); });
   piece.edges.sort(byPlace);
   for (const o of within(level, r)) {
     if (leads(o)) { leftOut.push(clone(o)); continue; }
-    const { id: _, ...q } = clone(o);
-    q.x -= x0; q.y -= y0; piece.objects.push(q);
+    const { id, ...q } = clone(o);
+    q.x -= x0; q.y -= y0; piece.objects.push(q); ids.push(id);
   }
-  return { piece, leftOut };
+  return { piece, ids, leftOut };
 }
 const pieceIsEmpty = (p: Piece): boolean => !p.edges.length && !p.objects.length && p.cells.every((row) => row.every((c) => !c));
 
@@ -116,19 +119,21 @@ function eraseArea(map: GridMap, level: Level, rect: Rect): Op[] {
 }
 
 /** Gives a creature that comes with a piece another number when the level already has its label, or shows the players that number for a creature the DM named.
-    Any other label stays. This is the rule for a copy: a creature that moves keeps its label (moveArea). */
-function renumber(level: Level, kept: MapObject[], coming: MapObject[]) {
-  const key = (typeId: string, label: string) => typeId + "|" + label, taken = new Set(kept.map((o) => key(o.typeId, o.props.label)));
+    Any other label stays. This is the rule for a copy: a creature that moves keeps its label (moveArea). back: a creature that was cut comes back, and only a label
+    that is on the level by now counts as taken: the number a named creature shows may well be the one that the cut set free. Gives each change as [old label, new label]. */
+function renumber(level: Level, kept: MapObject[], coming: MapObject[], back: boolean): [string, string][] {
+  const key = (typeId: string, label: string) => typeId + "|" + label, labels = new Set(kept.map((o) => key(o.typeId, o.props.label))), taken = new Set(labels), out: [string, string][] = [];
   for (const [o, n] of publicNumbers({ objects: kept })) if (n) taken.add(key(o.typeId, CATALOG_BY_ID[o.typeId].name + " " + n));
-  const clashes = (o: MapObject) => isAutoLabel(o.typeId, o.props.label) && taken.has(key(o.typeId, o.props.label)), changed = coming.filter(clashes);
+  const clashes = (o: MapObject) => isAutoLabel(o.typeId, o.props.label) && (back ? labels : taken).has(key(o.typeId, o.props.label)), changed = coming.filter(clashes);
   const stay = coming.filter((o) => !clashes(o)), after = Object.assign({}, level, { objects: [...kept, ...stay] }), next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
   for (const o of stay) taken.add(key(o.typeId, o.props.label));
   for (const o of changed) {
     const name = CATALOG_BY_ID[o.typeId].name + " "; let n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
     if (!Number.isSafeInteger(n)) n = 1; // one more than such a number is the same number: take the first free one
     while (taken.has(key(o.typeId, name + n))) n++;
-    o.props.label = name + n; next.set(o.typeId, n + 1);
+    out.push([o.props.label, name + n]); o.props.label = name + n; next.set(o.typeId, n + 1);
   }
+  return out;
 }
 
 /** Whether a piece laid at `at` puts floor on a square of the level. */
@@ -163,13 +168,16 @@ function layFloor(level: Level, piece: Piece, at: { x: number; y: number }): Op[
     The square under an empty square of the piece stays as it is, and a note stays when the new floor has none of its own.
     An old edge goes where the piece has none, unless it is on the outline of the new floor with other floor behind it: then it is a neighbour's wall too.
     An object that the stamp would delete and lay again stays, with its id, its label and its place in the level's list, so a stamp in the area's own place
-    changes no number that players see. */
-function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }): Stamped {
+    changes no number that players see.
+    origin: the piece was cut out, and its objects are nowhere on the map. They come back as the same ones: with their ids, with their labels unless another
+    creature has one by now (renumber), and on their own level at their places in its list, so that players see the numbers they saw before the cut.
+    renamed: the labels that changed, as [old, new]. */
+function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }, origin?: Origin): Stamped & { renamed: [string, string][] } {
   const ops: Op[] = [], leftOut: PieceObject[] = [], coming: MapObject[] = [], L = level.id, laid = floorOf(level, piece, at);
-  for (const q of piece.objects) {
-    const o: MapObject = Object.assign({ id: uid("obj") }, clone(q)); o.x += at.x; o.y += at.y;
+  piece.objects.forEach((q, i) => {
+    const o: MapObject = Object.assign({ id: origin ? origin.ids[i] : uid("obj") }, clone(q)); o.x += at.x; o.y += at.y;
     if (fits(level, o)) coming.push(o); else leftOut.push(clone(q));
-  }
+  });
   const stays = new Map<MapObject, MapObject>(), fresh = new Set(coming); // an object on the level, and the one of the piece that it is
   const pair = (among: MapObject[], keyOf: (o: MapObject) => string) => { // each object of the piece takes the first one on the level with its key that is still free
     const free = new Map<string, MapObject[]>();
@@ -188,9 +196,11 @@ function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y:
   ops.push(...layFloor(level, piece, at));
   for (const [o, c] of stays) { c.id = o.id; if (JSON.stringify(o) !== JSON.stringify(c)) ops.push({ t: "obj", L, id: o.id, idx: null, a: clone(o), b: c }); }
   const goneIds = new Set(removed.map((o) => o.id)), kept = level.objects.filter((o) => !goneIds.has(o.id)), added = [...fresh];
-  renumber(level, kept, added);
-  added.forEach((o, i) => ops.push({ t: "obj", L, id: o.id, idx: kept.length + i, a: null, b: o }));
-  return { ops, ids: coming.map((o) => o.id), removed, leftOut };
+  const renamed = renumber(level, kept, added, !!origin), place = new Map(origin?.list.map((id, i) => [id, i])); let idx = 0, next = 0;
+  const add = () => { const o = added[next++]; ops.push({ t: "obj", L, id: o.id, idx: idx++, a: null, b: o }); };
+  for (const o of kept) { while (next < added.length && place.get(added[next].id)! < place.get(o.id)!) add(); idx++; } // before the first one that stood behind it. A copy has no place, so it goes last
+  while (next < added.length) add();
+  return { ops, ids: coming.map((o) => o.id), removed, leftOut, renamed };
 }
 
 /** Ops that move an area: its top-left square goes to `at`, after `turns` quarter turns clockwise. The map changes as with eraseArea and then stampArea, but the
@@ -223,4 +233,4 @@ function moveArea(map: GridMap, level: Level, rect: Rect, at: { x: number; y: nu
 }
 
 export { cutArea, eraseArea, leads, moveArea, pieceIsEmpty, stampArea, turnPiece };
-export type { Piece };
+export type { Origin, Piece, Stamped };

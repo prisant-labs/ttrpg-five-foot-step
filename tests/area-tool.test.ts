@@ -2,33 +2,34 @@
 // The ops themselves are tested in tests/area.test.ts. The pointer, the keys and the windows are tested in e2e/editor-area-select.cjs.
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { Generators, History, addPersonal, clone, createHistory, emptyLibrary, getCell, isConnector, makeCell, makeMap, makeObject, makePersonal, moveArea, serialize, setEdge, writeLibrary, type GridMap, type Level, type Op } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, History, addPersonal, clone, createHistory, emptyLibrary, getCell, isConnector, makeCell, makeMap, makeObject, makePersonal, moveArea, publicNumbers, serialize, setEdge, writeLibrary, type GridMap, type Level, type Op } from "../src/core";
 import { createAreaTool } from "../src/editor/area-tool";
 import type { CellRect, EditorState, Hover, Selection } from "../src/editor/types";
 
 const canon = (m: GridMap) => JSON.stringify(serialize(m));
 const FLASH = "";
 
-/** The editor as far as the tool sees it. said: every message. asked: every question; yes() answers the last one. */
+/** The editor as far as the tool sees it. said: every message. banner(): the one that still shows, as UI decides it. asked: every question; yes() answers the last one. */
 function editor(map: GridMap) {
   const state = { map, levelIndex: 0, levelId: map.levels[0].id, mode: "2d", tool: "select", selectArea: true, selection: null, hover: null, clipboard: null, areaClip: null } as unknown as EditorState;
   const said: [string, string][] = [], asked: { title: string; message: string; go: () => void }[] = [];
-  let applied = 0, changes = 0;
+  let applied = 0, changes = 0, shown: { text: string; holds?: () => boolean } | null = null;
   const level = (): Level => state.map.levels.find((l) => l.id === state.levelId)!;
   const tool = createAreaTool({
     state, level, applied: () => applied, changed: () => { changes++; }, select: (sel: Selection | null) => { state.selection = sel; },
     showArea: () => { state.tool = "select"; state.selectArea = true; }, middle: () => ({ x: 5, y: 5 }),
-    toast: (m, kind) => { said.push([kind ?? FLASH, m]); }, confirmBox: (title, message, _yes, go) => { asked.push({ title, message, go }); },
+    toast: (m, kind, holds) => { said.push([kind ?? FLASH, m]); if (kind) shown = { text: m, holds }; }, confirmBox: (title, message, _yes, go) => { asked.push({ title, message, go }); },
   });
   History.clear();
   History.onApply = (op: Op) => { applied++; tool.noteOp(op); };
   const step = (dir: "undo" | "redo") => { History[dir](state.map); tool.afterHistory(dir); };
   return {
-    state, tool, level, said, asked, undo: () => step("undo"), redo: () => step("redo"), changes: () => changes, text: () => canon(state.map),
+    state, tool, level, said, asked, undo: () => step("undo"), redo: () => step("redo"), changes: () => changes, banner: () => { if (shown?.holds && !shown.holds()) shown = null; return shown ? shown.text : ""; }, text: () => canon(state.map),
     mark: (x0: number, y0: number, x1: number, y1: number) => { state.selection = { kind: "area", x0, y0, x1, y1 }; },
     at: () => { const a = tool.current(); return a && [a.x0, a.y0, a.x1, a.y1]; },
     go: (levelId: string) => { state.levelId = levelId; state.selection = null; },
     steps: () => History.sizes().undo,
+    names: (typeId = "goblin") => level().objects.filter((o) => o.typeId === typeId).map((o) => o.props.label),
   };
 }
 const hover = (wx: number, wy: number): Hover => ({ wx, wy, cx: Math.floor(wx), cy: Math.floor(wy), px: 0, py: 0, inside: true, edge: null });
@@ -121,6 +122,19 @@ describe("moving and turning", () => {
     e.tool.nudge(5, 0);
     expect(e.level().objects.some((o) => o.typeId === "statue")).toBe(false);
   });
+  /** What a save in the middle of typing does: a step that is taken back before anybody sees it. */
+  const PEEKS: Record<string, (e: ReturnType<typeof editor>) => void> = {
+    "the map's name": (e) => History.exec(e.state.map, { t: "prop", L: null, key: "name", a: e.state.map.name, b: "Half typ" }),
+    "a level's name, in two steps": (e) => { for (const b of ["Ha", "Half"]) History.exec(e.state.map, { t: "prop", L: e.level().id, key: "name", a: e.level().name, b }); },
+    "a note": (e) => { const a = clone(getCell(e.level(), 0, 0)); History.exec(e.state.map, { t: "cell", L: e.level().id, x: 0, y: 0, a, b: { ...makeCell("stone"), note: "Half" } }); },
+    "every label": (e) => { History.begin("Labels"); for (const a of clone(e.level().objects)) { const b = clone(a); b.props.label = "Half"; History.exec(e.state.map, { t: "obj", L: e.level().id, id: a.id, idx: null, a, b }); } History.commit(); },
+  };
+  const peek = (e: ReturnType<typeof editor>, what: string) => { const now = e.text(); expect(History.tentative(e.state.map, () => PEEKS[what](e), () => e.text())).not.toBe(now); expect(e.text()).toBe(now); };
+  it.each(Object.keys(PEEKS))("a save in the middle of typing (%s) does not settle the area: what it stands on still comes back", (what) => {
+    const e = editor(plan()), before = e.text(); e.mark(1, 1, 4, 3); for (let i = 0; i < 5; i++) e.tool.nudge(1, 0);
+    expect(kept(e)).toBe(false); peek(e, what); expect(e.steps()).toBe(5);
+    e.tool.nudge(5, 0); expect(kept(e)).toBe(true); peek(e, what); e.tool.nudge(-10, 0); expect(e.text()).toBe(before);
+  });
   it("four turns change nothing, also where the map's edge pushes the area", () => {
     const m = makeMap({ width: 9, height: 6 }), L = m.levels[0];
     for (let x = 3; x < 9; x++) L.cells[4][x] = makeCell("stone"); L.cells[1][3] = makeCell("water"); L.objects.push(makeObject("chest", 8, 4));
@@ -151,7 +165,7 @@ describe("moving and turning", () => {
       e.mark(a.x0, a.y0, a.x1, a.y1);
       for (const s of acts) {
         const was = e.text(), n = e.steps(), at = JSON.stringify(e.at());
-        if (s === "turn") { e.tool.turn(); if (!e.said.length) turns++; e.said.length = 0; } else e.tool.nudge(s.dx, s.dy);
+        if (s === "turn") { e.tool.turn(); if (!e.said.some(([, m]) => m.startsWith("There is no room"))) turns++; e.said.length = 0; } else e.tool.nudge(s.dx, s.dy);
         if (e.steps() > n) texts.push(e.text()); else expect(e.text()).toBe(was);
         expect(e.steps() - n).toBeLessThanOrEqual(1); if (JSON.stringify(e.at()) === at && s !== "turn") expect(e.steps()).toBe(n);
       }
@@ -174,9 +188,25 @@ describe("moving and turning", () => {
         const n = e.steps();
         if (s === "undo") { if (n) { undone.push(done.pop()!); turns = undone[undone.length - 1][0]; } e.undo(); }
         else if (s === "redo") { if (undone.length) { done.push(undone.pop()!); turns = done[done.length - 1][1]; } e.redo(); }
-        else { const was = turns; if (s === "turn") { e.tool.turn(); if (!e.said.length) turns++; e.said.length = 0; } else e.tool.nudge(s.dx, s.dy); if (e.steps() > n) { done.push([was, turns]); undone = []; } }
+        else { const was = turns; if (s === "turn") { e.tool.turn(); if (!e.said.some(([, m]) => m.startsWith("There is no room"))) turns++; e.said.length = 0; } else e.tool.nudge(s.dx, s.dy); if (e.steps() > n) { done.push([was, turns]); undone = []; } }
         expect(e.text()).toBe(direct(e.at()!, turns));
       }
+    }), { seed: SEED, numRuns: 60 });
+  });
+  it("a tentative step between two of them changes nothing: not the map, not the outline, not a message", async () => {
+    const act = fc.record({ do: fc.oneof(fc.constantFrom("turn" as const, "undo" as const, "redo" as const), fc.record({ dx: fc.integer({ min: -9, max: 9 }), dy: fc.integer({ min: -9, max: 9 }) })), peek: fc.option(fc.constantFrom(...Object.keys(PEEKS))) });
+    await fc.assert(fc.property(fc.constantFrom("dungeon", "tavern", "forest", "castle"), fc.nat(40), fc.nat(15), fc.nat(15), fc.array(act, { minLength: 2, maxLength: 12 }), (setting, seed, x, y, acts) => {
+      const map = Generators.newMap(setting, "area-peek-" + seed, { levels: 1 }), L = map.levels[0]; L.objects = L.objects.filter((o) => !isConnector(o)); L.objects.push(makeObject("goblin", 1, 1));
+      const run = (peeks: boolean) => {
+        const e = editor(clone(map)), seen: unknown[] = []; e.mark(x, y, Math.min(x + 5, L.width - 1), Math.min(y + 4, L.height - 1));
+        for (const a of acts) {
+          if (a.do === "turn") e.tool.turn(); else if (a.do === "undo") e.undo(); else if (a.do === "redo") e.redo(); else e.tool.nudge(a.do.dx, a.do.dy);
+          if (peeks && a.peek) peek(e, a.peek);
+          seen.push([e.text(), e.at(), e.steps(), e.banner()]);
+        }
+        return seen;
+      };
+      expect(run(true)).toEqual(run(false));
     }), { seed: SEED, numRuns: 60 });
   });
   it("each Undo of a row of moves and turns gives back the map before that press", async () => {
@@ -263,6 +293,90 @@ describe("an area that lands on stairs", () => {
   });
 });
 
+describe("an area that lands on creatures and on what the DM wrote", () => {
+  type E = ReturnType<typeof editor>;
+  const say = (names: string, one = false) => "Removed where the area landed: " + names + ". Undo brings " + (one ? "it" : "them") + "\u00a0back.";
+  /** plan() with more objects: type, label, x, y. */
+  const crowd = (...rows: [string, string, number, number][]) => { const m = plan(); for (const [type, label, x, y] of rows) { const o = makeObject(type, x, y); o.props.label = label; m.levels[0].objects.push(o); } const e = editor(m); e.mark(1, 1, 4, 3); return e; };
+  const down: (e: E) => void = (e) => e.tool.nudge(0, 5); // from rows 1 to 3 to rows 6 to 8
+  it.each<[string, [number, number], (e: E) => void]>([
+    ["a move", [2, 7], down], ["a turn", [2, 4], (e) => e.tool.turn()], ["a paste", [8, 7], (e) => { e.tool.copy(); e.state.hover = hover(7.5, 6.5); e.tool.paste(); }], ["a duplicate", [6, 2], (e) => e.tool.duplicate()],
+  ])("%s names them, and leaves plain furniture out", (_, [x, y], act) => {
+    const e = crowd(["goblin", "Grik the Sly", x, y], ["chest", "Hoard", x, y], ["barrel", "", x, y], ["chest", " ", x, y]), before = e.text(); act(e);
+    expect(e.said).toEqual([["warn", say("Grik the Sly and Hoard")]]); expect(e.steps()).toBe(1); expect(e.asked).toHaveLength(0);
+    expect(e.names()).not.toContain("Grik the Sly"); e.undo(); expect(e.text()).toBe(before); expect(e.banner()).toBe("");
+  });
+  it.each<[string, string, [string, string][]]>([
+    ["one with an automatic label", "Goblin 7", [["goblin", "Goblin 7"]]], ["one with no label", "Ogre", [["ogre", ""]]],
+    ["several of a kind", "3 goblins and 2 wolves", [["goblin", "Goblin 7"], ["wolf", "Wolf 1"], ["goblin", ""], ["wolf", ""], ["goblin", "Goblin 9"]]],
+    ["two with one name", "2 x Grik", [["goblin", "Grik"], ["goblin", "Grik"]]],
+    ["names first, then kinds", "Grik, Hoard and Ogre", [["ogre", ""], ["goblin", "Grik"], ["chest", "Hoard"]]],
+    ["a long list", "Grik, Snik, 3 goblins and 4 more", [["goblin", "Goblin 7"], ["goblin", "Grik"], ["ogre", ""], ["wolf", "Wolf 1"], ["goblin", "Goblin 8"], ["wolf", "Wolf 2"], ["wolf", "Wolf 3"], ["goblin", "Snik"], ["goblin", "Goblin 9"]]],
+    ["a long name", "The one that nobody has…", [["goblin", "The one that nobody has ever seen by daylight"]]],
+    ["a type this version does not know", "Relic", [["thing_of_a_newer_build", "Relic"], ["thing_of_a_newer_build", ""]]],
+    ["stairs as well", "Hatch, Ladder and Grik", [["goblin", "Grik"], ["trapdoor", ""], ["ladder", "Up here"]]],
+  ])("%s: %s", (_, names, rows) => {
+    const e = crowd(...rows.map(([type, label], i) => [type, label, 1 + (i % 4), 6 + (i % 3)] as [string, string, number, number])); down(e);
+    const hatch = names.replace("Hatch", CATALOG_BY_ID.trapdoor.name);
+    expect(e.said).toEqual([["warn", say(hatch, !/ and | x |\d \D/.test(hatch.replace("Goblin 7", "")))]]);
+  });
+  it("every creature has a word for more than one of it", () => {
+    const many = CATALOG.filter((c) => c.creature).map((c) => { const e = crowd([c.typeId, "", 1, 6], [c.typeId, "", 3, 7]); down(e); return e.said[0][1].match(/: 2 (.*)\. Undo/)![1]; });
+    const odd = many.filter((s, i) => s !== CATALOG.filter((c) => c.creature)[i].name.toLowerCase() + "s"); // look at each new one here: does it read well?
+    expect(odd).toEqual(["lizardfolk", "mummies", "wolves", "dire wolves", "winter wolves", "swarms of rats", "ochre jellies", "harpies"]);
+    expect(many.filter((s) => /(s|x|z|ch|sh|man)s$/.test(s))).toEqual([]);
+  });
+  it("floor and plain furniture go without a word", () => { const e = crowd(["barrel", "", 2, 7], ["table", "", 3, 7]); down(e); e.tool.nudge(5, -4); expect(e.said).toEqual([]); });
+  it("a floating copy never names what it carries itself, at any place", () => {
+    const e = crowd(["goblin", "Grik", 3, 2], ["chest", "Hoard", 4, 3]); e.tool.copy(); e.state.hover = hover(1.5, 6.5); e.tool.paste();
+    for (const [dx, dy] of [[1, 0], [0, 1], [3, 0], [0, -2]]) e.tool.nudge(dx, dy); e.tool.turn(); e.undo();
+    expect(e.said).toEqual([]); expect(e.names().sort()).toEqual(["Goblin 1", "Goblin 4", "Grik", "Grik"]);
+  });
+  it("what the copy lays down again in the same step is not named: a paste over the room it was copied from", () => {
+    const e = crowd(["goblin", "Grik", 3, 2], ["chest", "Hoard", 4, 3]); e.tool.copy(); e.state.hover = hover(1.5, 2.5); e.tool.paste();
+    expect(e.said).toEqual([]); expect(e.names().sort()).toEqual(["Goblin 1", "Grik"]); expect(e.names("chest")).toEqual(["Hoard"]);
+  });
+  it("a second chest with the same label is named when an area with one of its own lands on it", () => {
+    const e = crowd(["chest", "Hoard", 3, 2], ["chest", "Hoard", 2, 7]); down(e); expect(e.said).toEqual([["warn", say("Hoard", true)]]);
+  });
+  it("the message stays while they are gone, is said anew when others go, and leaves when they are back", () => {
+    const e = crowd(["goblin", "Grik", 2, 8], ["ogre", "", 2, 10]); e.tool.nudge(0, 5); expect(e.banner()).toBe(say("Grik", true));
+    e.tool.nudge(1, 0); expect(e.said, "still on Grik: said once").toHaveLength(1); expect(e.banner()).toBe(say("Grik", true));
+    e.tool.nudge(-1, 2); expect(e.banner()).toBe(say("Grik and Ogre"));
+    e.tool.nudge(0, 1); expect(e.banner(), "Grik is back, the ogre is not").toBe(say("Ogre", true));
+    e.tool.nudge(6, 0); expect(e.names("ogre")).toHaveLength(1); expect(e.banner()).toBe("");
+    e.undo(); e.undo(); e.undo(); e.undo(); expect(e.at()).toEqual([1, 6, 4, 8]); e.undo(); expect(e.names()).toContain("Grik"); expect(e.banner()).toBe("");
+  });
+  it("Undo and Redo onto them say it again, and the next move there does not", () => {
+    const e = crowd(["goblin", "Grik", 2, 8]); e.tool.nudge(0, 5); e.tool.nudge(0, 1); expect(e.said).toHaveLength(1);
+    e.undo(); expect(e.names()).not.toContain("Grik"); expect(e.banner(), "one Undo, and the area still lies on Grik").toBe(say("Grik", true)); expect(e.said).toHaveLength(2);
+    e.undo(); expect(e.names()).toContain("Grik"); expect(e.banner()).toBe("");
+    e.redo(); expect(e.names()).not.toContain("Grik"); expect(e.banner()).toBe(say("Grik", true)); expect(e.said).toHaveLength(3);
+    e.tool.nudge(6, 0); expect(e.names()).toContain("Grik"); expect(e.banner()).toBe("");
+    e.undo(); expect(e.names(), "the Undo puts the area back on Grik").not.toContain("Grik"); expect(e.banner()).toBe(say("Grik", true));
+    e.tool.nudge(0, 1); expect(e.names()).not.toContain("Grik"); expect(e.banner()).toBe(say("Grik", true)); expect(e.said).toHaveLength(4);
+  });
+  it("after any row of moves, turns, Undos and Redos, the message names what is gone and nothing else", async () => {
+    const NAMES = ["Grik", "Snik", "Boss"], spot = fc.record({ x: fc.nat(13), y: fc.integer({ min: 4, max: 11 }) }), step = fc.integer({ min: -3, max: 3 });
+    const act = fc.oneof({ weight: 3, arbitrary: fc.record({ dx: step, dy: step }) }, { weight: 2, arbitrary: fc.constantFrom("turn" as const, "undo" as const, "undo" as const, "redo" as const) });
+    await fc.assert(fc.property(fc.uniqueArray(spot, { minLength: 3, maxLength: 3, selector: (p) => p.x + "," + p.y }), fc.array(act, { minLength: 2, maxLength: 14 }), (spots, acts) => {
+      const m = makeMap({ width: 14, height: 12 }), L = m.levels[0]; for (const row of L.cells) for (let x = 0; x < 14; x++) row[x] = makeCell("stone");
+      spots.forEach(({ x, y }, i) => { const o = makeObject("goblin", x, y); o.props.label = NAMES[i]; L.objects.push(o); });
+      const e = editor(m); e.mark(2, 1, 4, 2);
+      for (const a of acts) {
+        if (a === "turn") e.tool.turn(); else if (a === "undo") e.undo(); else if (a === "redo") e.redo(); else e.tool.nudge(a.dx, a.dy);
+        const here = e.names(), gone = NAMES.filter((n) => !here.includes(n));
+        expect(e.banner()).toBe(gone.length ? say(gone.join(", ").replace(/, (?=[^,]*$)/, " and "), gone.length === 1) : "");
+      }
+    }), { seed: 20261225, numRuns: 200 });
+  });
+  it("another step takes it away as well: an edit of something else, a Delete, a paste", () => {
+    const others: ((e: E) => void)[] = [(e) => PROP(e), (e) => e.tool.remove(), (e) => { e.tool.copy(); e.state.hover = hover(10.5, 5.5); e.tool.paste(); }];
+    for (const act of others) { const e = crowd(["goblin", "Grik", 2, 7]); down(e); expect(e.banner()).not.toBe(""); act(e); expect(e.names()).not.toContain("Grik"); expect(e.banner()).toBe(""); }
+  });
+  const PROP = (e: E) => History.exec(e.state.map, { t: "prop", L: null, key: "name", a: e.state.map.name, b: "Renamed" });
+});
+
 describe("copy, cut and paste", () => {
   it("cut and paste to another level are one step each", () => {
     const m = plan(); m.levels.push(Object.assign(makeMap({ width: 16, height: 12 }).levels[0], { id: "lvl_two" }));
@@ -271,6 +385,83 @@ describe("copy, cut and paste", () => {
     e.go("lvl_two"); expect(e.tool.paste()).toBe(true);
     expect(e.at(), "the same place on another level").toEqual([1, 1, 4, 3]); expect(e.steps()).toBe(2); expect(e.level().edges).toHaveLength(14); expect(e.level().objects[0]).toMatchObject({ typeId: "goblin", x: 2, y: 2 });
     e.undo(); expect(e.at()).toBeNull(); e.undo(); expect(e.text()).toBe(before);
+  });
+  /** plan() with Snik, whom the DM named, before the room's goblin in the list, and Grik in the room after it. Players see Snik as Goblin 2. */
+  function named() {
+    const m = plan(), L = m.levels[0], put = (type: string, label: string, x: number, y: number) => { const o = makeObject(type, x, y); o.props.label = label; L.objects.push(o); };
+    put("goblin", "Snik", 13, 9); put("goblin", "Grik", 3, 2); put("goblin", "", 4, 3); put("goblin", "Boss", 13, 10); put("goblin", "", 13, 11);
+    L.objects.unshift(...L.objects.splice(2, 1)); m.levels.push(Object.assign(makeMap({ width: 16, height: 12 }).levels[0], { id: "lvl_two" }));
+    const e = editor(m); e.mark(1, 1, 4, 3); return e;
+  }
+  const players = (e: ReturnType<typeof editor>) => [...publicNumbers(e.level())].map(([o, n]) => [o.typeId, o.props.label, n].join("|")).sort();
+  const cutIt = (e: ReturnType<typeof editor>) => { let text = ""; e.tool.cut((c) => { text = c.text; }); return text; };
+  const pasteAt = (e: ReturnType<typeof editor>, x: number, y: number, text?: string) => { e.state.hover = hover(x + 0.5, y + 0.5); return e.tool.paste(text); };
+  it("what was cut comes back with its labels, and players see every number as before", () => {
+    const e = named(), before = players(e), start = e.text(), text = cutIt(e); expect(players(e), "without the room's goblin, Snik is another number").not.toEqual(before.filter((s) => /Snik|Boss/.test(s)));
+    expect(pasteAt(e, 7, 6, text)).toBe(true);
+    expect(e.names().sort()).toEqual(["", "", "Boss", "Goblin 1", "Grik", "Snik"]); expect(players(e)).toEqual(before); expect(e.said).toEqual([]);
+    e.tool.nudge(1, 1); e.tool.turn(); e.tool.nudge(-3, 0); expect(players(e), "also while it floats on").toEqual(before);
+    e.tool.turn(); e.tool.turn(); e.tool.turn(); e.tool.nudge(1 - e.at()![0], 1 - e.at()![1]); expect(e.text(), "and back in its place the map is as it was before the cut").toBe(start);
+    while (e.steps()) e.undo(); expect(e.text()).toBe(start);
+  });
+  it("a second paste is a copy: its creatures get new numbers, and the message says so", () => {
+    const e = named(), text = cutIt(e); pasteAt(e, 7, 6, text); const seen = players(e);
+    pasteAt(e, 7, 0, text); expect(e.names().sort()).toEqual(["", "", "", "Boss", "Goblin 1", "Goblin 9", "Grik", "Grik", "Snik"]);
+    expect(players(e)).toEqual(expect.arrayContaining(seen)); expect(e.said).toEqual([["warn", "In the copy, Goblin 1 is now Goblin 9, because the old number is\u00a0taken."]]);
+    e.undo(); expect(e.banner()).toBe(""); expect(players(e)).toEqual(seen);
+  });
+  it("after an Undo of the paste, the next one brings them back again, and after an Undo of the cut it is a copy", () => {
+    const e = named(), before = players(e), text = cutIt(e); pasteAt(e, 7, 6, text); e.undo(); pasteAt(e, 1, 8, text); expect(players(e)).toEqual(before);
+    e.undo(); e.undo(); pasteAt(e, 1, 8, text); expect(e.names().sort()).toEqual(["", "", "", "Boss", "Goblin 1", "Goblin 9", "Grik", "Grik", "Snik"]);
+  });
+  it("only a label that another creature has got by then changes, and the message names it", () => {
+    const e = named(), text = cutIt(e), o = makeObject("goblin", 14, 1); o.props.label = "Goblin 1"; History.exec(e.state.map, { t: "obj", L: e.level().id, id: o.id, idx: e.level().objects.length, a: null, b: o });
+    pasteAt(e, 7, 6, text); expect(e.names().filter((s) => /^Goblin/.test(s)).sort()).toEqual(["Goblin 1", "Goblin 7"]); expect(e.names()).toContain("Grik");
+    expect(e.said).toEqual([["warn", "Goblin 1 is now Goblin 7, because the old number is\u00a0taken."]]); e.undo(); expect(e.banner()).toBe("");
+  });
+  it("a label that changes only when the area moves on is named then, together with what the area lands on", () => {
+    const told = (n: number) => "Goblin 1 is now Goblin " + n + ", because the old number is\u00a0taken.", put = (e: ReturnType<typeof editor>, label: string, x: number, y: number) => { const o = makeObject("goblin", x, y); o.props.label = label; History.exec(e.state.map, { t: "obj", L: e.level().id, id: o.id, idx: e.level().objects.length, a: null, b: o }); };
+    const e = named(), text = cutIt(e); put(e, "Goblin 1", 9, 8); put(e, "Zug", 13, 7);
+    pasteAt(e, 7, 6, text); expect(e.names().filter((s) => /^Goblin/.test(s)), "it lies on the other Goblin 1").toEqual(["Goblin 1"]); expect(e.said).toEqual([]);
+    e.tool.nudge(0, 3); expect(e.names().filter((s) => /^Goblin/.test(s)).sort()).toEqual(["Goblin 1", "Goblin 8"]); expect(e.said).toEqual([["warn", told(8)]]);
+    e.tool.nudge(-1, 0); expect(e.said, "said once").toHaveLength(1); expect(e.banner()).toBe(told(8));
+    e.tool.nudge(1, -3); expect(e.names()).not.toContain("Goblin 8"); expect(e.banner(), "it has the old number again").toBe("");
+    e.tool.nudge(3, 0); expect(e.names()).toContain("Goblin 7"); expect(e.names()).not.toContain("Zug"); expect(e.banner()).toBe("Removed where the area landed: Zug. Undo brings it\u00a0back. " + told(7));
+    e.undo(); expect(e.banner()).toBe(""); e.redo(); expect(e.banner()).toMatch(/Zug.*Goblin 7/);
+  });
+  it("Redo of a paste says again which numbers changed", () => {
+    const e = named(), text = cutIt(e); pasteAt(e, 7, 6, text); pasteAt(e, 7, 0, text); const told = e.banner(); expect(told).toMatch(/^In the copy, Goblin 1 is now Goblin 9,/);
+    e.undo(); expect(e.banner()).toBe(""); e.redo(); expect(e.banner()).toBe(told);
+  });
+  it("on another level the labels come along too, and a creature there that has one keeps it", () => {
+    const e = named(), text = cutIt(e); e.go("lvl_two"); pasteAt(e, 2, 2, text); expect(e.names()).toEqual(["Goblin 1", "Grik", ""]); expect(e.said).toEqual([]);
+    e.undo(); const o = makeObject("goblin", 14, 1); o.props.label = "Goblin 1"; e.level().objects.push(o); pasteAt(e, 2, 2, text); expect(e.names()).toEqual(["Goblin 1", "Goblin 4", "Grik", ""]); expect(e.said).toHaveLength(1);
+  });
+  it("a copy, a duplicate and another tab give new numbers and leave every creature that is there as it is; another tab cannot know of the cut, and says what changed", () => {
+    for (const lay of [(e: ReturnType<typeof editor>) => pasteAt(e, 7, 6, e.tool.copy()!.text), (e: ReturnType<typeof editor>) => { e.tool.duplicate(); }]) {
+      const e = named(), before = players(e); lay(e); expect(players(e)).toEqual(expect.arrayContaining(before)); expect(e.names()).toContain("Goblin 9"); expect(e.said).toEqual([]);
+    }
+    const text = cutIt(named()), tab = named(), before = players(tab); pasteAt(tab, 7, 6, text);
+    expect(players(tab)).toEqual(expect.arrayContaining(before)); expect(tab.said).toEqual([["warn", "In the copy, Goblin 1 is now Goblin 9, because the old number is\u00a0taken."]]);
+  });
+  it("many new numbers make a short message", () => {
+    const m = plan(), L = m.levels[0]; for (let i = 2; i <= 6; i++) { const o = makeObject("goblin", 1 + (i % 4), 1 + (i % 3)); o.props.label = "Goblin " + i; L.objects.push(o); }
+    const e = editor(m); e.mark(1, 1, 4, 3); const text = cutIt(e); pasteAt(e, 7, 6, text); pasteAt(e, 7, 0, text);
+    expect(e.said).toEqual([["warn", "In the copy, Goblin 1 is now Goblin 7, Goblin 2 is now Goblin 8, Goblin 3 is now Goblin 9 and 3 more have new numbers, because the old ones are\u00a0taken."]]);
+  });
+  it("any area that is cut and pasted on its level brings back every label, number and place in the list", async () => {
+    const LABELS = ["", "Grik", "Snik", "Goblin 1", "Goblin 2", "Goblin 3", "Goblin 07", "Goblin 100", "Wolf 1", "Wolf 2"];
+    await fc.assert(fc.property(fc.uniqueArray(fc.record({ type: fc.constantFrom("goblin", "goblin", "wolf", "chest"), label: fc.constantFrom(...LABELS), x: fc.nat(19), y: fc.nat(9) }), { minLength: 1, maxLength: 14, selector: (r) => (r.label ? r.type + r.label : r.x + "," + r.y) }), fc.nat(5), fc.nat(5), fc.nat(16), fc.nat(3), (rows, x0, y0, tx, turns) => {
+      const m = makeMap({ width: 20, height: 20 }), L = m.levels[0];
+      for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) L.cells[y][x] = makeCell("stone");
+      for (const r of rows) { const o = makeObject(r.type, r.x, r.y); o.props.label = r.label; L.objects.push(o); }
+      const list = () => { const n = publicNumbers(e.level()); return e.level().objects.map((o) => [o.typeId, o.props.label, n.get(o)]); };
+      const e = editor(m), was = list(), start = e.text(); e.mark(x0, y0, x0 + 3, y0 + 3);
+      const text = cutIt(e); if (!text) return; // nothing in it
+      pasteAt(e, tx, 12, text); for (let i = 0; i < turns; i++) e.tool.turn();
+      expect(list()).toEqual(was); expect(e.said).toEqual([]);
+      while (e.steps()) e.undo(); expect(e.text()).toBe(start);
+    }), { seed: 20261225, numRuns: 80 });
   });
   it("a pasted copy can be moved on, and what it covered first comes back", () => {
     const e = editor(plan()), before = e.text(); e.mark(1, 1, 4, 3); e.tool.copy();

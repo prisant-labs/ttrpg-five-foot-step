@@ -385,7 +385,7 @@ export interface UIApi {
   focusMap(): void;
   /** "error" and "warn" show a banner; anything else flashes in the status bar. */
   /** holds: the message goes away as soon as this is false. */
-  toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void;
+  toast(message: string, kind?: "error" | "warn", holds?: () => boolean, again?: boolean): void;
   /** replaceAnyway: the DM already agreed to lose the open map's unsaved changes, so do not ask again. */
   openNewMap(firstRun?: boolean, replaceAnyway?: boolean): void;
   /** Fallback when the browser will not download: show text to copy. */
