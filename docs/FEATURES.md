@@ -181,6 +181,8 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
 | Door | D | Places the chosen door on the nearest edge. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
+| Object, with Dress a room **(unreleased)** | O | Fills the room under the pointer. | Nothing. | R gives another arrangement. Alt+click removes an object. |
+| Object, with Scatter **(unreleased)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
 | Prebuilt | P | Stamps the chosen room or scene. | Nothing. | R turns it a quarter turn. |
 
 In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms, and a two-finger pinch pans and zooms.
@@ -192,7 +194,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Room.** The same floor swatches, without Erase.
 - **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**.
 - **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are new in v0.6.0.
-- **Object.** The library, described in section 6. A Rotate button turns the object before you place it.
+- **Object.** The library, described in section 6. A Rotate button turns the object before you place it. A row at the top chooses what a click does: One by one, which is the start, Dress a room, or Scatter **(unreleased)**.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
 - **Erase.** Four choices for a drag: Everything, Floor only, Walls and doors, and Objects only.
 
@@ -296,6 +298,31 @@ A **Recent** row above them holds the last six objects used. Inside the larger g
 Search covers all three groups and matches a name or a kind. **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
+
+### Dress a room, and Scatter
+
+**(unreleased)** Both are in the Objects panel, in the row at the top. Both show a picture for each choice, on the floor of the current setting. Both have an **Amount**: Sparse, Normal or Crowded. Sparse gives fewer things than Normal in every room, also in a big hall.
+
+**Dress a room** fills the room that you click with things that suit a theme. There are twelve themes: Storeroom, Crypt, Barracks, Abandoned, Kitchen, Library, Tavern, Temple, Armory, Bedroom, Smithy and Laboratory.
+
+- The room under the pointer shows its outline before you click. A room ends at walls, windows and doors, open archways included.
+- It fills only empty floor. It never moves or removes anything.
+- Doors, stairs and the ways between them stay free. So does the floor in front of them.
+- The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
+- **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
+- **Another arrangement**, in the panel or with R, gives the room you clicked last a new arrangement. If you clicked that room more than once, with no other change in between, all that those clicks added is replaced. Things you added from another theme stay. It uses the theme and the amount that are chosen now. It works as long as the last change to the map is that click. Where the room allows it, a new arrangement moves at least a quarter of the things. If a small room has no other arrangement, the message does not offer R. The note that offers R at the bottom of the window goes away when R would do something else. This also holds after Undo and Redo.
+- Another arrangement is an undo step of its own. The first Undo brings back the arrangement you saw before, and the next one empties the room.
+- **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
+- If a click adds nothing, a message says why. For example, there may be no floor, the floor may be water, or every square may be taken.
+
+**Scatter** is a brush that sprinkles one kind of small thing: Bones, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
+
+- The things appear when you let go of the mouse button. **One stroke is one undo step.**
+- Going over the same squares again adds nothing once they have their share.
+- Alt+drag takes the chosen kind away again, and nothing else.
+- Cobwebs hang only beside walls.
+
+By keyboard, Tab and Enter reach every choice in the panel. The room or the squares need a pointer, as with every drawing tool.
 
 ### Doors, walls and windows
 
@@ -803,7 +830,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Keys | Effect |
 |---|---|
 | V, T, X, B, M, W, D, O, P | Pick Select, Measure, Erase, Brush, Room, Wall, Door, Object, Prebuilt. |
-| R | Rotate the selection, or the object or prebuilt about to be placed. |
+| R | Rotate the selection, or the object or prebuilt about to be placed. With Dress a room, give the last room another arrangement **(unreleased)**. |
 | Delete, Backspace | Delete the selection. |
 | Arrow keys | Nudge the selection one square, or pan when nothing is selected. |
 | Ctrl+Z | Undo. |
@@ -813,7 +840,7 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Ctrl+A | Select every object on the level, or mark the whole level when Select is on Area. |
 | Ctrl+S | Save. |
 | Ctrl+O | Open a file. |
-| `[` and `]` | Brush size down and up. |
+| `[` and `]` | Brush size down and up, also for Scatter. |
 | Space, held | Pan with a left drag. |
 | `+` and `-` | Zoom in and out. |
 | `0` | Fit the map to the window. |
@@ -875,7 +902,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
 | Your own prebuilts as a file to share | [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
 | Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |

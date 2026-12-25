@@ -33,6 +33,9 @@ const BODY: Record<Role, string> = {
   AreaTool: "const createAreaTool = () => 1;\n",
   MyPrebuilts: "const MyPrebuilts = {};\n",
   PrebuiltsDialog: "const openPrebuilts = () => 1;\n",
+  DressCore: "const dressRoom = () => 1;\n",
+  DressTool: "const createDressTool = () => 1;\n",
+  DressPanel: "const dressPanel = () => 1;\n",
   EditorTypes: "const editorTypes = 1;\n",
 };
 // The bootstrap has two halves. start() lives with IO, in src/editor/io.js. The last lines build window.Gridwalk and call it, and live in src/editor/main.js.
@@ -44,7 +47,8 @@ const EXPORTS: Record<Role, string[]> = {
   CoreIndex: ["coreIndex"], CoreTypes: ["coreTypes"], Nav: ["buildNav"], Catalog: ["catalogRows"], Settings: ["settingRows"], Terrains: ["terrainRows"],
   FpRender: ["drawFrame"], FpShared: ["TILE"], Sprites: ["SPRITES"], PrintMap: ["planPages"], PrintDialog: ["openPrintDialog"], TvMode: ["openTvMode"],
   EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], 
-  AreaCore: ["areaOf"], PersonalCore: ["personal"], AreaTool: ["createAreaTool"], MyPrebuilts: ["MyPrebuilts"], PrebuiltsDialog: ["openPrebuilts"], EditorTypes: ["editorTypes"],
+  AreaCore: ["areaOf"], PersonalCore: ["personal"], AreaTool: ["createAreaTool"], MyPrebuilts: ["MyPrebuilts"], PrebuiltsDialog: ["openPrebuilts"],
+  DressCore: ["dressRoom"], DressTool: ["createDressTool"], DressPanel: ["dressPanel"], EditorTypes: ["editorTypes"],
 };
 /** The four core modules that the stand-in re-export file of viaCore covers. */
 const VIA_CORE: Role[] = ["Model", "Library", "History", "Generators"];

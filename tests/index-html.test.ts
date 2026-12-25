@@ -29,7 +29,7 @@ describe("the order the editor's modules run in", () => {
     "fp-shared": readSource("src/editor/fp-shared"), "fp-render": readSource("src/editor/fp-render"), sprites: readSource("src/editor/sprites"),
     "print-map": readSource("src/editor/print-map"), "print-dialog": readSource("src/editor/print-dialog"), "tv-mode": readSource("src/editor/tv-mode"),
     "earlier-maps": readSource("src/editor/earlier-maps"), "home-dialog": readSource("src/editor/home-dialog"),
-    "area-tool": readSource("src/editor/area-tool"), "my-prebuilts": readSource("src/editor/my-prebuilts"), "prebuilts-dialog": readSource("src/editor/prebuilts-dialog"),
+    "area-tool": readSource("src/editor/area-tool"), "dress-tool": readSource("src/editor/dress-tool"), "dress-panel": readSource("src/editor/dress-panel"), "my-prebuilts": readSource("src/editor/my-prebuilts"), "prebuilts-dialog": readSource("src/editor/prebuilts-dialog"),
   };
   const importsOf = (name: string, src: Record<string, string>): string[] => {
     const out: string[] = [];
@@ -44,9 +44,9 @@ describe("the order the editor's modules run in", () => {
     visit(first);
     return order;
   };
-  const right = ["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "area-tool", "my-prebuilts", "editor", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "ui", "io", "main"];
-  // earlier-maps, home-dialog, prebuilts-dialog, print-map, print-dialog and tv-mode import no module of a cycle, so they only have to run before UI, the first to use them.
-  // area-tool and my-prebuilts do not either, and Editor is the first to use them: it makes its area tool while its body runs.
+  const right = ["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "area-tool", "dress-tool", "my-prebuilts", "editor", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "dress-panel", "ui", "io", "main"];
+  // earlier-maps, home-dialog, prebuilts-dialog, dress-panel, print-map, print-dialog and tv-mode import no module of a cycle, so they only have to run before UI, the first to use them.
+  // area-tool, dress-tool and my-prebuilts do not either, and Editor is the first to use them: it makes its area tool and its dress tool while its body runs.
   it("is Render2D, Raycaster, Editor, UI, IO, then main.ts", () => {
     expect(runOrder("main")).toEqual(right);
   });
@@ -66,19 +66,19 @@ describe("the order the editor's modules run in", () => {
       return lines.filter((l) => !l.endsWith(`from "${a}";`)).join("\n");
     };
     it("main.ts entered ./editor before ./io (UI and IO run before the Raycaster and Editor)", () => {
-      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./editor") })).toEqual(["render2d", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "area-tool", "my-prebuilts", "prebuilts-dialog", "ui", "io", "fp-shared", "fp-render", "sprites", "raycaster", "editor", "main"]);
+      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./editor") })).toEqual(["render2d", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "area-tool", "my-prebuilts", "prebuilts-dialog", "dress-panel", "ui", "io", "fp-shared", "fp-render", "sprites", "raycaster", "dress-tool", "editor", "main"]);
     });
     it("main.ts entered ./ui before ./io", () => {
-      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./ui") })).toEqual(["render2d", "earlier-maps", "io", "fp-shared", "fp-render", "sprites", "raycaster", "area-tool", "my-prebuilts", "editor", "print-map", "print-dialog", "tv-mode", "home-dialog", "prebuilts-dialog", "ui", "main"]);
+      expect(runOrder("main", { ...text, main: swap(text.main, "./io", "./ui") })).toEqual(["render2d", "earlier-maps", "io", "fp-shared", "fp-render", "sprites", "raycaster", "area-tool", "dress-tool", "my-prebuilts", "editor", "print-map", "print-dialog", "tv-mode", "home-dialog", "prebuilts-dialog", "dress-panel", "ui", "main"]);
     });
     it("io.js entered ./editor before ./ui", () => {
-      expect(runOrder("main", { ...text, io: swap(text.io, "./ui", "./editor") })).toEqual(["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "area-tool", "my-prebuilts", "prebuilts-dialog", "ui", "editor", "io", "main"]);
+      expect(runOrder("main", { ...text, io: swap(text.io, "./ui", "./editor") })).toEqual(["render2d", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "area-tool", "my-prebuilts", "prebuilts-dialog", "dress-panel", "ui", "dress-tool", "editor", "io", "main"]);
     });
     it("ui.js entered ./raycaster before ./editor", () => {
-      expect(runOrder("main", { ...text, ui: swap(text.ui, "./editor", "./raycaster") })).toEqual(["render2d", "area-tool", "my-prebuilts", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "ui", "io", "main"]);
+      expect(runOrder("main", { ...text, ui: swap(text.ui, "./editor", "./raycaster") })).toEqual(["render2d", "area-tool", "dress-tool", "my-prebuilts", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "dress-panel", "ui", "io", "main"]);
     });
     it("editor.js stopped entering ./raycaster", () => {
-      expect(runOrder("main", { ...text, editor: drop(text.editor, "./raycaster") })).toEqual(["render2d", "area-tool", "my-prebuilts", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "ui", "io", "main"]);
+      expect(runOrder("main", { ...text, editor: drop(text.editor, "./raycaster") })).toEqual(["render2d", "area-tool", "dress-tool", "my-prebuilts", "editor", "fp-shared", "fp-render", "sprites", "raycaster", "print-map", "print-dialog", "tv-mode", "earlier-maps", "home-dialog", "prebuilts-dialog", "dress-panel", "ui", "io", "main"]);
     });
   });
 });
@@ -101,7 +101,7 @@ describe("the editor modules' imports", () => {
     return out;
   };
   it("are these files, and no hub or plugin is left", () => {
-    expect(editorFiles).toEqual(["area-tool", "earlier-maps", "editor", "fp-render", "fp-shared", "home-dialog", "io", "main", "my-prebuilts", "prebuilts-dialog", "print-dialog", "print-map", "raycaster", "render2d", "sprites", "tv-mode", "ui"]);
+    expect(editorFiles).toEqual(["area-tool", "dress-panel", "dress-tool", "earlier-maps", "editor", "fp-render", "fp-shared", "home-dialog", "io", "main", "my-prebuilts", "prebuilts-dialog", "print-dialog", "print-map", "raycaster", "render2d", "sprites", "tv-mode", "ui"]);
     expect(fs.existsSync("scripts/vite-sections.mjs")).toBe(false);
   });
   it("import only names the core modules export (each ends with one export line)", () => {

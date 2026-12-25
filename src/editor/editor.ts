@@ -6,8 +6,9 @@ import { Render2D } from "./render2d";
 import { Raycaster } from "./raycaster";
 import { UI } from "./ui";
 import { createAreaTool, nameList, roomFor } from "./area-tool";
+import { createDressTool } from "./dress-tool";
 import { MyPrebuilts } from "./my-prebuilts";
-import type { BusApi, BusEvent, CellPos, CellRect, ClipboardPayload, Drag, EditorApi, EditorState, HitTarget, Hover, MeasureLine, Overlay, Point, Scene, Selection, Tool, ToolId, WalkStart, GhostObject, PrefabGhost, Dirty, LevelCache } from "./types";
+import type { BusApi, BusEvent, CellPos, CellRect, ClipboardPayload, Drag, EditorApi, EditorState, HitTarget, Hover, MeasureLine, ObjectMode, Overlay, Point, Scene, Selection, Tool, ToolId, WalkStart, GhostObject, PrefabGhost, Dirty, LevelCache } from "./types";
 import type { Cell, DoorState, Edge, EdgeSide, EdgeType, EraseTargets, GenOptions, GridMap, Level, MapObject, NearestEdge, Op } from "../core/types";
 
 // What putEdge takes: an edge's type, and its state and variant when it has them. A catalog door's `edge` and a prebuilt's edge both fit.
@@ -80,6 +81,7 @@ const Editor: EditorSelf = (() => {
     map: null!, levelIndex: 0, levelId: null!, mode: "2d",
     tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
+    objectMode: "one", dressThemeId: "storeroom", scatterKindId: "bones", dressDensity: "normal", scatterSize: 3, dressSeed: "", // the Object tool's Dress a room and Scatter
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
     justPlaced: null,  // {id,levelId,t}: the object the Object tool just placed, which shows the rotate badge. Editor state only: never saved, never in History.
     badgeHover: false, // the pointer is over the rotate badge
@@ -196,7 +198,7 @@ const Editor: EditorSelf = (() => {
   /** Where the badge sits, in CSS pixels, or null when there is none to show. A creature always stands upright, so a turn would draw nothing: it gets no badge. */
   function badge() {
     const j = state.justPlaced;
-    if (!j || state.tool !== "object" || state.mode !== "2d" || j.levelId !== state.levelId || Date.now() - j.t > BADGE_MS) return null;
+    if (!j || state.tool !== "object" || state.objectMode !== "one" || state.mode !== "2d" || j.levelId !== state.levelId || Date.now() - j.t > BADGE_MS) return null;
     const o = findObject(level(), j.id), e = o && CATALOG_BY_ID[o.typeId];
     if (!o || (e && e.creature)) return null;
     const [ew, eh] = effSize(o), v = state.view, r = BADGE_R + 2;
@@ -257,6 +259,7 @@ const Editor: EditorSelf = (() => {
     else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType as EdgeType, null, state.windowVariant)); }
     else if (d && d.type === "area") { const s = area.current(); if (s && (d.at.x !== s.x0 || d.at.y !== s.y0)) ov.prefab = pieceGhost(d.piece, d.at); }
     else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
+    else if (d && d.type === "scatter") dress.show(ov, h, d, d.erase);
     else if (h && !d) {
       const alt = state.altDown;
       if (state.tool === "brush" && h.inside) {
@@ -269,7 +272,8 @@ const Editor: EditorSelf = (() => {
           const def: EdgeSpec = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge! : { type: state.wallType as EdgeType, variant: state.windowVariant };
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
-      } else if (state.tool === "object" && h.inside) {
+      } else if (state.tool === "object" && state.objectMode !== "one" && !(alt && state.objectMode === "dress")) dress.show(ov, h, null, alt);
+      else if (state.tool === "object" && h.inside) {
         if (alt) { const o = objectAt(L, h.cx, h.cy); if (o) ov.eraseObject = o.id; } else if (!state.badgeHover) ov.ghost = ghostPlacement();
       } else if (state.tool === "prefab" && h.inside) ov.prefab = prefabGhost();
       else if (state.tool === "erase") ov.eraseTargets = eraseTargetAt(L, { wx: h.wx, wy: h.wy });  else if (state.tool === "select" && state.hoverTarget && state.hoverTarget.kind !== "cell" && state.hoverTarget.kind !== "handle") ov.hoverTarget = state.hoverTarget;
@@ -632,6 +636,9 @@ const Editor: EditorSelf = (() => {
     toast: (message, kind) => UI.toast(message, kind),
     confirmBox: (title, message, yes, onYes, loses) => UI.confirmBox(title, message, yes, onYes, loses),
   });
+  const dress = createDressTool({ state, level, changed, toast: (message, kind, holds) => UI.toast(message, kind, holds) });
+  /** What a click of the Object tool does. */
+  function setObjectMode(mode: ObjectMode) { cancelDrag(); clearJustPlaced(); setOption("objectMode", mode); }
   function validateSelection() {
     const s = state.selection, L = level();
     if (!s) return;
@@ -655,12 +662,13 @@ const Editor: EditorSelf = (() => {
     const e = CATALOG_BY_ID[typeId];
     if (!e) return;
     state.recent = [typeId, ...state.recent.filter((t) => t !== typeId)].slice(0, 6);
-    if (e.placement === "edge") { state.doorTypeId = typeId; setTool("door"); } else { state.objectTypeId = typeId; state.placeRotation = 0; setTool("object"); }
+    if (e.placement === "edge") { state.doorTypeId = typeId; setTool("door"); } else { state.objectTypeId = typeId; state.placeRotation = 0; state.objectMode = "one"; setTool("object"); }
   }
   function rotate() {
     if (area.current()) { area.turn(); return; }
     const ids = selIds();
     if (ids.length) { inTx("Rotate", () => ids.forEach((id) => quarterTurn(id, 1))); changed(); }
+    else if (state.tool === "object" && state.objectMode !== "one") { if (state.objectMode === "dress") dress.again(); }
     else if (state.tool === "object") { state.placeRotation = (state.placeRotation + 90) % 360; invalidate(); Bus.emit("tool"); }
     else if (state.tool === "prefab") { state.prefabRot = (state.prefabRot + 1) % 4; invalidate(); Bus.emit("tool"); }
   }
@@ -718,7 +726,7 @@ const Editor: EditorSelf = (() => {
   function undo() { stepHistory("undo"); }
   function redo() { stepHistory("redo"); }
   function stepHistory(dir: "undo" | "redo") {
-    const preview = ["rect", "wall", "erase", "mark", "area"].includes(state.drag?.type ?? ""); // these show what letting go would do, and change nothing until then
+    const preview = ["rect", "wall", "erase", "mark", "area", "scatter"].includes(state.drag?.type ?? ""); // these show what letting go would do, and change nothing until then
     const drag = cancelDrag(); clearJustPlaced();
     if (drag && (drag.back || preview)) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
     historyStep = dir;
@@ -980,7 +988,9 @@ const Editor: EditorSelf = (() => {
         }
         break;
       case "object":
-        if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (h.inside) {
+        if (state.objectMode === "scatter") state.drag = dress.start(h, erase);
+        else if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (state.objectMode === "dress") dress.fill(h);
+        else if (h.inside) {
           const g = ghostPlacement(), last = putDown && findObject(L, putDown.id), now = performance.now(), creature = !!g && !!CATALOG_BY_ID[g.typeId]?.creature;
           if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && now - putDown!.t < TWICE_MS && ((last.x === g.x && last.y === g.y) || Math.hypot(h.px - putDown!.px, h.py - putDown!.py) <= TWICE_PX)) {
             if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
@@ -1060,6 +1070,7 @@ const Editor: EditorSelf = (() => {
       else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
       else if (d.type === "mark" || d.type === "area") area.pull(d, h);
+      else if (d.type === "scatter") dress.pull(d, h);
       else if (d.type === "marquee") { d.x1 = h.wx; d.y1 = h.wy; if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.25) d.moved = true; }
       else if (d.type === "move") {
         let dx = h.cx - d.startCx, dy = h.cy - d.startCy; // clamp the whole group, so it keeps its shape at the border
@@ -1114,7 +1125,7 @@ const Editor: EditorSelf = (() => {
         History.commit();
         changed();
       }
-    } else if (d.type === "mark" || d.type === "area") area.drop(d);
+    } else if (d.type === "mark" || d.type === "area") area.drop(d); else if (d.type === "scatter") dress.drop(d);
     else if (d.type === "marquee") {
       if (!d.moved) select(d.cell && d.cell.kind === "cell" ? d.cell : null);
       else {
@@ -1153,7 +1164,7 @@ const Editor: EditorSelf = (() => {
   }
 
   return {
-    state, area, setSelectArea, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, area, setSelectArea, dress, setObjectMode, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     badge, rotateObject, turnObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,

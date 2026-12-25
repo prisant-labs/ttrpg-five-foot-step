@@ -146,6 +146,8 @@ function createHistory(): HistoryApi {
         undoStack = undo; redoStack = redo; fresh = wasFresh;
       }
     },
+    /** The first op of the step that Undo would take back, or null. It tells one step from another, for whoever keeps something beside a step. */
+    newest: () => (undoStack.length ? undoStack[undoStack.length - 1].ops[0] : null),
     canUndo: () => undoStack.length > 0 || !!(tx && tx.ops.length),
     canRedo: () => redoStack.length > 0,
     sizes: () => ({ undo: undoStack.length, redo: redoStack.length }),

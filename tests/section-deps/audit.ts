@@ -18,7 +18,8 @@ import { parseAst } from "rolldown/parseAst";
 export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO"
   | "CoreIndex" | "CoreTypes" | "Nav" | "Catalog" | "Settings" | "Terrains"
   | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
-  | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog";
+  | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
+  | "DressCore" | "DressTool" | "DressPanel";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
@@ -53,6 +54,9 @@ export const ROLES: RoleInfo[] = [
   { role: "AreaTool", module: "src/editor/area-tool", label: "editor/area-tool", core: false },
   { role: "MyPrebuilts", module: "src/editor/my-prebuilts", label: "editor/my-prebuilts", core: false },
   { role: "PrebuiltsDialog", module: "src/editor/prebuilts-dialog", label: "editor/prebuilts-dialog", core: false },
+  { role: "DressCore", module: "src/core/dress", label: "core/dress", core: true },
+  { role: "DressTool", module: "src/editor/dress-tool", label: "editor/dress-tool", core: false },
+  { role: "DressPanel", module: "src/editor/dress-panel", label: "editor/dress-panel", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
 const EXTS = [".js", ".ts"];

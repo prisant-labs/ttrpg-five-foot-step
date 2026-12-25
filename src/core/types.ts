@@ -51,7 +51,7 @@ export type Op =
   | { t: "levels"; a: Level[]; b: Level[] };
 /** The object createHistory() returns; `History` (the editor's one instance) has this type too. */
 export interface HistoryApi { onApply: ((op: Op) => void) | null; onScreen: (() => string | null) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): boolean; cancel(map: GridMap): void;
-  undo(map: GridMap): string | null; redo(map: GridMap): string | null; shown(levelId: string): void; leadsTo(map: GridMap, current: string): string | null; tentative<T>(map: GridMap, change: () => void, read: () => T): T | null; clear(): void; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
+  undo(map: GridMap): string | null; redo(map: GridMap): string | null; shown(levelId: string): void; leadsTo(map: GridMap, current: string): string | null; tentative<T>(map: GridMap, change: () => void, read: () => T): T | null; clear(): void; newest(): Op | null; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
 
 /* ---- generators (src/core/generators.js) ---- */
 export type Density = "sparse" | "normal" | "busy";

@@ -19,6 +19,7 @@ import type * as ModelModule from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import type { Piece } from "../core/area";
 import type { PersonalPrebuilt } from "../core/personal";
+import type { DressDensity } from "../core/dress";
 
 /* ====================================================================== Bus (src/editor/editor.js) */
 
@@ -70,7 +71,9 @@ export type Drag =
   /** Marking an area. wx, wy: the press, in cells. Only the selection changes. */
   | { type: "mark"; wx: number; wy: number }
   /** Moving the marked area. The map changes when the button goes up; until then `piece` is drawn at `at`. */
-  | { type: "area"; startCx: number; startCy: number; at: CellPos; piece: Piece };
+  | { type: "area"; startCx: number; startCy: number; at: CellPos; piece: Piece }
+  /** A stroke of the scatter brush: its squares so far, and the pointer's last one. The map changes when the button goes up. */
+  | { type: "scatter"; cells: Map<number, CellPos>; x: number; y: number; erase: boolean };
 /** The Measure tool's line. Editor state only: never saved, never in History, never exported. */
 export interface MeasureLine { levelId: string; x0: number; y0: number; x1: number; y1: number; radius: boolean }
 /** What Copy puts on the clipboard (and what Paste accepts from another tab, so a pasted payload is checked before use). */
@@ -101,6 +104,22 @@ export interface AreaTool {
   noteOp(op: Op): void;
   afterHistory(dir: "undo" | "redo"): void;
 }
+/** What the Object tool does: place one object at a click, dress a whole room, or scatter small things along a drag. */
+export type ObjectMode = "one" | "dress" | "scatter";
+/** Dress a room and Scatter (dress-tool.ts). Everything that changes the map is one undo step. */
+export interface DressTool {
+  /** Whether the newest step on the map is a dressing of this level, which `again` can replace. */
+  last(): boolean;
+  /** Dress the room under the pointer. */
+  fill(h: Hover): void;
+  /** Another arrangement in place of the last one. */
+  again(): void;
+  start(h: Hover, erase: boolean): Extract<Drag, { type: "scatter" }>;
+  pull(d: Extract<Drag, { type: "scatter" }>, h: Hover): void;
+  drop(d: Extract<Drag, { type: "scatter" }>): void;
+  /** Add what a press would do to the overlay: the room's outline, or the brush and its stroke. */
+  show(ov: Overlay, h: Hover | null, d: Extract<Drag, { type: "scatter" }> | null, alt: boolean): void;
+}
 /** The Wall tool's choice: an edge type it draws, or erase. */
 export type WallType = "wall" | "window" | "secret" | "erase";
 /** Where a walk starts: a position in cells and a facing in radians. */
@@ -118,6 +137,13 @@ export interface EditorState {
   windowVariant: string | null;
   doorTypeId: string; objectTypeId: string; placeRotation: number; prefabId: string; prefabRot: number;
   eraseMode: EraseMode;
+  objectMode: ObjectMode; dressThemeId: string; scatterKindId: string;
+  /** How full, for a dressed room and for the scatter brush. */
+  dressDensity: DressDensity;
+  /** The scatter brush, in squares a side. */
+  scatterSize: number;
+  /** The seed for the next dressing or stroke, when a test wants a certain one. Empty: a new one each time. */
+  dressSeed: string;
   /** The Select tool marks an area of squares, not objects. */
   selectArea: boolean;
   /** The object the Object tool just placed, which shows the rotate badge. Never saved, never in History. */
@@ -141,6 +167,8 @@ export interface EditorApi {
   area: AreaTool;
   /** Switch the Select tool between objects and an area. What was selected is let go. */
   setSelectArea(on: boolean): void;
+  dress: DressTool;
+  setObjectMode(mode: ObjectMode): void;
   /** The current level. */
   level(): Level;
   /** The ids of the selected objects, or none. */
@@ -235,6 +263,8 @@ export interface Overlay {
   edges?: Pick<Edge, "x" | "y" | "side">[]; erase?: boolean; edgeGhosts?: Edge[];
   eraseTargets?: EraseTargets & { rect?: CellRect };
   brush?: { x: number; y: number; n: number; erase: boolean };
+  /** Squares with a light tint: the room a click would dress, or the scatter brush's stroke. */
+  squares?: { cells: Iterable<CellPos>; erase: boolean };
   eraseObject?: string; ghost?: GhostObject | null; prefab?: PrefabGhost | null; hoverTarget?: HitTarget;
   /** Read by drawOverlay; nothing sets it at c09ba2d. */
   linkLine?: Point;
@@ -354,7 +384,8 @@ export interface UIApi {
   /** Hand the keyboard to the map (does nothing while a dialog is open or while walking). */
   focusMap(): void;
   /** "error" and "warn" show a banner; anything else flashes in the status bar. */
-  toast(message: string, kind?: "error" | "warn"): void;
+  /** holds: the message goes away as soon as this is false. */
+  toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void;
   /** replaceAnyway: the DM already agreed to lose the open map's unsaved changes, so do not ask again. */
   openNewMap(firstRun?: boolean, replaceAnyway?: boolean): void;
   /** Fallback when the browser will not download: show text to copy. */
