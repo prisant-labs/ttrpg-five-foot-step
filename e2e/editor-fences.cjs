@@ -56,6 +56,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const panel = () => G(() => { const q = (id) => { const e = document.getElementById(id); return e && e.value; }; return { title: document.querySelector('#selSection strong').textContent, type: q('prop-edge-type'), fence: q('prop-edge-fence'), window: q('prop-edge-window'), edge: Gridwalk.Model.getEdge(Gridwalk.Editor.level(), 3, 2, 'n') }; });
     let p = await panel(); check('a click on a fence shows Wooden fence, not Window', p.title === 'Wooden fence' && p.type === 'fence' && p.fence === 'fence' && p.window === null, p);
     await page.selectOption('#prop-edge-fence', 'hedge'); await wait(); p = await panel(); check('it changes into a hedge', p.title === 'Hedge' && p.edge.variant === 'hedge', p);
+    await page.focus('#prop-edge-fence'); await page.selectOption('#prop-edge-fence', 'railing'); await wait(150); p = await panel(); check('after another change the name follows, and the list keeps the keyboard', p.title === 'Iron railing' && (await G(() => document.activeElement.id)) === 'prop-edge-fence', p);
     await page.selectOption('#prop-edge-type', 'window'); await wait(); p = await panel(); check('it changes into a window', p.title === 'Window' && p.window === '' && p.fence === null && p.edge.type === 'window' && p.edge.variant === null, p);
     await page.selectOption('#prop-edge-type', 'fence'); await wait(); p = await panel(); check('and back into a fence, of the kind chosen last', p.title === 'Iron railing' && p.edge.variant === 'railing', p);
     await page.selectOption('#prop-edge-fence', 'fence'); await wait();
@@ -77,6 +78,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('the mat sheet names each kind and draws it as a broken line', JSON.stringify([sheet['Wooden fence'], sheet['Iron railing'], sheet.Hedge]) === JSON.stringify([['F', true], ['R', true], ['H', true]]) && !sheet.Window, sheet);
 
     // 5. Walk, with the keyboard: the fence stops you, the statue behind it still shows, and looking down shows more of the fence
+    await page.mouse.click(...(await at(4.5, 7.5))); await wait(); // from a list of the panel, Tab would go to the next field
     await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive(), null, { timeout: 15000 });
     await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
     await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });

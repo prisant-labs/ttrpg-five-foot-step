@@ -334,7 +334,7 @@ const UI: UISelf = (() => {
   ];
   const WINDOW_LABELS: Record<string, string> = { "": "Plain window", slit: "Arrow slit", stained: "Stained glass" }; // the window types; the key is the edge's variant ("" is null)
   const WINDOW_NOTES: Record<string, string> = { "": "A pane of glass in the wall.", slit: "A narrow slit in a thick wall, for arrows.", stained: "Coloured panes held by lead." };
-  const FENCE_NOTES: Record<string, string> = { fence: "Posts and rails, about chest high.", railing: "Thin iron bars with a rail on top, for a balcony, a bridge or a grave.", hedge: "A low row of bushes, for a garden or a field." };
+  const FENCE_NOTES: Record<string, string> = { fence: "Posts and rails, about waist high.", railing: "Thin iron bars with a rail on top, for a balcony, a bridge or a grave.", hedge: "A low row of bushes, for a garden or a field." };
   const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", fence: "Fence", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
   // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
   const WALL_HINTS: Record<WallType, string> = {
@@ -1186,7 +1186,7 @@ const UI: UISelf = (() => {
       const o = findObject(L, s.ids[0]);
       return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
     }
-    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? isFence(e) ? e.variant : e.type : ""); }
+    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? isFence(e) ? "fence" : e.type : ""); }
     if (s.kind === "area") return "area:" + [s.x0, s.y0, s.x1, s.y1, st.drag?.type === "mark", History.sizes().undo, History.sizes().redo].join();
     return "cell:" + s.x + "," + s.y + ":" + (getCell(L, s.x, s.y) ? 1 : 0);
   }
@@ -1246,9 +1246,11 @@ const UI: UISelf = (() => {
         h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
     } else if (s && s.kind === "edge") {
       const get = (): Partial<Edge> => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn: (e: Edge) => void) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door", fence = isFence(get() as Edge);
+      const title = h("strong", { text: titleCase(get().type || "edge") });
+      if (fence) { const name = () => { title.textContent = FENCES[get().variant!] || "Fence"; }; name(); binders.push(name); } // the list keeps the keyboard when the kind changes, so only the name is written anew
       body = h("section", {},
         h("h2", {}, "Edge"),
-        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: fence ? FENCES[get().variant!] : titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
+        h("div", { class: "prop-head" }, h("div", {}, title, h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
         fSelect("prop-edge-type", "Type", ["wall", "door", "window", "fence", "secret"].map((t) => [t, titleCase(t)]), () => (isFence(get() as Edge) ? "fence" : get().type), (v) => up((x) => { x.type = v === "fence" ? "window" : v as EdgeType; x.variant = v === "fence" ? S().fenceVariant : null; })), // a fence is saved as a kind of window
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
         isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v as DoorState; })) : null, // an archway has no door: it is always open
