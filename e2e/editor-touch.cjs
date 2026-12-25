@@ -305,8 +305,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await tapAt(await at(7.5, 6.5));
     let filled = await things();
     check('a tap on a room fills it, as one undo step', filled.placed > 3 && filled.undo === 1, filled);
-    await tapAt(await at(7.5, 6.5));
-    check('a second quick tap adds nothing', JSON.stringify(await things()) === JSON.stringify(filled), await things());
+    await tap('#btnUndo');
+    { const p = await at(7.5, 6.5); await page.touchscreen.tap(p.x, p.y); await page.touchscreen.tap(p.x, p.y); await frames(); }
+    filled = await things();
+    check('two quick taps fill it once', filled.placed > 3 && filled.undo === 1, filled);
     if (cdp) {
       const look = () => G(() => document.getElementById('cv').toDataURL());
       const start = async () => { await fresh(); await furnish(); };
