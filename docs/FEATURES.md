@@ -262,7 +262,7 @@ An archway has no state, because it is always open.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
 - A copy can be up to 100 by 100 squares.
 
-By keyboard: press V, go to the switch with Tab, and choose Area with Enter. Ctrl+A then marks the whole level, and the keys above work on it. A smaller area needs a pointer, because the Select tool has no cursor of its own.
+By keyboard: press V, go back from the map to the switch with Shift+Tab, and choose Area with Enter. Ctrl+A then marks the whole level, and the keys above work on it. A smaller area needs a pointer, because the Select tool has no cursor of its own.
 
 ### Undo and redo
 

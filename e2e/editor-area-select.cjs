@@ -82,9 +82,11 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await p.drag([2.5, 2.5], [6.5, 5.5], { hold: true }); await p.press('Escape'); await page.mouse.up(); await p.wait();
     check('Esc during the drag marks nothing', (await p.area()) === null);
 
-    // By keyboard: V, then Tab to the switch and Space or Enter; Ctrl+A marks the level.
-    await p.areaMode(false); await page.locator('#mbSelect button').nth(0).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await p.wait();
-    check('Enter on Area turns it on and keeps the keyboard there', (await G(() => Gridwalk.Editor.state.selectArea)) && (E2E.name === 'webkit' || (await G(() => document.activeElement.innerText)) === 'Area'), await G(() => document.activeElement.outerHTML.slice(0, 90)));
+    // By keyboard: V, then Shift+Tab from the map back to the switch, and Enter; Ctrl+A marks the level. Tab on the map would start Walk.
+    await p.areaMode(false); await page.locator('#cv').focus(); const focused = () => G(() => document.activeElement.innerText);
+    for (let i = 0; i < 15 && (await focused()) !== 'Area'; i++) await page.keyboard.press('Shift+Tab');
+    check('Shift+Tab from the map reaches the switch', (await focused()) === 'Area', await focused()); await page.keyboard.press('Enter'); await p.wait();
+    check('Enter on Area turns it on and keeps the keyboard there', (await G(() => Gridwalk.Editor.state.selectArea)) && (await focused()) === 'Area', await G(() => document.activeElement.outerHTML.slice(0, 90)));
     await p.press('Control+a'); check('Ctrl+A marks the whole level', same(await p.area(), [0, 0, 23, 17]));
     await p.press('Escape');
 
@@ -112,7 +114,7 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await p.press('Control+d'); check('Ctrl+D lays a copy beside it', same(await p.area(), [7, 2, 11, 5]) && (await p.types()).length === 5, [await p.area(), await p.types()]);
     await p.press('Control+z');
     await page.keyboard.down('Shift'); await p.drag([3.5, 3.5], [4.5, 4.5]); await page.keyboard.up('Shift');
-    check('Shift+drag inside an area marks a new one', same(await p.area(), [3, 3, 4, 4]) || same(await p.area(), [7, 2, 11, 5]) === false && (await p.area()).length === 4, await p.area());
+    check('Shift+drag inside an area marks a new one', same(await p.area(), [3, 3, 4, 4]), await p.area());
     await p.move(20.5, 12.5); await page.mouse.down(); await page.mouse.up(); await p.wait(); check('a click outside clears it', (await p.area()) === null);
 
     // ---- 3. Copy, cut and paste: another level, another tab, and text from a stranger.
@@ -195,7 +197,7 @@ const runts = (page, sel) => page.evaluate((sel) => {
     // ---- 6. The other views, with an area marked.
     await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]);
     const plain = await p.text(), mode = () => G(() => Gridwalk.Editor.state.mode);
-    await page.click('#btnFile'); await page.click('#btnTvMode'); await page.waitForSelector('#tvMode, #modalRoot .modal'); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await p.wait();
+    await page.click('#btnFile'); await page.click('#btnTvMode'); await page.click('#tv-done'); await page.waitForSelector('#tv-map'); await p.wait(200); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await p.wait();
     check('TV mode: the map keys do nothing to the area', (await p.text()) === plain);
     for (let i = 0; i < 4 && ((await page.locator('#tvMode').isVisible().catch(() => false)) || !(await G(() => document.getElementById('modalRoot').hidden))); i++) await p.press('Escape');
     check('and the area is still marked after it', same(await p.area(), [2, 2, 6, 5]), await p.area());
