@@ -11,6 +11,7 @@ import { PROPS, kit } from "./models.js";
 import { cellOf, effSize } from "./worldstate.js";
 import { BAKE_GAIN, BAKE_GAINS, EMBERS, FLOATING, SMOKE, bakeLight, buildAO, buildParticles } from "./effects.js";
 import { levelOwn, releaseLevels } from "./release.js";
+import { wallCuts, wallEnd } from "./walls.js";
 import { HIDES, THIN, buildPins, buildStarts } from "./pins.js";
 import { LEAN_TALL, WALL_CELLS, batchProps, buildStand, creatureInfo, creatureProp, setCreatures } from "./standees.js";
 
@@ -29,10 +30,14 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
   for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny) && !edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); }
+  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it
   const segs: Loose = [], glass: Loose = [], doors = new Map();
-  // a piece of wall along an edge: from a to b along it, from y0 to y1 up
-  const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => (list || segs).push(e.side === "n" ? [e.x + (a + b) / 2, (y0 + y1) / 2, e.y, b - a, y1 - y0, T] : [e.x, (y0 + y1) / 2, e.y + (a + b) / 2, T, y1 - y0, b - a]);
-  const wallMat = levelOwn(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 }));
+  // a piece of wall along an edge: from a to b along it, from y0 to y1 up. An end at a grid corner (past 0 or 1) goes only as far as the joint there lets it (wallEnd), and the last four numbers keep the wall picture in its place on what is left (wallCuts)
+  const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => {
+    const n = e.side === "n", s = a < 0 ? wallEnd(standing, e, true) : null, t = b > 1 ? wallEnd(standing, e, false) : null, p = s ? -s.past : a, q = t ? 1 + t.past : b, face = (s ? s.face : 0) + 3 * (t ? t.face : 0), c0 = (p - a) / (b - a), c1 = 1 - (b - q) / (b - a);
+    (list || segs).push(n ? [e.x + (p + q) / 2, (y0 + y1) / 2, e.y, q - p, y1 - y0, T, c0, c1, 0, face] : [e.x, (y0 + y1) / 2, e.y + (p + q) / 2, T, y1 - y0, q - p, c0, c1, 1, face]);
+  };
+  const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
   for (const e of edges.values()) {
     const blockIdx = () => { if (e.side === "n") nav.bn[e.y * w + e.x] = 1; else nav.bw[e.y * (w + 1) + e.x] = 1; };
     if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }
@@ -52,8 +57,9 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
       doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx();
     }
   }
-  const inst = (list?: Loose, m?: Loose, cast?: Loose) => { if (!list.length) return; const im = new THREE.InstancedMesh(GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s?: Loose, i?: Loose) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
-  inst(segs, wallMat, true); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
+  const inst = (list?: Loose, m?: Loose, cast?: Loose, geo?: Loose) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo || GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s?: Loose, i?: Loose) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
+  const wallGeo = levelOwn(GEO.box.clone()); wallGeo.setAttribute("wallCut", new THREE.InstancedBufferAttribute(Float32Array.from(segs.flatMap((s?: Loose) => s.slice(6))), 4));
+  inst(segs, wallMat, true, wallGeo); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
   // props
   const lights = [], emit = [], props = [], crList = [];
   for (const o of L.objects) {
