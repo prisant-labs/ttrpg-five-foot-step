@@ -119,8 +119,8 @@ const DRESS_THEMES: DressTheme[] = [
     { at: "wall", ids: ["torch"], every: 30, min: 1, max: 4, place: "spread" },
   ] },
   { id: "bedroom", name: "Bedroom", rules: [
-    { at: "wall", ids: ["bed"], every: 30, min: 1, max: 3, place: "far" },
-    { at: "wall", ids: ["candles"], every: 40, min: 1, max: 1, place: "flank" },
+    { at: "wall", ids: ["bed"], every: 30, min: 1, max: 1, place: "far", one: true },
+    { at: "wall", ids: ["candles"], every: 40, min: 1, max: 2, place: "flank" },
     { at: "middle", ids: ["round_rug"], every: 30, min: 1, max: 1, one: true },
     { at: "wall", ids: ["wardrobe"], every: 40, min: 1, max: 1 },
     { at: "wall", ids: ["desk"], every: 40, min: 1, max: 1, one: true },
@@ -574,8 +574,8 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
       continue;
     }
     if (rule.at === "table") { atTables(rule); continue; }
-    // Crowded lifts the caps, but a room still wants only one altar.
-    const max = Math.ceil((rule.max ?? Infinity) * (rule.one ? 1 : Math.max(1, factor)));
+    // The caps follow the amount too, or a big hall would hold as much at Sparse as at Normal. A room still wants only one altar.
+    const max = Math.max(rule.min || 0, Math.ceil((rule.max ?? Infinity) * (rule.one ? 1 : factor)));
     const share = Math.min(max, Math.max(rule.min || 0, Math.round(room.cells.length / rule.every! * factor)));
     const have = held.filter((o) => rule.ids.includes(o.typeId) && !counted.has(o)).slice(0, share), n = share - have.length;
     for (const o of have) counted.add(o);
@@ -611,18 +611,27 @@ function scatterDecor(map: GridMap, levelId: string, cells: { x: number; y: numb
   // A dab of the brush still leaves something.
   let want = Math.max(have ? 0 : 1, Math.round(floor.length * SCATTER_RATE[density]) - have);
   const out: MapObject[] = [];
+  /** Footprints are two squares long: both must be painted and empty, with no wall between them. */
+  const hasRoom = (o: MapObject): boolean => {
+    const [w, h] = effSize(o), at = covered(L, o);
+    return w * h === 1 || (at.length === w * h && at.every((n) => !taken.has(n) && floor.includes(n)) && !sideEdge(L, o.x, o.y, w > h ? 1 : 2));
+  };
   const crowded = (i: number) => [i - W, i + W, ...(i % W ? [i - 1] : []), ...(i % W < W - 1 ? [i + 1] : [])].some((n) => same.has(n));
   // Pieces with no neighbour of their kind first; only if the share still is not met do two lie side by side.
   for (const loose of [false, true]) for (const i of free) {
     if (!want) break;
     if (same.has(i) || (!loose && crowded(i))) continue;
-    const id = g.pick(kind.ids);
+    let id = g.pick(kind.ids);
     // Nothing stands in a doorway; flat decor may lie there.
-    if (CATALOG_BY_ID[id].sprite3d.kind !== "floor" && [0, 1, 2, 3].some((s) => isDoor(sideEdge(L, i % W, Math.floor(i / W), s)))) continue;
+    if (CATALOG_BY_ID[id].sprite3d.kind !== "floor" && [0, 1, 2, 3].some((s) => isDoor(sideEdge(L, i % W, Math.floor(i / W), s)))) {
+      const lies = kind.ids.find((k) => CATALOG_BY_ID[k].sprite3d.kind === "floor");
+      if (!lies) continue;
+      id = lies;
+    }
     const o = makeObject(id, i % W, Math.floor(i / W), id === "cobweb" ? cornerTurn(wallsAt(i)) : Math.floor(g.r() * 4) * 90);
-    if (effSize(o).some((n) => n > 1)) { // footprints are two squares long: both must be painted and empty
-      const [ow, oh] = effSize(o), at = covered(L, o);
-      if (at.length < ow * oh || at.some((n) => taken.has(n) || !floor.includes(n)) || sideEdge(L, o.x, o.y, ow > oh ? 1 : 2)) continue;
+    if (!hasRoom(o)) { // the other way round, so that a later stroke finds no place that this one missed
+      o.rotation = (o.rotation + 90) % 360;
+      if (!hasRoom(o)) continue;
     }
     o.id = nextId(); out.push(o); want--;
     for (const n of covered(L, o)) { taken.add(n); same.add(n); }

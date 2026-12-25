@@ -8,14 +8,16 @@ import type { EditorState, Hover, Overlay } from "../src/editor/types";
 /** The editor as far as the tool sees it. said: every message, a banner's with its kind. */
 function editor(map: GridMap) {
   const state = { map, levelIndex: 0, levelId: map.levels[0].id, mode: "2d", tool: "object", objectMode: "dress", dressThemeId: "crypt", scatterKindId: "bones", dressDensity: "normal", scatterSize: 1, dressSeed: "" } as unknown as EditorState;
-  const said: { text: string; kind?: string }[] = [];
+  const said: { text: string; kind?: string }[] = [], notes: { text: string; holds?: () => boolean }[] = [];
   const level = (): Level => state.map.levels.find((l) => l.id === state.levelId)!;
-  const tool = createDressTool({ state, level, changed: () => {}, toast: (text, kind) => { said.push({ text, kind }); } });
+  const tool = createDressTool({ state, level, changed: () => {}, toast: (text, kind, holds) => { said.push({ text, kind }); if (!kind) notes.push({ text, holds }); } });
   History.clear();
   let clock = 0;
   vi.spyOn(performance, "now").mockImplementation(() => clock);
   return {
     state, tool, level, text: () => JSON.stringify(canonical(state.map)), steps: () => History.sizes().undo, last: () => said[said.length - 1],
+    /** The passing note at the bottom, as long as it holds. */
+    note: () => { const n = notes[notes.length - 1]; return n && (!n.holds || n.holds()) ? n.text : ""; },
     said, undo: () => History.undo(state.map), redo: () => History.redo(state.map),
     /** A click, long enough after the one before not to be a double click. */
     click: (x: number, y: number, later = 5000) => { clock += later; tool.fill(at(x, y)); },
@@ -48,7 +50,7 @@ describe("Dress a room", () => {
     expect(e.level().objects[0]).toMatchObject({ id: "own", x: 3, y: 3 });
     expect(e.level().objects.every((o) => o.x < 8)).toBe(true);
     expect(e.steps()).toBe(1);
-    expect(e.last().text).toMatch(/^Crypt: \d+ things added\. R tries another\u00a0arrangement\.$/);
+    expect(e.last().text).toMatch(/^Crypt: \d+ things added\. R\u00a0tries another\u00a0arrangement\.$/);
     e.undo();
     expect(e.text()).toBe(before);
   });
@@ -131,6 +133,41 @@ describe("Another arrangement", () => {
     e.state.levelId = map.levels[0].id; expect(e.tool.last()).toBe(true);
     History.clear(); e.state.map = plan(); e.state.levelId = e.state.map.levels[0].id; expect(e.tool.last()).toBe(false);
   });
+  it("after a second click on the same room it re-arranges the whole room, and Undo goes back click by click", () => {
+    for (const t of DRESS_THEMES) for (const seed of ["a", "b", "c"]) {
+      const e = editor(plan()); e.state.dressThemeId = t.id; e.state.dressDensity = "sparse"; e.state.dressSeed = "1" + seed; e.click(1, 1); const one = e.text();
+      e.state.dressDensity = "crowded"; e.state.dressSeed = "2" + seed; e.click(6, 5); const two = e.text(), was = new Set(e.level().objects.map((o) => o.id)); // the second click adds the rest of a crowded room
+      expect(e.steps(), t.id).toBe(2);
+      e.state.dressSeed = "3" + seed; e.tool.again();
+      expect(e.steps(), t.id).toBe(3);
+      expect(e.level().objects.filter((o) => was.has(o.id)).map((o) => o.id), t.id).toEqual(["own"]);
+      e.undo(); expect(e.text()).toBe(two); e.undo(); expect(e.text()).toBe(one);
+    }
+  });
+  it("after a click on another room and back, it re-arranges all of the room that was clicked last, and only that one", () => {
+    const e = editor(plan()); e.state.dressDensity = "sparse"; e.click(1, 1); e.click(9, 1);
+    const inFirst = () => e.level().objects.filter((o) => o.x < 8 && o.id !== "own").map((o) => o.id), other = e.level().objects.filter((o) => o.x >= 8).map((o) => o.id), was = new Set(inFirst());
+    e.state.dressDensity = "normal"; e.click(1, 1); expect(e.steps()).toBe(3);
+    e.tool.again();
+    expect(inFirst().filter((id) => was.has(id))).toEqual([]);
+    expect(e.level().objects.filter((o) => o.x >= 8).map((o) => o.id)).toEqual(other);
+  });
+  it("leaves the things of another theme, when the DM dressed the room with one after the other", () => {
+    const e = editor(plan()); e.state.dressThemeId = "crypt"; e.state.dressDensity = "sparse"; e.click(1, 1); const crypt = e.level().objects.map((o) => o.id);
+    e.state.dressThemeId = "storeroom"; e.click(1, 1); expect(e.steps()).toBe(2);
+    e.tool.again(); const now = e.level().objects.map((o) => o.id);
+    expect(crypt.filter((id) => !now.includes(id))).toEqual([]);
+  });
+  it("on open ground it fills the patch round the last click anew, and leaves what lies outside it", () => {
+    const map = makeMap({ width: 60, height: 60 }); for (const row of map.levels[0].cells) row.fill(makeCell("cave"));
+    const e = editor(map), near = (o: { x: number; y: number }) => Math.hypot(o.x - 31, o.y - 30) < 8;
+    e.state.dressDensity = "sparse"; e.click(18, 30); e.click(30, 30); const west = e.level().objects.filter((o) => o.x < 20).map((o) => o.id);
+    e.state.dressDensity = "normal"; e.click(31, 30); expect(e.steps()).toBe(3); const was = new Set(e.level().objects.filter(near).map((o) => o.id));
+    e.tool.again();
+    expect(e.level().objects.filter((o) => was.has(o.id))).toEqual([]);
+    expect(e.level().objects.filter((o) => o.x < 20).map((o) => o.id)).toEqual(west);
+    expect(e.level().objects.filter(near).length).toBeGreaterThan(5);
+  });
   it("says so when nothing else fits", () => {
     const map = makeMap({ width: 5, height: 5 }); map.levels[0].cells[2][2] = makeCell("stone"); // one square
     const e = editor(map); e.state.dressThemeId = "kitchen"; e.click(2, 2);
@@ -138,6 +175,32 @@ describe("Another arrangement", () => {
     const n = e.steps(); for (let i = 0; i < 20 && e.last().kind !== "warn"; i++) e.tool.again();
     expect(e.level().objects.length).toBe(1);
     expect(e.steps()).toBeGreaterThanOrEqual(n);
+  });
+});
+
+describe("the passing note, R tries another arrangement", () => {
+  const dressed = () => { const e = editor(plan()); e.click(1, 1); expect(e.note()).toMatch(/^Crypt: \d+ things added\. R\u00a0tries another\u00a0arrangement\.$/); return e; };
+  it("stays while R does that", () => {
+    const e = dressed(); e.state.dressThemeId = "tavern"; expect(e.note()).not.toBe("");
+    e.tool.again(); expect(e.note()).toMatch(/^Tavern: /);
+    const map = makeMap({ width: 60, height: 60 }); for (const row of map.levels[0].cells) row.fill(makeCell("cave"));
+    const c = editor(map); c.click(30, 30); expect(c.last().kind).toBe("warn"); expect(c.note(), "an open cave gets both messages").not.toBe("");
+  });
+  it("goes away with an Undo, any other change, another way of working, a selection, another level, and a message that nothing was added", () => {
+    const ends: [string, (e: ReturnType<typeof editor>) => void][] = [
+      ["Undo", (e) => e.undo()], ["a stroke", (e) => e.stroke([[10, 3]])], ["Scatter", (e) => { e.state.objectMode = "scatter"; }], ["another tool", (e) => { e.state.tool = "select"; }],
+      ["Select all", (e) => { e.state.selection = { kind: "object", ids: ["own"] } as never; }], ["the walk", (e) => { e.state.mode = "fp"; }], ["another level", (e) => { e.state.levelId = "up"; }],
+      ["a click off the floor", (e) => e.click(20, 3)],
+    ];
+    for (const [name, end] of ends) { const e = dressed(); end(e); expect(e.note(), name).toBe(""); }
+  });
+  it("a click that adds nothing to the room just dressed offers R, and one on another room does not", () => {
+    const e = dressed(); for (let i = 0; i < 6; i++) e.click(1, 1);
+    expect(e.last()).toMatchObject({ kind: "warn" }); expect(e.last().text).toMatch(/nothing was\u00a0added\. R\u00a0tries another\u00a0arrangement\.$/);
+    const n = e.steps(); e.tool.again(); expect(e.steps()).toBe(n + 1);
+    for (const x of [1, 9]) for (let i = 0; i < 6; i++) e.click(x, 1);
+    e.click(1, 1);
+    expect(e.last().text).toMatch(/nothing was\u00a0added\.$/);
   });
 });
 

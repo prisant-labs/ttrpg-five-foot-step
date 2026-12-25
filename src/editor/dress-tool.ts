@@ -14,9 +14,9 @@ import type { CellPos, Drag, DressTool, EditorState, Hover, Overlay } from "./ty
 
 type ScatterDrag = Extract<Drag, { type: "scatter" }>;
 /** What the tool needs from the editor. toast is UI's. */
-interface DressKit { state: EditorState; level(): Level; changed(): void; toast(message: string, kind?: "error" | "warn"): void }
-/** A dressing on the map: the square that was clicked, the pieces it added, how they stand, and when. */
-interface Dressed { levelId: string; at: CellPos; ids: Set<string>; look: string; time: number }
+interface DressKit { state: EditorState; level(): Level; changed(): void; toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void }
+/** A dressing on the map: the square that was clicked, the theme, and when. ids: the theme of each piece that it and the dressings right before it added. */
+interface Dressed { levelId: string; at: CellPos; themeId: string; ids: Map<string, string>; time: number }
 
 /** The second press of a double click does not fill the room again. */
 const TWICE_MS = 700;
@@ -42,19 +42,27 @@ function createDressTool(kit: DressKit): DressTool {
   // The dressing that each step left behind, by the step's first op. The newest step's is the one that Another arrangement replaces: any other change
   // is a newer step, and Undo and Redo bring the right one back by themselves.
   const steps = new WeakMap<Op, Dressed>();
-  const last = (): Dressed | null => { const op = History.newest(), d = op && steps.get(op); return d && d.levelId === state.levelId ? d : null; };
+  const newest = (): Dressed | undefined => { const op = History.newest(); return op ? steps.get(op) : undefined; };
+  const last = (): Dressed | null => { const d = newest(); return d && d.levelId === state.levelId ? d : null; };
+  /** The dressing that the note along the bottom is about. The note goes away as soon as R would do something else, or a message says that nothing was added. */
+  let noted: Dressed | null = null;
+  const refuse = (message: string) => { noted = null; kit.toast(message, "warn"); };
   const theme = () => DRESS_THEMES.find((t) => t.id === state.dressThemeId) || DRESS_THEMES[0];
   const kind = () => SCATTER_KINDS.find((k) => k.id === state.scatterKindId) || SCATTER_KINDS[0];
   const takeSeed = () => { const s = state.dressSeed || newSeed(); state.dressSeed = ""; return s; };
 
   /** Take some objects off the level and put others on it, as one undo step. */
-  function commit(label: string, off: MapObject[], on: MapObject[], dressed?: Omit<Dressed, "levelId" | "ids" | "look" | "time">) {
-    const L = level(), ops: Op[] = [], exec = (op: Op) => { ops.push(op); History.exec(state.map, op); };
+  function commit(label: string, off: MapObject[], on: MapObject[], dressedAt?: CellPos) {
+    const L = level(), ids = new Map(newest()?.ids), ops: Op[] = [], exec = (op: Op) => { ops.push(op); History.exec(state.map, op); };
     History.begin(label);
     for (const o of off) exec({ t: "obj", L: L.id, id: o.id, idx: L.objects.indexOf(o), a: clone(o), b: null });
     for (const o of on) exec({ t: "obj", L: L.id, id: o.id, idx: L.objects.length, a: null, b: clone(o) });
     if (!History.commit()) return;
-    if (dressed) steps.set(ops[0], { ...dressed, levelId: L.id, ids: new Set(on.map((o) => o.id)), look: looks(on), time: performance.now() });
+    if (dressedAt) {
+      for (const o of off) ids.delete(o.id);
+      for (const o of on) ids.set(o.id, theme().id);
+      steps.set(ops[0], { levelId: L.id, at: dressedAt, themeId: theme().id, ids, time: performance.now() });
+    }
     kit.changed();
   }
 
@@ -76,32 +84,39 @@ function createDressTool(kit: DressKit): DressTool {
     if (here.some((o) => theme().rules.some((r) => r.ids.includes(o.typeId)))) return "This room already has its share of " + theme().name.toLowerCase() + " things, so nothing was\u00a0added.";
     return "Nothing was added. More things here would block a door or a way\u00a0through.";
   }
-  const said = (n: number) => theme().name + ": " + n + (n === 1 ? " thing" : " things") + " added. R tries another\u00a0arrangement.";
+  const TRY = " R\u00a0tries another\u00a0arrangement.";
+  function say(n: number) {
+    const d = noted = last();
+    kit.toast(theme().name + ": " + n + (n === 1 ? " thing" : " things") + " added." + TRY, undefined, () => noted === d && last() === d && state.mode === "2d" && state.tool === "object" && state.objectMode === "dress" && !state.selection);
+  }
   function fill(h: Hover) {
     const L = level(), at = { x: h.cx, y: h.cy };
-    if (!getCell(L, at.x, at.y)) { kit.toast("There is no floor here. Click inside a\u00a0room.", "warn"); return; }
-    const before = last(), { room } = roomUnder(at);
-    if (before && performance.now() - before.time < TWICE_MS && room.cells.some((c) => c.x === before.at.x && c.y === before.at.y)) return;
+    if (!getCell(L, at.x, at.y)) { refuse("There is no floor here. Click inside a\u00a0room."); return; }
+    const before = last(), { room } = roomUnder(at), same = !!before && room.cells.some((c) => c.x === before.at.x && c.y === before.at.y);
+    if (same && performance.now() - before!.time < TWICE_MS) return;
     const { objects, cutOff } = dressRoom(state.map, L.id, at.x, at.y, theme().id, takeSeed(), { density: state.dressDensity });
-    if (!objects.length) { kit.toast(whyNothing(room), "warn"); return; }
-    commit("Dress a room", [], objects, { at });
-    kit.toast(said(objects.length));
+    if (!objects.length) { refuse(whyNothing(room) + (same ? TRY : "")); return; }
+    commit("Dress a room", [], objects, at);
+    say(objects.length);
     if (cutOff) kit.toast("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.", "warn");
   }
-  /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. */
+  /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. When a room was clicked more
+   *  than once, the pieces of all of those clicks go. On open ground, those of the patch around the last click go, and the rest stays. */
   function again() {
     const old = last();
-    if (!old) { kit.toast("Click a room first. Another arrangement replaces the last one, while nothing else has\u00a0changed.", "warn"); return; }
-    const L = level(), off = L.objects.filter((o) => old.ids.has(o.id)), seed = takeSeed();
-    const without = { ...state.map, levels: state.map.levels.map((l) => (l === L ? { ...L, objects: L.objects.filter((o) => !old.ids.has(o.id)) } : l)) };
+    if (!old) { refuse("Click a room first. Another arrangement replaces the last one, while nothing else has\u00a0changed."); return; }
+    const L = level(), has = new Set(roomAt(L, old.at.x, old.at.y).cells.map((c) => c.x + "," + c.y)), seed = takeSeed();
+    const inside = (o: MapObject) => { const [w, h] = effSize(o); for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (!has.has(x + "," + y)) return false; return true; };
+    const off = L.objects.filter((o) => old.ids.get(o.id) === old.themeId && inside(o)), was = looks(off);
+    const without = { ...state.map, levels: state.map.levels.map((l) => (l === L ? { ...L, objects: L.objects.filter((o) => !off.includes(o)) } : l)) };
     for (let k = 0; k < 12; k++) {
       const { objects } = dressRoom(without, L.id, old.at.x, old.at.y, theme().id, seed + "/" + k, { density: state.dressDensity });
-      if (!objects.length || looks(objects) === old.look) continue;
-      commit("Another arrangement", off, objects, { at: old.at });
-      kit.toast(said(objects.length));
+      if (!objects.length || looks(objects) === was) continue;
+      commit("Another arrangement", off, objects, old.at);
+      say(objects.length);
       return;
     }
-    kit.toast("Nothing else fits this room, so it stays as it\u00a0is.", "warn");
+    refuse("Nothing else fits this room, so it stays as it\u00a0is.");
   }
 
   /* ---- scatter ---- */

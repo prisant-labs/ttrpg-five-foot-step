@@ -320,11 +320,22 @@ describe("dressRoom", () => {
       expect(scatterDecor(map, L.id, roomAt(L, 0, 0).cells, "bones", 3).length).toBeGreaterThan(0);
     } finally { Math.random = real; }
   });
-  it("crowded holds more than sparse", () => {
-    const { map, L } = hall(12, 10);
-    for (const t of DRESS_THEMES) {
-      const n = (density: DressDensity) => dressRoom(map, L.id, 1, 1, t.id, 2, { density }).objects.length;
-      expect(n("crowded"), t.id).toBeGreaterThan(n("sparse"));
+  it("sparse holds fewer than normal, and crowded more, in rooms of every size", () => {
+    for (const [w, h] of [[10, 10], [20, 20], [30, 40]]) {
+      const { map, L } = hall(w, h);
+      for (const t of DRESS_THEMES) {
+        const [sparse, normal, crowded] = DENSITIES.map((density) => dressRoom(map, L.id, 1, 1, t.id, 2, { density }).objects.length);
+        expect(sparse, t.id + " in " + w + " by " + h).toBeLessThan(normal);
+        expect(normal, t.id + " in " + w + " by " + h).toBeLessThan(crowded);
+      }
+    }
+  });
+  it("a bedroom has one bed, however large and however often it is dressed, and none beside the DM's own", () => {
+    for (const own of [false, true]) for (const [w, h] of [[6, 5], [10, 9], [30, 40]]) for (const density of DENSITIES) {
+      const { map, L } = hall(w, h);
+      if (own) add(L, "bed", 2, 0);
+      for (const seed of [1, 2, 3]) L.objects.push(...dressRoom(map, L.id, 1, 1, "bedroom", seed, { density }).objects);
+      expect(L.objects.filter((o) => o.typeId === "bed"), w + " by " + h + " " + density).toHaveLength(1);
     }
   });
 });
@@ -344,6 +355,23 @@ describe("scatterDecor", () => {
       after.levels[0].objects.push(...once);
       expect(scatterDecor(after, L.id, cells, kind.id, 8).length, kind.id).toBe(0);
     }
+  });
+  it("finds the last place for footprints, which way round they fit, so a second stroke adds none", () => {
+    for (const [w, h] of [[1, 2], [2, 1]]) for (let seed = 0; seed < 12; seed++) {
+      const { map, L } = hall(w, h), got = scatterDecor(map, L.id, roomAt(L, 0, 0).cells, "tracks", seed);
+      expect(got, w + " by " + h + " seed " + seed).toHaveLength(1);
+      expectSound(map, L, got);
+    }
+    for (let seed = 0; seed < 60; seed++) { // a floor cluttered so that few pairs of squares are left
+      const { map, L } = hall(9, 6), cells = roomAt(L, 0, 0).cells;
+      for (const c of cells) if ((c.x * 7 + c.y * 5 + seed * 3 + c.x * c.y) % 5 < 3) add(L, "crate", c.x, c.y);
+      L.objects.push(...scatterDecor(map, L.id, cells, "tracks", seed, "crowded"));
+      expect(scatterDecor(map, L.id, cells, "tracks", "again" + seed, "crowded"), "seed " + seed).toEqual([]);
+    }
+  });
+  it("in a doorway, undergrowth is always something that lies flat", () => {
+    const { map, L } = hall(1, 1); setEdge(L, 0, 1, "n", { type: "door" });
+    for (let seed = 0; seed < 12; seed++) expect(scatterDecor(map, L.id, [{ x: 0, y: 0 }], "plants", seed).map((o) => o.typeId)).toEqual(["flowers"]);
   });
   it("is sparser than crowded, and spreads its pieces out", () => {
     const { map, L } = hall(20, 20), cells = roomAt(L, 0, 0).cells;

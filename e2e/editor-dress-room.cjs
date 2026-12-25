@@ -38,11 +38,12 @@ async function open(ctx, errors, size) {
   const undos = () => G(() => Gridwalk.History.sizes().undo);
   const objects = () => G(() => Gridwalk.Editor.level().objects.map((o) => ({ t: o.typeId, x: o.x, y: o.y, id: o.id })));
   const said = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
+  const note = () => G(() => document.getElementById('stTool').textContent); // the passing note in the line along the bottom
   const hush = () => G(() => document.querySelector('#toasts .toast')?.click());
   const mode = async (n) => { await page.locator('#objectModes button').nth(n).click(); await wait(); };
   /** The mean colour of a square in the middle of the map's canvas, as it is on screen. */
   const colour = async (x, y) => { const p = await at(x, y); return G(([px, py]) => { const c = document.getElementById('cv'), r = c.getBoundingClientRect(), k = c.width / r.width, d = c.getContext('2d').getImageData(Math.round((px - r.left) * k) - 3, Math.round((py - r.top) * k) - 3, 6, 6).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) s[j] += d[i + j]; return s.map((v) => Math.round(v / (d.length / 4))); }, p); };
-  return { page, G, wait, rooms, at, move, click, text, undos, objects, said, hush, mode, colour, press: async (k) => { await page.keyboard.press(k); await wait(); } };
+  return { page, G, wait, rooms, at, move, click, text, undos, objects, said, note, hush, mode, colour, press: async (k) => { await page.keyboard.press(k); await wait(); } };
 }
 /** The panel's texts whose last line is one word (a no-break space holds two together), and anything that sticks out of the panel. */
 const faults = (page) => page.evaluate(() => {
@@ -108,6 +109,28 @@ const faults = (page) => page.evaluate(() => {
     while (await p.undos()) await p.press('Control+z');
     check('Undo to the start gives the map back', (await p.text()) === start);
 
+    // A second click on the same room, for a DM who hopes for another room: R then gives the whole room a new arrangement, not only what the second click added.
+    await page.click('[data-look="library"]'); await G(() => { Gridwalk.Editor.state.dressDensity = 'sparse'; }); await p.click(3.5, 7.5); const click1 = await p.text(); await p.wait(800);
+    await G(() => { Gridwalk.Editor.state.dressDensity = 'normal'; }); await p.click(3.5, 7.5); const click2 = await p.text(), had = (await p.objects()).map((o) => o.id);
+    check('a second click adds what is missing, and offers R', (await p.undos()) === 2 && /^Library: \d+ things? added\. R.tries another.arrangement\.$/.test(await p.note()), await p.note());
+    await p.press('r'); const kept = (await p.objects()).filter((o) => had.includes(o.id)).map((o) => o.id);
+    check('and R then re-arranges the whole room', (await p.undos()) === 3 && kept.join() === 'own', kept);
+    await p.press('Control+z'); const back2 = await p.text(); await p.press('Control+z'); check('Undo goes back one click at a time', back2 === click2 && (await p.text()) === click1);
+    await p.press('Control+z'); check('and to the empty room', (await p.text()) === start);
+
+    // The note about R goes away as soon as R would do something else, or a message says that nothing was added.
+    const ends = [
+      ['Undo', () => p.press('Control+z')],
+      ['a click off the floor', async () => { await p.click(30.5, 1.5); check('and its message shows', /There is no floor here/.test(await p.said())); await p.hush(); }],
+      ['Scatter', () => p.mode(2)], ['Select all, when R turns the selection', () => p.press('Control+a')], ['another tool', () => p.press('b')],
+    ];
+    for (const [name, end] of ends) {
+      await p.press('o'); await p.mode(1); await p.click(13.5, 4.5); const before = await p.note(); await end();
+      check('the note about R goes away with ' + name, /R.tries another/.test(before) && (await p.note()) === '', [before, await p.note()]);
+      await p.press('Escape'); while (await p.undos()) await p.press('Control+z');
+    }
+    await p.press('o'); await p.mode(1); await page.click('[data-look="crypt"]');
+
     // ---- 4. A double click, Alt+click, and squares where nothing can go.
     await p.move(13.5, 4.5); await page.mouse.dblclick(...(await p.at(13.5, 4.5))); await p.wait();
     check('a double click fills once', (await p.undos()) === 1);
@@ -117,6 +140,7 @@ const faults = (page) => page.evaluate(() => {
     await p.click(30.5, 1.5); check('a square with no floor says so', /There is no floor here/.test(await p.said()) && (await p.undos()) === 0, await p.said());
     check('and the message has no one-word line', (await faults(page)).length === 0, await faults(page));
     await p.hush(); await p.click(20.5, 28.5);
+    check('an open cave also says how much was added', /things added/.test(await p.note()), await p.note());
     check('an open cave says which part was filled', /within 50 feet of your click/.test(await p.said()) && (await p.undos()) === 1 && (await p.objects()).every((o) => o.id === 'own' || Math.hypot(o.x - 20, o.y - 28) <= 10), await p.said());
     await page.screenshot({ path: 'e2e/out/dress-3-cave.png' }); await p.hush(); await p.press('Control+z');
 

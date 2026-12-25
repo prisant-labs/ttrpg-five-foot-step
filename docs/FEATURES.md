@@ -300,7 +300,7 @@ Every object has a size in squares, and flags for blocking movement and blocking
 
 ### Dress a room, and Scatter
 
-**(unreleased)** Both are in the Objects panel, in the row at the top. Both show a picture for each choice, on the floor of the current setting. Both have an **Amount**: Sparse, Normal or Crowded.
+**(unreleased)** Both are in the Objects panel, in the row at the top. Both show a picture for each choice, on the floor of the current setting. Both have an **Amount**: Sparse, Normal or Crowded. Sparse gives fewer things than Normal in every room, also in a big hall.
 
 **Dress a room** fills the room that you click with things that suit a theme. There are twelve themes: Storeroom, Crypt, Barracks, Abandoned, Kitchen, Library, Tavern, Temple, Armory, Bedroom, Smithy and Laboratory.
 
@@ -308,9 +308,9 @@ Every object has a size in squares, and flags for blocking movement and blocking
 - It fills only empty floor. It never moves or removes anything.
 - Doors, stairs and the ways between them stay free. So does the floor in front of them.
 - **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
-- **Another arrangement**, in the panel or with R, replaces what the last click added. It uses the theme and the amount that are chosen now. It works as long as the last change to the map is that click. This also holds after Undo and Redo.
+- **Another arrangement**, in the panel or with R, gives the room you clicked last a new arrangement. If you clicked that room more than once, all that those clicks added is replaced. Things you added from another theme stay. It uses the theme and the amount that are chosen now. It works as long as the last change to the map is that click. The note that offers R at the bottom of the window goes away when R would do something else. This also holds after Undo and Redo.
 - Another arrangement is an undo step of its own. The first Undo brings back the arrangement you saw before, and the next one empties the room.
-- **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,500 squares.
+- **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,500 squares.
 - If a click adds nothing, a message says why. For example, there may be no floor, the floor may be water, or every square may be taken.
 
 **Scatter** is a brush that sprinkles one kind of small thing: Bones, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.

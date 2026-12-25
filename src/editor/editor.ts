@@ -636,7 +636,7 @@ const Editor: EditorSelf = (() => {
     toast: (message, kind) => UI.toast(message, kind),
     confirmBox: (title, message, yes, onYes, loses) => UI.confirmBox(title, message, yes, onYes, loses),
   });
-  const dress = createDressTool({ state, level, changed, toast: (message, kind) => UI.toast(message, kind) });
+  const dress = createDressTool({ state, level, changed, toast: (message, kind, holds) => UI.toast(message, kind, holds) });
   /** What a click of the Object tool does. */
   function setObjectMode(mode: ObjectMode) { cancelDrag(); clearJustPlaced(); setOption("objectMode", mode); }
   function validateSelection() {
