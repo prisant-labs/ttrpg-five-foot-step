@@ -16,7 +16,7 @@ import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, L
 import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
 /** What a mat sheet shows for one thing: a symbol or key row. Fields vary by kind (a tint swatch, a hatch, a shape with a mark), so all but the name are optional. */
-interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null }
+interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null; /** An edge drawn as a thin broken line, because it is no wall: a fence. */ low?: boolean }
 /** A row of a section's map key that is not a symbol: a numbered note. dest is the level a connector leads to. */
 interface MatLine { name: string; dest?: string | null }
 /** The key of one object type on a mat sheet. */
@@ -674,7 +674,7 @@ const IO: IOSelf = (() => {
     const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
     if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
     if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
-    return { mark, name };
+    return isFence(e) ? { mark, name, low: true } : { mark, name };
   }
   function matTint(id: string) {
     const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);
@@ -865,12 +865,15 @@ const IO: IOSelf = (() => {
     for (let x = 0; x <= s.w; x++) { c.moveTo(x * cell, 0); c.lineTo(x * cell, s.h * cell); }
     for (let y = 0; y <= s.h; y++) { c.moveTo(0, y * cell); c.lineTo(s.w * cell, y * cell); }
     c.stroke();
-    c.strokeStyle = "#161616"; c.lineWidth = 8; c.lineCap = "square"; c.beginPath();
-    for (const list of [s.walls, s.marks]) for (const e of list) {
-      // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
-      c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
+    c.strokeStyle = "#161616";
+    for (const low of [true, false]) {
+      c.lineWidth = low ? 4 : 8; c.lineCap = low ? "butt" : "square"; c.setLineDash(low ? [cell / 10, cell / 10] : []); c.beginPath();
+      for (const list of [s.walls, s.marks]) for (const e of list) if (!!e.symbol.low === low) {
+        // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
+        c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
+      }
+      c.stroke();
     }
-    c.stroke();
     for (const e of s.marks) matMark(c, e.symbol, (e.x + (e.side === "n" ? 0.5 : 0)) * cell, (e.y + (e.side === "w" ? 0.5 : 0)) * cell, Math.min(55, cell * 0.39));
     for (const { x, y, keys } of s.occupants.values()) {
       keys.slice(0, 2).forEach((key, i) => matMark(c, key, (x + (keys.length === 1 ? 0.5 : 0.28 + i * 0.44)) * cell,

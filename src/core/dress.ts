@@ -1,5 +1,6 @@
 // Dress this room, and the scatter for a brush (issue #40). Pure functions: they read a map and return the objects to add, and the caller adds them as one
 // history step. Nothing here changes the map, and nothing here touches the generators, so no seed or share link changes.
+import { isFence } from "./fences";
 import { CATALOG_BY_ID, effSize, getCell, getEdge, makeObject } from "./model";
 import { buildNav } from "./nav";
 import type { Cell, Edge, GridMap, Level, MapObject } from "./types";
@@ -188,7 +189,7 @@ function sideEdge(L: Level, x: number, y: number, s: number): Edge | null {
 }
 const isDoor = (e: Edge | null): boolean => !!e && (e.type === "door" || e.type === "secret");
 
-/** The floor squares of the room around (x, y): a flood fill that stops at every wall, window and door, open archways included.
+/** The floor squares of the room around (x, y): a flood fill that stops at every wall, window, fence and door, open archways included.
  *  An open cave has no such edge to stop at, so it ends at the limits and says it was cut off. With no limits given, a walled hall is taken whole, however
  *  long it is, and open ground is cut off near (x, y). */
 function roomAt(level: Level, x: number, y: number, limits: RoomLimits = {}): Room {
@@ -280,21 +281,23 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
   const taken = new Set<number>(), held: MapObject[] = [];
   for (const o of L.objects) { const at = covered(L, o).filter((i) => inRoom.has(i)); if (at.length) { held.push(o); for (const i of at) taken.add(i); } }
 
-  const walls = new Map<number, number>(), windows = new Map<number, number>(), doorCells = new Set<number>(), keepClear = new Set<number>(), doors: [number, number][] = [];
+  const walls = new Map<number, number>(), windows = new Map<number, number>(), fences = new Map<number, number>(), doorCells = new Set<number>(), keepClear = new Set<number>(), doors: [number, number][] = [];
   for (const c of room.cells) {
     const i = c.y * W + c.x;
-    let w = 0, win = 0;
+    let w = 0, win = 0, low = 0;
     for (let s = 0; s < 4; s++) {
       const e = sideEdge(L, c.x, c.y, s), nx = c.x + STEP[s][0], ny = c.y + STEP[s][1];
       if (isDoor(e)) {
         doorCells.add(i); doors.push([c.x, c.y]);
         const ahead = at(c.x - STEP[s][0], c.y - STEP[s][1]);
         if (inRoom.has(ahead)) keepClear.add(ahead); // the square straight in from the door
-      } else if (e || !getCell(L, nx, ny)) { w |= 1 << s; if (e?.type === "window") win |= 1 << s; }
+      } else if (e || !getCell(L, nx, ny)) { w |= 1 << s; if (e?.type === "window") win |= 1 << s; if (isFence(e)) low |= 1 << s; } // a barrel stands well against a fence, and a bookcase does not
       else if (!inRoom.has(ny * W + nx)) keepClear.add(i); // a cut-off cave goes on past here
     }
-    walls.set(i, w); windows.set(i, win);
+    walls.set(i, w); windows.set(i, win); fences.set(i, low);
   }
+  /** The walls beside a square that a cobweb can hang in: a fence is too low. */
+  const webWalls = (i: number) => walls.get(i)! & ~fences.get(i)!;
   for (const o of held) if (CATALOG_BY_ID[o.typeId]?.connector) for (const i of covered(L, o)) for (const [dx, dy] of STEP) {
     const n = at((i % W) + dx, Math.floor(i / W) + dy);
     if (inRoom.has(n)) keepClear.add(n);
@@ -456,8 +459,8 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
       for (const c of room.cells) {
         const s = spot(id, c.x, c.y, 0);
         if (!fits(id, s)) continue;
-        const meets = squares(s).some((i) => { const w = walls.get(i)!; return !!(w & 0b0101) && !!(w & 0b1010); });
-        if (meets) out.push(id === "cobweb" ? { ...s, rot: cornerTurn(walls.get(c.y * W + c.x)!) } : s);
+        const meets = squares(s).some((i) => { const w = id === "cobweb" ? webWalls(i) : walls.get(i)!; return !!(w & 0b0101) && !!(w & 0b1010); });
+        if (meets) out.push(id === "cobweb" ? { ...s, rot: cornerTurn(webWalls(c.y * W + c.x)) } : s);
       }
       return out;
     };
@@ -570,8 +573,8 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
       const id = g.pick(rule.ids);
       const gapTo = (i: number) => mine.reduce((d, m) => Math.min(d, Math.abs((m % W) - (i % W)) + Math.abs(Math.floor(m / W) - Math.floor(i / W))), 3);
       for (const i of byScore(idx, (i) => gapTo(i) * 2 + (walls.get(i) ? 1.5 : 0) + g.r() * 3)) {
-        const rot = id === "cobweb" ? cornerTurn(walls.get(i)!) : Math.floor(g.r() * 4) * 90;
-        if ((id !== "cobweb" || walls.get(i)) && put(id, spot(id, i % W, Math.floor(i / W), rot))) { mine.push(i); break; }
+        const rot = id === "cobweb" ? cornerTurn(webWalls(i)) : Math.floor(g.r() * 4) * 90;
+        if ((id !== "cobweb" || webWalls(i)) && put(id, spot(id, i % W, Math.floor(i / W), rot))) { mine.push(i); break; }
       }
     }
   }
@@ -609,7 +612,7 @@ function scatterDecor(map: GridMap, levelId: string, cells: { x: number; y: numb
   for (const o of L.objects) for (const i of covered(L, o)) { taken.add(i); if (kind.ids.includes(o.typeId)) same.add(i); }
   const wallsAt = (i: number) => [0, 1, 2, 3].reduce((w, s) => {
     const cx = i % W, cy = Math.floor(i / W), e = sideEdge(L, cx, cy, s);
-    return isDoor(e) || (!e && getCell(L, cx + STEP[s][0], cy + STEP[s][1])) ? w : w | (1 << s);
+    return isDoor(e) || isFence(e) || (!e && getCell(L, cx + STEP[s][0], cy + STEP[s][1])) ? w : w | (1 << s);
   }, 0);
   const g = stream(JSON.stringify(["scatter", String(seed), kindId, density, levelId, painted])), nextId = idMaker(map, g.tag);
   const floor = painted.filter((i) => canHold(getCell(L, i % W, Math.floor(i / W))!));

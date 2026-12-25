@@ -1255,13 +1255,13 @@ let viewer3d = STUB_3D;
   check('Brush: ] moves the mark to 15 ft', JSON.stringify(await sizeOn()) === JSON.stringify([3, '15 ft']), await sizeOn());
   await page.keyboard.press('['); await page.keyboard.press('['); await page.waitForTimeout(60);
   check('Brush: [ moves the mark back to 5 ft', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft']), await sizeOn());
-  check('Wall shows its four wall types as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
+  check('Wall shows its five choices as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Fence', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
   check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 9 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
-  // C4: the wall cards sit two by two, each picture drawn, and the note under them says what the chosen type does.
+  // C4: the wall cards sit three in a row, as the doors do, each picture drawn, and the note under them says what the chosen type does.
   await card('wall').click(); await page.waitForTimeout(80);
   const wallCards = await G(() => [...document.querySelectorAll('#toolOptions [data-wall]')].map((b) => { const r = b.getBoundingClientRect(); return { v: b.dataset.wall, top: Math.round(r.top), left: Math.round(r.left), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), pic: !!b.querySelector('canvas, svg') }; }));
-  check('the wall cards sit two by two, each with a picture', new Set(wallCards.map((c) => c.top)).size === 2 && new Set(wallCards.map((c) => c.left)).size === 2 && wallCards.every((c) => c.pic), wallCards);
-  for (const [v, re] of [['window', /see through/], ['secret', /plain wall/], ['erase', /Removes every wall/], ['wall', /solid wall/]]) {
+  check('the wall cards sit three in a row, each with a picture', new Set(wallCards.map((c) => c.top)).size === 2 && new Set(wallCards.map((c) => c.left)).size === 3 && wallCards.every((c) => c.pic), wallCards);
+  for (const [v, re] of [['window', /see through/], ['fence', /see over/], ['secret', /plain wall/], ['erase', /Removes every wall/], ['wall', /solid wall/]]) {
     await page.locator('#toolOptions [data-wall="' + v + '"]').click(); await page.waitForTimeout(60);
     const now = await G(() => ({ type: Gridwalk.Editor.state.wallType, on: [...document.querySelectorAll('#toolOptions [data-wall].on')].map((b) => b.dataset.wall), note: document.getElementById('wallHint').textContent }));
     check('clicking the ' + v + ' card chooses it, marks only it, and the note explains it', now.type === v && now.on.join() === v && re.test(now.note), now);
