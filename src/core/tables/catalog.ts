@@ -319,7 +319,7 @@ const CATALOG: CatalogEntry[] = [
   cr("giant_rat", "Giant rat", "S", "beast", "#7a6a5e", "#a89a8a", "rat"),
   cr("swarm_of_rats", "Swarm of rats", "M", "beast", "#6e6258", "#a89a8a", "swarm"),
   cr("riding_horse", "Riding horse", "L", "beast", "#8a5a34", "#3a2a1c", "hooves", 0.95),
-  cr("warhorse", "Warhorse", "L", "beast", "#5a4a40", "#8a2f3d", "hooves", 0.95),
+  cr("warhorse", "Warhorse", "L", "beast", "#5a4a40", "#8a2f3d", "barded", 0.95),
   cr("lion", "Lion", "L", "beast", "#c8963c", "#8a5a24", "mane"),
   cr("tiger", "Tiger", "L", "beast", "#d0802c", "#3a2a20", "stripes"),
   cr("owlbear", "Owlbear", "L", "beast", "#7a5a3a", "#c8a878", "beak"),

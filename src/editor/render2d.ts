@@ -1223,6 +1223,16 @@ const Render2D: Render2DSelf = (() => {
         P.pg([hx + r * 0.1, hy - r * 1.0, hx + r * 0.95, hy - r * 0.55, bx + 3, d.by + 2, bx - 3, d.by - 5], d.m, 2);
       }
     },
+    barded(P, d, front) { // a warhorse (#177): a horse in a long cloth with a pale hem and a cross on the chest, and a high saddle. The marks sit at the front half, the part a map token shows
+      const x = -d.bl / 2, y = d.by, pale = "#f3e6c4";
+      if (front) FEATS.beast.hooves(P, d, front);
+      else {
+        P.pg([d.hx + d.hr * 0.45, d.hy + d.hr * 0.95, d.hx + d.hr * 1.05, d.hy - d.hr * 0.2, x + d.bh, y - 1, -x + 2, y - 1, -x + 3, 50, x + 13, 50, x - 3, 50, x - 4, y + 8], d.g, 2);
+        P.box(x - 3, 46, d.bl + 6, 4.5, pale, 0);
+        P.box(x + 7, y + 6, 3.6, 16, pale, 0); P.box(x + 2, y + 11, 13.6, 3.6, pale, 0);
+        P.pg([-8, y - 9, -3, y - 3, 6, y - 3, 11, y - 9, 13, y + 8, -8, y + 8], "#4a2f1c", 2);
+      }
+    },
     beak(P, d, front) { // an owl's head on a bear: a ruff of feathers, a pale face, big round eyes, a hooked beak
       if (front === -1) { d.sn = 0.3; d.ear = 1; d.nose = 0; d.tl = (P: Painter, d: BeastDims) => P.orb(d.bl / 2 - 1, d.by + d.bh * 0.3, d.bh * 0.15, d.k); }
       if (!front) { P.orb(d.hx + d.hr * 0.3, d.hy + d.hr * 0.2, d.hr * 1.4, d.g); P.orb(-d.bl / 2 + d.bh * 0.95, d.by + d.bh * 0.2, d.bh * 0.33, d.k); }
