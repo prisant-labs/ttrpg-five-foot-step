@@ -32,7 +32,8 @@ function aoTextures() {
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const dx = (x + 0.5) / 32 - 1, dy = (y + 0.5) / 32 - 1, n = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dy), 4), 0.25), t = Math.min(1, Math.max(0, (n - 0.3) / 0.7)); id.data[(y * 64 + x) * 4 + 3] = Math.round(255 * 0.6 * (1 - t * t * (3 - 2 * t))); }
   c.putImageData(id, 0, 0);
   const mk = (cv?: Loose) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const mm = (t?: Loose) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  // forceSinglePass: since the three.js upgrade a see-through two-sided material is drawn twice (back faces, then front) unless it says otherwise, and a flat black decal gains nothing from that (#341)
+  const mm = (t?: Loose) => offsetMat(new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   aoTex = { edge: mm(mk(edge)), blob: mm(mk(blob)) };
   return aoTex;
 }
@@ -114,12 +115,13 @@ export function stepBakes() {
   const todo = (lv?: Loose) => lv.bake && lv.bake.pending && lv.group.visible, cur = S.world.levels[S.state.level], lv = todo(cur) ? cur : S.world.levels.find(todo);
   if (lv) lv.bake.step(BAKE_STEP);
 }
-/** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice). */
+/** The overview shows each level's baked light on its floors; walking, the six pooled torch lights light the floor instead, so the baked light is off there (no pool is counted twice).
+    In the overview the light map stays on the floors and L turns only its strength to 0: taking the map off needs another shader, and the first press held the page still while it was compiled (#184). */
 export function applyBake(walk?: Loose) {
   for (const lv of S.world.levels) {
     if (!lv.bake) continue;
     const on = !walk && FX.light; if (on && lv.bake.dirty) lv.bake.draw();
-    for (const m of lv.floorMats) { const want = on ? lv.bake.tex : null; if (m.lightMap !== want) { m.lightMap = want; m.lightMapIntensity = (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake; m.needsUpdate = true; } }
+    for (const m of lv.floorMats) { const want = walk ? null : lv.bake.tex; if (m.lightMap !== want) { m.lightMap = want; m.needsUpdate = true; } m.lightMapIntensity = on ? (m.userData.bakeGain || BAKE_GAIN) * LIGHT_UNITS * TUNE.bake : 0; }
   }
 }
 let dotTex: Loose = null;

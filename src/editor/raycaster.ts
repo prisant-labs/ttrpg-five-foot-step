@@ -598,20 +598,29 @@ const Raycaster: RaycasterSelf = (() => {
   /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
       so the holes in a gate keep their size and a far fungus still glows. */
   function halve(t: Tex): Tex {
-    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
-    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
-      const i = y * 2 * S + x * 2; let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
-      for (const c of [t[i], t[i + 1], t[i + S], t[i + S + 1]]) {
-        const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
-        n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h), glows = !!t.glow; if (glows) out.glow = true;
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) { // no array and no closure for a texel: High makes these copies while the view waits
+      const i = y * 2 * S + x * 2, p = t[i], q = t[i + 1], u = t[i + S], v = t[i + S + 1];
+      if (!glows && (p & q & u & v) < 0) { // all four drawn, which is nearly every texel: add red and blue in one number
+        const rb = (p & 0xff00ff) + (q & 0xff00ff) + (u & 0xff00ff) + (v & 0xff00ff), gs = (p & 0xff00) + (q & 0xff00) + (u & 0xff00) + (v & 0xff00);
+        out[y * h + x] = (0xff000000 | ((rb >>> 2) & 0xff00ff) | ((gs >>> 2) & 0xff00)) >>> 0; continue;
       }
-      const lit = (all: number, glow: number) => (glow + (all - glow) * 0.4) / n; // a texel half on a glow is dimmer, so far fungus does not look larger. The rest counts at 0.4, as rock in a dim cave
-      out[y * h + x] = gn > 1 ? ((200 << 24) | (lit(b, gb) << 16) | (lit(g, gg) << 8) | lit(r, gr)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+      let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
+      for (let k = 0; k < 4; k++) {
+        const c = k === 0 ? p : k === 1 ? q : k === 2 ? u : v, a = c >>> 24; if (a < 128) continue;
+        const cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255;
+        n++; r += cr; g += cg; b += cb; if (glows && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+      }
+      // a texel half on a glow is dimmer (the rest counts at 0.4, as rock in a dim cave), so far fungus does not look larger
+      out[y * h + x] = gn > 1 ? ((200 << 24) | (((gb + (b - gb) * 0.4) / n) << 16) | (((gg + (g - gg) * 0.4) / n) << 8) | ((gr + (r - gr) * 0.4) / n)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
     }
     return out;
   }
   const smallOf = new WeakMap<Tex, Tex[]>(); // the smaller copies of a texture, made once: [itself, half size, quarter size]
   function shrink(t: Tex): Tex[] { let s = smallOf.get(t); if (!s) { const half = halve(t); s = [t, half, halve(half)]; smallOf.set(t, s); } return s; }
+  // The stamped floors of the level prepared last. A door or an Undo prepares the whole level again, and a stamp and its copies cost much to make. The key is the square and
+  // all of the object, and `under` must be the very texture it was stamped on. Each prepare() keeps only what it used, so the map never outgrows one level.
+  let stamps = new Map<string, { under: Tex; tex: Tex }>();
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
   function textureSet(setting: Setting, size: number): TexSet {
@@ -850,6 +859,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
     const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
+    const before = stamps; stamps = new Map();
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -858,11 +868,16 @@ const Raycaster: RaycasterSelf = (() => {
         if (en && en.blocksMovement) v.solid[i] = 1;
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
-        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
-          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
-          Render2D.stamp(dctx, o);
-          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture, unless the last prepare() made this very stamp
+          const under = v.tex[v.floor[i]], key = x + "," + y + JSON.stringify(o);
+          let hit = before.get(key);
+          if (hit?.under !== under) {
+            const base = new ImageData(new Uint8ClampedArray(under.buffer.slice(0)), TS, TS);
+            dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
+            Render2D.stamp(dctx, o);
+            hit = { under, tex: new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0)) };
+          }
+          stamps.set(key, hit); v.tex.push(hit.tex); v.floor[i] = v.tex.length - 1;
         }
       }
       if (kind === "billboard") {
@@ -962,10 +977,30 @@ const Raycaster: RaycasterSelf = (() => {
     if (!ghost) { ghost = true; say("Walking through walls. Press G to stop."); return; }
     ghost = false;
     if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
-    const best = nearestOpenFloor();
+    const best = openFloorFromHere();
     if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
     P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
     say("Walls block you again. You stepped back onto open floor.");
+  }
+  /** The nearest open square the walker can walk to from their own, through objects but across no edge that blocks them, so a statue against a wall does not put them in the
+      room behind it. Without one, the nearest open square anywhere; null when the level has none. */
+  function openFloorFromHere() {
+    const w = lv!.w, floor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < lv!.h && lv!.floor[y * w + x] >= 0;
+    const sx = Math.floor(P.x), sy = Math.floor(P.y), queue: [number, number][] = floor(sx, sy) ? [[sx, sy]] : [], seen = new Set([sy * w + sx]);
+    for (let i = 0; i < queue.length; i++) { // nearest first; south before the others, which is behind a walker who faces north
+      const [x, y] = queue[i];
+      if (canStand(x + 0.5, y + 0.5)) return { x: x + 0.5, y: y + 0.5 };
+      for (const [nx, ny, edge] of [[x, y + 1, lv!.eN[(y + 1) * w + x]], [x - 1, y, lv!.eW[y * (w + 1) + x]], [x + 1, y, lv!.eW[y * (w + 1) + x + 1]], [x, y - 1, lv!.eN[y * w + x]]]) {
+        if (!blocks(edge) && floor(nx, ny) && !seen.has(ny * w + nx)) { seen.add(ny * w + nx); queue.push([nx, ny]); }
+      }
+    }
+    return nearestOpenFloor();
+  }
+  /** A walker who cannot stand where they were put (an object that blocks is on the square) would answer no movement key: move them to openFloorFromHere(). */
+  function stepOffBlocked() {
+    if (canStand(P.x, P.y)) return;
+    const s = openFloorFromHere();
+    if (s) { P.x = s.x; P.y = s.y; }
   }
   /** The centre of the nearest square the player can stand on, or null if the level has none. */
   function nearestOpenFloor() {
@@ -1073,6 +1108,7 @@ const Raycaster: RaycasterSelf = (() => {
     loadLevel(map.levels.indexOf(loc.level));
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
+    stepOffBlocked(); // something may stand on the other end of the stairs
     P.vx = P.vy = 0; setFade(1);
     Editor.setLevel(levelIndex, true); // the level button on the view names the level being walked
   }
@@ -1083,6 +1119,7 @@ const Raycaster: RaycasterSelf = (() => {
     if (i === levelIndex) return true;
     loadLevel(i);
     if (!canStand(P.x, P.y) && start) { P.x = start.x; P.y = start.y; P.a = start.angle || 0; }
+    stepOffBlocked(); // an object may cover that level's Player start
     P.vx = P.vy = 0; lastHazard = null; setFade(1);
     return true;
   }
@@ -1106,7 +1143,7 @@ const Raycaster: RaycasterSelf = (() => {
     levelIndex = i;
     if (stale || lv!.L !== map.levels[i]) {
       loadLevel(i);
-      if (!canStand(P.x, P.y)) { const s = nearestOpenFloor(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
+      if (!canStand(P.x, P.y)) { const s = openFloorFromHere(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
     }
     return i;
   }
@@ -1164,7 +1201,7 @@ const Raycaster: RaycasterSelf = (() => {
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (ev.ctrlKey || ev.metaKey) { if (!down) hold(k, false); return; } // a browser or editor shortcut; but a key let go is let go, also with Ctrl down
     ev.stopPropagation(); // the editor's shortcuts must not fire while walking
-    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
+    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); if (!ev.repeat) exit(); return; } // a held key does one thing: the Esc that closed a window here, or the Tab that started Walk, does not go on to leave it
     if (down && k === "e" && !ev.repeat) interact();
     if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
     if (down && k === "g" && !ev.repeat) toggleGhost();
@@ -1229,11 +1266,11 @@ const Raycaster: RaycasterSelf = (() => {
   const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or on a coast, crackling near fire (nothing beyond 6 cells). Works with sound off. */
+  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or in a setting whose data lists it, crackling near fire (nothing beyond 6 cells). Works with sound off. */
   function ambTargets() {
     const z: Record<string, number> = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
-    const open = !!lv.sky, coast = ["coast", "cove"].includes(map.settingId);
+    const open = !!lv.sky, coast = !!getSetting(map.settingId).ambience?.includes("sea");
     if (open) z.wind = 1; else z.drip = 1;
     if (open || coast) {
       let dw = 99;
@@ -1317,6 +1354,7 @@ const Raycaster: RaycasterSelf = (() => {
       setTNow(performance.now()); anims.length = 0;
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;
+      stepOffBlocked(); // the start may be a square that was clicked because of the object on it
       dropKeys();
       wrap!.hidden = false; active = true;
       ambResume();
@@ -1335,6 +1373,7 @@ const Raycaster: RaycasterSelf = (() => {
     locked = false; wrap!.hidden = true; ambQuiet();
     setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
+    stamps.clear();
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 

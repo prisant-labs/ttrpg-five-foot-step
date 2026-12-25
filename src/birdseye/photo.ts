@@ -43,7 +43,7 @@ export function readPlayer(hand?: Loose, map?: Loose) {
   } catch (e) { /* the DM can still use the overview */ }
 }
 function photoProblem() {
-  return orbitReason() || (!playerMap ? sourceReason : mapChanged() ? "The map in the editor has changed since this view opened. " + reopen : "") || (S.sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
+  return orbitReason() || (!playerMap ? sourceReason : mapChanged() ? "The map in the editor has changed since this view opened, or another editor tab was used. " + reopen : "") || (S.sideBySide ? "The photo shows one level, as the Player copy does. Switch Levels to Stacked." : "");
 }
 function refusePhoto(reason?: Loose) { photoReason = reason; notice(reason); }
 function swapRoot(next?: Loose) {

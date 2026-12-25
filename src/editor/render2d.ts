@@ -1670,7 +1670,7 @@ const Render2D: Render2DSelf = (() => {
     try { draw(); c.restore(); }
     catch (err) {
       ok = false;
-      for (let i = 0; i < 100 && c.lineDashOffset !== MARK; i++) c.restore();
+      for (let i = 0; i < 1e5 && c.lineDashOffset !== MARK; i++) c.restore(); // the limit only ends the loop for a context whose restore() never brings the mark back, as in a test
       if (!logged.has(key)) { logged.add(key); console.error(key, err); }
     }
     c.lineDashOffset = dash;
