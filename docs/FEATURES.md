@@ -299,7 +299,7 @@ The Object tool's panel lists every object in three groups.
 
 A **Recent** row above them holds the last six objects used. Inside the larger groups, each kind is a folding row with its name and count. The kinds are Doors, Hazards, Furniture, Decor, Structures, Nature, Light, Ships and shore, Connectors, Creatures and Markers.
 
-Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
+Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(unreleased)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
 
@@ -350,7 +350,7 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Castle keep pieces (new in v0.8.0).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
 
-**Wizard's tower pieces (unreleased).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, stacks of books and an unfinished golem. The party can walk over the star map and the stacks of books. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares.
+**Wizard's tower pieces (unreleased).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
 
 ### Prebuilt rooms and scenes
 
@@ -377,7 +377,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 **Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
 
-**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. The square in the middle of the east side is free in all three, for a spiral stair that you add with the Stairs tool. A prebuilt cannot hold stairs of its own.
+**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the second square from the north is free in all three, for spiral stairs that you add with the Object tool. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 ### Settings
 

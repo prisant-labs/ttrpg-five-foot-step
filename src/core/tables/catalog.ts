@@ -278,14 +278,14 @@ const CATALOG: CatalogEntry[] = [
   entry("arrow_barrel", "furniture", "Barrel of arrows", 1, 1, true, false, bb(0.65), ["castle"]),
   entry("catapult", "structure", "Catapult", 2, 2, true, false, bb(0.8), ["castle"]),
   entry("signal_fire", "light", "Signal fire", 1, 1, true, false, bb(0.95), ["castle"], { light: { radius: 6, color: "#ff9a3a" } }),
-  // Wizard's tower. The star map and the stacks of books can be walked over, the other six stop the party
+  // Wizard's tower. The star map and the book stacks can be walked over, the other six stop the party
   entry("orrery", "furniture", "Orrery", 2, 2, true, false, { ...bb(0.75), w: 1.9 }, ["tower"], { hint: "A brass model of the sun, the moon and the planets." }),
   entry("star_map", "decor", "Star map", 4, 4, false, false, flat(), ["tower"], { hint: "Constellations laid into the floor." }),
   entry("crystal_ball", "furniture", "Crystal ball", 1, 1, true, false, bb(0.6), ["tower"], { light: { radius: 2, color: "#b9a5ff" }, hint: "An orb for scrying and fortune telling." }),
   entry("magic_mirror", "furniture", "Magic mirror", 1, 1, true, false, { ...bb(0.95), w: 0.95 }, ["tower"], { hint: "A tall looking glass on a stand." }),
   entry("scroll_rack", "furniture", "Scroll rack", 2, 1, true, true, { ...bb(0.95), w: 1.7 }, ["tower"], { hint: "Shelves full of spell scrolls and maps." }),
   entry("specimen_tank", "furniture", "Specimen tank", 1, 1, true, false, bb(0.85), ["tower"], { light: { radius: 2, color: "#5fe0c0" }, hint: "A glass jar with something odd in it." }),
-  entry("book_stacks", "decor", "Stacks of books", 1, 1, false, false, bb(0.35), ["tower"], { hint: "Spellbooks and tomes piled on the floor." }),
+  entry("book_stacks", "decor", "Book stacks", 1, 1, false, false, bb(0.35), ["tower"], { hint: "Spellbooks and tomes piled on the floor." }),
   entry("unfinished_golem", "furniture", "Unfinished golem", 2, 2, true, false, { ...bb(0.55), w: 1.9 }, ["tower"], { hint: "A clay body on a workbench, one arm still to fix." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves

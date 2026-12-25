@@ -1044,12 +1044,12 @@ export const PROPS: Dict = {
     k.rod(1.735, 0.38, 0.5, 1.75, 0.38, 0.5, 0.26, C.dark, { small: true });
     for (const x of [0.25, 0.95]) k.box(x, 0, 0.2, 0.14, 0.12, 0.6, C.stoneD);
   },
-  silt_fan(k: Loose, w: Loose, h: Loose) { k.mesh(GEO.siltWide, 0xcdac6e, 0, 0, 0, w / 2, 1, h / 2, { small: true }); k.mesh(GEO.siltWet, 0x9a7845, 0, 0, 0, w / 2, 1, h / 2, { small: true }); },
+  silt_fan(k: Loose, w: Loose, h: Loose) { k.mesh(GEO.siltWide, 0x937d55, 0, 0, 0, w / 2, 1, h / 2); k.mesh(GEO.siltWet, 0x735a38, 0, 0, 0, w / 2, 1, h / 2); },
   orrery(k: Loose, w: Loose, h: Loose) {
     const X = w / 2, Z = h / 2, Y = 0.72;
     k.cyl(X, 0, Z, 0.4, 0.1, C.woodD); k.cyl(X, 0.1, Z, 0.055, 0.62, C.gold, { low: true }); k.mesh(GEO.lowball, C.gold, X, Y, Z, 0.17, 0.17, 0.17);
     for (const r of [0.86, 0.55]) k.mesh(GEO.hoop, C.gold, X, Y, Z, r, 0.5, r);
-    for (const [a, r, s, col] of [[-0.6, 0.86, 0.13, C.bookBlue], [2.5, 0.86, 0.1, C.red], [1.15, 0.55, 0.085, C.cloth], [3.9, 0.55, 0.075, C.bookBlue]]) { const x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, y = Y + (r > 0.6 ? 0.22 : 0.12); k.rod(X, Y - 0.1, Z, x, y, z, 0.02, C.gold, { low: true }); k.ball(x, y + s, z, s, col, { low: true }); }
+    for (const [a, r, s, col] of [[-0.6, 0.86, 0.13, C.bookBlue], [2.5, 0.86, 0.1, C.red], [1.15, 0.55, 0.085, C.cloth], [3.9, 0.55, 0.075, C.greenD]]) { const x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, y = Y + (r > 0.6 ? 0.22 : 0.12); k.rod(X, Y - 0.1, Z, x, y, z, 0.02, C.gold, { low: true }); k.ball(x, y + s, z, s, col, { low: true }); }
   },
   star_map(k: Loose, w: Loose, h: Loose) { for (const [g, col] of [[GEO.starField, 0x1d2a52], [GEO.starGold, C.gold]]) k.mesh(g, col, 0, LAYER.starMap, 0, w / 4, 1, h / 4, { flat: true }); },
   crystal_ball(k: Loose) { // a small round table under a purple cloth, with the ball on a gold ring

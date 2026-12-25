@@ -157,17 +157,17 @@ const STAR_LINES = [[0.75, 1.5, 1.15, 0.95, 1.75, 1.1, 2.2, 0.7], [2.75, 0.85, 3
   GEO.starField = new THREE.ShapeGeometry(field).rotateX(-Math.PI / 2);
   GEO.starGold = compose([[flatShape(oct(1.98), oct(1.9)), 0, 0, 0, 1, 1, 1], ...[...gold, ...pale].map((p: Loose) => [flatShape(p), 0, 0, 0, 1, 1, 1])]);
 }
-// #46 the silt fan: low heaps that spread from the pipe's mouth at the left edge. Their rims dip under the water, so no part of them is a flat plate
-const siltHeap = (r: number, top: number, lift: number) => {
-  const n = 14, pos = [0, top * 0.5 + lift, 0.45], idx: number[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = -0.45 + i / n * 1.5, q = r * (1 - 0.08 * Math.abs(Math.sin(i * 1.3))), y = top * Math.sqrt(Math.sin(i / n * Math.PI));
-    pos.push(q * 0.55 * Math.cos(a), y + lift, 0.45 + q * 0.55 * Math.sin(a), q * Math.cos(a), lift, 0.45 + q * Math.sin(a));
-    if (i < n) { const m = 1 + i * 2; idx.push(0, m + 2, m, m, m + 2, m + 3, m, m + 3, m + 1); }
+// #46 the silt fan: two low mounds, a wide dry one and a wet one in front of the pipe's mouth. Seen from above each is a rounded triangle that points at the mouth, as the icon's fan does. The light shows their slopes, and the rims dip under the water, so no part is a flat plate
+const siltHeap = (cx: number, cz: number, r: number, top: number) => {
+  const n = 28, pos = [cx, top, cz], idx: number[] = [];
+  for (let j = 1; j <= 5; j++) for (let i = 0; i < n; i++) {
+    const a = i / n * TAU, t = a - 3.58, q = j / 5, out = r * q * (0.85 + 0.12 * Math.cos(t) + 0.07 * Math.cos(3 * t) + 0.02 * Math.cos(7 * t)), m = (j - 1) * n + 1, k = m + i, l = m + (i + 1) % n;
+    pos.push(cx + out * Math.cos(a), -0.06 + (top + 0.06) * (1 - q * q) * (1 + 0.12 * q * Math.cos(5 * t)), cz + out * Math.sin(a));
+    if (j < 2) idx.push(0, l, k); else idx.push(k - n, l, k, k - n, l - n, l);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 };
-GEO.siltWide = siltHeap(1.75, 0.12, -0.045); GEO.siltWet = siltHeap(1, 0.13, -0.02);
+GEO.siltWide = siltHeap(1, 0.92, 1, 0.25); GEO.siltWet = siltHeap(0.5, 0.66, 0.46, 0.29);
 GEO.cobweb = strips((() => { const L = [], P = (a?: Loose, r?: Loose) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
 GEO.pad = flatShape([[0, 0], ...Array.from({ length: 10 }, (_, i) => { const a = 0.25 + i / 9 * (TAU - 0.5); return [Math.cos(a), Math.sin(a)]; })]); // a lily pad of radius 1 with a notch
 GEO.pads = compose([[GEO.pad, 0.34, 0, 0.36, 0.2, 1, 0.2, 0.4], [GEO.pad, 0.66, 0, 0.58, 0.17, 1, 0.17, 2.2], [GEO.pad, 0.36, 0, 0.72, 0.12, 1, 0.12, 4.1]]); // the icon's three pads

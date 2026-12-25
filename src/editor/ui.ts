@@ -1015,10 +1015,12 @@ const UI: UISelf = (() => {
     b.dataset.ids = ids.join(" ");
     return b;
   }
+  /** A name as the search compares it: in lower case and without apostrophes, so "wizards tower" and a curly apostrophe find it too. */
+  const plain = (s: string) => s.toLowerCase().replace(/['‘’]/g, "");
   // A prebuilt is made for a setting when one of its pieces belongs to that setting alone, as the Sluice wheel does to Sewers.
-  /** The name of the one setting a piece is made for, in lower case and led by a space; nothing for a piece of several settings. */
-  const homeOf = (e: CatalogEntry) => (e.settings.length === 1 && e.settings[0] !== "*" ? " " + SETTING_BY_ID[e.settings[0]].name.toLowerCase() : "");
-  const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names in lower case, each led by a space
+  /** The name of the one setting a piece is made for, as the search compares it and led by a space; nothing for a piece of several settings. */
+  const homeOf = (e: CatalogEntry) => (e.settings.length === 1 && e.settings[0] !== "*" ? " " + plain(SETTING_BY_ID[e.settings[0]].name) : "");
+  const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names as the search compares them, each led by a space
   function settingNamesOf(id: string) {
     let names = madeFor.get(id);
     if (names === undefined) {
@@ -1054,8 +1056,8 @@ const UI: UISelf = (() => {
     $("catalogSection").hidden = !kind;
     if (!kind) return;
     if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
-    const q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(","), kind === "prefabs" ? MyPrebuilts.version() : 0].join("|");
+    const typed = $("catalogSearch").value.trim(), q = plain(typed);
+    const key = [kind, st.map.settingId, typed, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(","), kind === "prefabs" ? MyPrebuilts.version() : 0].join("|");
     $("catalogSection").querySelector<HTMLElement>(".lib-all")!.hidden = !!q;
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
@@ -1065,8 +1067,8 @@ const UI: UISelf = (() => {
     const kids: HTMLElement[] = [];
     if (kind === "prefabs") {
       // By name or group, or by the start of a word in a setting it is made for.
-      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
-      const mine = myPrebuiltGroups((name, group) => !q || name.toLowerCase().includes(q) || group.toLowerCase().includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
+      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
+      const mine = myPrebuiltGroups((name, group) => !q || plain(name).includes(q) || plain(group).includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
       if (!q) kids.push(...shelfTrouble(prebuiltsKit));
       if (own.length) {
         const open = !!q || libOpen.has(MINE);
@@ -1084,12 +1086,12 @@ const UI: UISelf = (() => {
         if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
       if (!q && !own.length) kids.push(...prebuiltFiles(prebuiltsKit)); // with none of his own yet, the DM still finds the way in
-      if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + typed + '".' }));
       $("catalogCount").textContent = q ? found.length + own.length + " of " + all : String(all);
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
-      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || !!e.hint?.toLowerCase().includes(q);
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q);
       const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
       const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
       const groups: [string, string, CatalogEntry[], boolean][] = [
@@ -1110,7 +1112,7 @@ const UI: UISelf = (() => {
         kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid, gid));
         if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
       }
-      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
+      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + typed + '".' }));
       $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
     }
     $("catalog").replaceChildren(...kids);

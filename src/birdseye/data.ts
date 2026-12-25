@@ -90,7 +90,7 @@ export const LAYER = {
   bones: 0.048,       // M5 bones: where the lowest of the bones rests. They are lying shafts and a skull, not flat, and they sit above every decal so bones in blood or a web show whole
   hatchPlanks: 0.065, // hatch: the planks on its board
   scorch: 0.031,      // #96 scorch mark: the soot patch, just above a ritual circle
-  starMap: 0.001,     // #46 star map: below the rug, because nothing lower is free and everything a DM lays on it has to show. Half the usual gap, which holds in the overview because the near plane moves out (fitNear); in Walk it holds to roughly 24 squares
+  starMap: 0.001,     // #46 star map: below the rug, because nothing lower is free and everything a DM lays on it has to show. Half the usual gap. On a graphics card it holds in the overview, because the near plane moves out (fitNear), and in Walk to roughly 24 squares. Without one (3D drawn in software) the floor shows through in the overview of a large map, about 60 squares away. A polygon offset stops that, but then the star map also covers a rug that lies on it, so it has none
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it
   marker: 0.072,      // M5 npc, boss and objective: the flat ring each stands in. Above every decal and a hatch's planks, so a marker on a bloodstain or a hatch still shows

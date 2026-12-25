@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sectionSource } from "./helpers/section-source";
 import { BLOCKS, LAYER, LIGHTS, TALL } from "../src/birdseye/data";
+import { GEO } from "../src/birdseye/geometry";
 import { CATALOG_BY_ID, DRESS_THEMES, Generators, Library, Model, SETTINGS, buildNav, canStand, catalogFor } from "../src/core";
 
 // typeId, category, footprint, sprite kind, height in walls, the radius of its light
@@ -120,10 +121,14 @@ describe("Wizard's tower pack (#46)", () => {
     expect(reached).toEqual(free);
   });
 
-  it.each(rooms)("keeps the middle of the east side of %s free for a spiral stair", (id) => {
-    const on = Library.get(id)!.objects.filter((o) => { const [w, h] = Model.effSize(o); return o.x <= 7 && o.x + w > 7 && o.y <= 3 && o.y + h > 3; });
-    expect(on).toEqual([]);
-    expect(walk(id, 0).reached).toContain("8,4"); // the room stands one square in from the map's corner
+  it.each(turned)("keeps the second square from the north on the east side of %s free for spiral stairs, also when all three rooms are turned (%i quarter turns)", (id, turns) => {
+    const east = Library.get(id)!.cells.flatMap((row, y) => (row[7] ? [y] : []));
+    let x = 7, y = east[1];
+    expect([x, y]).toEqual([7, 3]);
+    for (let i = 0; i < turns; i++) [x, y] = [7 - y, x];
+    const on = Library.get(id, turns)!.objects.filter((o) => { const [w, h] = Model.effSize(o); return o.x <= x && o.x + w > x && o.y <= y && o.y + h > y; });
+    expect(on.map((o) => o.typeId)).toEqual([]);
+    expect(walk(id, turns).reached).toContain(x + 1 + "," + (y + 1)); // the room stands one square in from the map's corner
   });
 
   it("draws the same constellations on the map and in Bird's-eye, and lays the star map under every other flat part", () => {
@@ -133,5 +138,24 @@ describe("Wizard's tower pack (#46)", () => {
     const { starMap, ...others } = LAYER;
     expect(starMap).toBeGreaterThan(0);
     expect(starMap).toBeLessThan(Math.min(...Object.values(others)));
+  });
+
+  it("gives the orrery a green planet in every view", () => {
+    const part = (file: string, id: string) => { const s = readFileSync(join(__dirname, "..", file), "utf8"), at = s.indexOf("\n    " + id + "(") + 1 || s.indexOf("\n  " + id + "(") + 1; expect(at, file).toBeGreaterThan(0); return s.slice(at, s.indexOf("\n  }", at)); };
+    for (const file of ["src/editor/render2d.ts", "src/editor/sprites.ts", "src/birdseye/models.ts"]) expect(part(file, "orrery"), file).toMatch(/\b[KC]\.greenD?\b|#3f8f4d/);
+  });
+
+  it("draws the silt of the pump house as two mounds in Bird's-eye: inside its 2 by 2 squares, high enough to throw a slope, with a round rim under the water", () => {
+    for (const id of ["siltWide", "siltWet"]) {
+      const at = GEO[id].attributes.position, up = GEO[id].attributes.normal, p = Array.from({ length: at.count }, (_, i) => [at.getX(i), at.getY(i), at.getZ(i)]), rim = p.slice(-28);
+      for (const [x, , z] of p) { expect(Math.min(x, z), id).toBeGreaterThanOrEqual(0); expect(Math.max(x, z), id).toBeLessThan(2); }
+      expect(Math.max(...p.map((q) => q[1])), id).toBeGreaterThanOrEqual(0.25);
+      for (const q of rim) expect(q[1], id).toBeLessThan(-0.04); // where the water lies
+      for (let i = 0; i < at.count; i++) expect(up.getY(i), id).toBeGreaterThan(0); // every face looks up, so the light falls on it
+      rim.forEach(([x, , z], i) => { // no corner of the rim is sharper than about 60 degrees
+        const [ax, , az] = rim[(i + 27) % 28], [bx, , bz] = rim[(i + 1) % 28], turn = Math.atan2(bz - z, bx - x) - Math.atan2(z - az, x - ax);
+        expect(Math.cos(turn), id + " " + i).toBeGreaterThan(0.5);
+      });
+    }
   });
 });

@@ -526,7 +526,7 @@ const SPRITES: Record<string, TexFn> = {
     kBox(c, -22, 56, 44, 8, K.woodD); kCyl(c, -4, 24, 8, 32, K.gold);
     c.strokeStyle = K.gold; for (const [rx, ry, lw] of [[48, 8, 2.5], [29, 5, 2]]) { c.lineWidth = lw; c.beginPath(); c.ellipse(0, 24, rx, ry, 0, 0, 7); c.stroke(); }
     ln(c, K.gold, 2, [0, 24, -43, 13]); ln(c, K.gold, 2, [0, 24, 43, 11]);
-    for (const [x, y, r, k] of [[-43, 12, 8, "#3f6fa8"], [43, 10, 7, K.red], [25, 29, 6, K.cloth], [-26, 21, 5, "#3f6fa8"], [0, 20, 11, "#ffd75e"]] as [number, number, number, string][]) kOrb(c, x, y, r, k);
+    for (const [x, y, r, k] of [[-43, 12, 8, "#3f6fa8"], [43, 10, 7, K.red], [25, 29, 6, K.cloth], [-26, 21, 5, K.green], [0, 20, 11, "#ffd75e"]] as [number, number, number, string][]) kOrb(c, x, y, r, k);
     c.restore(); kGround(c);
   },
   crystal_ball(c) {
