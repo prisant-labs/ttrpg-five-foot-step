@@ -18,6 +18,8 @@ interface PrebuiltsKit {
   closeModal(): boolean;
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
   toast(message: string, kind?: "error" | "warn"): void;
+  /** The library changed: draw what shows it again. */
+  changed(): void;
   /** A picture that fits in w by h pixels. */
   picture(pf: AnyPrebuilt, w: number, h: number): HTMLCanvasElement;
 }
@@ -26,14 +28,14 @@ const count = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");
 
 /** Do a change, and ask first when the write would lose a damaged prebuilt. */
 function apply(kit: PrebuiltsKit, fn: Change, done: () => void, failed: (reason: string) => void) {
-  const end = (r: Kept) => { if (r.ok) done(); else failed(r.reason); };
+  const end = (r: Kept) => { if (r.ok) { done(); kit.changed(); } else failed(r.reason); };
   const r = MyPrebuilts.change(fn);
   if (!r.ok && r.loses) kit.confirmBox("Go on and lose a damaged\u00a0prebuilt?", r.reason, "Go on", () => end(MyPrebuilts.change(fn, true)), true); else end(r);
 }
 
 /** The window that asks for a name and a group. send gives back why it did not work, or closes the window itself. */
 function openNaming(kit: PrebuiltsKit, o: { title: string; intro: unknown[]; name: string; group: string; yes: string; send(name: string, group: string, failed: (reason: string) => void): void }) {
-  const { h } = kit, name = h("input", { id: "pb-name", type: "text", value: o.name, maxLength: 80, autocomplete: "off", placeholder: "Tavern", "data-autofocus": true });
+  const { h } = kit, name = h("input", { id: "pb-name", type: "text", value: o.name, maxLength: 80, autocomplete: "off", placeholder: "Tavern", "data-autofocus": true, oninput: () => { why.textContent = ""; } });
   const group = h("select", { id: "pb-group" }, h("option", { value: PERSONAL_GROUP, text: "No group" }), Library.GROUPS.map((g) => h("option", { value: g, text: g })));
   group.value = o.group;
   const why = h("p", { class: "pb-why", id: "pb-why", role: "alert" });
@@ -57,7 +59,7 @@ function openSavePrebuilt(kit: PrebuiltsKit, got: NonNullable<ReturnType<AreaToo
     title: "Save as prebuilt", name: "", group: PERSONAL_GROUP, yes: "Save", intro: [
       h("div", { class: "pb-pic" }, kit.picture(toShow(p), 640, 400)),
       h("p", { text: p.w + " x " + p.h + " squares, " + count(p.objects.length, "object") + ". This browser keeps it under My prebuilts, ready for any\u00a0map." }),
-      got.leftOut.length ? h("p", { class: "pb-left", text: "Left out: " + nameList(got.leftOut) + ". These lead to another\u00a0level." }) : null],
+      got.leftOut.length ? h("p", { class: "pb-left", text: "Left out, because " + (got.leftOut.length === 1 ? "it leads" : "they lead") + " to another level: " + nameList(got.leftOut) + "." }) : null],
     send(name, group, failed) {
       const made = makePersonal(p, name, group);
       if (!made.ok) { failed(made.reason); return; }

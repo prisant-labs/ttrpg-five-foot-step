@@ -704,7 +704,7 @@ const Editor: EditorSelf = (() => {
   function duplicateSelection() { if (area.current()) area.duplicate(); else if (copySelection()) paste(null, true); }
   function selectAll() {
     if (state.tool !== "select") { state.tool = "select"; Bus.emit("tool"); }
-    if (state.selectArea) { area.markAll(); return; }
+    if (state.selectArea) { cancelDrag(); area.markAll(); return; }
     const ids = level().objects.map((o) => o.id);
     select(ids.length ? { kind: "object", ids } : null);
   }
@@ -783,6 +783,14 @@ const Editor: EditorSelf = (() => {
     if (!g || g.look !== look) {
       const { level: lv, pad } = MyPrebuilts.pieceLevel(piece), px = clamp(Math.floor(2400 / Math.max(lv.width, lv.height)), 8, 40); // a large area is drawn smaller, not on a canvas of its full size
       g = { look, pad, img: Render2D.renderToCanvas({ settingId: state.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: state.styleId, labels: false, showLight: false }) };
+      // An empty square of a piece leaves the map under it alone, so the picture shows the map there too. The rim keeps the walls whole.
+      const c = g.img.getContext("2d")!, m = pad + (Render2D.STYLES[state.styleId]?.sketch ? 1 : 0), rim = Math.ceil(px * 0.14);
+      const filled = (x: number, y: number) => !!piece.cells[y]?.[x] || piece.objects.some((o) => { const [w, h] = effSize(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; });
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      for (let y = -m; y < piece.h + m; y++) for (let x = -m; x < piece.w + m; x++) if (!filled(x, y)) {
+        const l = filled(x - 1, y) ? rim : 0, t = filled(x, y - 1) ? rim : 0;
+        c.clearRect((x + m) * px + l, (y + m) * px + t, px - l - (filled(x + 1, y) ? rim : 0), px - t - (filled(x, y + 1) ? rim : 0));
+      }
       pieceGhosts.set(piece, g);
     }
     return { x: at.x, y: at.y, w: piece.w, h: piece.h, img: g.img, margin: g.pad + (Render2D.STYLES[state.styleId]?.sketch ? 1 : 0) };

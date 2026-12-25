@@ -309,7 +309,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
 .mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
 .mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }
-.mb-keys > span[hidden] { display: none; }
+.mb-keys > span[hidden], .mb-keys:not(:has(> :not([hidden]))) { display: none; } /* no pair left: its divider goes too */
 .mb-keys kbd { font: 10.5px/1.5 var(--font-mono); background: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--text); }
 .mb-choice { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding-left: 10px; border-left: 1px solid var(--line); flex: none; }
 .mb-choice:empty { display: none; }

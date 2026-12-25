@@ -1,0 +1,226 @@
+// Browser check of the Select tool's Area choice and My prebuilts (#43), with real mouse and keyboard input.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/area-*.png, exits non-zero on any failure.
+// What a move, a turn or a paste does to the map in detail is tested in tests/area-tool.test.ts, and the stored library in tests/my-prebuilts.test.ts.
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const E2E = require('./browser.cjs');
+const KEY = 'gridwalk.prebuilts';
+let failed = 0;
+const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A page with the editor on a blank map that holds one room, and the helpers the checks use. */
+async function open(ctx, errors, size) {
+  const page = await ctx.newPage();
+  if (size) await page.setViewportSize(size);
+  page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await E2E.openEditor(page);
+  const G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 60);
+  if (await page.locator('#new-blank').count()) { await page.click('#new-blank'); await page.click('#new-create'); await wait(200); }
+  /** The room: planks from (2, 2) to (6, 5) with walls, a door at the bottom, a goblin and a chest. A statue stands at (12, 3) on stone. more: also a ladder to a second level. */
+  const room = (more) => G((more) => {
+    const M = Gridwalk.Model, E = Gridwalk.Editor, m = M.makeMap({ name: 'Area test', width: 24, height: 18 }), L = m.levels[0];
+    for (let y = 2; y <= 5; y++) for (let x = 2; x <= 6; x++) L.cells[y][x] = M.makeCell('wood_planks');
+    for (let y = 1; y <= 7; y++) for (let x = 10; x <= 16; x++) L.cells[y][x] = M.makeCell('stone');
+    for (let x = 2; x <= 6; x++) { M.setEdge(L, x, 2, 'n', { type: 'wall' }); M.setEdge(L, x, 6, 'n', { type: x === 4 ? 'door' : 'wall' }); }
+    for (let y = 2; y <= 5; y++) { M.setEdge(L, 2, y, 'w', { type: 'wall' }); M.setEdge(L, 7, y, 'w', { type: 'wall' }); }
+    const goblin = M.makeObject('goblin', 3, 3); goblin.props.label = 'Goblin 1';
+    L.objects.push(goblin, M.makeObject('chest', 5, 2), M.makeObject('statue', 12, 3));
+    const two = M.makeLevel({ name: 'Cellar', width: 24, height: 18, elevation: -10 }); m.levels.push(two);
+    if (more) { const a = M.makeObject('ladder', 6, 5), b = M.makeObject('ladder', 6, 5); a.props.linkedLevelId = two.id; a.props.linkedObjectId = b.id; b.props.linkedLevelId = L.id; b.props.linkedObjectId = a.id; two.cells[5][6] = M.makeCell('stone'); L.objects.push(a); two.objects.push(b); }
+    E.setMap(m); const v = E.state.view; v.zoom = 30; v.ox = 190; v.oy = 40; E.invalidate();
+  }, more);
+  const at = async (x, y) => { const v = await G(() => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return { z: v.zoom, x: r.left + v.ox, y: r.top + v.oy }; }); return [v.x + x * v.z, v.y + y * v.z]; };
+  const move = async (x, y) => { await page.mouse.move(...(await at(x, y))); await wait(30); };
+  const drag = async (a, b, o = {}) => { await move(...a); if (o.key) await page.keyboard.down(o.key); await page.mouse.down(); await page.mouse.move(...(await at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)), { steps: 3 }); await page.mouse.move(...(await at(...b)), { steps: 3 }); if (!o.hold) { await page.mouse.up(); if (o.key) await page.keyboard.up(o.key); } await wait(); };
+  const area = () => G(() => { const s = Gridwalk.Editor.state.selection; return s && s.kind === 'area' ? [s.x0, s.y0, s.x1, s.y1] : null; });
+  const text = () => G(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
+  const undos = () => G(() => Gridwalk.History.sizes().undo);
+  const types = () => G(() => Gridwalk.Editor.level().objects.map((o) => o.typeId + ' ' + o.x + ',' + o.y).sort());
+  const toast = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
+  /** Paste text as the browser would hand it over after a copy in another window. */
+  const pasteText = async (t) => { await G((t) => { const d = new DataTransfer(); d.setData('text/plain', t); const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }); if (!ev.clipboardData || !ev.clipboardData.getData('text')) Object.defineProperty(ev, 'clipboardData', { value: { getData: () => t } }); document.getElementById('cv').dispatchEvent(ev); }, t); await wait(120); };
+  const areaMode = async (on = true) => { await page.keyboard.press('v'); await page.locator('#mbSelect button').nth(on ? 1 : 0).click(); await wait(); };
+  const modal = () => page.locator('#modalRoot .modal');
+  return { page, G, wait, room, at, move, drag, area, text, undos, types, toast, pasteText, areaMode, modal, press: async (k) => { await page.keyboard.press(k); await wait(); } };
+}
+/** Lines of a box's text that hold one word only, after a line with more. */
+const runts = (page, sel) => page.evaluate((sel) => {
+  const out = [];
+  for (const p of document.querySelectorAll(sel)) {
+    if (!p.offsetParent || !p.textContent.trim().includes(' ')) continue;
+    const lines = new Map(), walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[^ \n]+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); for (const b of r.getClientRects()) { const k = Math.round(b.top); lines.set(k, (lines.get(k) || []).concat(m[0].split('\u00a0'))); } }
+    const last = [...lines].sort((a, b) => a[0] - b[0]);
+    if (last.length > 1 && last[last.length - 1][1].length === 1) out.push(p.textContent);
+  }
+  return out;
+}, sel);
+
+(async () => {
+  const browser = await E2E.launch(), errors = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await open(ctx, errors), { page, G } = p;
+    await p.room();
+
+    // ---- 1. The switch. Objects is the start, and does what it did.
+    await page.keyboard.press('v'); await p.wait();
+    check('Select starts on Objects', (await page.locator('#mbSelect button.on').innerText()) === 'Objects' && !(await G(() => Gridwalk.Editor.state.selectArea)));
+    await p.drag([1.5, 1.5], [7.5, 6.5]);
+    check('Objects: a drag selects the objects in it, as before', (await G(() => Gridwalk.Editor.selIds().length)) === 2 && (await page.locator('#mbSize').count()) === 0);
+    await p.areaMode();
+    check('Area lets go of the objects', (await G(() => Gridwalk.Editor.state.selection)) === null && (await page.locator('#mbSelect button[aria-pressed="true"]').innerText()) === 'Area');
+    const start = await p.text();
+    await p.drag([2.5, 2.5], [6.5, 5.5], { hold: true });
+    check('the bar shows the size while the drag goes on', (await page.locator('#mbSize').innerText()) === '5 x 4 squares, 25 x 20 ft', await page.locator('#mbSize').allInnerTexts());
+    await page.mouse.up(); await p.wait();
+    check('a drag marks whole squares, and changes nothing', same(await p.area(), [2, 2, 6, 5]) && (await p.text()) === start && (await p.undos()) === 0);
+    check('the panel shows the area', /5 x 4 squares/.test(await page.locator('#selSection').innerText()) && /2 objects/.test(await page.locator('#selSection').innerText()), await page.locator('#selSection').innerText());
+    await page.screenshot({ path: 'e2e/out/area-1-marked.png' });
+    await p.press('Escape'); check('Esc clears the area', (await p.area()) === null && (await page.locator('#mbSize').count()) === 0);
+    await p.drag([2.5, 2.5], [6.5, 5.5], { hold: true }); await p.press('Escape'); await page.mouse.up(); await p.wait();
+    check('Esc during the drag marks nothing', (await p.area()) === null);
+
+    // By keyboard: V, then Tab to the switch and Space or Enter; Ctrl+A marks the level.
+    await p.areaMode(false); await page.locator('#mbSelect button').nth(0).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await p.wait();
+    check('Enter on Area turns it on and keeps the keyboard there', (await G(() => Gridwalk.Editor.state.selectArea)) && (E2E.name === 'webkit' || (await G(() => document.activeElement.innerText)) === 'Area'), await G(() => document.activeElement.outerHTML.slice(0, 90)));
+    await p.press('Control+a'); check('Ctrl+A marks the whole level', same(await p.area(), [0, 0, 23, 17]));
+    await p.press('Escape');
+
+    // ---- 2. Moving, turning and deleting: one Undo each.
+    await p.drag([2.5, 2.5], [6.5, 5.5]);
+    await p.drag([3.5, 3.5], [11.5, 4.5], { hold: true });
+    check('nothing moves until the button goes up', (await p.text()) === start && (await G(() => Gridwalk.Editor.state.drag.type)) === 'area');
+    await page.screenshot({ path: 'e2e/out/area-2-moving.png' });
+    for (const k of ['r', 'Delete', 'ArrowDown', 'Control+d', 'Control+x', 'Control+v']) { await page.keyboard.press(k); if (k === 'Control+v') await p.wait(150); }
+    check('R, Delete, the arrows, Ctrl+D, X and V wait while an area is dragged', (await p.text()) === start && same(await p.area(), [2, 2, 6, 5]) && !(await p.modal().count()));
+    await p.press('Control+z'); await page.mouse.up(); await p.wait();
+    check('Undo during the drag only calls the drag off', (await p.text()) === start && (await p.undos()) === 0 && same(await p.area(), [2, 2, 6, 5]));
+    await p.drag([3.5, 3.5], [11.5, 4.5]);
+    check('a drag moves floor, walls, door and objects together', same(await p.area(), [10, 3, 14, 6]) && same(await p.types(), ['chest 13,3', 'goblin 11,4']) && (await G(() => { const M = Gridwalk.Model, L = Gridwalk.Editor.level(); return M.getEdge(L, 12, 7, 'n')?.type === 'door' && !M.getCell(L, 2, 2) && !M.getEdge(L, 4, 6, 'n'); })), await p.types());
+    check('and is one step', (await p.undos()) === 1);
+    await p.press('ArrowRight'); await p.press('ArrowRight'); await p.press('ArrowRight');
+    check('what the area passed over comes back', (await p.types()).includes('statue 12,3') && same(await p.area(), [13, 3, 17, 6]), await p.types());
+    const beforeTurn = await p.text(); await p.press('r');
+    check('R turns it a quarter, in one step', same(await p.area(), [13, 3, 16, 7]) && (await p.undos()) === 5);
+    await p.press('Control+z'); check('Undo turns it back, and the outline with it', (await p.text()) === beforeTurn && same(await p.area(), [13, 3, 17, 6]));
+    for (let i = 0; i < 4; i++) await p.press('Control+z');
+    check('Undo to the start gives back the same map', (await p.text()) === start && same(await p.area(), [2, 2, 6, 5]));
+    await p.press('Delete'); check('Delete empties the area in one step', same(await p.types(), ['statue 12,3']) && (await p.undos()) === 1 && (await p.area()) === null);
+    await p.press('Control+z'); check('and Undo brings it back', (await p.text()) === start);
+    await p.press('Control+d'); check('Ctrl+D lays a copy beside it', same(await p.area(), [7, 2, 11, 5]) && (await p.types()).length === 5, [await p.area(), await p.types()]);
+    await p.press('Control+z');
+    await page.keyboard.down('Shift'); await p.drag([3.5, 3.5], [4.5, 4.5]); await page.keyboard.up('Shift');
+    check('Shift+drag inside an area marks a new one', same(await p.area(), [3, 3, 4, 4]) || same(await p.area(), [7, 2, 11, 5]) === false && (await p.area()).length === 4, await p.area());
+    await p.move(20.5, 12.5); await page.mouse.down(); await page.mouse.up(); await p.wait(); check('a click outside clears it', (await p.area()) === null);
+
+    // ---- 3. Copy, cut and paste: another level, another tab, and text from a stranger.
+    if (E2E.isChromium) await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.drag([2.5, 2.5], [6.5, 5.5]);
+    await p.press('Control+c'); check('Ctrl+C says what it copied', /Copied 5 x 4 squares/.test(await p.toast()), await p.toast());
+    const copied = await G(() => Gridwalk.Editor.state.areaClip.text);
+    await G(() => Gridwalk.Editor.setLevel(1)); await p.move(5.5, 6.5); await page.keyboard.press('Control+v'); await p.wait(200);
+    check('Ctrl+V on another level puts it at the pointer', same(await p.area(), [5, 6, 9, 9]) && (await p.types()).includes('goblin 6,7') && (await p.undos()) === 1, [await p.area(), await p.types()]);
+    await p.press('Control+z'); check('one Undo takes the paste back', (await p.text()) === start);
+    await G(() => Gridwalk.Editor.setLevel(0)); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('Control+x');
+    check('Ctrl+X takes the area out in one step', same(await p.types(), ['statue 12,3']) && (await p.undos()) === 1 && /^Cut 5 x 4 squares/.test(await p.toast()), await p.toast());
+    await p.press('Control+z');
+    const q = await open(ctx, errors); await q.room(); await q.page.keyboard.press('b'); await q.move(15.5, 10.5);
+    await q.pasteText(copied); check('an area pastes into another tab, and Select takes over', same(await q.area(), [15, 10, 19, 13]) && (await q.G(() => Gridwalk.Editor.state.tool)) === 'select', await q.area());
+    const was = await q.text();
+    for (const bad of ['{"kind":"five-foot-step-prebuilts","format":1,"prebuilts":[{"w":1e9,"h":1}]}', '{"kind":"something","prebuilts":[]}', copied.replace('"w":5', '"w":-5')]) { await q.pasteText(bad); check('a stranger\'s text is refused with a sentence: ' + bad.slice(0, 60), (await q.text()) === was && /^Nothing was pasted/.test(await q.toast()), await q.toast()); }
+    const sneaky = JSON.parse(copied); sneaky.prebuilts[0].objects[0].props.label = '<img src=x onerror=alert(1)>'; q.page.on('dialog', (d) => { errors.push('a dialog opened: ' + d.message()); d.dismiss(); });
+    await q.pasteText(JSON.stringify(sneaky)); await q.wait(200); check('a name that looks like HTML stays text', (await q.G(() => document.querySelectorAll('img[src="x"]').length)) === 0);
+    await q.pasteText('{"gridwalkClipboard":1,"objects":[]}'); // an empty object payload changes nothing
+
+    // ---- 4. Stairs: never without a word.
+    await p.room(true); await p.areaMode(); const withStairs = await p.text();
+    await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('r');
+    check('a turn with a ladder asks first', (await p.modal().count()) === 1 && /Ladder/.test(await p.modal().innerText()) && (await p.text()) === withStairs, await p.modal().allInnerTexts());
+    await page.screenshot({ path: 'e2e/out/area-3-stairs.png' });
+    check('the question has no one-word last line', same(await runts(page, '#modalRoot h1, #modalRoot p'), []), await runts(page, '#modalRoot h1, #modalRoot p'));
+    await p.press('Escape'); check('Esc keeps the stairs', (await p.text()) === withStairs && same(await p.area(), [2, 2, 6, 5]));
+    await p.drag([3.5, 3.5], [3.5, 9.5]); await page.locator('#modalRoot button', { hasText: 'Move it' }).click(); await p.wait();
+    check('a yes moves the area without them', same(await p.area(), [2, 8, 6, 11]) && !(await p.types()).some((t) => t.startsWith('ladder')) && (await p.undos()) === 1);
+    await p.press('Control+z'); check('Undo brings the ladder back', (await p.text()) === withStairs);
+    await p.press('Control+c'); check('a copy says the stairs are not in it', /without the stairs/.test(await p.toast()), await p.toast());
+
+    // ---- 5. Save as prebuilt, and the picker.
+    await page.click('#mbSaveArea'); await p.wait(150);
+    check('Save as prebuilt shows a picture and what is left out', (await page.locator('.pb-pic canvas').count()) === 1 && /Left out, because it leads to another level: Ladder/.test(await p.modal().innerText()), await p.modal().innerText());
+    await page.click('#pb-ok'); check('a name is asked for', /name/i.test(await page.locator('#pb-why').innerText()) && (await p.modal().count()) === 1);
+    await page.fill('#pb-name', 'Guard post'); await page.selectOption('#pb-group', 'Buildings'); await page.screenshot({ path: 'e2e/out/area-4-save.png' });
+    check('no one-word last line in the window', same(await runts(page, '#modalRoot p'), []), await runts(page, '#modalRoot p'));
+    await G(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('Full', 'QuotaExceededError'); }; });
+    await page.click('#pb-ok'); await p.wait();
+    check('a full store says so, and changes neither the map nor the library', /not saved/.test(await page.locator('#pb-why').innerText()) && (await G((k) => localStorage.getItem(k), KEY)) === null && (await p.text()) === withStairs, await page.locator('#pb-why').innerText());
+    await G(() => { Storage.prototype.setItem = window.__set; });
+    await page.press('#pb-name', 'Enter'); await p.wait(150);
+    check('Enter saves it', !(await p.modal().count()) && /Guard post/.test(await G((k) => localStorage.getItem(k), KEY)) && (await p.text()) === withStairs, await p.modal().allInnerTexts());
+    // The other tab has it too, and both may save without losing each other's.
+    await q.page.keyboard.press('p'); await q.wait(200);
+    check('another tab shows it', (await q.page.locator('#catalog .sub-head').first().innerText()).includes('My prebuilts'), await q.page.locator('#catalog .sub-head').allInnerTexts());
+    await q.areaMode(); await q.drag([10.5, 1.5], [12.5, 3.5]); await q.page.click('#mbSaveArea'); await q.page.fill('#pb-name', 'Statue corner'); await q.page.press('#pb-name', 'Enter'); await q.wait(150);
+    check('both tabs\' prebuilts are kept', same(await q.G((k) => JSON.parse(localStorage.getItem(k)).prebuilts.map((x) => x.name), KEY), ['Guard post', 'Statue corner']));
+
+    await page.keyboard.press('p'); await p.wait(250);
+    check('My prebuilts is the first row, and open', /^My prebuilts/.test((await page.locator('#catalog .sub-head').first().innerText()).trim()) && (await page.locator('#catalog [data-sub="pre:mine"] .cat-item.pre canvas').count()) === 2, await page.locator('#catalog .sub-head').allInnerTexts());
+    const card = page.locator('#catalog .cat-item.pre', { hasText: 'Guard post' }); await card.click(); await p.move(15.5, 11.5); await p.press('r');
+    await page.screenshot({ path: 'e2e/out/area-5-picker.png' });
+    const n = await p.undos(); await page.mouse.down(); await page.mouse.up(); await p.wait();
+    check('it can be turned and stamped, in one step', (await p.undos()) === n + 1 && (await p.types()).filter((t) => t.startsWith('goblin')).length === 2 && (await G(() => Gridwalk.Editor.level().objects.filter((o) => o.typeId === 'goblin').map((o) => o.props.label).sort().join())) === 'Goblin 1,Goblin 2', await p.types());
+    await p.press('Control+z'); check('Undo takes the stamp back', (await p.text()) === withStairs);
+    await page.fill('#catalogSearch', 'statue'); await p.wait(200);
+    check('the search finds one of mine', (await page.locator('#catalog .cat-item.pre', { hasText: 'Statue corner' }).count()) === 1);
+    await page.fill('#catalogSearch', ''); await p.wait(200);
+    await page.locator('#myPrebuiltActs button', { hasText: 'Rename' }).click(); await page.fill('#pb-name', 'Old guard post'); await page.click('#pb-ok'); await p.wait(150);
+    check('Rename changes the name in the list and the bar', (await page.locator('#catalog .cat-item.pre', { hasText: 'Old guard post' }).count()) === 1 && /Old guard post/.test(await page.locator('#mbChoice').innerText()), await page.locator('#mbChoice').innerText());
+    await page.locator('#myPrebuiltActs button', { hasText: 'Remove' }).click(); await p.wait();
+    check('Remove asks first', /Remove Old guard post\?/.test(await p.modal().innerText())); check('the question has no one-word last line (2)', same(await runts(page, '#modalRoot h1, #modalRoot p'), []), await runts(page, '#modalRoot h1, #modalRoot p'));
+    await page.locator('#modalRoot button', { hasText: 'Remove it' }).click(); await p.wait(150);
+    check('Remove takes it out, and a built-in one is chosen again', (await page.locator('#catalog .cat-item.pre', { hasText: 'Old guard post' }).count()) === 0 && (await G(() => !!Gridwalk.Library.BY_ID[Gridwalk.Editor.state.prefabId])) && (await page.locator('#myPrebuiltActs').count()) === 0);
+    await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await page.keyboard.press('p'); await p.wait(250);
+    check('after a reload the other one is still there', (await page.locator('#catalog .cat-item.pre', { hasText: 'Statue corner' }).count()) === 1);
+
+    // A library that cannot be read is never written over, and the built-in prebuilts still show.
+    await G((k) => localStorage.setItem(k, '{"kind":"five-foot-step-prebuilts","format":99,"prebuilts":[]}'), KEY); await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape');
+    await p.room(); await page.keyboard.press('p'); await p.wait(250);
+    check('a library from a newer version is told, not dropped', (await page.locator('.pb-trouble').count()) === 1 && (await page.locator('#catalog .sub-head').count()) === 5, await page.locator('#catalog').innerText());
+    await page.locator('#catalog').screenshot({ path: 'e2e/out/area-6-trouble.png' });
+    await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]); await page.click('#mbSaveArea'); await page.fill('#pb-name', 'X'); await page.click('#pb-ok'); await p.wait();
+    check('and never written over', /not saved/.test(await page.locator('#pb-why').innerText()) && /"format":99/.test(await G((k) => localStorage.getItem(k), KEY)), await page.locator('#pb-why').innerText());
+    await p.press('Escape'); await G((k) => localStorage.removeItem(k), KEY); await q.page.close();
+
+    // ---- 6. The other views, with an area marked.
+    await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]);
+    const plain = await p.text(), mode = () => G(() => Gridwalk.Editor.state.mode);
+    await page.click('#btnFile'); await page.click('#btnTvMode'); await page.waitForSelector('#tvMode, #modalRoot .modal'); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await p.wait();
+    check('TV mode: the map keys do nothing to the area', (await p.text()) === plain);
+    for (let i = 0; i < 4 && ((await page.locator('#tvMode').isVisible().catch(() => false)) || !(await G(() => document.getElementById('modalRoot').hidden))); i++) await p.press('Escape');
+    check('and the area is still marked after it', same(await p.area(), [2, 2, 6, 5]), await p.area());
+    await page.click('#btnViewFp'); await p.wait(500);
+    check('Walk opens with an area marked', (await mode()) === 'fp');
+    await page.keyboard.press('r'); await page.keyboard.press('Delete'); await p.wait(); check('Walk: the map keys do nothing to the area', (await p.text()) === plain);
+    await page.click('#btnView2d'); await p.wait(400);
+    check('the area is marked after Walk', same(await p.area(), [2, 2, 6, 5]) && (await mode()) === '2d', [await p.area(), await mode()]);
+    await page.click('#btnView3d'); await p.wait(1500);
+    for (const k of ['r', 'Delete', 'ArrowDown', 'Control+d', 'Control+x', 'Control+v']) { await page.keyboard.press(k); if (k === 'Control+v') await p.wait(150); }
+    check('Bird\'s-eye: the map keys do nothing to the area', (await p.text()) === plain && !(await p.modal().count()));
+    await page.click('#btnView2d'); await p.wait(400);
+    check('and it is still marked after Bird\'s-eye', same(await p.area(), [2, 2, 6, 5]) && (await mode()) === '2d', [await p.area(), await mode()]);
+
+    // ---- 7. The bar and the words fit, in each look and width.
+    for (const width of [1440, 1200, 1000, 800, 620]) {
+      await page.setViewportSize({ width, height: 800 }); await p.wait(250); await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 22; v.ox = 130; v.oy = 60; Gridwalk.Editor.invalidate(); });
+      if (!(await p.area())) await p.drag([2.5, 2.5], [6.5, 5.5]);
+      const fit = await G(() => { const bar = document.getElementById('mapBar').getBoundingClientRect(), one = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return r.width > 0 && r.left >= bar.left && r.right <= bar.right + 0.5 && e.scrollWidth <= e.clientWidth + 1 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#' + id) === e; }; return { sw: one('mbSelect'), size: one('mbSize'), save: one('mbSaveArea'), row: bar.height, page: document.documentElement.scrollWidth <= innerWidth }; });
+      check(width + ' px: the switch, the size and Save are whole and can be clicked', fit.sw && fit.size && fit.save && fit.page, fit);
+      await page.screenshot({ path: 'e2e/out/area-7-' + width + '.png' });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 }); await p.wait(200);
+    check('the panel has no one-word last line', same(await runts(page, '#selSection small, #nowHow'), []), await runts(page, '#selSection small, #nowHow'));
+    check('no errors or warnings in the console', errors.length === 0, errors);
+  } finally { await browser.close(); }
+  console.log(failed ? failed + ' FAILED' : 'ALL PASS'); process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

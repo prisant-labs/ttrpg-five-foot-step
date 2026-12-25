@@ -934,7 +934,7 @@ const UI: UISelf = (() => {
     b.dataset.prefabId = def.id;
     return b;
   }
-  const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast,
+  const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast, changed: () => shelfChanged(),
     picture(pf: AnyPrebuilt, w: number, d: number) {
       const st = S(), lv = MyPrebuilts.levelOf(pf), m = Render2D.STYLES[st.styleId]?.sketch ? 2 : 0; // Parchment draws a margin of a square
       return Render2D.renderToCanvas({ settingId: st.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, clamp(Math.floor(Math.min(w / (lv.width + m), d / (lv.height + m))), 2, 64), { styleId: st.styleId, labels: false, showLight: false });
@@ -943,13 +943,13 @@ const UI: UISelf = (() => {
   /** Save the marked area as a prebuilt: the name and the group are asked for in a window. */
   function saveArea() {
     const got = Editor.area.toSave();
-    if (got) openSavePrebuilt(prebuiltsKit, got, () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); shelfChanged(); });
+    if (got) openSavePrebuilt(prebuiltsKit, got, () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); });
   }
   /** The library changed, here or in another tab. The chosen prebuilt may be gone. */
   function shelfChanged() {
     const st = S();
     if (st.map && !MyPrebuilts.find(st.prefabId)) { st.prefabRot = 0; Editor.setOption("prefabId", Library.PREFABS[0].id); }
-    if (st.map) { renderTopbar(); renderToolOptions(); renderCatalog(); }
+    if (st.map) { renderToolOptions(); renderMapBar(); renderCatalog(); }
   }
   /** A fold builds the list again, so a press of Enter or Space (detail 0) gives the keyboard to the new heading. A mouse click leaves it to the map. */
   function refold(ev: MouseEvent, heading: string) {
@@ -2204,8 +2204,9 @@ const UI: UISelf = (() => {
     // The objects copied here are never cleared, so a pasted map goes first. After a refused copy the pasted text is older than they are.
     const own = !!(st.clipboard || st.areaClip) && (!isMap || copyRefused);
     if (view3d && (own || isArea || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
-    if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
-    else if (isArea) { ev.preventDefault(); if (Editor.area.paste(text)) toast("Pasted."); }
+    const older = copyRefused && !!st.areaClip; // the system clipboard still holds what was copied before this area
+    if (data && data.gridwalkClipboard && !older) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
+    else if (isArea && !older) { ev.preventDefault(); if (Editor.area.paste(text)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));

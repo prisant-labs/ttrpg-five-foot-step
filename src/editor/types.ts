@@ -89,7 +89,7 @@ export interface AreaTool {
   copy(): { text: string; say: string } | null;
   /** Asks first when stairs would go. taken runs once the area is cut. */
   cut(taken: (copied: { text: string; say: string }) => void): void;
-  /** text: what the system clipboard holds, which may come from anybody. None means the area copied here. */
+  /** text: what the system clipboard holds, which may come from anybody. None means the area copied here. True when it is there and nothing was said yet. */
   paste(text?: string): boolean;
   duplicate(): void;
   remove(): void;

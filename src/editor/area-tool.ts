@@ -131,7 +131,8 @@ function createAreaTool(kit: AreaKit): AreaTool {
   }
   /** Stairs and ladders lead to another level, so an area leaves them behind. Never without a word. */
   function askStairs(stairs: MapObject[], title: string, yes: string, go: () => void) {
-    kit.confirmBox(title, "These lead to another level and cannot go along: " + nameList(stairs) + ". They will be removed. Undo brings them\u00a0back.", yes, go, true);
+    const one = stairs.length === 1;
+    kit.confirmBox(title, (one ? "This leads" : "These lead") + " to another level and cannot go along: " + nameList(stairs) + ". " + (one ? "It" : "They") + " will be removed. Undo brings " + (one ? "it" : "them") + "\u00a0back.", yes, go, true);
   }
 
   /** What a copy of the area holds, checked by the core's own reader, or null after a message. */
@@ -167,7 +168,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     if (stairs?.length) askStairs(stairs, "Cut the area without its\u00a0stairs?", "Cut it", go); else if (sel) go();
   }
 
-  /** Lay a copy down and select it, so that it can be moved on at once. False after a message, when it does not fit. */
+  /** Lay a copy down and select it, so that it can be moved on at once. False after a message: it did not fit, or not all of it did. */
   function lay(label: string, piece: Piece, want: CellPos): boolean {
     const L = level();
     if (piece.w > L.width || piece.h > L.height) { kit.toast("Nothing was pasted. The copied area is " + piece.w + " by " + piece.h + " squares, and this level is " + L.width + " by\u00a0" + L.height + ".", "warn"); return false; }
@@ -178,7 +179,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     commit(label, ops, sel);
     run = Object.assign(r, { ops, applied: kit.applied() });
     if (leftOut.length) kit.toast("Left out, because the level ends there: " + nameList(leftOut) + ".", "warn");
-    return true;
+    return !leftOut.length;
   }
   function paste(text?: string): boolean {
     const own = state.areaClip, h = state.hover;
