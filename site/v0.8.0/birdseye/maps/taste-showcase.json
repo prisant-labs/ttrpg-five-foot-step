@@ -1,0 +1,988 @@
+{
+ "schemaVersion": 2,
+ "id": "map_taste_showcase",
+ "name": "Taste showcase",
+ "settingId": "town",
+ "gridFeetPerCell": 5,
+ "seed": "taste-showcase",
+ "levels": [
+  {
+   "id": "lvl_taste_0",
+   "name": "Hall and garden",
+   "elevation": 0,
+   "width": 16,
+   "height": 8,
+   "cells": [
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ],
+    [
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     }
+    ]
+   ],
+   "edges": [],
+   "objects": [
+    {
+     "id": "obj_taste_0",
+     "typeId": "bookshelf",
+     "x": 1,
+     "y": 1,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_1",
+     "typeId": "table",
+     "x": 1,
+     "y": 4,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_2",
+     "typeId": "statue",
+     "x": 4,
+     "y": 1,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_3",
+     "typeId": "altar",
+     "x": 4,
+     "y": 4,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_4",
+     "typeId": "brazier",
+     "x": 8,
+     "y": 2,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_5",
+     "typeId": "chest",
+     "x": 7,
+     "y": 5,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_6",
+     "typeId": "barrel",
+     "x": 9,
+     "y": 5,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_7",
+     "typeId": "well",
+     "x": 11,
+     "y": 5,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_8",
+     "typeId": "tree",
+     "x": 12,
+     "y": 1,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_9",
+     "typeId": "boulder",
+     "x": 13,
+     "y": 3,
+     "rotation": 0,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_taste_10",
+     "typeId": "player_start",
+     "x": 7,
+     "y": 6,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    }
+   ],
+   "lighting": {
+    "ambient": null,
+    "fogColor": null,
+    "fogDensity": null,
+    "openSky": null
+   }
+  }
+ ]
+}

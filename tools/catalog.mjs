@@ -9,9 +9,6 @@ export const sections = [
     title: "In progress",
     note: "Not released, and still changing.",
     entries: [
-      { id: "unreleased", from: "build:next", date: "2026-12-24", name: "Next release",
-        text: "The editor as it stood on December 24, after 0.7.1. It adds Home with every kept map as a picture, true-scale print, TV mode and a crypt pack.",
-        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "town-editor", from: "build:town-beta", date: "2026-12-23", name: "Town editor in the app",
         text: "Draw a town or make one from a seed, then open battle maps for its buildings. The town file format may still change, so a town you save here might not open later.",
         pages: [["town/index.html", "Open the town editor"], ["index.html", "Editor"]] },
@@ -22,8 +19,13 @@ export const sections = [
   },
   {
     title: "Released versions",
-    note: "Each one is the whole site as that release published it.",
+    note: "Each one is the whole site as that release published it. The preview was never released.",
     entries: [
+      { id: "v0.8.0", from: "build:v0.8.0", date: "2026-12-25", name: "0.8.0", text: "Prints at one inch a square, shows a map on a TV, keeps every map you work on, and moves or furnishes whole rooms at once.",
+        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
+      { id: "unreleased", from: "build:next", date: "2026-12-24", name: "Preview of 0.8.0",
+        text: "The editor as it stood the day before 0.8.0, without area select and Dress a room. It stays here for the maps you may have saved in it.",
+        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.7.1", from: "build:v0.7.1", date: "2026-12-22", name: "0.7.1", text: "Warns you when the browser cannot keep a copy of your map, and asks before anything replaces one.",
         pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.7.0", from: "build:v0.7.0", date: "2026-12-21", name: "0.7.0", text: "The code under the editor was rebuilt, and Bird’s-eye moved to a current three.js.",
