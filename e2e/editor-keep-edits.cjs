@@ -873,6 +873,95 @@ function stopWrites() {
       report('7. With a window open over Walk, Ctrl+Z changes nothing', (await goblins(page)) === all);
     });
 
+    // ---- A drag in progress: Undo, Redo, the command keys and the handles. A bare 20 by 14 map with no kept history, so every step counted is the check's own.
+    async function bare(page, objects = [], floor = true) {
+      await ev(page, ([objects, floor]) => {
+        const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ name: 'Drags', width: 20, height: 14 });
+        if (floor) m.levels[0].cells = m.levels[0].cells.map((row) => row.map(() => Model.makeCell('stone')));
+        for (const [type, x, y, r] of objects) m.levels[0].objects.push(Model.makeObject(type, x, y, r || 0));
+        Editor.setMap(m); Editor.setTool('select'); UI.focusMap();
+        if (objects.length) Editor.select({ kind: 'object', ids: [m.levels[0].objects[0].id] });
+      }, [objects, floor]);
+      await settle(page);
+    }
+    const dragTab = async () => { const page = await tab(await context()); await create(page, 'Drags'); return page; };
+    /** Floor squares, the objects, and the Undo and Redo steps, as one line. */
+    const state = (page) => ev(page, () => { const L = Gridwalk.Editor.level(), h = Gridwalk.History.sizes(); return L.cells.flat().filter(Boolean).length + ' floor [' + L.objects.map((o) => o.typeId + ' ' + o.x + ',' + o.y + ' ' + o.w + 'x' + o.h + ' r' + o.rotation).join('; ') + '] undo ' + h.undo + ' redo ' + h.redo; });
+    const tool = (page, id) => ev(page, (id) => Gridwalk.Editor.setTool(id), id);
+    /** Press on one square and move to another, and keep the button down. */
+    const hold = async (page, x0, y0, x1, y1) => { const a = await at(page, x0, y0), b = await at(page, x1, y1); await page.mouse.move(a[0], a[1]); await page.mouse.down(); await page.mouse.move(b[0], b[1], { steps: 4 }); };
+    const on = async (page, x, y) => { const p = await at(page, x, y); await page.mouse.move(p[0], p[1], { steps: 4 }); };
+    const stroke = async (page, x0, y0, x1, y1) => { await hold(page, x0, y0, x1, y1); await page.mouse.up(); };
+
+    add('25. Undo and Redo during a drag', async () => {
+      const page = await dragTab();
+      await bare(page, [], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); const one = await state(page);
+      await hold(page, 2, 5, 6, 5); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z in a Brush stroke takes back that stroke and nothing older', (await state(page)) === one && one === '5 floor [] undo 1 redo 0', [one, await state(page)]);
+      await page.keyboard.press('Control+z'); await hold(page, 2, 5, 4, 5); await page.keyboard.press('Control+y'); await page.mouse.up();
+      report('25. Ctrl+Y in a Brush stroke takes back the stroke and redoes nothing', (await state(page)) === '0 floor [] undo 0 redo 1', await state(page));
+      await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await tool(page, 'select'); const before = await state(page);
+      await hold(page, 3, 8, 6, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z while carrying a creature puts it back and keeps the step before', (await state(page)) === before && before === '5 floor [goblin 3,8 1x1 r0] undo 1 redo 0', [before, await state(page)]);
+      await hold(page, 3, 8, 3, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z on a press that has moved nothing undoes the step before, as always', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
+    });
+
+    add('26. A press on a handle', async () => {
+      const page = await dragTab();
+      for (const [what, object, which, moved] of [['resize', ['goblin', 5, 5], 'resize', 'goblin 5,5 2x2 r0'], ['rotate', ['table', 5, 5, 90], 'rotate', 'table 5,5 2x1 r0']]) {
+        const press = async () => {
+          const p = await ev(page, (which) => { const { Editor, Model } = Gridwalk, v = Editor.state.view, o = Editor.level().objects[0], [w, h] = Model.effSize(o), b = document.getElementById('cv').getBoundingClientRect(); return which === 'resize' ? [b.left + v.ox + (o.x + w) * v.zoom + 4, b.top + v.oy + (o.y + h) * v.zoom + 4] : [b.left + v.ox + (o.x + w / 2) * v.zoom, b.top + v.oy + o.y * v.zoom - 24]; }, which);
+          await page.mouse.move(p[0], p[1]); await page.mouse.down(); return p;
+        };
+        await bare(page, [object]); const start = await state(page), wrong = [];
+        for (const d of [1, 3]) { const p = await press(); await page.mouse.move(p[0] + d, p[1]); await page.mouse.up(); if ((await state(page)) !== start) wrong.push(d + ' px: ' + await state(page)); }
+        report('26. A press on the ' + what + ' handle that moves 1 or 3 pixels changes nothing', !wrong.length, wrong);
+        await bare(page, [object]); const p = await press(); await page.mouse.move(p[0] + 7, p[1]); await page.mouse.move(p[0] + 1, p[1]); await page.mouse.up();
+        report('26. Past 4 pixels the ' + what + ' drag acts, also back near the press', (await state(page)) === '280 floor [' + moved + '] undo 1 redo 0', await state(page));
+      }
+    });
+
+    add('27. Command keys during a drag', async () => {
+      const page = await dragTab(), wrong = [];
+      for (const key of ['r', 'ArrowDown', 'ArrowLeft', 'Delete', 'Backspace', 'Control+d', 'Control+x', 'Control+v']) {
+        await bare(page, [['table', 3, 2]]); await page.keyboard.press('Control+c');
+        await hold(page, 3, 2, 8, 2); await page.keyboard.press(key); if (key === 'Control+v') await pause(150); // the key's own paste waits 60 ms
+        await on(page, 12, 6); await page.mouse.up(); const dropped = await state(page);
+        await page.keyboard.press('Control+z'); const undone = await state(page);
+        if (dropped !== '280 floor [table 12,6 2x1 r0] undo 1 redo 0' || undone !== '280 floor [table 3,2 2x1 r0] undo 0 redo 1') wrong.push([key, dropped, undone]);
+      }
+      report('27. While an object is carried, no command key records a step: one Move, and one Undo takes it back', !wrong.length, wrong);
+      await bare(page, [['goblin', 1, 12]], false); await page.keyboard.press('Control+c'); await tool(page, 'brush');
+      await hold(page, 2, 2, 6, 2); await page.keyboard.press('Control+v'); await pause(150); await on(page, 12, 2); await page.mouse.up();
+      report('27. Ctrl+V in a Brush stroke pastes nothing, and the stroke stays one step', (await state(page)) === '11 floor [goblin 1,12 1x1 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.down('Shift'); await hold(page, 2, 5, 6, 6); await page.keyboard.press('Control+v'); await pause(150); await page.mouse.up(); await page.keyboard.up('Shift');
+      report('27. The same for a Brush rectangle', (await state(page)) === '21 floor [goblin 1,12 1x1 r0] undo 2 redo 0', await state(page));
+      // a paste that does not come from the key, as from the browser's own menu
+      await hold(page, 2, 9, 6, 9); await ev(page, () => window.dispatchEvent(new Event('paste', { cancelable: true }))); await page.mouse.up();
+      report('27. A paste from the browser itself waits too', (await state(page)) === '26 floor [goblin 1,12 1x1 r0] undo 3 redo 0', await state(page));
+      await bare(page, [['table', 5, 5]]);
+      const corner = await ev(page, () => { const v = Gridwalk.Editor.state.view, b = document.getElementById('cv').getBoundingClientRect(); return [b.left + v.ox + 7 * v.zoom + 4, b.top + v.oy + 6 * v.zoom + 4]; });
+      await page.mouse.move(corner[0], corner[1]); await page.mouse.down(); await on(page, 7, 6); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await page.mouse.up();
+      report('27. R and Delete wait while an object is resized', (await state(page)) === '280 floor [table 5,5 3x2 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.press('r'); await page.keyboard.press('Delete');
+      report('27. After the button is let go the keys work again', (await state(page)) === '280 floor [] undo 3 redo 0', await state(page));
+    });
+
+    add('28. A new level and the selected square', async () => {
+      const page = await dragTab();
+      await bare(page); const chosenSquare = () => ev(page, () => JSON.stringify(Gridwalk.Editor.state.selection));
+      await page.click('#rail-levels'); await pressAt(page, 6, 6); const picked = await chosenSquare();
+      await page.click('#btnAddLevel'); const added = await chosenSquare();
+      report('28. Add level leaves no square selected on the new level', /"cell"/.test(picked) && added === 'null', [picked, added]);
+      await pressAt(page, 6, 6); await page.click('#btnUndo'); const undone = await chosenSquare(); await page.click('#btnRedo');
+      report('28. Undo and Redo of it change level with nothing selected', undone === 'null' && (await chosenSquare()) === 'null', [undone, await chosenSquare()]);
+      await page.click('#btnUndo'); await pressAt(page, 6, 6);
+      await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="dup"]'); const copied = await chosenSquare(), copy = await state(page);
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Delete');
+      report('28. Duplicate level too: Delete right after it takes nothing off the copy', copied === 'null' && (await state(page)) === copy, [copied, copy, await state(page)]);
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

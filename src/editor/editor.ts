@@ -17,6 +17,8 @@ type WallDrag = Extract<Drag, { type: "wall" }>;
 type EraseDrag = Extract<Drag, { type: "erase" }>;
 // cancelDrag reads `before` before it knows which drag it holds; only move, rotate and resize have one.
 type DragWithBefore = Drag & { before?: MapObject[] };
+// A drag from a handle also remembers where it was pressed.
+type HandleDrag = Extract<Drag, { type: "rotate" | "resize" }> & { px: number; py: number };
 // Members of the editor that only this file and the test hooks read, beside the shared EditorApi.
 interface EditorSelf extends EditorApi {
   levelById(id: string): Level | null;
@@ -484,13 +486,13 @@ const Editor: EditorSelf = (() => {
     const L = level(), lowest = Math.min(...state.map.levels.map((l) => l.elevation));
     const n = makeLevel({ name: "Level " + (state.map.levels.length + 1), elevation: lowest - 10, width: L.width, height: L.height });
     History.exec(state.map, { t: "level", id: n.id, idx: state.map.levels.length, a: null, b: n });
-    state.levelId = n.id; changed(); Bus.emit("map"); // while walking, syncWalk keeps the current level on the walker's instead
+    state.levelId = n.id; state.selection = null; changed(); Bus.emit("map"); // a square picked before would stay picked on the new level. While walking, syncWalk keeps the current level on the walker's instead
     return n.name;
   }
   function duplicateLevel() {
     const L = level(), copy = freshLevelCopy(L, L.name + " copy");
     History.exec(state.map, { t: "level", id: copy.id, idx: state.levelIndex + 1, a: null, b: copy });
-    state.levelId = copy.id; changed(); Bus.emit("map");
+    state.levelId = copy.id; state.selection = null; changed(); Bus.emit("map"); // as in addLevel: Delete would erase the picked square from the copy
     return copy.name;
   }
   function deleteLevel() {
@@ -650,7 +652,9 @@ const Editor: EditorSelf = (() => {
   function undo() { stepHistory("undo"); }
   function redo() { stepHistory("redo"); }
   function stepHistory(dir: "undo" | "redo") {
-    cancelDrag(); clearJustPlaced(); historyStep = dir;
+    const drag = cancelDrag(); clearJustPlaced();
+    if (drag && drag.back) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
+    historyStep = dir;
     try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) syncAfterHistory(dir, was, at); } finally { historyStep = null; }
   }
   /** Show the level that the step belongs to (History.leadsTo). While walking, the walker stays on its level instead (syncWalk). */
@@ -672,15 +676,17 @@ const Editor: EditorSelf = (() => {
     // A whole layout that was replaced can bring a level of the same name to the same place: the DM is still where they were.
     if (state.levelIndex !== at || L.name !== was.name || levelById(was.id)) UI.toast((dir === "undo" ? "Undo" : "Redo") + " took you to " + L.name + ".");
   }
+  /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
     if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) { back = true; dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
     state.drag = null; updateCursor();
+    const n = applied;
     edit(() => { if (History.inTransaction()) History.cancel(state.map); });
     if (back) changed();
-    return true;
+    return { back: back || applied !== n };
   }
   /** Esc: cancel a drag first, then clear a measurement, then clear the selection. Returns true if it did something. */
   function escape() {
@@ -908,7 +914,8 @@ const Editor: EditorSelf = (() => {
         const hit = hitTest(h), ids = selIds();
         if (hit && hit.kind === "handle") {
           const o = findObject(L, hit.id)!, [ew, eh] = effSize(o);
-          state.drag = { type: hit.which, ids: [o.id], before: [clone(o)], cx: o.x + ew / 2, cy: o.y + eh / 2, moved: false };
+          const press: HandleDrag = { type: hit.which, ids: [o.id], before: [clone(o)], cx: o.x + ew / 2, cy: o.y + eh / 2, moved: false, px: h.px, py: h.py };
+          state.drag = press;
         } else if (hit && hit.kind === "edge") select(hit);
         else if (hit && hit.kind === "object") {
           if (ev.shiftKey) { const next = ids.includes(hit.id) ? ids.filter((i) => i !== hit.id) : [...ids, hit.id]; select(next.length ? { kind: "object", ids: next } : null); }
@@ -923,6 +930,10 @@ const Editor: EditorSelf = (() => {
     }
     updateCursor(); invalidate(); Bus.emit("hover");
   }
+
+  const HANDLE_SLOP = 4; // CSS px
+  /** True once the pointer has left the press on a handle. The handles sit outside the object, so without this a twitch of the hand resized or turned it. After that the drag stays live, also back at the start. */
+  const pulled = (d: HandleDrag, h: Hover) => (d.moved = d.moved || Math.hypot(h.px - d.px, h.py - d.py) >= HANDLE_SLOP);
 
   function onMove(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
@@ -956,16 +967,14 @@ const Editor: EditorSelf = (() => {
         let dx = h.cx - d.startCx, dy = h.cy - d.startCy; // clamp the whole group, so it keeps its shape at the border
         for (const b of d.before) { const [ew, eh] = effSize(b); dx = clamp(dx, -b.x, L.width - ew - b.x); dy = clamp(dy, -b.y, L.height - eh - b.y); }
         if (liveEdit(d.ids, (o) => { const b = d.before.find((q) => q.id === o.id)!; o.x = b.x + dx; o.y = b.y + dy; })) { d.moved = true; Bus.emit("change"); }
-      } else if (d.type === "rotate") {
+      } else if (d.type === "rotate" && pulled(d as HandleDrag, h)) {
         const deg = Math.atan2(h.wx - d.cx, -(h.wy - d.cy)) * 180 / Math.PI, rot = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
         if (liveEdit(d.ids, (o) => { o.rotation = rot; o.x = d.before[0].x; o.y = d.before[0].y; clampObject(L, o); })) Bus.emit("change");
-        d.moved = true;
-      } else if (d.type === "resize") {
+      } else if (d.type === "resize" && pulled(d as HandleDrag, h)) {
         if (liveEdit(d.ids, (o) => {
           const ew = clamp(h.cx - o.x + 1, 1, Math.min(20, L.width - o.x)), eh = clamp(h.cy - o.y + 1, 1, Math.min(20, L.height - o.y));
           if (o.rotation % 180) { o.h = ew; o.w = eh; } else { o.w = ew; o.h = eh; }
         })) Bus.emit("change");
-        d.moved = true;
       }
     } else if (state.tool === "object") {
       const on = overBadge(h, ev.altKey);

@@ -211,10 +211,12 @@ The Select tool can select objects, one wall or door, or one square.
 - **Select several:** Shift+click, a selection box, or Ctrl+A for every object on the level.
 - **Move:** drag. A group keeps its shape at the edge of the map.
 - **Resize:** drag the handle at the bottom-right corner. An object is 1 to 20 squares on a side. When the map is shown small, a press on a creature that is only a few pixels wide moves that creature, also where the handle of the selected one lies over it. Zoom in to reach the handle there.
-- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns.
+- **Rotate:** drag the handle above the object, or press R. Rotation snaps to quarter turns. A drag from either handle starts once the pointer has moved 4 pixels, so a press with a twitch of the hand changes nothing.
 - **Nudge:** the arrow keys move the selection one square.
 - **Copy, cut, paste and duplicate:** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D. Paste lands at the pointer.
 - **Delete:** Delete or Backspace.
+
+While the mouse button is down in a Brush stroke or rectangle, in a Room rectangle, or while you move, turn or resize an object, these keys wait: R, Delete, Backspace, the arrow keys, Ctrl+D, Ctrl+X and Ctrl+V. Press them after you let go.
 
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
 
@@ -236,6 +238,8 @@ An archway has no state, because it is always open.
 ### Undo and redo
 
 Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+
+Pressed while the mouse button is still down, in a drag that has already changed the map (a stroke, or a move, turn or resize), Undo and Redo only call that drag off. No step is undone or redone.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -368,6 +372,8 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |
+
+Add level and Duplicate open the new level with nothing selected.
 
 ### Connectors
 
