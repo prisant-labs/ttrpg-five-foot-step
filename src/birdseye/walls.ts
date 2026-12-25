@@ -28,7 +28,7 @@ export function wallCuts(m?: Loose) {
 const UV_VERT = `#include <uv_vertex>
 #ifdef USE_MAP
   bool wcZ = wallCut.z > 0.5; vec2 wcUv = uv;
-  float wcS = (wcZ ? position.z : position.x) + 0.5, wcK = mix(wallCut.x, wallCut.y, wcS), wcEnd = floor(wallCut.w / 3.0);
+  float wcS = (wcZ ? position.z : position.x) + 0.5, wcK = mix(wallCut.x, wallCut.y, wcS), wcEnd = floor((wallCut.w + 0.5) / 3.0);
   if (abs(wcZ ? normal.z : normal.x) < 0.5) {
     if (wcZ && abs(normal.y) > 0.5) wcUv.y = abs(uv.y - wcS) < 0.5 ? wcK : 1.0 - wcK; else wcUv.x = abs(uv.x - wcS) < 0.5 ? wcK : 1.0 - wcK;
   } else {

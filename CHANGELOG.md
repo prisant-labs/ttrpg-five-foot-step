@@ -119,7 +119,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
 - **Walls in Bird's-eye hold still while you zoom.** Where two pieces of wall met, their stones or timbers flickered with every small turn of the wheel, and showed ragged edges when you stopped. Each joint is now one clean piece, also in Walk inside Bird's-eye (#179).
 - Zoomed far out in Bird's-eye, pits, hatches, water and the discs under creatures no longer flicker or fade into the floor (#179).
-- When you look at an upper floor in Bird's-eye, the head of a giant or the wings of a roc on the floor below no longer come up through it (#179).
+- When you look at an upper floor in Bird's-eye, the head of a giant or the wings of a roc on the floor below no longer come up through it. A creature too tall for the space is drawn smaller there, under the upper floor and right beside it (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
