@@ -1134,8 +1134,12 @@ const UI: UISelf = (() => {
   }
   /** The panel's field that was typed in and has not told the map yet: a field does that when it is left. */
   let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null;
+  /** Another map has replaced the one that was typed for, for example a dropped file. The text went with the old map (IO, textNow), so the field is left without telling the new one. */
+  let silent = false;
+  function leaveTyping() { typedIn = null; silent = true; focusMap(); silent = false; }
   function noteTyping(ev: Event) {
     const t = ev.target as HTMLElement;
+    if (silent && ev.type === "change") { ev.stopPropagation(); return; }
     if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
     else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
   }
@@ -2339,7 +2343,7 @@ const UI: UISelf = (() => {
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
     Bus.on("map", () => {
-      if (editorMap && editorMap !== S().map) retirePlayerCopy();
+      if (editorMap && editorMap !== S().map) { retirePlayerCopy(); if (typedIn) leaveTyping(); }
       editorMap = S().map;
       refreshAll(); focusMap(); compareNumbers();
     });
