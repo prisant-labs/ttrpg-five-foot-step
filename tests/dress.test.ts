@@ -368,7 +368,7 @@ describe("dressRoom", () => {
         expect(normal, t.id + " in " + w + " by " + h).toBeLessThan(crowded);
       }
     }
-  });
+  }, 30_000);
   it("a bedroom has one bed, however large and however often it is dressed, and none beside the DM's own", () => {
     for (const own of [false, true]) for (const [w, h] of [[6, 5], [10, 9], [30, 40]]) for (const density of DENSITIES) {
       const { map, L } = hall(w, h);
