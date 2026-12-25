@@ -30,10 +30,11 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
   for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny) && !edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); }
+  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it
   const segs: Loose = [], glass: Loose = [], doors = new Map();
   // a piece of wall along an edge: from a to b along it, from y0 to y1 up. An end at a grid corner (past 0 or 1) goes only as far as the joint there lets it (wallEnd), and the last four numbers keep the wall picture in its place on what is left (wallCuts)
   const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => {
-    const n = e.side === "n", s = a < 0 ? wallEnd(edges, e, true) : null, t = b > 1 ? wallEnd(edges, e, false) : null, p = s ? -s.past : a, q = t ? 1 + t.past : b, face = (s ? s.face : 0) + 3 * (t ? t.face : 0), c0 = (p - a) / (b - a), c1 = 1 - (b - q) / (b - a);
+    const n = e.side === "n", s = a < 0 ? wallEnd(standing, e, true) : null, t = b > 1 ? wallEnd(standing, e, false) : null, p = s ? -s.past : a, q = t ? 1 + t.past : b, face = (s ? s.face : 0) + 3 * (t ? t.face : 0), c0 = (p - a) / (b - a), c1 = 1 - (b - q) / (b - a);
     (list || segs).push(n ? [e.x + (p + q) / 2, (y0 + y1) / 2, e.y, q - p, y1 - y0, T, c0, c1, 0, face] : [e.x, (y0 + y1) / 2, e.y + (p + q) / 2, T, y1 - y0, q - p, c0, c1, 1, face]);
   };
   const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
