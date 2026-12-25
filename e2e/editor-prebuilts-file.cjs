@@ -38,16 +38,19 @@ async function open(ctx, errors) {
   const names = () => G((k) => (JSON.parse(localStorage.getItem(k)) || { prebuilts: [] }).prebuilts.map((p) => p.name), KEY);
   const listed = () => page.locator('#catalog [data-sub="pre:mine"] .cat-item.pre span').allInnerTexts();
   const said = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
+  /** What a file that arrives changes: the stored prebuilts, the open map or the message. A file is read in the background, so wait for that and not for a time. */
+  const seen = () => G((k) => [localStorage.getItem(k), Gridwalk.Editor.state.map.name, Gridwalk.History.sizes().undo, document.getElementById('toasts').innerText, document.getElementById('stTool').textContent].join('|'), KEY);
+  const arrival = async (act) => { const was = await seen(); await act(); for (let i = 0; i < 200 && (await seen()) === was; i++) await wait(50); await wait(); };
   const hush = async () => { const t = page.locator('#toasts .toast'); if (await t.count()) await t.first().click(); };
   /** Press a button that opens the file chooser, and pick a file from the disk in it. */
-  const choose = async (press, file) => { await hush(); const [c] = await Promise.all([page.waitForEvent('filechooser'), press()]); await c.setFiles(file); await wait(300); };
+  const choose = async (press, file) => { await hush(); const [c] = await Promise.all([page.waitForEvent('filechooser'), press()]); await arrival(() => c.setFiles(file)); };
   const addFrom = (file) => choose(() => page.locator('.pb-files button', { hasText: 'from a file' }).click(), file);
   const fileOpen = (file) => choose(async () => { await page.click('#btnFile'); await page.click('#btnLoad'); }, file);
-  const drop = async (name, text) => { await hush(); await G(([name, text]) => {
+  const drop = async (name, text) => { await hush(); await arrival(() => G(([name, text]) => {
     const stage = document.getElementById('stage'), dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'application/json' }));
     for (const type of ['dragenter', 'dragover', 'drop']) stage.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-  }, [name, text]); await wait(300); };
-  const paste = async (t) => { await hush(); await G((t) => { const d = new DataTransfer(); d.setData('text/plain', t); const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }); if (!ev.clipboardData || !ev.clipboardData.getData('text')) Object.defineProperty(ev, 'clipboardData', { value: { getData: () => t } }); document.getElementById('cv').dispatchEvent(ev); }, t); await wait(250); };
+  }, [name, text])); };
+  const paste = async (t) => { await hush(); await arrival(() => G((t) => { const d = new DataTransfer(); d.setData('text/plain', t); const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }); if (!ev.clipboardData || !ev.clipboardData.getData('text')) Object.defineProperty(ev, 'clipboardData', { value: { getData: () => t } }); document.getElementById('cv').dispatchEvent(ev); }, t)); };
   /** Press a button that saves, and give back the file's name and text. */
   const download = async (press) => { const [d] = await Promise.all([page.waitForEvent('download'), press()]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
   const modal = () => page.locator('#modalRoot .modal');
@@ -127,7 +130,7 @@ const runts = (page, sel) => page.evaluate((sel) => {
     }
     await p.paste(JSON.stringify(other)); check('the pasted text of a prebuilts file adds them too', same(await p.names(), ['Guard post', 'Strongroom', 'Guard post (2)', '<img src=x onerror=alert(1)>']) && (await p.map()) === kept, [await p.names(), await p.said()]);
     await p.paste(one.text); check('the text of one prebuilt is a copied area, and lands on the map', (await p.map()) !== kept && (await p.names()).length === 4 && (await p.said()) === 'Pasted.', await p.said());
-    await p.drop('another-map.battlemap.json', mapText); check('a dropped map still opens', (await G(() => Gridwalk.Editor.state.map.name)) === 'Another map');
+    await p.drop('another-map.battlemap.json', mapText); await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Another map', null, { timeout: 10000 }).catch(() => {}); check('a dropped map still opens', (await G(() => Gridwalk.Editor.state.map.name)) === 'Another map');
 
     // ---- 5. A browser that refuses: the download, then the storage.
     await page.keyboard.press('p'); await p.wait(250); await G(() => { window.__url = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('blocked on purpose'); }; });
@@ -146,7 +149,7 @@ const runts = (page, sel) => page.evaluate((sel) => {
     for (const [css, what] of [[WIDE, 'wide'], ['* { font-family: Verdana, sans-serif !important; } p, .toast { text-wrap: wrap !important; }', 'Verdana']]) {
       const style = await page.addStyleTag({ content: css }); await G((k) => localStorage.removeItem(k), KEY); await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.prebuilts', storageArea: localStorage }))); await p.wait();
       check(what + ' letters: the button of an empty list fits', same(await runts(page, '.pb-files, .pb-files button'), []), await runts(page, '.pb-files, .pb-files button'));
-      await p.addFrom(path.join(dir, all.name)); const few = await runts(page, '.pb-files, .pb-files button, .pb-came p, .pb-came button');
+      await p.addFrom(path.join(dir, all.name)); await p.wait(); const few = await runts(page, '.pb-files, .pb-files button, .pb-came p, .pb-came button');
       await p.drop('a-very-long-name-without-a-space-that-a-friend-gave-to-this-file-of-rooms.prebuilts.json', JSON.stringify(other)); await page.locator('#catalog .cat-item.pre').first().click(); await p.wait();
       check(what + ' letters: nothing in the list or the message ends in one word or sticks out', same([...few, ...(await runts(page, '#toasts .toast, .pb-files, .pb-files button, .pb-came p, .pb-came button, #myPrebuiltActs'))], []), [...few, ...(await runts(page, '#toasts .toast, .pb-files, .pb-files button, .pb-came p, .pb-came button, #myPrebuiltActs'))]);
       await page.screenshot({ path: 'e2e/out/pbfile-7-' + what.toLowerCase() + '.png' });
