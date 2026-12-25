@@ -4,6 +4,7 @@ import {
   addPersonal, DOOR_VARIANTS, DRESS_THEMES, FENCES, Generators, Library, SETTINGS, WINDOW_VARIANTS, buildNav, canStand, castRay, createHistory, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, emptyLibrary, fenceBoxes, getEdge, isFence,
   loneSecrets, makeCell, makeEdge, makeMap, makePersonal, migrate, moveArea, playerView, readLibrary, roomAt, scatterDecor, serialize, setEdge, turnPiece, writeLibrary, type Edge, type GridMap, type Level,
 } from "../src/core";
+import { FENCE_EDGE, HEDGE_EDGE, LOW_HALF, LOW_TOP, WALL_H as WALL_3D } from "../src/birdseye/data";
 import { seesThrough } from "../src/birdseye/light";
 import { BLOCKS, E_FENCE, EYE, IS_DOOR, OPAQUE, WALL_H } from "../src/editor/fp-shared";
 
@@ -112,6 +113,13 @@ describe("the pieces that the 3D views draw", () => {
   const area = (b: { x0: number; y0: number; x1: number; y1: number }) => (b.x1 - b.x0) * (b.y1 - b.y0);
   it("stay under the eye of a walker, and none is empty", () => {
     for (const k of KINDS) for (const b of fenceBoxes(yard(k).L.edges)) { expect(b.z1 * WALL_H).toBeLessThan(EYE - 0.15); expect(b.z1).toBeGreaterThan(b.z0); expect(area(b)).toBeGreaterThan(0); expect(b.z0).toBeGreaterThanOrEqual(0); }
+  });
+  it("are as high and as thick as Bird's-eye reckons for its pins and its standing creatures", () => {
+    for (const k of KINDS) {
+      const at = k === "hedge" ? HEDGE_EDGE : FENCE_EDGE, boxes = fenceBoxes([fence(4, 4, "n", k)]);
+      expect(Math.abs(Math.max(...boxes.map((b) => b.z1)) * WALL_3D - LOW_TOP[at])).toBeLessThan(0.06);
+      expect(Math.abs(Math.max(...boxes.map((b) => b.y1 - 4)) - LOW_HALF[at])).toBeLessThan(0.03);
+    }
   });
   it("share one post at each corner of the squares, and have none at a wall", () => {
     const posts = (L: Level) => fenceBoxes(L.edges).filter((b) => b.up).length, { L } = yard();
