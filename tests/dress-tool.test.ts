@@ -205,6 +205,9 @@ describe("Scatter", () => {
     expect([...e.stroke([[10, 3]]).cells.values()].map((c) => c.x + "," + c.y).sort()).toEqual(["10,2", "10,3", "10,4", "11,2", "11,3", "11,4", "9,2", "9,3", "9,4"]);
     expect(e.stroke([[0, 0]]).cells.size).toBe(4);
     expect(e.stroke([[-5, -5]]).cells.size).toBe(0);
+    const d = e.tool.start(at(16, 3), false), ov: Overlay = {}; e.state.objectMode = "scatter"; // half on the floor, half on bare rock
+    e.tool.show(ov, at(16, 3), d, false);
+    expect([...ov.squares!.cells].map((c) => c.x + "," + c.y)).toEqual(["15,2", "15,3", "15,4"]);
   });
   it("Alt takes the chosen kind away again, and nothing else", () => {
     const e = editor(plan()); e.state.scatterSize = 3; e.state.dressDensity = "crowded";
@@ -228,7 +231,7 @@ it("on generated maps every click gives one step or a reason, and Undo gives the
       const x = (k * 7) % 30, y = (k * 11) % 30, n = e.steps(), said = e.said.length;
       e.state.dressThemeId = DRESS_THEMES[k % DRESS_THEMES.length].id;
       e.click(x, y);
-      expect(e.said.length).toBe(said + 1);
+      expect(e.said.length).toBe(said + (/only the part within/.test(e.last().text) ? 2 : 1)); // open ground: what was added, and which part was filled
       if (e.steps() === n) expect(e.last().kind).toBe("warn"); else expect(getCell(e.level(), x, y)).toBeTruthy();
       if (k % 3 === 0) e.tool.again();
     }

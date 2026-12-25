@@ -44,6 +44,7 @@ function picture(id: string, settingId: string): HTMLCanvasElement {
   let cv = pictures.made.get(id);
   if (cv) return cv;
   const room = DRESS_THEMES.some((t) => t.id === id), w = room ? 7 : 3, d = room ? 5 : 3, map: GridMap = makeMap({ width: w, height: d, settingId }), L = map.levels[0];
+  L.id = "picture"; // the level is part of the seed, and makeMap draws a new id each time: a theme keeps its picture
   const own = makeCell(getSetting(settingId).defaultTerrain), floor = canHold(own) ? own : makeCell("stone"); // nothing stands on a floor of water
   for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) L.cells[y][x] = { ...floor };
   if (room) {

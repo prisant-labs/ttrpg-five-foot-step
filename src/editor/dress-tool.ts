@@ -85,8 +85,8 @@ function createDressTool(kit: DressKit): DressTool {
     const { objects, cutOff } = dressRoom(state.map, L.id, at.x, at.y, theme().id, takeSeed(), { density: state.dressDensity });
     if (!objects.length) { kit.toast(whyNothing(room), "warn"); return; }
     commit("Dress a room", [], objects, { at });
+    kit.toast(said(objects.length));
     if (cutOff) kit.toast("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.", "warn");
-    else kit.toast(said(objects.length));
   }
   /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. */
   function again() {
@@ -137,7 +137,7 @@ function createDressTool(kit: DressKit): DressTool {
     show(ov, h, d, alt) {
       const n = state.scatterSize, off = Math.floor((n - 1) / 2);
       if (state.objectMode === "scatter") {
-        if (d) ov.squares = { cells: d.cells.values(), erase: d.erase };
+        if (d) ov.squares = { cells: [...d.cells.values()].filter((c) => getCell(level(), c.x, c.y)), erase: d.erase }; // bare rock takes nothing
         if (h) ov.brush = { x: h.cx - off, y: h.cy - off, n, erase: d ? d.erase : alt };
       } else if (h && !d && h.inside && getCell(level(), h.cx, h.cy)) {
         const r = roomUnder({ x: h.cx, y: h.cy }), fresh = last();
