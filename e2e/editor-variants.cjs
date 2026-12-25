@@ -191,14 +191,15 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       check(style + ': after the wheel the blue banner is still blue and the green one green', wheel[0][2] > wheel[0][1] && wheel[1][1] > wheel[1][2] && wheel[1][1] > wheel[1][0], wheel);
     }
     // Print fades the usual colours to save ink, and a chosen one less. That must not reach the objects drawn after a chosen one.
-    const ink = await G(() => { const { Model: M, Render2D: R } = Gridwalk, out = [], z = 40;
-      const shot = (type, v) => { const map = M.makeMap({ name: 'Ink', settingId: 'castle', width: 9, height: 4 }), L = map.levels[0]; for (let y = 0; y < 4; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = M.makeCell('stone'); [[type, 1, v], ['table', 4], ['chest', 7]].forEach(([t, x, v], i) => { const o = M.makeObject(t, x, 1); o.id = 'ink' + i; if (v) o.props.variant = v; L.objects.push(o); });
-        R.kit.cache.clear(); const g = R.renderToCanvas(map, L, z, { styleId: 'print', labels: false }).getContext('2d'); return { own: g.getImageData(z, z, z * 2, z).data, after: g.getImageData(z * 3.5, 0, z * 5.5, z * 4).data.join() }; };
-      for (const [type, v] of [['table', 'pine'], ['banner', 'blue'], ['statue', 'obsidian']]) if (shot(type, v).after !== shot(type).after) out.push(type);
+    // The colour of a usual table's wood is measured, not compared with an earlier picture: a leak would be in that one too, because the cards draw chosen objects from the start.
+    const ink = await G(() => { const { Model: M, Render2D: R } = Gridwalk, z = 40, wood = {};
+      const shot = (type, v) => { const map = M.makeMap({ name: 'Ink', settingId: 'castle', width: 9, height: 4 }), L = map.levels[0]; for (let y = 0; y < 4; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = M.makeCell('stone'); [[type, 1, v], ['table', 4]].forEach(([t, x, v], i) => { const o = M.makeObject(t, x, 1); o.id = 'ink' + i; if (v) o.props.variant = v; L.objects.push(o); });
+        R.kit.cache.clear(); return R.renderToCanvas(map, L, z, { styleId: 'print', labels: false }).getContext('2d'); };
+      for (const [type, v] of [['table', 'pine'], ['banner', 'blue'], ['statue', 'obsidian']]) wood[type] = [...shot(type, v).getImageData(5 * z, 1.25 * z, 1, 1).data].slice(0, 3);
       // how often each colour is in a banner's square; the commonest one that only the black banner has is its cloth
-      const field = (v) => { const d = shot('banner', v).own, seen = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; seen[k] = (seen[k] || 0) + 1; } return seen; };
-      const plain = field(), black = field('black'), fresh = Object.entries(black).filter(([k]) => !plain[k]).sort((a, b) => b[1] - a[1])[0]; return { out, fresh }; });
-    check('Print: the objects drawn after a chosen one are as pale as ever', !ink.out.length, ink.out);
+      const field = (v) => { const d = shot('banner', v).getImageData(z, z, z, z).data, seen = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; seen[k] = (seen[k] || 0) + 1; } return seen; };
+      const plain = field(), black = field('black'), fresh = Object.entries(black).filter(([k]) => !plain[k]).sort((a, b) => b[1] - a[1])[0]; return { wood, fresh }; });
+    check('Print: a usual table drawn after a chosen object is as pale as ever', Object.values(ink.wood).every((c) => Math.min(...c) >= 220 && Math.min(...c) < 240), ink.wood);
     check('Print: a black banner is a clear grey, not the pale tint of the usual colours', ink.fresh && +ink.fresh[0].split(',')[0] < 180, ink.fresh);
     // every choice in every look, to look at
     await G((SETS) => { const { Model: M, Editor: E } = Gridwalk, map = M.makeMap({ name: 'Every look', settingId: 'castle', width: 14, height: 10 }), L = map.levels[0]; for (let y = 0; y < 10; y++) for (let x = 0; x < 14; x++) L.cells[y][x] = M.makeCell('stone'); L.lighting.ambient = 0.9;
@@ -273,6 +274,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         E.setMap(map); return names; }, SETS);
       await page.click('#btnView3d'); await page.waitForFunction(() => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w && w.Spike && w.Spike.world && w.Spike.world.map.name === 'Alone'; }, null, { timeout: 30000 }); await wait(1200);
       const own = await G(() => document.querySelector('.view3d iframe').contentWindow.Spike.world.levels.map((l) => { const seen = new Set(); l.group.traverse((o) => { if (o.material && o.material.color) seen.add(o.material.color.getHexString()); }); return [...seen].sort().join(); }));
+      // The tones of the usual oak, red and stone, light and shaded ones: a look that keeps one of them was repainted in part only.
+      const USUAL = { table: ['a9773f', '6b4622', 'c39c6c', '513d2d'], round_table: ['a9773f', '6b4622', 'c39c6c'], banner: ['a8424a'], statue: ['727783', '9ea3aa', 'bbbbb7', 'd8d6cf'] };
+      const lost = names.filter(([type, v], i) => !v && !USUAL[type].every((c) => own[i].includes(c))).map(([type]) => type), kept = names.flatMap(([type, v], i) => (v ? USUAL[type].filter((c) => own[i].includes(c)).map((c) => type + ' ' + v + ' keeps ' + c) : []));
+      check("Bird's-eye: no other look keeps a tone of the usual oak, red or stone", !lost.length && !kept.length, { lost, kept });
       const alike = names.flatMap(([type, v], i) => names.slice(0, i).flatMap(([t, w], j) => (t === type && own[i] === own[j] ? [type + ': ' + (w || 'default') + ' = ' + v] : [])));
       check("Bird's-eye: every look of every object has colours of its own", own.length === names.length && own.every(Boolean) && !alike.length, { alike, levels: own.length });
       check("no errors in Bird's-eye", !berrors.length, berrors);
