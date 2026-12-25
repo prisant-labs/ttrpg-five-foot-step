@@ -1,6 +1,7 @@
 import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
+import { DRESS_THEMES, SCATTER_KINDS } from "../core/dress";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
@@ -15,6 +16,8 @@ import { openHome } from "./home-dialog";
 import { MyPrebuilts } from "./my-prebuilts";
 import { askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, shelfTrouble } from "./prebuilts-dialog";
 import type { PrebuiltsKit } from "./prebuilts-dialog";
+import { DRESS_HOW, dressPanel, objectModes, picture } from "./dress-panel";
+import type { DressPanelKit } from "./dress-panel";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
 import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, SampleMap, Setting } from "../core/types";
@@ -377,6 +380,7 @@ const UI: UISelf = (() => {
       return { key: "w:" + st.wallType + ":" + wv + ":" + st.map.settingId, label: "Wall", name: wv ? WINDOW_LABELS[wv] : WALL_TYPES[st.wallType] || st.wallType,
         icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType, variant: wv || null } })) }; }
     if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
+    if (t === "object" && st.objectMode !== "one") return dressChoice(st);
     if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
     if (t === "prefab") { const d = MyPrebuilts.find(st.prefabId); return d ? { key: "p:" + d.id + ":" + d.name, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
     if (t === "select") { // what a drag selects. With an area marked: its size, and Save as prebuilt
@@ -395,6 +399,16 @@ const UI: UISelf = (() => {
       return g;
     } };
     return null;
+  }
+  /** The theme or the kind on the bar, and Another arrangement when there is something to replace and the panel, which has it too, is not showing. */
+  function dressChoice(st: EditorState): ToolChoice {
+    const room = st.objectMode === "dress", id = room ? st.dressThemeId : st.scatterKindId, t = (room ? DRESS_THEMES : SCATTER_KINDS).find((x) => x.id === id)!, again = room && !(panelOpen() && shownPanel() === "object") && Editor.dress.last();
+    return { key: "x:" + id + ":" + again + ":" + st.map.settingId, node: () => {
+      const small = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }), src = picture(id, st.map.settingId), k = Math.max(40 / src.width, 40 / src.height);
+      small.getContext("2d")!.drawImage(src, 20 - src.width * k / 2, 20 - src.height * k / 2, src.width * k, src.height * k);
+      return h("span", { class: "mb-area" }, h("span", { class: "lbl", text: room ? "Dress" : "Scatter" }), small, h("b", { text: t.name }),
+        again ? h("button", { class: "btn", type: "button", id: "mbAgain", title: "Another arrangement in place of the last one (R)", onclick: () => Editor.dress.again() }, h("span", { class: "full", text: "Another arrangement" }), h("span", { class: "short", text: "Another" })) : null);
+    } };
   }
   // The Walk bar's keys: each one is handled by the walker (05-raycaster.js onKey) or, for ?, by the capture listener in init().
   const WALK_KEYS: [string, string][] = [["WASD", "move"], ["E", "door or stairs"], ["Esc", "back to the map"], ["?", "more keys"]];
@@ -497,14 +511,14 @@ const UI: UISelf = (() => {
     const tool = TOOLS.find((t) => t.id === st.tool)!;
     $("mbTool").innerHTML = toolSvg(tool.id);
     $("mbTool").append(h("span", { text: tool.name }));
-    const marks = tool.id === "select" && st.selectArea, hint = marks ? AREA_HINT : tool.hint;
+    const marks = tool.id === "select" && st.selectArea, dress = tool.id === "object" && st.objectMode !== "one" ? DRESS_HOW[st.objectMode] : null, hint = marks ? AREA_HINT : dress ? dress.hint : tool.hint;
     $("mbTool").title = tool.name + " (" + tool.key + "): " + hint;
-    $("mbKeys").replaceChildren(...(marks ? AREA_KEYS : tool.keys).map(keyChip));
+    $("mbKeys").replaceChildren(...(marks ? AREA_KEYS : dress ? dress.keys : tool.keys).map(keyChip));
     $("mbKeys").title = hint;
-    const byKey = $("mbChoice").querySelector(".seg button:focus-visible"); // the row is built again: a choice made by key keeps the keyboard
+    const byKey = $("mbChoice").querySelector(".seg button:focus-visible"), againKey = $("mbChoice").querySelector("#mbAgain:focus-visible"); // the row is built again: a choice made by key keeps the keyboard
     $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
       : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean) as Node[]));
-    if (byKey) $("mbChoice").querySelector<HTMLElement>(".seg button.on")?.focus();
+    if (byKey) $("mbChoice").querySelector<HTMLElement>(".seg button.on")?.focus(); else if (againKey) $("mbChoice").querySelector<HTMLElement>("#mbAgain")?.focus();
     $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
     paintShowAndStyle();
     fitMapKeys(); // last, once the choice, Show and Style have their widths
@@ -752,6 +766,7 @@ const UI: UISelf = (() => {
     const st = S(), open = panelOpen(), n = st.map ? st.map.levels.length : 1, shown = shownPanel(), key = [st.tool, shown, open, st.levelIndex, n].join("|");
     if (key === railKey) return;
     railKey = key;
+    renderMapBar(); // it holds what the panel does not show
     const item = (attrs: HAttrs, icon: string, label: string, corner?: HTMLElement | null) => { const b = h("button", Object.assign({ type: "button", class: "ri" }, attrs)); b.innerHTML = railIcon(icon); b.append(h("span", { text: label })); if (corner) b.append(corner); return b; };
     const kids: HTMLElement[] = [];
     for (const id of DRAW_TOOLS) {
@@ -858,7 +873,8 @@ const UI: UISelf = (() => {
     const choose = <K extends keyof EditorState>(k: K, v: EditorState[K]) => use(() => Editor.setOption(k, v))();
     $("optTitle").innerHTML = toolSvg(tool.id);
     $("optTitle").append(h("span", { text: RAIL_LABEL[tool.id] || tool.name }));
-    $("optHow").textContent = TOOL_HOW[tool.id] || tool.hint;
+    const mode = pt === "object" ? st.objectMode : "one", kept = box.querySelector<HTMLElement>("[data-keep]:focus-visible")?.dataset.keep; // the panel is built again: a choice made by key keeps the keyboard
+    $("optHow").textContent = mode === "one" ? TOOL_HOW[tool.id] || tool.hint : DRESS_HOW[mode].how;
     if (pt === "brush") {
       // A square brush, one to three cells a side. The feet follow the map's cell size, which is 5 ft unless a loaded file says otherwise.
       const ft = st.map.gridFeetPerCell || GRID_FEET;
@@ -900,7 +916,9 @@ const UI: UISelf = (() => {
         return b;
       })));
     } else if (pt === "object") {
-      const e = CATALOG_BY_ID[st.objectTypeId];
+      const e = CATALOG_BY_ID[st.objectTypeId], kit: DressPanelKit = { h, seg, set: choose, setMode: (m) => use(() => Editor.setObjectMode(m))(), again: use(() => Editor.dress.again()), canAgain: Editor.dress.last() };
+      kids.push(objectModes(kit, st));
+      if (mode !== "one") kids.push(...dressPanel(kit, st)); else
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
@@ -910,12 +928,13 @@ const UI: UISelf = (() => {
     // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
     // The Objects and Prebuilts lists are the library below (renderCatalog).
     box.replaceChildren(...kids.filter(Boolean));
+    if (kept) box.querySelector<HTMLElement>('[data-keep="' + kept + '"]')?.focus({ preventScroll: true });
     renderStatus();
   }
 
   /* ---------------- the library: it follows the tool ----------------
      The Object tool shows every object, the Prebuilt tool every prebuilt; the other tools show their choices above instead. */
-  const libKind = () => (panel === "object" ? "objects" : panel === "prefab" ? "prefabs" : null);
+  const libKind = () => (panel === "object" ? (S().objectMode === "one" ? "objects" : null) : panel === "prefab" ? "prefabs" : null);
   let lastLibKind: string | null = null;
   // An object's picture depends only on the object and the setting, so the three groups reuse them while you search or collapse.
   const thumbs: { settingId: string | null; byType: Map<string, HTMLCanvasElement> } = { settingId: null, byType: new Map() };
@@ -1655,10 +1674,10 @@ const UI: UISelf = (() => {
     void Keeper.refresh(); // another tab may have kept a map since
   }
   const SHORTCUTS: [string, string][] = [
-    ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
+    ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"], ["Another arrangement (Object, then Dress a room)", "R"],
     ["Rotate", "R"], ["Delete selection", "Delete"], ["Mark an area (Select, then Area in the line along the bottom)", "Drag"], ["Copy, cut, paste objects or an area", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects, or the whole level with Area", "Ctrl+A"], ["Add to selection", "Shift+click"],
     ["Nudge selection / pan", "Arrow keys"], ["Undo, also while walking", "Ctrl+Z"], ["Redo, also while walking", "Ctrl+Y"], ["Save JSON, also while walking", "Ctrl+S"], ["Open a map file, also while walking", "Ctrl+O"],
-    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
+    ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size, also for Scatter", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
     ["Walk view (first person), when the map has the keyboard (click it first)", "Tab"], ["Back to the map from Walk", "Tab or Esc"], ["Move between buttons and fields", "Tab, Shift+Tab"], ["In first person: move, run", "WASD, Shift"], ["In first person: open a door, use stairs", "E"], ["In first person: walk through doors", "F"], ["In first person: walk through walls", "G"],
     ["In first person: look with the mouse (the Walk bar picks Hold and drag or Mouse lock)", "Drag on the view, or click it"], ["In first person: turn, move", "Arrow keys"], ["In first person, Mouse lock: free the mouse and take it back", "M"],
@@ -2130,7 +2149,7 @@ const UI: UISelf = (() => {
   /** A drag that changes the map is under way. It records its step when the button goes up, or has an open one, so a key that records a step now would save the half-done state.
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
-  const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area"].includes(d.type); };
+  const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area", "scatter"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
@@ -2163,7 +2182,7 @@ const UI: UISelf = (() => {
     if (tool) { pickTool(tool.id); ev.preventDefault(); return; } // in Bird's-eye a tool key goes back to the map, as a click on its card does
     if (view3d && MAP_KEYS.has(lk)) { ev.preventDefault(); return; } // held back from the browser too: in WebKit on Windows, Backspace would leave the page
     switch (lk) {
-      case "r": Editor.rotate(); break;
+      case "r": if (!ev.repeat || st.tool !== "object" || st.objectMode === "one") Editor.rotate(); break; // a held R does not run through arrangements
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
       case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
       case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
@@ -2177,8 +2196,7 @@ const UI: UISelf = (() => {
       case "g": Editor.setOption("showGrid", !st.showGrid); break;
       case "l": Editor.setOption("showLight", !st.showLight); break;
       case "h": if (multiLevel()) Editor.setOption("showGhost", !st.showGhost); break; // one level: nothing to show, so no change
-      case "[": Editor.setOption("brushSize", Math.max(1, st.brushSize - 1)); break;
-      case "]": Editor.setOption("brushSize", Math.min(3, st.brushSize + 1)); break;
+      case "[": case "]": { const size = st.tool === "object" && st.objectMode === "scatter" ? "scatterSize" : "brushSize"; Editor.setOption(size, clamp(st[size] + (lk === "]" ? 1 : -1), 1, 3)); break; }
       case "ArrowLeft": Editor.nudge(-1, 0); break;
       case "ArrowRight": Editor.nudge(1, 0); break;
       case "ArrowUp": Editor.nudge(0, -1); break;
@@ -2288,7 +2306,7 @@ const UI: UISelf = (() => {
       editorMap = S().map;
       refreshAll(); focusMap(); compareNumbers();
     });
-    Bus.on("change", () => { retirePlayerCopy(); compareNumbers(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
+    Bus.on("change", () => { retirePlayerCopy(); compareNumbers(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); if (panel === "object" && S().objectMode === "dress") renderToolOptions(); }); // Another arrangement may have nothing to replace now
     Bus.on("selection", () => { linkLevelChoice = null; renderProps(); renderMapBar(); compareNumbers(); }); // a change of level is a selection
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {

@@ -2498,6 +2498,7 @@ const Render2D: Render2DSelf = (() => {
       const m = ov.marquee; c.globalAlpha = 0.12; c.fillStyle = sig; c.fillRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.globalAlpha = 1;
       c.lineWidth = px1; c.setLineDash([4 * px1, 3 * px1]); c.strokeStyle = sig; c.strokeRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.setLineDash([]);
     }
+    if (ov.squares) { c.globalAlpha = 0.16; c.fillStyle = ov.squares.erase ? eraseInk : sig; for (const q of ov.squares.cells) c.fillRect(q.x, q.y, 1, 1); c.globalAlpha = 1; }
     if (ov.brush) { const b = ov.brush; c.lineWidth = 2 * px1; c.strokeStyle = b.erase ? eraseInk : sig; c.strokeRect(b.x, b.y, b.n, b.n); }
     if (ov.edgeGhosts) { c.globalAlpha = 0.85; for (const e of ov.edgeGhosts) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts, 0.11, 1); } c.globalAlpha = 1; }
     if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? eraseInk : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));

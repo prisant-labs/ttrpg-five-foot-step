@@ -2,18 +2,18 @@
 // history step. Nothing here changes the map, and nothing here touches the generators, so no seed or share link changes.
 import { CATALOG_BY_ID, effSize, getCell, getEdge, makeObject } from "./model";
 import { buildNav } from "./nav";
-import type { Edge, GridMap, Level, MapObject } from "./types";
+import type { Cell, Edge, GridMap, Level, MapObject } from "./types";
 
-export type DressDensity = "sparse" | "normal" | "crowded";
-export interface RoomLimits {
+type DressDensity = "sparse" | "normal" | "crowded";
+interface RoomLimits {
   /** How far from the start square the room may reach, in squares. */
   radius?: number;
   /** The most squares a room may hold. */
   maxCells?: number;
 }
-export interface Room { cells: { x: number; y: number }[]; cutOff: boolean }
-export interface DressOptions extends RoomLimits { density?: DressDensity }
-export interface Dressing { objects: MapObject[]; cutOff: boolean }
+interface Room { cells: { x: number; y: number }[]; cutOff: boolean }
+interface DressOptions extends RoomLimits { density?: DressDensity }
+interface Dressing { objects: MapObject[]; cutOff: boolean }
 
 /** A part of a theme: which pieces, and where they belong. "table" means beside a table, facing it: no piece ever shares a square with another. */
 interface DressRule {
@@ -34,10 +34,10 @@ interface DressRule {
   /** The room wants only one: skip the rule when one of these is there already. */
   one?: boolean;
 }
-export interface DressTheme { id: string; name: string; rules: DressRule[] }
-export interface ScatterKind { id: string; name: string; ids: string[]; /** Only on squares beside a wall, corners first. */ walls?: boolean }
+interface DressTheme { id: string; name: string; rules: DressRule[] }
+interface ScatterKind { id: string; name: string; ids: string[]; /** Only on squares beside a wall, corners first. */ walls?: boolean }
 
-export const DRESS_THEMES: DressTheme[] = [
+const DRESS_THEMES: DressTheme[] = [
   { id: "storeroom", name: "Storeroom", rules: [
     { at: "corner", ids: ["crate", "barrel", "crate", "sacks"], every: 5, min: 3, max: 20, group: 4 },
     { at: "wall", ids: ["keg_rack"], every: 30, max: 3, group: 2 },
@@ -150,7 +150,7 @@ export const DRESS_THEMES: DressTheme[] = [
 ];
 
 // Rubble and leaves are floor terrains, not objects, and the only stone object stops the party, so no kind sprinkles them.
-export const SCATTER_KINDS: ScatterKind[] = [
+const SCATTER_KINDS: ScatterKind[] = [
   { id: "bones", name: "Bones", ids: ["bones"] },
   { id: "cobwebs", name: "Cobwebs", ids: ["cobweb"], walls: true },
   { id: "flowers", name: "Flowers", ids: ["flowers"] },
@@ -161,13 +161,19 @@ export const SCATTER_KINDS: ScatterKind[] = [
   { id: "plants", name: "Undergrowth", ids: ["bush", "reeds", "flowers"] },
 ];
 
-// The count is what stops an open cave. The radius is wide enough that a long walled hall is not cut short when it is picked at one end.
-const DEFAULT_RADIUS = 30, DEFAULT_MAX_CELLS = 400;
+// A place with walls all round is taken whole up to this many squares. Past that it counts as open ground, and only the part near the click is taken.
+const HALL_MAX_CELLS = 1500;
+/** How far from the click an open cave is taken, in squares. */
+const OPEN_RADIUS = 10;
+const OPEN_MAX_CELLS = 400;
 const DRESS_FACTOR: Record<DressDensity, number> = { sparse: 0.5, normal: 1, crowded: 1.7 };
 const SCATTER_RATE: Record<DressDensity, number> = { sparse: 0.08, normal: 0.16, crowded: 0.3 };
 /** Nothing is set down in these: a crate standing in a pool reads as a mistake. */
 const WET = new Set(["water", "swamp", "shallows"]);
+/** Whether something can be set down on a square of floor. */
+const canHold = (c: Cell): boolean => c.passable && !WET.has(c.terrainId);
 const TABLES = new Set(["table", "round_table", "desk", "workbench", "alchemy_table", "counter"]);
+const SEATS = new Set(["chair", "stool", "bench", "throne", "giant_chair"]);
 // North, east, south, west. A side's number is also the quarter turns that put a piece's back against it.
 const STEP: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -178,9 +184,16 @@ function sideEdge(L: Level, x: number, y: number, s: number): Edge | null {
 const isDoor = (e: Edge | null): boolean => !!e && (e.type === "door" || e.type === "secret");
 
 /** The floor squares of the room around (x, y): a flood fill that stops at every wall, window and door, open archways included.
- *  An open cave has no such edge to stop at, so it ends at the limits and says it was cut off. */
-export function roomAt(level: Level, x: number, y: number, limits: RoomLimits = {}): Room {
-  const radius = limits.radius ?? DEFAULT_RADIUS, max = limits.maxCells ?? DEFAULT_MAX_CELLS;
+ *  An open cave has no such edge to stop at, so it ends at the limits and says it was cut off. With no limits given, a place that is closed all round
+ *  is taken whole, however long it is, and only one too large for that is cut off near (x, y). */
+function roomAt(level: Level, x: number, y: number, limits: RoomLimits = {}): Room {
+  if (limits.radius === undefined && limits.maxCells === undefined) {
+    const whole = flood(level, x, y, Infinity, HALL_MAX_CELLS);
+    if (!whole.cutOff) return whole;
+  }
+  return flood(level, x, y, limits.radius ?? OPEN_RADIUS, limits.maxCells ?? OPEN_MAX_CELLS);
+}
+function flood(level: Level, x: number, y: number, radius: number, max: number): Room {
   if (!getCell(level, x, y) || max < 1) return { cells: [], cutOff: false };
   const cells = [{ x, y }], seen = new Set<number>([y * level.width + x]);
   let cutOff = false;
@@ -236,9 +249,10 @@ function cornerTurn(walls: number): number {
 
 interface Spot { x: number; y: number; w: number; h: number; rot: number }
 
-/** The pieces that dress the room around (x, y) in a theme. Only empty floor is filled; the map is not changed.
+/** The pieces that dress the room around (x, y) in a theme. Only empty floor is filled; the map is not changed. What stands there already counts toward
+ *  the theme's share, so dressing a room twice does not pile things up.
  *  The same map, level, room, theme, seed and density give the same objects. Unless the room was cut off, any square of it gives that same result. */
-export function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId: string, seed: string | number, opts: DressOptions = {}): Dressing {
+function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId: string, seed: string | number, opts: DressOptions = {}): Dressing {
   const L = levelOf(map, levelId), theme = DRESS_THEMES.find((t) => t.id === themeId);
   if (!theme) throw new Error("No theme " + themeId);
   const room = roomAt(L, x, y, opts), W = L.width;
@@ -251,6 +265,7 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
 
   // Walk rules: the project's own, with every door and secret door treated as one that can be opened.
   const nav = buildNav({ ...L, edges: L.edges.filter((e) => !isDoor(e)) });
+  for (const c of room.cells) if (!getCell(L, c.x, c.y)!.passable) nav.solid[c.y * W + c.x] = 1; // a way over a chasm is no way
   const taken = new Set<number>(), held: MapObject[] = [];
   for (const o of L.objects) { const at = covered(L, o).filter((i) => inRoom.has(i)); if (at.length) { held.push(o); for (const i of at) taken.add(i); } }
 
@@ -277,9 +292,11 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
   const xs = room.cells.map((c) => c.x), ys = room.cells.map((c) => c.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const fromDoor = (px: number, py: number) => doors.length ? Math.min(...doors.map(([dx, dy]) => Math.abs(px - dx) + Math.abs(py - dy))) : 0;
-  /** The wall farthest from the doors: where the altar, the fireplace or the bed goes. North when there is nothing to choose. */
-  const far = [0, 1, 2, 3].map((s) => { const at = room.cells.filter((c) => walls.get(c.y * W + c.x)! & (1 << s)); return { s, d: at.length ? at.reduce((n, c) => n + fromDoor(c.x, c.y), 0) / at.length : -1 }; })
-    .sort((a, b) => b.d - a.d || a.s - b.s)[0].s;
+  /** The walls, farthest from the doors first: where the altar, the fireplace or the bed goes. North when there is nothing to choose. */
+  const sides = [0, 1, 2, 3].map((s) => { const at = room.cells.filter((c) => walls.get(c.y * W + c.x)! & (1 << s)); return { s, d: at.length ? at.reduce((n, c) => n + fromDoor(c.x, c.y), 0) / at.length : -1 }; })
+    .sort((a, b) => b.d - a.d || a.s - b.s).map((q) => q.s);
+  /** The wall the room faces. It follows the focal piece when that had to go on another one. */
+  let far = sides[0];
 
   const objects: MapObject[] = [], solid = new Set<number>();
   let focus: Spot | null = null;
@@ -316,7 +333,7 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
     if (s.x < 0 || s.y < 0 || s.x + s.w > W || s.y + s.h > L.height) return false;
     for (const i of squares(s)) {
       const cx = i % W, cy = Math.floor(i / W), cell = getCell(L, cx, cy);
-      if (!inRoom.has(i) || taken.has(i) || !cell!.passable || WET.has(cell!.terrainId)) return false;
+      if (!inRoom.has(i) || taken.has(i) || !canHold(cell!)) return false;
       if ((doorCells.has(i) && !flat) || (e.blocksMovement && keepClear.has(i))) return false;
       if ((cx + 1 < s.x + s.w && sideEdge(L, cx, cy, 1)) || (cy + 1 < s.y + s.h && sideEdge(L, cx, cy, 2))) return false; // never across a wall
     }
@@ -360,7 +377,11 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
     const gap = rule.gap || 0, group = rule.group || 1;
     if (rule.place === "far") {
       const id = g.pick(rule.ids);
-      const first = byScore(wallSpots(id, [far]), (s) => -offWall(s, far) * 100 - offCentre(s, far) + g.r() * 0.4).find((s) => put(id, s));
+      let first: Spot | undefined;
+      for (const side of sides) {
+        first = byScore(wallSpots(id, [side]), (s) => -offWall(s, side) * 100 - offCentre(s, side) + g.r() * 0.4).find((s) => put(id, s));
+        if (first) { far = side; break; }
+      }
       if (!first) return;
       focus = first;
       let left = n - 1;
@@ -507,6 +528,10 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
     const seats = Math.max(1, (rule.seats || 2) + (density === "sparse" ? -Math.floor((rule.seats || 2) / 2) : density === "crowded" && (rule.seats || 2) > 1 ? 1 : 0));
     for (const t of held.concat(objects).filter((o) => TABLES.has(o.typeId))) {
       const [tw, th] = effSize(t), id = g.pick(rule.ids);
+      if (held.includes(t) && held.some((o) => { // a table that has its seats keeps them as they are
+        const [w, h] = effSize(o), dx = Math.max(t.x - o.x - w, o.x - t.x - tw), dy = Math.max(t.y - o.y - h, o.y - t.y - th);
+        return SEATS.has(o.typeId) && Math.max(dx, dy) === 0 && Math.min(dx, dy) < 0;
+      })) continue;
       // One list for each side, the long sides first; seats are then dealt side by side so the table is evenly ringed.
       const sides = (tw >= th ? [0, 2, 3, 1] : [3, 1, 0, 2]).map((s) => {
         const len = s % 2 ? th : tw;
@@ -533,12 +558,20 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
     }
   }
 
+  const counted = new Set<MapObject>();
   for (const rule of theme.rules) {
-    if (rule.one && held.concat(objects).some((o) => rule.ids.includes(o.typeId))) continue;
+    const there = rule.one && held.concat(objects).find((o) => rule.ids.includes(o.typeId));
+    if (there) { // an altar that stands against a wall is the focal piece, whoever put it there
+      const side = there.rotation / 90, s = spot(there.typeId, there.x, there.y, there.rotation);
+      if (rule.place === "far" && squares(s).every((i) => inRoom.has(i)) && backed(there.typeId, s, side)) { focus = s; far = side; }
+      continue;
+    }
     if (rule.at === "table") { atTables(rule); continue; }
     // Crowded lifts the caps, but a room still wants only one altar.
     const max = Math.ceil((rule.max ?? Infinity) * (rule.one ? 1 : Math.max(1, factor)));
-    const n = Math.min(max, Math.max(rule.min || 0, Math.round(room.cells.length / rule.every! * factor)));
+    const share = Math.min(max, Math.max(rule.min || 0, Math.round(room.cells.length / rule.every! * factor)));
+    const have = held.filter((o) => rule.ids.includes(o.typeId) && !counted.has(o)).slice(0, share), n = share - have.length;
+    for (const o of have) counted.add(o);
     if (!n) continue;
     if (rule.at === "wall") onWall(rule, n);
     else if (rule.at === "corner") inCorner(rule, n);
@@ -550,7 +583,7 @@ export function dressRoom(map: GridMap, levelId: string, x: number, y: number, t
 
 /** Small decor for the squares a brush painted. One piece to a square at most, spread out, and painting the same squares again adds nothing
  *  once they hold their share. None of it stops the party. The order the squares were painted in does not matter. */
-export function scatterDecor(map: GridMap, levelId: string, cells: { x: number; y: number }[], kindId: string, seed: string | number, density: DressDensity = "normal"): MapObject[] {
+function scatterDecor(map: GridMap, levelId: string, cells: { x: number; y: number }[], kindId: string, seed: string | number, density: DressDensity = "normal"): MapObject[] {
   const L = levelOf(map, levelId), kind = SCATTER_KINDS.find((k) => k.id === kindId), W = L.width;
   if (!kind) throw new Error("No scatter kind " + kindId);
   const painted = [...new Set(cells.filter((c) => getCell(L, c.x, c.y)).map((c) => c.y * W + c.x))].sort((a, b) => a - b);
@@ -561,7 +594,7 @@ export function scatterDecor(map: GridMap, levelId: string, cells: { x: number; 
     return isDoor(e) || (!e && getCell(L, cx + STEP[s][0], cy + STEP[s][1])) ? w : w | (1 << s);
   }, 0);
   const g = stream(JSON.stringify(["scatter", String(seed), kindId, density, levelId, painted])), nextId = idMaker(map, g.tag);
-  const floor = painted.filter((i) => { const c = getCell(L, i % W, Math.floor(i / W))!; return c.passable && !WET.has(c.terrainId); });
+  const floor = painted.filter((i) => canHold(getCell(L, i % W, Math.floor(i / W))!));
   let free = g.shuffle(floor.filter((i) => !taken.has(i)));
   if (kind.walls) {
     const corner = (i: number) => { const w = wallsAt(i); return !!(w & 0b0101) && !!(w & 0b1010); };
@@ -589,3 +622,6 @@ export function scatterDecor(map: GridMap, levelId: string, cells: { x: number; 
   }
   return out;
 }
+
+export { DRESS_THEMES, OPEN_RADIUS, SCATTER_KINDS, canHold, dressRoom, roomAt, scatterDecor };
+export type { DressDensity, Room };
