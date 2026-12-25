@@ -5,7 +5,7 @@ import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { Raycaster } from "./raycaster";
 import { UI } from "./ui";
-import { createAreaTool, nameList, roomFor } from "./area-tool";
+import { createAreaTool, nameList, renamedSay, roomFor } from "./area-tool";
 import { createDressTool } from "./dress-tool";
 import { MyPrebuilts } from "./my-prebuilts";
 import type { BusApi, BusEvent, CellPos, CellRect, ClipboardPayload, Drag, EditorApi, EditorState, HitTarget, Hover, MeasureLine, ObjectMode, Overlay, Point, Scene, Selection, Tool, ToolId, WalkStart, GhostObject, PrefabGhost, Dirty, LevelCache } from "./types";
@@ -717,7 +717,7 @@ const Editor: EditorSelf = (() => {
     if (!src || !Array.isArray(src.objects) || !src.objects.length) return false;
     const ax = !nudge1 && h && h.inside ? h.cx : src.x0 + 1, ay = !nudge1 && h && h.inside ? h.cy : src.y0 + 1, ids: string[] = [];
     // A creature that was cut keeps its number, unless another one has that label by now.
-    const back = bringsBack(src), free = (o: MapObject) => !L.objects.some((q) => q.typeId === o.typeId && q.props.label === o.props.label), kept = back ? src.objects.filter((o) => isAutoLabel(o.typeId, o.props.label) && free(o)) : [];
+    const back = bringsBack(src), free = (o: MapObject) => !L.objects.some((q) => q.typeId === o.typeId && q.props.label === o.props.label), kept = back ? src.objects.filter((o) => isAutoLabel(o.typeId, o.props.label) && free(o)) : [], renamed: [string, string][] = [];
     History.begin("Paste");
     for (const o of src.objects) {
       if (typeof o.typeId !== "string") continue;
@@ -726,12 +726,14 @@ const Editor: EditorSelf = (() => {
       n.props = Object.assign(n.props, clone(o.props || {})); clearLink(n);
       if (back) { n.id = o.id; pushed.delete(n.id); }
       if (isAutoLabel(n.typeId, n.props.label) && !(kept.includes(o) && free(o))) n.props.label = creatureLabel(L, n.typeId, kept); // "Goblin 3" copied is "Goblin 4": never two with one number. A label the DM wrote is copied as it is.
+      if (back && n.props.label !== o.props.label) renamed.push([o.props.label, n.props.label]);
       ids.push(addObjectTo(L, n));
     }
     History.commit();
     if (state.tool !== "select" || state.selectArea) { state.tool = "select"; state.selectArea = false; updateCursor(); Bus.emit("tool"); }
     state.selection = ids.length ? { kind: "object", ids } : null;
     Bus.emit("selection"); changed();
+    if (renamed.length) { const op = History.newest(); UI.toast(renamedSay(renamed, false), "warn", () => History.newest() === op); } // as after a paste of an area: it goes away with the next step
     return ids.length > 0;
   }
   function duplicateSelection() { if (area.current()) area.duplicate(); else if (copySelection()) paste(null, true); }

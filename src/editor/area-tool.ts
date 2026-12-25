@@ -347,4 +347,4 @@ function createAreaTool(kit: AreaKit): AreaTool {
   };
 }
 
-export { createAreaTool, nameList, overhang, roomFor, squares };
+export { createAreaTool, nameList, overhang, renamedSay, roomFor, squares };

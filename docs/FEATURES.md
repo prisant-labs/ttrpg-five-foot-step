@@ -402,7 +402,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A creature that you cut and paste keeps its number, unless another one there has it by now **(unreleased)**. A copy gets the next number. A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A creature that you cut and paste keeps its number, unless another one there has it by now **(unreleased)**. Then it gets the next number, and a message says so. A copy gets the next number. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
