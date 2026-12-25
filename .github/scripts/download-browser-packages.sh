@@ -22,15 +22,16 @@ browser="${1:?name the browser: chromium, firefox or webkit}"
 mirrors=/etc/apt/apt-mirrors.txt
 download_only=/etc/apt/apt.conf.d/99-download-only
 
-# download <seconds>: sets status, and out_of_time to yes when the try failed because its time was up. The clock decides that, not the exit
-# code: 137 can also mean that the machine killed the command early, for example because its memory was full.
+# download <seconds>: sets status, and out_of_time to yes when the try failed because its time was up. timeout ends with 124 then, or with 137
+# when it had to kill the command 10 seconds later. The clock is checked too, because 137 can also mean that the machine killed the command
+# early, for example because its memory was full.
 # timeout runs as root, because a normal user may not stop the apt that Playwright starts as root.
 download() {
   local began=$SECONDS
   status=0
   out_of_time=no
   sudo timeout -k 10 "$1" "$(command -v node)" node_modules/playwright/cli.js install-deps "$browser" || status=$?
-  if [ "$status" -ne 0 ] && [ $((SECONDS - began)) -ge "$1" ]; then out_of_time=yes; fi
+  if { [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; } && [ $((SECONDS - began)) -ge "$1" ]; then out_of_time=yes; fi
 }
 
 # With this setting apt-get install fetches the packages and stops there. It must be gone before the real install.
