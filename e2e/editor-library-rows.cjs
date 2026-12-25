@@ -96,6 +96,56 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check(tag('no console errors'), errors.length === 0, errors);
     await page.context().close();
   }
+  // ---- keyboard folding keeps the keyboard on the heading, and the prebuilt search knows a room's setting (issue 176, issue 46) ----
+  {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    const G = (fn, a) => page.evaluate(fn, a);
+    await E2E.openEditor(page);
+    await page.click('.setting-card:has-text("Dungeon")'); await page.click('#new-create'); await page.waitForTimeout(500);
+    for (const [tool, heads] of [['object', ['.cat-head[data-group="rest"]', '.sub-head[data-sub="rest:door"]']], ['prefab', ['.sub-head[data-sub="pre:Dungeon"]']]]) {
+      await page.click('#rail .ri[data-tool="' + tool + '"]'); await page.waitForTimeout(300);
+      for (const head of heads) for (const [name, key] of [['Enter', 'Enter'], ['Space', ' ']]) {
+        const row = page.locator('#catalog ' + head);
+        await row.focus();
+        const was = await row.getAttribute('aria-expanded');
+        for (const turn of ['once', 'and back']) {
+          const before = await row.getAttribute('aria-expanded');
+          await page.keyboard.press(key); await page.waitForTimeout(150);
+          const after = await row.getAttribute('aria-expanded');
+          const kept = await G((s) => document.activeElement === document.querySelector('#catalog ' + s), head);
+          check(name + ' ' + turn + ' on ' + head + ' folds or opens it and keeps the keyboard there', before !== after && kept, { before, after, kept, on: await G(() => document.activeElement.tagName + ' ' + document.activeElement.className) });
+          if (!kept) await row.focus();
+        }
+        check(name + ' twice leaves ' + head + ' as it was', (await row.getAttribute('aria-expanded')) === was);
+        // Held down: Playwright sends a repeated keydown for each further down() before the up().
+        for (let i = 0; i < 6; i++) await page.keyboard.down(key);
+        await page.keyboard.up(key); await page.waitForTimeout(150);
+        const held = await row.getAttribute('aria-expanded');
+        check(name + ' held down on ' + head + ' folds or opens it once', held !== was, { was, held });
+        await row.focus(); await page.keyboard.press(key); await page.waitForTimeout(150);
+        if ((await row.getAttribute('aria-expanded')) !== was) await row.click();
+      }
+    }
+    // A mouse click is as before: the list is built again and the map takes the keyboard.
+    await page.locator('#catalog .sub-head[data-sub="pre:Dungeon"]').click(); await page.waitForTimeout(100);
+    check('a mouse click on a heading still hands the keyboard to the map', await G(() => document.activeElement === document.getElementById('cv')), await G(() => document.activeElement.tagName + ' ' + document.activeElement.className));
+    const search = async (q) => { await page.locator('#catalogSearch').fill(q); await page.waitForTimeout(200); return G(() => [...document.querySelectorAll('#catalog .cat-item.pre')].map((b) => b.dataset.prefabId).sort()); };
+    const sewer = await search('sewer');
+    check('a search for "sewer" finds the Sewer junction and the pump house made for Sewers', JSON.stringify(sewer) === JSON.stringify(['pump_house', 'sewer_junction']), sewer);
+    check('the count says how many', (await page.locator('#catalogCount').textContent()) === '2 of ' + (await G(() => Gridwalk.Library.PREFABS.length)), await page.locator('#catalogCount').textContent());
+    const crypt = await search('crypt');
+    check('a search for "crypt" still finds every crypt room', ['crypt_chamber', 'crypt_chapel', 'robbed_crypt', 'sealed_crypt'].every((id) => crypt.includes(id)), crypt);
+    const manor = await search('manor');
+    check('a search for "manor" finds the Haunted manor rooms, none of which says manor', ['manor_foyer', 'manor_gallery', 'manor_parlour'].every((id) => manor.includes(id)) && manor.length === 3, manor);
+    // A setting's name counts from the start of a word only, so two letters from the middle of one do not fill the list.
+    const mid = await search('ewer');
+    check('letters from the middle of a setting name add nothing', JSON.stringify(mid) === JSON.stringify(['sewer_junction']), mid);
+    check('no console errors (keyboard and search)', errors.length === 0, errors);
+    await page.context().close();
+  }
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all library-row checks passed');
   if (failed) process.exitCode = 1;

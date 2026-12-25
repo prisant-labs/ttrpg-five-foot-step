@@ -120,9 +120,9 @@ export function buildStand(g?: Loose, list?: Loose) {
   for (const s of byType.values()) {
     const n = s.xz.length / 3, im = new THREE.InstancedMesh(GEO.standee, s.info.mat, n);
     im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); // small: casts no sun shadow (a cut-out that turns with the camera would cast a swinging one)
-    types.push({ im, info: s.info, xz: Float32Array.from(s.xz), n });
+    types.push({ im, info: s.info, xz: Float32Array.from(s.xz), n, under: new Float32Array(n).fill(1) });
   }
-  return { types, shadow: sh, bases };
+  return { types, shadow: sh, bases, above: 0 };
 }
 /** Walks from (x, z) along the unit vector (dx, dz) over the cells, through the wall edges, the edge of the floor and the tall props of nav.
     With hh = 0 it returns how far a plane's side may reach that way (to 0.05 short of a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
@@ -168,6 +168,22 @@ function leanRoom(L?: Loose, hit?: Loose, rx?: Loose, rz?: Loose, s?: Loose, cap
   const e = L * un / rn, c = cap * rn / 2;
   return e <= c ? e : c + c * Math.tanh((e - c) / c);
 }
+/** In the stacked overview a floor can lie right above a creature, two cells up when the levels are 10 ft apart, and the head of a giant or the wings of a roc came up through it. So where a level on show has floor over the picture's
+    reach, the picture is scaled down evenly to stay below that floor, as it is under a ceiling in the walk view. Worked out again only when other levels show. A level closer than a wall's height is left alone: there the walls come through too. */
+function fitUnder(lv?: Loose) {
+  const all = S.world.levels; let above = 0;
+  if (S.state.mode !== "walk" && !(S.state.explode > 1)) for (let i = 0; i < all.length; i++) if (all[i].group.visible && all[i].baseY - lv.baseY >= WALL_H) above += 2 ** i;
+  if (lv.stand.above === above) return;
+  lv.stand.above = above;
+  for (const st of lv.stand.types) for (let i = 0; i < st.n; i++) {
+    const x = st.xz[3 * i], z = st.xz[3 * i + 1], r = Math.max(st.info.ink, st.info.h); let gap = Infinity;
+    for (const o of all) {
+      if (!o.group.visible || o.baseY - lv.baseY < WALL_H || !above) continue;
+      const n = o.nav; for (let cy = Math.max(0, Math.floor(z - r)); cy < Math.min(n.h, z + r); cy++) for (let cx = Math.max(0, Math.floor(x - r)); cx < Math.min(n.w, x + r); cx++) if (n.floor[cy * n.w + cx]) gap = Math.min(gap, o.baseY - lv.baseY);
+    }
+    st.under[i] = Math.min(1, (gap - 0.05 - BASE_TOP) / (st.info.h + st.info.lift));
+  }
+}
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(), _sf = new THREE.Vector3();
 export const standNow = { tilt: 0, yaw: 0 }; // the overview's lean and turn of the last frame (the tests read them)
 /** Each frame: turns every standee to face the camera and sets its lean. Allocates nothing. */
@@ -182,11 +198,12 @@ export function standFrame() {
   const sinT = Math.sin(tilt);
   for (const lv of S.world.levels) {
     const S = lv.stand; if (!S || !lv.group.visible) continue;
+    fitUnder(lv);
     const gp = lv.group.position, fitCeiling = walk && !lv.open;
     for (const st of S.types) {
-      const info = st.info, f = fitCeiling ? Math.min(1, (WALL_H - 0.05 - BASE_TOP) / (info.h + info.lift)) : 1; // under a ceiling a giant is scaled down evenly to fit, as in first person
+      const info = st.info, room = fitCeiling ? Math.min(1, (WALL_H - 0.05 - BASE_TOP) / (info.h + info.lift)) : 1; // under a ceiling a giant is scaled down evenly to fit, as in first person
       for (let i = 0; i < st.n; i++) {
-        const x = st.xz[3 * i], z = st.xz[3 * i + 1];
+        const x = st.xz[3 * i], z = st.xz[3 * i + 1], f = Math.min(room, st.under[i]);
         let yaw, tl = tilt, px = x, pz = z, wsc = info.w * f;
         if (walk) yaw = Math.atan2(cp.x - gp.x - x, cp.z - gp.z - z); else yaw = standNow.yaw;
         const rx = Math.cos(yaw), rz = -Math.sin(yaw), ink = info.ink * f; // the plane's own x axis across the view, and how far its picture reaches either side of the centre

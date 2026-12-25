@@ -10,7 +10,7 @@ type CreatureSize = NonNullable<CatalogEntry["creature"]>["size"];
      placement?:"edge", edge?:{type,variant,state}, connector?:true,
      dmOnly?:true, creature?:{shape,size,skin,garb,feat} }
    dmOnly marks a concealed trap or a DM marker that a player copy leaves out
-   (see playerView). It is catalog vocabulary only and is never saved.
+   (see playerView). Every marker but player_start is one. It is catalog vocabulary only and is never saved.
    creature is a token's recipe: a body shape (Render2D.kit.FIGS) in one size,
    two colours and one feature. A token's side (foe, ally or neutral) is
    props.side on the object, written only when it is not "foe".
@@ -206,12 +206,12 @@ const CATALOG: CatalogEntry[] = [
   entry("spiral_stairs", "connector", "Spiral stairs", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   entry("rope", "connector", "Climbing rope", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   // Markers
-  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3)),
+  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3)),
+  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
+  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
@@ -269,6 +269,15 @@ const CATALOG: CatalogEntry[] = [
   entry("censer", "furniture", "Censer", 1, 1, false, false, bb(0.75), ["crypt"]),
   entry("sealed_slab", "structure", "Sealed slab", 1, 1, true, false, { ...bb(0.95), w: 1.1 }, ["crypt"]),
   entry("grave_goods", "decor", "Grave goods", 1, 1, false, false, bb(0.35), ["crypt"]),
+  // Castle keep. All but the murder hole stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
+  entry("battlement", "structure", "Battlement", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("battlement_corner", "structure", "Battlement corner", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("banquet_table", "furniture", "Banquet table", 4, 1, true, false, { ...bb(0.55), w: 3.5 }, ["castle"]),
+  entry("gate_winch", "structure", "Gate winch", 2, 1, true, false, { ...bb(0.6), w: 1.6 }, ["castle"]),
+  entry("murder_hole", "structure", "Murder hole", 1, 1, false, false, flat(), ["castle"]),
+  entry("arrow_barrel", "furniture", "Barrel of arrows", 1, 1, true, false, bb(0.65), ["castle"]),
+  entry("catapult", "structure", "Catapult", 2, 2, true, false, bb(0.8), ["castle"]),
+  entry("signal_fire", "light", "Signal fire", 1, 1, true, false, bb(0.95), ["castle"], { light: { radius: 6, color: "#ff9a3a" } }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

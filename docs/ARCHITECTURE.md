@@ -160,8 +160,8 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 |---|---|
 | `index.html` | The editor page's HTML and CSS. It loads `src/editor/main.ts`. |
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
-| `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
-| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
+| `src/core/` | The four core modules, `area.ts` and `personal.ts` (an area of a map, and the DM's own prebuilts), `index.ts` (the re-exports), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
+| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`, `area-tool.ts`, `my-prebuilts.ts`, `prebuilts-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
 | `src/birdseye/` | The 23 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
@@ -183,7 +183,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 803 | 72,967 | None | The page's HTML and CSS, and the one script tag. |
+| `index.html` | 836 | 76,176 | None | The page's HTML and CSS, and the one script tag. |
 | `src/core/model.ts` (was `01-model.js`) | 623 | 41,908 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,043 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
@@ -191,22 +191,27 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 6, 49 | 10,019, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,048 | 67,511 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,668 | 245,287 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/core/area.ts` | 226 | 17,983 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
+| `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 8, 49 | 10,019, 209, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,164 | 76,875 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,696 | 247,167 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,393 | 116,454 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 493 | 45,564 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,191 | 194,560 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,354 | 210,528 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 992 | 74,021 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 291 | 22,307 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/tv-mode.ts` (issue #39) | 317 | 24,799 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 163 | 12,039 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/area-tool.ts` | 252 | 16,653 | `createAreaTool`, `overhang`, `roomFor`, `nameList` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
+| `src/editor/my-prebuilts.ts` | 73 | 4,433 | `MyPrebuilts` | The DM's own prebuilts in the browser's storage (#43), and a level to draw one from. |
+| `src/editor/prebuilts-dialog.ts` | 108 | 8,292 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
-| `src/editor/types.ts` | 423 | 28,308 | Types | One interface per editor object, and the page's globals. |
+| `src/editor/types.ts` | 466 | 30,796 | Types | One interface per editor object, and the page's globals. |
 | `src/platform/` | 940 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
@@ -275,6 +280,58 @@ typeId x y [rot] [words]  an object
 ```
 
 `Library.get(id, rot, ground)` parses and turns a recipe, and caches the result. `Library.validate()` reports an object off the floor, two standing objects in one square, a connector inside a prebuilt, or an edge outside it.
+
+### `src/core/area.ts` and `src/core/personal.ts` (issue #43)
+
+These two modules are the data half of [#43 (select an area, and save it as your own prebuilt)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) and of [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44). The editor's half is [described below](#the-editors-half-of-an-area). Both are pure: they call no browser, keep no state and change no map.
+
+`area.ts` works on a **piece**, a rectangle of one level as plain data. It holds whole squares, edges and objects, because the recipe language has no window types, floor notes, resized objects or extra props.
+
+| Function | What it gives |
+|---|---|
+| `cutArea(level, rect)` | `{ piece, leftOut }`: a copy of the area, its right and bottom border too, and the stairs and ladders that are not in it. Null off the level. |
+| `stampArea(map, level, piece, at)` | `{ ops, ids, removed, leftOut }`: the ops that lay a **copy** of the piece down, the ids of its objects on the level, what stood in the way, and what would stick out past the level. |
+| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. A rectangle that sticks out past the level is clipped first, and `at` is the new place of the clipped area's top-left square. `removed` also lists the stairs that the move takes away, and `leftOut` holds the objects as they are on the level. |
+| `eraseArea(map, level, rect)` | The ops that empty the area. It takes stairs too, and frees the other end of each. |
+| `turnPiece(piece)`, `pieceIsEmpty(piece)` | The piece a quarter turn clockwise, and whether it holds anything. |
+
+- **The ops fit the map as it is when they are made.** Run one list before asking for the next, all in one transaction, so that one Undo takes all of it back.
+- **Which call to use.**
+
+| The DM | Call | Creatures |
+|---|---|---|
+| Moves or turns an area on its level | `moveArea`, once, when the DM lets go | Each keeps its label, its id and its place in the level's list. |
+| Takes an area to another level | `eraseArea` on the old level and `stampArea` on the new one, in one transaction | As a copy: the other level has creatures of its own, so one that arrives can get a new number. |
+| Stamps, pastes or duplicates | `stampArea` | A copy gets a new number when the level already has its label, or shows players that number for a creature the DM named. |
+| Deletes or cuts | `eraseArea` | They are gone. |
+
+- **Never move an area on its own level with `eraseArea` and then `stampArea`.** That is a cut and a paste. If "Goblin 1" is in the area and "Grik" stands outside it, players see Grik as Goblin 1 as soon as the area is erased. The stamp then calls the other one "Goblin 2", so the two trade numbers. Labels alone do not prevent this, because the number of a named creature also depends on the order of the level's list (`publicNumbers`). `moveArea` keeps both.
+- **A creature that is gone still frees its number.** When a move deletes a creature that stood in the way, or one that would stick out past the level, a named creature can get another number. The same happens when the DM deletes a creature by hand. `removed` and `leftOut` say which creatures went.
+- **An object belongs to an area when it covers one of its squares**, for all three functions. The Erase tool uses the object's top-left square instead. An object can therefore stick out past its piece.
+- **An object that is larger than its level** counts as inside it when the loader of maps would leave it where it is (`clampObject`), so it survives a move in place.
+- **Only the new floor clears objects.** A stamped object that sticks out past its piece can share a square with an object that is already there, and `removed` does not list it. This is a choice: the DM sees the piece's outline before the stamp, so nothing outside it should disappear.
+- **Stamping follows `stampPrefab`**, with two additions. It clears old edges that the piece does not have, except a wall on its outline with other floor behind it. It also gives a creature of the copy a new number in the case the table above names.
+- **A stamp in the area's own place, without an erase, changes no number.** An object that the stamp would delete and lay again stays, with its id, its label and its place in the list. So does a creature that the piece brings back to another square, unless another creature that stays has the same automatic label. `removed` does not list an object that stays.
+- **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `moveArea` takes them away, as `eraseArea` does. The editor should look at the `leftOut` of `cutArea` first. An area that is put back where it was, without a turn, keeps them.
+
+`personal.ts` gives a piece a name and a group, and keeps such prebuilts in a library, which is a plain value. `makePersonal` makes one. `addPersonal`, `renamePersonal` and `joinLibraries` give back a new library, or a sentence that says why not. `removePersonal` and `removeUnread` always give back a new library. `listPersonal` gives the groups for the picker, and `findPrebuilt` looks an id up among the built-in prebuilts first and then in the library. `writeLibrary` and `readLibrary` turn a library into text and back. [SCHEMA.md](SCHEMA.md) describes that text.
+
+- **A result of `findPrebuilt` with a `piece` must be stamped with `stampArea`.** Its `cells` hold floor ids for the previews only.
+- **Pasted text becomes a piece through `readPiece` only.** Any text can come back from the clipboard, and `stampArea` and `turnPiece` trust the piece they are given. To copy, make a prebuilt with `makePersonal` and write it with `writeLibrary({ prebuilts: [prebuilt], unread: [] })`. To paste, call `readPiece(text)`, which never throws and gives a checked piece or a reason. This route takes areas of up to 100 by 100 squares; `makePersonal` refuses a larger one with a reason.
+- **When `readLibrary` refuses the whole text, do not write an empty library over it.** The DM would lose prebuilts that a newer version can read.
+- **A problem with `kept: false` is a prebuilt that the next write loses.** Tell the DM before you write.
+- **Prebuilts that cannot be read count toward the limit.** `removeUnread(library, at)` lets go of one, where `at` is its place in `library.unread` from 0. The problems with `kept: true` are in the same order. Their `place` is something else: the place in the text, from 1. Ask the DM first, because a newer version may read it.
+- **Import a file through `joinLibraries` only.** It keeps the DM's own prebuilts, holds the library to its limit, and adds nothing when the same file comes twice, or when two DMs send their libraries back and forth. A number after a name, such as "Tavern (2)", does not make it another prebuilt. A prebuilt that the DM moved to another group, or changed, comes again.
+
+### The editor's half of an area
+
+`Editor.area` is the object that `createAreaTool()` in `src/editor/area-tool.ts` returns. `state.selectArea` says whether the Select tool marks an area, and the marked area is a `Selection` of the kind `area`. `Editor.rotate`, `nudge`, `deleteSelection`, `duplicateSelection`, `selectAll` and `paste` hand over to it, so the keys and buttons of an object work on an area too.
+
+- **A drag changes nothing until the button goes up.** Its two drag types, `mark` and `area`, are in the list of `stepHistory` whose drags Undo only calls off, and in `midDrag()` in `ui.ts`, which holds R, Delete, the arrows and Ctrl+D, X and V back.
+- **A marked area floats** (`Run`). `moveArea` deletes what the area lands on, so ten presses of an arrow key would clear a path. Every step therefore starts again from the map before the first one: `follow()` joins the inverse of the earlier ops with the new ones, and drops what cancels out. Each step is still one undo step. Any other edit ends the run, which the count of applied ops shows.
+- **Undo and Redo take the outline and its `Run` along**, so an area floats on after them and still gives back what it stands on. History hands `onApply` the same op object it recorded, so the tool finds the step by its first op. A step makes a new `Run` and never changes the old one. An Undo of some other edit does not bring a run back: that edit settled the area.
+- **Pasted text goes through `readPiece()`** unless it is the text this tab copied itself.
+- **`MyPrebuilts.change()` is the only way to write the library.** It reads the stored text again first, because another tab may have written it, and takes the new library into memory only after the write succeeded. It never writes over a text that it could not read. A file import (#44) can go through it with `joinLibraries`.
 
 ### `src/core/history.ts` (was `02-history.js`)
 
@@ -689,13 +746,15 @@ Two things stay where they are. The first is the page's view parameters on `loca
 
 The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
 
+**Walls and depth.** `src/birdseye/walls.ts` decides where each piece of wall ends at a joint, so that no two pieces share any space. Pieces that overlap have faces in exactly the same plane, and those flicker while the DM zooms, whatever the depth buffer does. The pieces of a level are one instanced mesh, and a small shader patch keeps the wall picture in the place it had before the pieces were cut. In the overview, `fitNear` in `src/birdseye/frame.ts` moves the camera's near plane out on every map, so that flat things a few thousandths of a cell apart stay in order at far zoom. In the stacked overview, `fitUnder` in `src/birdseye/standees.ts` scales a tall creature down so that it stays below a floor that shows above it.
+
 The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string. The editor has opened `birdseye/index.html` itself since R1.9 X8 (moving the editor's Bird's-eye address), so only old links use the redirect.
 
 ### Handing over the map
 
 1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at?, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. The editor checks the write with space for the next autosave and 512 Ki spare characters. If it will not fit, `player: null` tells the viewer to suggest Export. The editor first checks the ordinary hand-over fits, then writes the marker without a timestamp to leave room for a pending autosave. Editing or replacing the map retires the stored copy before autosave. An open viewer keeps its snapshot, but it takes no more photos from it (see "Photos and an older map" below).
 2. It adds a frame over the map area, pointed at `birdseye/index.html?from=editor&embed=1` (R1.9 X8 changed it from the old `prototypes/spike3d/` address, which now only redirects).
-3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
+3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, takes out of it the NPC, Objective and Treasure markers that an older editor left there (`src/birdseye/old-copy.ts`), and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
 
 This needs both pages on one origin. From a `file:` page the editor refuses and says why.
 
@@ -731,7 +790,7 @@ The viewer shares the editor's Reduce motion preference by reading the same stor
 
 ### How the core gets there
 
-The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`; the tests import it as `../src/core`.
+The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/index.ts` re-exports the four modules, `area.ts`, `personal.ts`, `types.ts` and `nav.ts`; the tests import it as `../src/core`.
 
 - `src/core/types.ts` holds the TypeScript form of the schema v2 contract (the map, the ops and the table rows).
 - A new name that the tests use needs only the core module's `export` line, because `index.ts` re-exports each module whole. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).

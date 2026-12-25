@@ -189,6 +189,7 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Creatures (humanoids, beasts, snakes, blobs, flyers and dragons): goblin, kobold, orc, skeleton, guard, ogre, hill_giant, hobgoblin, bugbear, gnoll, lizardfolk, zombie, ghoul, mummy, vampire, bandit, cultist, knight, scout, mage, commoner, veteran, troll, minotaur, stone_giant, frost_giant, fire_giant; then the beasts rat, wolf, brown_bear, giant_spider, dire_wolf, winter_wolf, mastiff, polar_bear, boar, giant_rat, swarm_of_rats, riding_horse, warhorse, lion, tiger, owlbear, crocodile; then the snakes and blobs giant_poisonous_snake, purple_worm, gelatinous_cube, giant_constrictor_snake, guardian_naga, spirit_naga, black_pudding, ochre_jelly, gray_ooze, shambling_mound, mimic; then the flyers stirge, giant_bat, bat, imp, fey_sprite, harpy, gargoyle, griffon, giant_eagle, roc; then the dragons pseudodragon, red_dragon_wyrmling, young_red_dragon, young_bronze_dragon, wyvern, adult_red_dragon, adult_black_dragon, adult_blue_dragon, adult_green_dragon, adult_white_dragon, adult_gold_dragon, adult_silver_dragon, ancient_red_dragon. Their catalog entries also carry `creature { shape, size, skin, garb, feat }`, and `sprite3d` carries `w` and `lift`. Those are vocabulary, never saved. Creatures block neither movement nor sight, and they stand in the markers' layer.
 - Sewers: sluice_wheel, pump_cylinder and outfall_pipe (structures), silt_fan (decor)
 - Crypts: burial_niches, ossuary_wall and sealed_slab (structures), open_sarcophagus, bier and censer (furniture), grave_goods (decor). All but the censer and the grave goods block movement
+- Castle keep: battlement, battlement_corner, gate_winch, murder_hole and catapult (structures), banquet_table and arrow_barrel (furniture), signal_fire (light). All but the murder hole block movement
 - Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
 - Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
 - Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
@@ -200,7 +201,7 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Sunken ruins adds `coral`, `kelp`, `giant_clam` and `fallen_column`.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers (monster_spawn, boss, note_pin). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers, which are every marker but player_start (npc, boss, objective, note_pin, monster_spawn, treasure). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 
@@ -208,7 +209,7 @@ A prebuilt is a short recipe in `src/core/library.ts`, built into ordinary map d
 
 - Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
 - Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Robbed crypt, Crypt chapel, Sealed crypt, Prison guardroom, Exercise yard, Solitary cells, Drowned shrine, Coral garden, Flooded gallery
-- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour, Lamp room, Keeper's quarters, Cliff landing
+- Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour, Lamp room, Keeper's quarters, Cliff landing, Keep great hall, Keep gatehouse, Keep tower top
 - Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple, Smugglers' cache, Wreck on the sand, Lookout ledge
 - Nature: Cave mouth, Oasis, Pond, Lava vent, Frozen pond, Mine entrance, Fairy ring, Pier, Rope crossing, Wind shrine, Mooring, Fey court, Wisp pool, Moonlit ring
 
@@ -232,6 +233,43 @@ F 0 0 3 3 stone; W 0 0 3 3; D 1 3 s; crate 0 0; crate 1 0; crate 0 1; barrel 3 0
 ```
 
 A prebuilt must not hold a connector (it would be left unlinked) and every object must sit on floor the recipe lays. `Library.validate()` checks both.
+
+### Personal prebuilts
+
+A prebuilt that the DM saves from an area of a map is not a recipe. It is the area itself, so that nothing is lost. The code is `src/core/personal.ts`. The editor keeps the library in the browser under the key `gridwalk.prebuilts`, as exactly this text (`src/editor/my-prebuilts.ts`). An area copied with Ctrl+C is the same text with one prebuilt in it.
+
+This is **not part of a map**, and `SCHEMA_VERSION` does not cover it. The library and each prebuilt in it carry a `format` number of their own. The same text is meant for the browser's storage and for a library file.
+
+```
+Library {
+  kind: "five-foot-step-prebuilts"
+  format: 1
+  prebuilts: PersonalPrebuilt[]
+}
+
+PersonalPrebuilt {
+  format: 1
+  id: string                   // "my_" and letters or digits; never the id of a built-in prebuilt
+  name: string                 // 1 to 80 characters
+  group: string                // a built-in group or "My prebuilts"
+  w, h: number                 // in squares, 1 to 100
+  floors: Cell[]               // each kind of floor in it once, with its note
+  cells: (number | null)[][]   // cells[y][x] = a place in floors; null = empty space
+  edges: Edge[]                // as in a map, counted from the top-left square; x may equal w and y may equal h
+  objects: MapObject[]         // as in a map, without id; x and y may be negative when an object sticks out
+}
+```
+
+- **Unknown floors, objects and window types are kept**, as in a map (rule 6). One kind of floor is refused: an id that every JavaScript object inherits, such as `constructor`, because a drawing table would answer to it. An unknown group is kept too, and shown under My prebuilts.
+- **Stairs, ladders and other connectors are refused**, because their other end is on another level.
+- **A damaged prebuilt is reported and the others load.** So is one with a higher `format`. Both are written back as they came, so an older editor does not destroy what a newer one saved. There is one exception, also for a higher `format`: a prebuilt with lists inside lists more than 100 deep is reported with `kept: false`, and the next write loses it. The DM can remove one that cannot be read (`removeUnread`).
+- **The floor of one prebuilt is limited** to 2,000,000 characters, counted as a map writes it: once for each square, with its note. The stored form writes each kind of floor once, so without this limit a small file could make a map too large to save. A prebuilt of 100 by 100 squares can have about 130 characters of note on every square. A note that stands on one square only hardly counts.
+- **The whole library is limited** to 1,000,000 characters of text. Up to 2,000,000 are still read, because a library can grow without a change by the DM when a version adds to every object. A longer text is refused before it is parsed.
+- **Neither limit may be lowered**, because a library or a prebuilt over its limit is not read.
+- **A name has at least one character that can be seen.** Control and format characters are taken out of it, except the two joiners that some scripts and emoji need.
+- **A map and a library cannot be confused.** A library has no `levels`, `level` or `schemaVersion`, so `migrate()` refuses it, and `readLibrary()` refuses a map.
+
+To change the form, raise the `format` that changed and keep reading the old one.
 
 ## Generator options
 

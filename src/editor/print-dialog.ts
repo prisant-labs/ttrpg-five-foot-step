@@ -75,7 +75,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const marginIn = h("input", { id: "print-margin", type: "number", min: PRINT_MIN_MARGIN, max: PRINT_MAX_MARGIN, step: 0.05, value: margin });
   const overlapIn = h("input", { id: "print-overlap", type: "number", min: 0, max: PRINT_MAX_OVERLAP, step: 0.05, value: overlap });
   const grid = h("input", { id: "print-grid", type: "checkbox", checked: kit.showGrid });
-  const player = h("input", { id: "print-player", type: "checkbox" });
+  const player = h("input", { id: "print-player", type: "checkbox", checked: true }); // the pages usually go on the table, so it starts here each time
   const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
   const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span"); // ticked while there is an empty page, until the DM unticks it
@@ -176,7 +176,8 @@ function openPrintDialog(kit: PrintDialogKit): void {
     for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
     showCopy(copy, player.checked, true, lone);
     skip.disabled = !empty.length; skip.checked = skipEmpty && !!empty.length;
-    skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
+    // What it leaves out is empty, or only repeats a neighbour's strip (pagesToPrint). The last two words stay together.
+    skipText.textContent = !empty.length ? "Leave out empty or repeated pages (none\u00a0here)" : "Leave out " + empty.length + " empty or repeated\u00a0" + (empty.length === 1 ? "page" : "pages");
     const n = list.length, across = p.cols + " across and " + p.rows + " down";
     total.textContent = !n ? "Every page is empty, so there is nothing to print."
       : (out.size ? sheetWord(n) + " to print, of " + p.pages.length + ": " + across + "." : n === 1 ? "1 page." : sheetWord(n) + ": " + across + ".")

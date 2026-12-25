@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, loneSecrets, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { dropOldMarkers } from "../src/birdseye/old-copy";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 const withLevel = (m: GridMap, i: number, L: Level): GridMap => ({ ...m, levels: m.levels.map((x, j) => (j === i ? L : x)) });
@@ -13,7 +14,7 @@ function maps(): { name: string; map: GridMap }[] {
 }
 
 describe("dmOnly catalog flags", () => {
-  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin"];
+  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin", "npc", "objective", "treasure"];
   const visible = ["lava", "deep_water", "chasm", "fire", "web", "brambles", "acid_pool", "geyser", "thin_ice"];
   it("marks exactly the concealed traps and DM markers", () => {
     expect(CATALOG.filter((e) => e.dmOnly).map((e) => e.typeId).sort()).toEqual([...hidden].sort());
@@ -24,6 +25,16 @@ describe("dmOnly catalog flags", () => {
   it("classifies every hazard in the catalog as hidden or visible", () => {
     const known = new Set([...hidden, ...visible]);
     for (const e of CATALOG.filter((x) => x.category === "hazard")) expect(known.has(e.typeId), e.typeId).toBe(true);
+  });
+  it("hides every marker but the party's start", () => {
+    const markers = CATALOG.filter((e) => e.category === "marker");
+    expect(markers.filter((e) => !e.dmOnly).map((e) => e.typeId)).toEqual(["player_start"]);
+    const L = makeLevel({ width: 8, height: 2 });
+    markers.forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    expect(playerView(L).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(playerView(L, { creatures: true }).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(L.objects).toHaveLength(markers.length + 2); // the DM's level keeps them all
   });
   it("is catalog vocabulary only: a saved map never carries it", () => {
     for (const { map } of maps()) expect(json(map)).not.toContain("dmOnly");
@@ -119,6 +130,28 @@ describe("playerView", () => {
       const L = makeLevel({ width: 3, height: 3 }); for (const row of L.cells) row.fill(makeCell("stone"));
       setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
       expect(playerView(L).edges).toEqual([]);
+    });
+    it("counts a door that stands alone in the copy, also when a secret door beside it is left out", () => {
+      // The last review's map (2026-12-24): a corridor, a hidden alcove at its left and another alcove at its right, floor painted with the Brush. Rock between the alcoves.
+      const L = makeMap({ width: 8, height: 5 }).levels[0], paint = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
+      paint(1, 3, 6, 3); paint(2, 1, 2, 2); paint(4, 1, 5, 2);
+      setEdge(L, 2, 3, "n", { type: "secret" }); setEdge(L, 4, 3, "n", { type: "wall" }); setEdge(L, 5, 3, "n", { type: "wall" });
+      expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "secret" }); // under the rock: left out of the copy, so it joins nothing to the wall behind it
+      expect(getEdge(playerView(L), 3, 3, "n")).toBeNull(); expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "wall" }); expect(loneSecrets(L)).toBe(0);
+    });
+    it("counts every door between two squares of floor that the copy shows with nothing at either end", () => {
+      let s = 7, alone = 0; const r = () => (s = (s * 48271) % 2147483647) / 2147483647, types = ["wall", "secret", "secret", "door", "window"] as const;
+      for (let n = 0; n < 4000; n++) {
+        const w = 3 + Math.floor(r() * 4), h = 3 + Math.floor(r() * 4), L = makeMap({ width: w, height: h }).levels[0];
+        for (const row of L.cells) for (let x = 0; x < w; x++) if (r() < 0.7) row[x] = makeCell("stone");
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (const side of ["n", "w"] as const) if (r() < 0.25) setEdge(L, x, y, side, { type: types[Math.floor(r() * 5)] });
+        const P = playerView(L), touches = (px: number, py: number, x: number, y: number, side: "n" | "w") => ([[px - 1, py, "n"], [px, py, "n"], [px, py - 1, "w"], [px, py, "w"]] as const).some(([a, b, c]) => !(a === x && b === y && c === side) && !!getEdge(P, a, b, c));
+        const seen = L.edges.filter((e) => e.type === "secret" && L.cells[e.y]?.[e.x] && (e.side === "n" ? L.cells[e.y - 1]?.[e.x] : L.cells[e.y][e.x - 1]) && !touches(e.x, e.y, e.x, e.y, e.side) && !touches(e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "n" ? 0 : 1), e.x, e.y, e.side)).length;
+        alone += seen; expect(loneSecrets(L), "level " + n).toBeGreaterThanOrEqual(seen);
+      }
+      expect(alone).toBeGreaterThan(500);
     });
     it("follows a row of secret doors longer than any map without running out of stack", () => {
       /** A row of squares with a door between each two, secret doors all along its top and a window at its near end. Only the first secret door is followed along the row. */
@@ -424,5 +457,31 @@ describe("an object type this build does not know", () => {
     // a type that only happens to share the name of something every object has is not in the catalog either
     const odd = makeLevel({ width: 3, height: 1 }); odd.objects = ["constructor", "toString"].map((typeId) => ({ ...makeObject("chest", 0, 0), typeId }));
     expect(playerView(odd, { creatures: true }).objects).toEqual([]);
+  });
+});
+
+// Version 0.7.1 and earlier kept the NPC, Objective and Treasure markers in a Player copy, and left that copy in the browser for Bird's-eye.
+describe("a Player copy that an older editor stored for Bird's-eye", () => {
+  const stored = (m: GridMap, levels: Level[]) => JSON.parse(json({ ...m, levels }));
+
+  it("loses the markers that the older editor kept", () => {
+    const m = makeMap({ settingId: "dungeon", width: 8, height: 2 }), L = m.levels[0];
+    CATALOG.filter((e) => e.category === "marker").forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    // What 0.7.1 stored: today's copy, and with it the three markers that it did not hide yet.
+    const old = playerView(L);
+    old.objects = L.objects.filter((o) => !["boss", "note_pin", "monster_spawn"].includes(o.typeId));
+    const copy = stored(m, [old]);
+    dropOldMarkers(copy);
+    expect(copy).toEqual(stored(m, [playerView(L)]));
+  });
+
+  it("leaves a copy that today's editor wrote as it was", () => {
+    for (const { name, map } of maps()) {
+      const copy = stored(map, map.levels.map((L) => playerView(L)));
+      const before = JSON.stringify(copy);
+      dropOldMarkers(copy);
+      expect(JSON.stringify(copy), name).toBe(before);
+    }
   });
 });

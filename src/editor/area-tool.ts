@@ -1,0 +1,268 @@
+import { cutArea, eraseArea, leads, moveArea, pieceIsEmpty, stampArea, turnPiece, type Piece } from "../core/area";
+import { History } from "../core/history";
+import { CATALOG_BY_ID, cellsEqual, clamp, edgeKey, edgesEqual, effSize } from "../core/model";
+import { makePersonal, PERSONAL_MAX_SIDE, readPiece, writeLibrary } from "../core/personal";
+import type { Level, MapObject, Op } from "../core/types";
+import type { AreaClip, AreaTool, CellPos, Drag, EditorState, Hover, Selection } from "./types";
+
+/* ======================================================================
+   SECTION: AREA TOOL
+   The Area half of the Select tool: mark a rectangle of squares, then move,
+   turn, copy, cut, paste, duplicate or delete it as one thing. The ops come
+   from src/core/area.ts, and each action is one undo step.
+
+   While an area stays selected it floats. Every move, nudge and turn starts
+   again from the map as it was before the first one (a Run), so that an area
+   that passes over a room does not wipe it out, and four turns change nothing.
+   Each step still takes back exactly one press, and the area floats on after it.
+   ====================================================================== */
+
+type AreaSelection = Extract<Selection, { kind: "area" }>;
+type AreaDrag = Extract<Drag, { type: "mark" | "area" }>;
+/** What the tool needs from the editor. toast and confirmBox are UI's. */
+interface AreaKit {
+  state: EditorState; level(): Level;
+  /** After a change of the map. */
+  changed(): void;
+  /** How many ops were applied so far, so that a Run can tell whether anything else changed the map. */
+  applied(): number;
+  select(sel: Selection | null): void;
+  /** Show the Select tool with Area on. */
+  showArea(): void;
+  /** The square in the middle of the window. */
+  middle(): CellPos;
+  toast(message: string, kind?: "error" | "warn"): void;
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
+}
+/** The steps made with one floating area. ops: what they changed all together. make: the ops for another place, asked for while the map is as it was before them.
+    want: where the DM put it, which a turn at the map's edge may not reach. Each step makes a new Run and leaves the old one as it is, because Undo goes back to it. */
+interface Run { sel: AreaSelection; applied: number; ops: Op[]; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; make(at: CellPos, turns: number): Op[] }
+/** The marked area on one side of a step. run: null when it was not floating. */
+interface Side { sel: AreaSelection | null; run: Run | null }
+interface AreaStep { levelId: string; undo: Side; redo: Side }
+
+const counted = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");
+/** "Stairs down, 2 x Ladder". */
+function nameList(objects: { typeId: string }[]): string {
+  const n = new Map<string, number>();
+  for (const o of objects) { const name = CATALOG_BY_ID[o.typeId]?.name || "Unknown object"; n.set(name, (n.get(name) || 0) + 1); }
+  return [...n].map(([name, k]) => (k > 1 ? k + " x " : "") + name).join(", ");
+}
+
+/** How far the objects of a piece stick out past it, on each side. */
+function overhang(piece: Piece) {
+  const out = { left: 0, top: 0, right: 0, bottom: 0 };
+  for (const o of piece.objects) {
+    const [w, h] = effSize(o);
+    out.left = Math.max(out.left, -o.x); out.top = Math.max(out.top, -o.y); out.right = Math.max(out.right, o.x + w - piece.w); out.bottom = Math.max(out.bottom, o.y + h - piece.h);
+  }
+  return out;
+}
+/** Whether an object covers a square of the w by h rectangle at `at`. */
+function covered(o: MapObject, at: CellPos, w: number, h: number): boolean {
+  const [ow, oh] = effSize(o);
+  return o.x < at.x + w && o.x + ow > at.x && o.y < at.y + h && o.y + oh > at.y;
+}
+/** The place nearest to `want` where the piece and everything that sticks out of it is on the level, or null when there is none. */
+function roomFor(level: Level, piece: Piece, want: CellPos): CellPos | null {
+  const o = overhang(piece), x1 = level.width - piece.w - o.right, y1 = level.height - piece.h - o.bottom;
+  return x1 < o.left || y1 < o.top ? null : { x: clamp(want.x, o.left, x1), y: clamp(want.y, o.top, y1) };
+}
+
+const inverse = (op: Op): Op => Object.assign({}, op, { a: op.b, b: op.a }) as Op;
+/** One step that takes back `old` and does `next`. A square, an edge or an object that both touch gets one op, or none when it ends as it is now, so that a held arrow key does not fill the history. */
+function follow(old: Op[], next: Op[]): Op[] {
+  const places = new Map<string, Op>(), out: Op[] = [];
+  const times = (ops: Op[]) => { const n = new Map<string, number>(); for (const op of ops) if (op.t === "obj") n.set(op.id, (n.get(op.id) || 0) + (op.a && op.b ? 1 : 2)); return n; };
+  const was = times(old), will = times(next), alone = (id: string) => was.get(id) === 1 && will.get(id) === 1; // only moved, both times: its place in the list does not change
+  for (const op of [...old.slice().reverse().map(inverse), ...next]) {
+    if (op.t === "obj" && !alone(op.id)) { out.push(op); continue; }
+    const k = op.t === "obj" ? op.id : op.t === "cell" ? op.x + "," + op.y : op.t === "edge" ? edgeKey(op.x, op.y, op.side) + "|" : "", prev = places.get(k);
+    places.set(k, prev ? Object.assign({}, prev, { b: op.b }) as Op : op);
+  }
+  for (const op of places.values()) if (op.t === "cell" ? !cellsEqual(op.a, op.b) : op.t === "edge" ? !edgesEqual(op.a, op.b) : op.t === "obj" && JSON.stringify(op.a) !== JSON.stringify(op.b)) out.push(op);
+  return out;
+}
+
+function createAreaTool(kit: AreaKit): AreaTool {
+  const { state, level } = kit;
+  let run: Run | null = null;
+  // The area before and after each step, by the step's first op: Undo and Redo hand the same op back (noteOp), and the outline goes along.
+  // So does the run: without it, the next move would take away what the area was standing on.
+  const steps = new WeakMap<Op, AreaStep>();
+  let met: AreaStep | null = null;
+
+  const current = (): AreaSelection | null => (state.selection?.kind === "area" ? state.selection : null);
+  const rectAt = (at: CellPos, p: Piece): AreaSelection => ({ kind: "area", x0: at.x, y0: at.y, x1: at.x + p.w - 1, y1: at.y + p.h - 1 });
+  /** The run of the selected area, or null when something else has changed the map or the selection since. */
+  const floating = (): Run | null => (run && run.sel === current() && run.applied === kit.applied() ? run : null);
+  function runOf(sel: AreaSelection): Run {
+    const now = floating();
+    if (now) return now;
+    const { piece, leftOut } = cutArea(level(), sel)!;
+    return (run = { sel, applied: kit.applied(), ops: [], turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => moveArea(state.map, level(), sel, at, turns).ops });
+  }
+  /** The run's piece after so many quarter turns. */
+  function turned(r: Run, turns: number): Piece {
+    const t = ((turns % 4) + 4) % 4;
+    for (let i = r.pieces.length; i <= t; i++) r.pieces.push(turnPiece(r.pieces[i - 1]));
+    return r.pieces[t];
+  }
+  /** Select the area of one side of a step. If it was floating there, it floats on. */
+  function show({ sel, run: r }: Side) {
+    kit.select(sel);
+    run = r && Object.assign({}, r, { applied: kit.applied() });
+  }
+  /** Do the ops as one undo step, and leave the area as `to` says. from: its run before the step. */
+  function commit(label: string, ops: Op[], from: Run | null, to: Run | null) {
+    const undo = { sel: current(), run: from }, redo = { sel: to && to.sel, run: to };
+    if (ops.length) { // none for an empty area: only the outline moves
+      History.begin(label);
+      for (const op of ops) History.exec(state.map, op);
+      History.commit();
+      steps.set(ops[0], { levelId: state.levelId, undo, redo });
+      state.selection = redo.sel;
+      kit.changed();
+    }
+    show(redo);
+  }
+  /** Move the area on from where it is. to: its next place and turn. */
+  function shift(label: string, to: (r: Run) => { want: CellPos; turns: number }, agreed = false) {
+    const sel = current();
+    if (!sel) return;
+    const r = runOf(sel), { want, turns } = to(r), piece = turned(r, turns), at = roomFor(level(), piece, want);
+    if (!at) { kit.toast("There is no room to " + (label === "Turn area" ? "turn" : "move") + " this area on this\u00a0level.", "warn"); return; }
+    if (at.x === sel.x0 && at.y === sel.y0 && turns === r.turns) return;
+    const own = agreed ? [] : r.stairs.filter((o) => level().objects.some((q) => q.id === o.id)); // still there, so this step would remove them
+    if (own.length) {
+      askStairs(own, label === "Turn area" ? "Turn the area without its\u00a0stairs?" : "Move the area without its\u00a0stairs?", label === "Turn area" ? "Turn it" : "Move it", () => { if (run === r && current() === sel) shift(label, to, true); });
+      return;
+    }
+    let ops: Op[];
+    if (r.ops.length) { // back to the map before the run, to work out the ops for the new place, and forth again
+      History.begin(label);
+      for (let i = r.ops.length - 1; i >= 0; i--) History.exec(state.map, inverse(r.ops[i]));
+      try { ops = r.make(at, turns); } finally { History.cancel(state.map); }
+    } else ops = r.make(at, turns);
+    const was = level().objects.slice();
+    commit(label, follow(r.ops, ops), r, Object.assign({}, r, { sel: rectAt(at, piece), ops, turns, want: label === "Turn area" ? r.want : at }));
+    const lost = landedOn(was, r.stairs);
+    if (lost) kit.toast(lost, "warn"); // a message, not a question: it would come up in the middle of a drag or a held arrow key
+  }
+  /** The stairs, ladders and other ways between levels that the last step removed where the area landed, as a sentence, or "". was: the level's objects before it. own: the area's own, which the question has named. */
+  function landedOn(was: MapObject[], own: MapObject[] = []): string {
+    const kept = new Set([...level().objects, ...own].map((o) => o.id)), gone = was.filter((o) => leads(o) && !kept.has(o.id));
+    return gone.length ? "Removed where the area landed: " + nameList(gone) + ". Undo brings " + (gone.length === 1 ? "it" : "them") + "\u00a0back." : "";
+  }
+  /** Stairs and ladders lead to another level, so an area leaves them behind. Never without a word. */
+  function askStairs(stairs: MapObject[], title: string, yes: string, go: () => void) {
+    const one = stairs.length === 1;
+    kit.confirmBox(title, (one ? "This leads" : "These lead") + " to another level and cannot go along: " + nameList(stairs) + ". " + (one ? "It" : "They") + " will be removed. Undo brings " + (one ? "it" : "them") + "\u00a0back.", yes, go, true);
+  }
+
+  /** What a copy of the area holds, checked by the core's own reader, or null after a message. */
+  function take(what: "copied" | "saved") {
+    const sel = current(), got = sel && cutArea(level(), sel);
+    if (!got) return null;
+    const { piece, leftOut } = got, nothing = "Nothing was " + what + ". ";
+    if (pieceIsEmpty(piece)) { kit.toast(nothing + (leftOut.length ? "Stairs and ladders lead to another level, so they stay where they\u00a0are." : "This area is\u00a0empty."), "warn"); return null; }
+    if (piece.w > PERSONAL_MAX_SIDE || piece.h > PERSONAL_MAX_SIDE) { kit.toast(nothing + "This area is " + piece.w + " by " + piece.h + " squares, and " + PERSONAL_MAX_SIDE + " by " + PERSONAL_MAX_SIDE + " is the\u00a0most.", "warn"); return null; }
+    const made = makePersonal(piece, "Area");
+    if (!made.ok) { kit.toast(nothing + made.reason, "warn"); return null; }
+    return { prebuilt: made.prebuilt, leftOut };
+  }
+  function copy() {
+    const got = take("copied");
+    if (!got) return null;
+    const { x0, y0 } = current()!, { prebuilt, leftOut } = got, clip: AreaClip = { piece: prebuilt, text: writeLibrary({ prebuilts: [prebuilt], unread: [] }), levelId: state.levelId, x: x0, y: y0 };
+    state.areaClip = clip; state.clipboard = null;
+    return { text: clip.text, say: prebuilt.w + " x " + counted(prebuilt.h, "square") + (leftOut.length ? ", without the stairs" : "") };
+  }
+  /** Empty the area. False when nothing was in it. */
+  function erase(label: string): boolean {
+    const sel = current();
+    if (!sel) return false;
+    const stairs = cutArea(level(), sel)!.leftOut, ops = eraseArea(state.map, level(), sel);
+    commit(label, ops, floating(), null);
+    if (stairs.length && label === "Delete area") kit.toast("Deleted the area and its stairs. Undo brings them\u00a0back.", "warn"); // "Players now see…" would write over a passing note
+    return ops.length > 0;
+  }
+  function cut(taken: (copied: { text: string; say: string }) => void) {
+    const sel = current(), stairs = sel && cutArea(level(), sel)!.leftOut;
+    const go = () => { const copied = current() === sel && copy(); if (copied) { erase("Cut area"); taken(copied); } };
+    if (stairs?.length) askStairs(stairs, "Cut the area without its\u00a0stairs?", "Cut it", go); else if (sel) go();
+  }
+
+  /** Lay a copy down and select it, so that it can be moved on at once. False after a message: it did not fit, or not all of it did. */
+  function lay(label: string, piece: Piece, want: CellPos): boolean {
+    const L = level();
+    if (piece.w > L.width || piece.h > L.height) { kit.toast("Nothing was pasted. The copied area is " + piece.w + " by " + piece.h + " squares, and this level is " + L.width + " by\u00a0" + L.height + ".", "warn"); return false; }
+    const at = roomFor(L, piece, want) || { x: clamp(want.x, 0, L.width - piece.w), y: clamp(want.y, 0, L.height - piece.h) }, { ops, leftOut } = stampArea(state.map, L, piece, at);
+    const r: Run = { sel: rectAt(at, piece), applied: 0, ops, turns: 0, want: at, pieces: [piece], stairs: [], make: (to, turns) => stampArea(state.map, level(), turned(r, turns), to).ops };
+    kit.showArea();
+    const was = L.objects.slice();
+    commit(label, ops, floating(), r);
+    const said = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", landedOn(was)].filter(Boolean);
+    if (said.length) kit.toast(said.join(" "), "warn"); // one message: a second warning would take the first one's place
+    return !leftOut.length;
+  }
+  function paste(text?: string): boolean {
+    const own = state.areaClip, h = state.hover;
+    let piece: Piece, at: CellPos | null = null;
+    if (text !== undefined && text !== own?.text) {
+      const r = readPiece(text); // it may come from anybody
+      if (!r.ok) { kit.toast("Nothing was pasted. " + r.reason, "warn"); return false; }
+      piece = r.piece;
+    } else if (own) { const by = own.levelId === state.levelId ? 1 : 0; piece = own.piece; at = { x: own.x + by, y: own.y + by }; } // another level: the same place, so that floors line up
+    else return false;
+    if (h && h.inside) at = { x: h.cx, y: h.cy };
+    if (!at) { const m = kit.middle(); at = { x: m.x - Math.floor(piece.w / 2), y: m.y - Math.floor(piece.h / 2) }; }
+    return lay("Paste area", piece, at);
+  }
+  /** A copy beside the area, on the first side with room for it: to the right, below, to the left, above. Not over stairs that stick out of the area: a duplicate leaves the area's own where they are. */
+  function duplicate() {
+    const sel = current(), got = take("copied");
+    if (!sel || !got) return;
+    const { w, h } = got.prebuilt, L = level();
+    const at = [{ x: sel.x1 + 1, y: sel.y0 }, { x: sel.x0, y: sel.y1 + 1 }, { x: sel.x0 - w, y: sel.y0 }, { x: sel.x0, y: sel.y0 - h }].find((p) => { const q = roomFor(L, got.prebuilt, p); return q && q.x === p.x && q.y === p.y && !got.leftOut.some((o) => covered(o, p, w, h)); });
+    if (!at) { kit.toast("There is no room beside this area. Copy it, then paste it where you want\u00a0it.", "warn"); return; }
+    if (lay("Duplicate area", got.prebuilt, at) && got.leftOut.length) kit.toast("Duplicated without the stairs.");
+  }
+
+  /* ---- the pointer ---- */
+  const over = (h: Hover | null): boolean => { const s = current(); return !!s && !!h && h.cx >= s.x0 && h.cx <= s.x1 && h.cy >= s.y0 && h.cy <= s.y1; };
+  /** A press inside the area takes hold of it. Anywhere else, or with Shift, it starts a new one. */
+  function press(h: Hover, fresh: boolean): AreaDrag {
+    const sel = current();
+    if (sel && over(h) && !fresh) return { type: "area", startCx: h.cx, startCy: h.cy, at: { x: sel.x0, y: sel.y0 }, piece: turned(runOf(sel), runOf(sel).turns) };
+    if (sel) kit.select(null);
+    return { type: "mark", wx: h.wx, wy: h.wy };
+  }
+  function pull(d: AreaDrag, h: Hover) {
+    const L = level(), sel = current();
+    if (d.type === "area") { if (sel) d.at = roomFor(L, d.piece, { x: sel.x0 + h.cx - d.startCx, y: sel.y0 + h.cy - d.startCy }) || d.at; return; }
+    if (!sel && Math.hypot(h.wx - d.wx, h.wy - d.wy) <= 0.25) return; // a click marks nothing
+    const x = (v: number) => clamp(Math.floor(v), 0, L.width - 1), y = (v: number) => clamp(Math.floor(v), 0, L.height - 1);
+    state.selection = { kind: "area", x0: Math.min(x(d.wx), x(h.wx)), y0: Math.min(y(d.wy), y(h.wy)), x1: Math.max(x(d.wx), x(h.wx)), y1: Math.max(y(d.wy), y(h.wy)) };
+  }
+  function drop(d: AreaDrag) {
+    if (d.type === "mark") { if (current()) kit.select(state.selection); return; }
+    shift("Move area", (r) => ({ want: d.at, turns: r.turns }));
+  }
+
+  return {
+    current, press, pull, drop, over, copy, cut, paste, duplicate,
+    remove: () => { erase("Delete area"); },
+    turn: () => shift("Turn area", (r) => ({ want: r.want, turns: (r.turns + 1) % 4 })),
+    nudge: (dx, dy) => { const s = current(); if (s) shift("Move area", (r) => ({ want: { x: s.x0 + dx, y: s.y0 + dy }, turns: r.turns })); },
+    markAll: () => { const L = level(); kit.select({ kind: "area", x0: 0, y0: 0, x1: L.width - 1, y1: L.height - 1 }); },
+    toSave: () => take("saved"),
+    noteOp: (op) => { met = steps.get(op) || met; },
+    afterHistory: (dir) => {
+      const s = met; met = null;
+      if (s && s.levelId === state.levelId && state.tool === "select" && state.selectArea) show(s[dir]);
+    },
+  };
+}
+
+export { createAreaTool, nameList, overhang, roomFor };

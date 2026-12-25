@@ -749,7 +749,7 @@ let viewer3d = STUB_3D;
   await pre.click(); await page.waitForTimeout(60);
   check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
   await page.keyboard.press('v');
-  check('Select has no choice', (await page.locator('#mbChoice > *').count()) === 0);
+  check('Select: the bar holds Objects and Area, on Objects, and nothing else', JSON.stringify(await page.locator('#mbSelect button').allInnerTexts()) === '["Objects","Area"]' && (await page.locator('#mbSelect button.on').innerText()) === 'Objects' && (await page.locator('#mbChoice button').count()) === 2);
   await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: 0, y: stsR.y - 80, width: 1440, height: 80 + stsR.h } });
 
   // ---- 3d. Erase: its four choices sit in the bar, and at the top of the panel two by two with no label wrapped.

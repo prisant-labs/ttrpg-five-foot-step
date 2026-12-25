@@ -17,7 +17,8 @@ import { parseAst } from "rolldown/parseAst";
 
 export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO"
   | "CoreIndex" | "CoreTypes" | "Nav" | "Catalog" | "Settings" | "Terrains"
-  | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes";
+  | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
+  | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
@@ -47,6 +48,11 @@ export const ROLES: RoleInfo[] = [
   { role: "EarlierMaps", module: "src/editor/earlier-maps", label: "editor/earlier-maps", core: false },
   { role: "HomeDialog", module: "src/editor/home-dialog", label: "editor/home-dialog", core: false },
   { role: "EditorTypes", module: "src/editor/types", label: "editor/types", core: false },
+  { role: "AreaCore", module: "src/core/area", label: "core/area", core: true },
+  { role: "PersonalCore", module: "src/core/personal", label: "core/personal", core: true },
+  { role: "AreaTool", module: "src/editor/area-tool", label: "editor/area-tool", core: false },
+  { role: "MyPrebuilts", module: "src/editor/my-prebuilts", label: "editor/my-prebuilts", core: false },
+  { role: "PrebuiltsDialog", module: "src/editor/prebuilts-dialog", label: "editor/prebuilts-dialog", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
 const EXTS = [".js", ".ts"];

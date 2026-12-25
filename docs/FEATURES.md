@@ -26,7 +26,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 |---|---|
 | Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the map you worked on last or an earlier one. |
 | Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
-| Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
+| Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. Save any part of a map as a prebuilt of your own **(unreleased)**. |
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(new in v0.6.0)**. |
 | Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
@@ -79,7 +79,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
-- You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
+- Your own prebuilts stay in one browser. You cannot save them as a file or send them to another DM yet. That is [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44).
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
@@ -136,7 +136,7 @@ The rail runs down the left edge. It holds Brush, Room, Wall, Door, Objects and 
 - **Levels** opens the levels list and the current level's fields.
 - **Setting** opens the setting picker.
 - **Map** holds the map's name and the starter layout generator.
-- Resting the pointer on a tool shows a card with its name, key and modifier keys **(new in v0.6.0)**.
+- Resting the pointer on a tool, or reaching it with Tab, shows a card with its name, key and modifier keys **(new in v0.6.0)**. Select, Measure and Erase on the map have the same card **(unreleased)**.
 
 The panel shows, from the top: the selection's properties, the tool's options, and the library for Objects and Prebuilts. On a window 860 px wide or narrower, the panel floats over the map and starts closed.
 
@@ -173,6 +173,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Tool | Key | A click | A drag | Modifier keys |
 |---|---|---|---|---|
 | Select | V | Selects the top thing under the pointer: an object, a wall or door, or a square. | Moves an object, or the whole selection. On empty map it draws a selection box. | Shift+click adds or removes an object. Shift+drag adds a box to the selection. |
+| Select, with Area **(unreleased)** | V | Clears the area, unless the click is inside it. | Marks an area of squares. A drag that starts inside the area moves it. | Shift+drag marks a new area, also from inside the old one. |
 | Measure | T | Clears the measurement. | Reads a distance in feet and squares. | Shift+drag reads a radius. Esc clears. |
 | Erase | X | Removes the top thing under the pointer. | Erases an area in the chosen mode, with a preview. | None. |
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
@@ -186,6 +187,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 
 ### Tool options
 
+- **Select.** A switch in the line along the bottom of the map: Objects, which is the start, or Area **(unreleased)**.
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
 - **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**.
@@ -200,7 +202,8 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
-- **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow.
+- **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(unreleased)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
+- **Turning at the edge of the map (unreleased).** A turn can push an object inwards so that it stays on the map. Turn it back with the turn arrow, R, the round handle or the Rotation list, and it returns to where it was, unless you have moved or resized it since.
 
 ## 5. Selecting and editing
 
@@ -236,6 +239,31 @@ Pasting the text of a whole saved map offers to load it instead.
 | A floor square | Floor type, Passable, Difficult and a DM note. Buttons: "Walk from here" and "Erase floor". |
 
 An archway has no state, because it is always open.
+
+### Work on an area
+
+**(unreleased)** With the Select tool, choose **Area** in the line along the bottom of the map, and drag over some squares. The line shows the size, such as "6 x 4 squares, 30 x 20 ft". The area holds everything on those squares: floor, notes, walls, doors, windows and objects. An object that covers one of the squares belongs to it, even if it sticks out.
+
+| To | Do this |
+|---|---|
+| Move it | Drag it, or press the arrow keys. A picture shows where it lands. |
+| Turn it a quarter | Press R. The top-left corner stays, unless the edge of the map is in the way. |
+| Copy or cut it | Ctrl+C or Ctrl+X |
+| Paste it | Ctrl+V. It lands at the pointer, on this level, on another level, or in another tab of the editor. |
+| Lay a copy beside it | Ctrl+D |
+| Empty it | Delete |
+| Clear the mark | Esc, or a click outside it |
+| Keep it for other maps | **Save as prebuilt…**, described in section 6 |
+
+- **Each of these is one undo step.** Undo and Redo take the outline along.
+- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit.
+- **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
+- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
+- **Stairs and ladders where the area lands are removed**, by a move, a turn, a paste or a duplicate. The editor does not ask, because a question would interrupt a drag. A message names them, and one Undo brings them back. A prebuilt stamped from the Prebuilts list, yours or built-in, removes them without a message.
+- **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
+- A copy can be up to 100 by 100 squares.
+
+By keyboard: press V, go back from the map to the switch with Shift+Tab, and choose Area with Enter. Ctrl+A then marks the whole level, and the keys above work on it. A smaller area needs a pointer, because the Select tool has no cursor of its own.
 
 ### Undo and redo
 
@@ -285,13 +313,23 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
 
+**Castle keep pieces (unreleased).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
+
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(unreleased)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
+**My prebuilts (unreleased).** Mark an area with the Select tool (section 4, "Work on an area") and choose **Save as prebuilt…**. A window shows a picture of it, asks for a name and a group, and says what is left out, which can only be stairs and ladders. The prebuilt appears under **My prebuilts**, the first group in the list, and works on any map. It keeps everything: window types, notes, resized objects and labels. The colours follow the setting of the map you stamp it on.
+
+- Choose one of them, and **Rename…** and **Remove…** appear above the list. Remove asks first. Rooms you stamped with it stay on your maps. The built-in prebuilts cannot be renamed or removed.
+- They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
+- If the browser's storage is full or blocked, a message says so, and nothing changes. The window for Save or Rename stays, with what you typed. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
+
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
+
+**Castle keep rooms (unreleased).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
 
 ### Settings
 
@@ -340,7 +378,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
-The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick **Leave out empty or repeated pages**. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the Player copy **(unreleased)**, made by the same rules as the picture export. Untick **Player copy** to print your own copy, with everything on it. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ### TV mode: a level on a screen that lies on the table
 
@@ -677,6 +715,8 @@ One kind of secret door still shows: a door between two pieces of floor with no 
 
 A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
+The DM's markers are every marker but the Player start: NPC, Boss, Objective, Note pin, Monster spawn and Treasure **(NPC, Objective and Treasure unreleased)**. The Player start stays, except in a Bird's-eye Photo, which has never drawn it. Objects that are not markers stay too, such as a chest, a treasure pile or scattered coins. Version 0.7.1 and earlier show NPC, Objective and Treasure on a Player copy.
+
 With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An automatic label is the creature's own name, one space and a number from 1 to 99. Every other label counts as a name you gave the creature, such as "Vault key 4729", "Goblin 0", "Goblin 07" or "Goblin 4729". None of it reaches the players.
 
 **Creatures you named** decides what such a creature shows instead:
@@ -694,7 +734,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(unreleased)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
@@ -737,6 +777,7 @@ The browser also remembers these without a dialog.
 | The autosaved map | `gridwalk.autosave.v1` | None |
 | Which earlier map the autosave belongs to | `gridwalk.autosave.kept.v1` | None |
 | Earlier maps | The IndexedDB database `gridwalk-kept-maps` | None |
+| Your own prebuilts **(unreleased)** | `gridwalk.prebuilts` | None |
 | Map style | `gridwalk.style` | Tactical |
 | Panel open or closed | `gridwalk.panel` | Open |
 | Folded library groups | `gridwalk.collapsed` | None folded |
@@ -767,9 +808,9 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Arrow keys | Nudge the selection one square, or pan when nothing is selected. |
 | Ctrl+Z | Undo. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo. |
-| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste objects. |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste objects or an area. |
 | Ctrl+D | Duplicate the selection. |
-| Ctrl+A | Select every object on the level. |
+| Ctrl+A | Select every object on the level, or mark the whole level when Select is on Area. |
 | Ctrl+S | Save. |
 | Ctrl+O | Open a file. |
 | `[` and `]` | Brush size down and up. |
@@ -835,7 +876,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
-| Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
+| Your own prebuilts as a file to share | [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
 | Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |
 | A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |

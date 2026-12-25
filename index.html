@@ -147,6 +147,8 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 #hcard { position: fixed; z-index: 90; box-sizing: border-box; background: var(--raised); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 12px 11px; box-shadow: 0 8px 22px rgba(0,0,0,.55); color: var(--text); pointer-events: none; font: 12px/1.4 var(--font-body); }
 #hcard[hidden] { display: none; }
 #hcard::before { content: ""; position: absolute; left: -6px; top: var(--arrow, 16px); width: 10px; height: 10px; background: var(--raised); border-left: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(45deg); }
+#hcard.from-right::before { left: auto; right: -6px; border: 0 solid var(--muted); border-width: 1px 1px 0 0; }
+#hcard.no-arrow::before { display: none; }
 #hcard .hc-head { display: flex; align-items: center; gap: 8px; }
 #hcard .hc-icon { display: flex; flex: none; }
 #hcard .hc-icon svg { width: 16px; height: 16px; color: var(--brass); }
@@ -307,7 +309,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
 .mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
 .mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }
-.mb-keys > span[hidden] { display: none; }
+.mb-keys > span[hidden], .mb-keys:not(:has(> :not([hidden]))) { display: none; } /* no pair left: its divider goes too */
 .mb-keys kbd { font: 10.5px/1.5 var(--font-mono); background: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--text); }
 .mb-choice { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding-left: 10px; border-left: 1px solid var(--line); flex: none; }
 .mb-choice:empty { display: none; }
@@ -342,7 +344,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
 .stylemenu[hidden] { display: none; }
-.mb-choice .seg .short, #btnFly3d .short { display: none; }
+.mb-choice .seg .short, .mb-area .short, #btnFly3d .short { display: none; }
+.mb-area { display: inline-flex; align-items: center; gap: 8px; }
+.mb-choice .mb-area b { max-width: none; }
 @container (max-width: 1150px) {
   #btnFly3d .short { display: inline; }
   #btnFly3d .full { display: none; }
@@ -356,7 +360,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
    and under 480 px the tool's name goes too (its rail item is lit). fitMapKeys then drops whole key pairs from the end. */
 @container (max-width: 600px) {
   .mb-choice .lbl, .mb-choice .seg .full { display: none; }
-  .mb-choice .seg .short { display: inline; }
+  .mb-choice .seg .short, .mb-area .short { display: inline; }
+  .mb-area .full { display: none; }
   .mb-keys { gap: 8px; }
 }
 @container (max-width: 480px) {
@@ -420,6 +425,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setrow canvas { width: 74px; height: 37px; border-radius: 4px; display: block; }
 .setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
 .setrow small { color: var(--muted); font-size: 11.5px; }
+/* Save as prebuilt, and Rename prebuilt */
+.modal.naming { width: min(480px, 100%); }
+.pb-pic { display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 10px 0 12px; }
+.pb-pic canvas { max-width: 100%; max-height: 200px; }
+.naming select { padding: 7px 8px; }
+.naming .pb-left, .naming .pb-why, .pb-trouble { color: var(--brass); }
+.naming .pb-why:empty { display: none; }
+.pb-trouble { margin: 0 0 8px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 /* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
 .modal.share { width: min(620px, 100%); }
