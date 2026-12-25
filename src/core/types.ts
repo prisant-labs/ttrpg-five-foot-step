@@ -23,8 +23,8 @@ export interface Terrain { terrainId: string; name: string; passable: boolean; d
 export interface Setting { settingId: string; name: string; blurb: string; group: string; kin: string[]; defaultTerrain: string; firstLevelName: string; floorPalette: string[]; wallPalette: { wall: string; door: string };
   canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number; tint?: [number, number, number] };
   textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> };
-  /** Sound beds that Walk plays anywhere in this setting. "sea": also under a ceiling, and never below half. A table row, never saved. */
-  ambience?: "sea"[] }
+  /** Sound beds that Walk plays anywhere in this setting. "sea": also under a ceiling, and never below half. "dry": no drips under a ceiling. A table row, never saved. */
+  ambience?: ("sea" | "dry")[] }
 /** A creature token's look: a body shape drawn in one size (T, S, M, L, H, G), a skin and a garb colour, and one feature. */
 export interface CreatureLook { shape: string; size: "T" | "S" | "M" | "L" | "H" | "G"; skin: string; garb: string; feat: string }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
