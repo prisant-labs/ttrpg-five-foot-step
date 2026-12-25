@@ -81,6 +81,7 @@ const SCRIPTS = [
   'editor-keep-edits.cjs',
   'editor-table-safety.cjs',
   'editor-drawing-guard.cjs',
+  'editor-area-select.cjs',
   'editor-badge-view.cjs',
   // ---- end lane C
 ];

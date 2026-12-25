@@ -1,10 +1,12 @@
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, GRID_FEET, MAX_SIZE, SETTING_BY_ID, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, cellsEqual, clamp, clampObject, clone, creatureLabel, edgeValid, edgesEqual, effSize, eraseIsEmpty, eraseTargetAt, eraseTargets, findObject, getCell, getEdge, getSetting, inBounds, isAutoLabel, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeObject, nearestEdge, objectAt, uid } from "../core/model";
-import { Library } from "../core/library";
+import { stampArea, type Piece } from "../core/area";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { Raycaster } from "./raycaster";
 import { UI } from "./ui";
+import { createAreaTool, nameList, roomFor } from "./area-tool";
+import { MyPrebuilts } from "./my-prebuilts";
 import type { BusApi, BusEvent, CellPos, CellRect, ClipboardPayload, Drag, EditorApi, EditorState, HitTarget, Hover, MeasureLine, Overlay, Point, Scene, Selection, Tool, ToolId, WalkStart, GhostObject, PrefabGhost, Dirty, LevelCache } from "./types";
 import type { Cell, DoorState, Edge, EdgeSide, EdgeType, EraseTargets, GenOptions, GridMap, Level, MapObject, NearestEdge, Op } from "../core/types";
 
@@ -81,12 +83,13 @@ const Editor: EditorSelf = (() => {
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
     justPlaced: null,  // {id,levelId,t}: the object the Object tool just placed, which shows the rotate badge. Editor state only: never saved, never in History.
     badgeHover: false, // the pointer is over the rotate badge
-    selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y}
+    selectArea: false, // the Select tool marks an area of squares, not objects
+    selection: null,   // {kind:"object",ids:[]} | {kind:"edge",x,y,side} | {kind:"cell",x,y} | {kind:"area",x0,y0,x1,y1}
     hover: null, hoverTarget: null, anchor: null, drag: null,
     measure: null,     // {levelId,x0,y0,x1,y1,radius}: the Measure tool's line. Editor state only: never saved, never in History, never exported.
     view: { ox: 40, oy: 40, zoom: 24 }, // CSS px; zoom = px per cell
     styleId: "tactical", showGrid: true, showLight: true, showGhost: true,
-    spaceDown: false, altDown: false, zooming: false, clipboard: null, recent: [],
+    spaceDown: false, altDown: false, zooming: false, clipboard: null, areaClip: null, recent: [],
   };
   const ZOOM_MIN = 5, ZOOM_MAX = 128;
   let canvas: HTMLCanvasElement | null = null, ctx: CanvasRenderingContext2D | null = null, cache: LevelCache | null = null, dpr = 1, cssW = 0, cssH = 0, rafPending = false, needsFit = true;
@@ -112,6 +115,7 @@ const Editor: EditorSelf = (() => {
   let applied = 0; // how many ops were applied so far, for edit()
   History.onApply = (op) => {
     applied++;
+    area.noteOp(op);
     if (!state.map) return;
     if (state.mode === "fp") Raycaster.noteOp(op); // the walker reloads its level if this touched it (syncWalk)
     const cur = state.map.levels[state.levelIndex];
@@ -251,6 +255,7 @@ const Editor: EditorSelf = (() => {
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
     else if (d && d.type === "marquee") { if (d.moved) ov.marquee = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) }; }
     else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType as EdgeType, null, state.windowVariant)); }
+    else if (d && d.type === "area") { const s = area.current(); if (s && (d.at.x !== s.x0 || d.at.y !== s.y0)) ov.prefab = pieceGhost(d.piece, d.at); }
     else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
     else if (h && !d) {
       const alt = state.altDown;
@@ -608,13 +613,34 @@ const Editor: EditorSelf = (() => {
   }
 
   /* ---- selection and commands ---- */
-  function select(sel: Selection | null) { state.selection = sel; invalidate(); Bus.emit("selection"); }
+  function select(sel: Selection | null) {
+    const mode = !!sel && (sel.kind === "area") !== state.selectArea; // something else picked a selection of the other kind, such as Go to the other end
+    if (mode) state.selectArea = !state.selectArea;
+    state.selection = sel; invalidate(); Bus.emit("selection");
+    if (mode) { updateCursor(); Bus.emit("tool"); }
+  }
+  function setSelectArea(on: boolean) {
+    if (state.selectArea === on) return;
+    cancelDrag();
+    state.selectArea = on; state.selection = null; state.hoverTarget = null;
+    updateCursor(); invalidate(); Bus.emit("selection"); Bus.emit("tool");
+  }
+  const area = createAreaTool({
+    state, level, changed, select, applied: () => applied,
+    showArea: () => { if (state.tool !== "select") setTool("select"); setSelectArea(true); },
+    middle: () => { const w = toWorld(cssW / 2, cssH / 2); return { x: Math.floor(w.wx), y: Math.floor(w.wy) }; },
+    toast: (message, kind) => UI.toast(message, kind),
+    confirmBox: (title, message, yes, onYes, loses) => UI.confirmBox(title, message, yes, onYes, loses),
+  });
   function validateSelection() {
     const s = state.selection, L = level();
     if (!s) return;
     let gone = false;
     if (s.kind === "object") { const ids = s.ids.filter((id) => findObject(L, id)); if (ids.length !== s.ids.length) { s.ids = ids; gone = true; } if (!ids.length) state.selection = null; }
     else if (s.kind === "edge" && !getEdge(L, s.x, s.y, s.side)) { state.selection = null; gone = true; } else if (s.kind === "cell" && !inBounds(L, s.x, s.y)) { state.selection = null; gone = true; }
+    else if (s.kind === "area" && (s.x1 >= L.width || s.y1 >= L.height)) { // the level shrank
+      state.selection = s.x0 < L.width && s.y0 < L.height ? Object.assign({}, s, { x1: Math.min(s.x1, L.width - 1), y1: Math.min(s.y1, L.height - 1) }) : null; gone = true;
+    }
     if (gone) Bus.emit("selection");
   }
   function setTool(id: string) {
@@ -632,6 +658,7 @@ const Editor: EditorSelf = (() => {
     if (e.placement === "edge") { state.doorTypeId = typeId; setTool("door"); } else { state.objectTypeId = typeId; state.placeRotation = 0; setTool("object"); }
   }
   function rotate() {
+    if (area.current()) { area.turn(); return; }
     const ids = selIds();
     if (ids.length) { inTx("Rotate", () => ids.forEach((id) => quarterTurn(id, 1))); changed(); }
     else if (state.tool === "object") { state.placeRotation = (state.placeRotation + 90) % 360; invalidate(); Bus.emit("tool"); }
@@ -640,6 +667,7 @@ const Editor: EditorSelf = (() => {
   function deleteSelection() {
     const s = state.selection;
     if (!s) return;
+    if (s.kind === "area") { area.remove(); return; }
     edit(() => {
       if (s.kind === "object") inTx("Delete", () => s.ids.slice().forEach(removeObject));
       else if (s.kind === "edge") putEdge(s.x, s.y, s.side, null);
@@ -649,11 +677,12 @@ const Editor: EditorSelf = (() => {
   function copySelection() {
     const L = level(), objs = selIds().map((id) => findObject(L, id)).filter(Boolean) as MapObject[];
     if (!objs.length) return null;
-    state.clipboard = { gridwalkClipboard: 1, x0: Math.min(...objs.map((o) => o.x)), y0: Math.min(...objs.map((o) => o.y)), objects: clone(objs) };
+    state.clipboard = { gridwalkClipboard: 1, x0: Math.min(...objs.map((o) => o.x)), y0: Math.min(...objs.map((o) => o.y)), objects: clone(objs) }; state.areaClip = null;
     return JSON.stringify(state.clipboard);
   }
-  /** Paste objects at the hovered cell, or one cell down-right of where they were copied. */
+  /** Paste objects at the hovered cell, or one cell down-right of where they were copied. With no payload, an area that was copied last goes first. */
   function paste(payload?: ClipboardPayload | null, nudge1?: boolean) {
+    if (!payload && state.areaClip) return area.paste();
     const src = payload || state.clipboard, L = level(), h = state.hover;
     if (!src || !Array.isArray(src.objects) || !src.objects.length) return false;
     const ax = !nudge1 && h && h.inside ? h.cx : src.x0 + 1, ay = !nudge1 && h && h.inside ? h.cy : src.y0 + 1, ids: string[] = [];
@@ -667,18 +696,20 @@ const Editor: EditorSelf = (() => {
       ids.push(addObjectTo(L, n));
     }
     History.commit();
-    if (state.tool !== "select") { state.tool = "select"; updateCursor(); Bus.emit("tool"); }
+    if (state.tool !== "select" || state.selectArea) { state.tool = "select"; state.selectArea = false; updateCursor(); Bus.emit("tool"); }
     state.selection = ids.length ? { kind: "object", ids } : null;
     Bus.emit("selection"); changed();
     return ids.length > 0;
   }
-  function duplicateSelection() { if (copySelection()) paste(null, true); }
+  function duplicateSelection() { if (area.current()) area.duplicate(); else if (copySelection()) paste(null, true); }
   function selectAll() {
     if (state.tool !== "select") { state.tool = "select"; Bus.emit("tool"); }
+    if (state.selectArea) { cancelDrag(); area.markAll(); return; }
     const ids = level().objects.map((o) => o.id);
     select(ids.length ? { kind: "object", ids } : null);
   }
   function nudge(dx: number, dy: number) {
+    if (area.current()) { area.nudge(dx, dy); return; }
     const ids = selIds();
     ids.forEach((id) => pushed.delete(id)); // moved by hand: it turns about its new place
     if (ids.length) edit(() => inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))));
@@ -687,11 +718,11 @@ const Editor: EditorSelf = (() => {
   function undo() { stepHistory("undo"); }
   function redo() { stepHistory("redo"); }
   function stepHistory(dir: "undo" | "redo") {
-    const preview = ["rect", "wall", "erase"].includes(state.drag?.type ?? ""); // these show what letting go would do, and change nothing until then
+    const preview = ["rect", "wall", "erase", "mark", "area"].includes(state.drag?.type ?? ""); // these show what letting go would do, and change nothing until then
     const drag = cancelDrag(); clearJustPlaced();
     if (drag && (drag.back || preview)) return; // taking the drag back is all this press does: a step too would lose two things to one Undo
     historyStep = dir;
-    try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) syncAfterHistory(dir, was, at); } finally { historyStep = null; }
+    try { const was = level(), at = state.levelIndex; if (History[dir](state.map) !== null) { syncAfterHistory(dir, was, at); area.afterHistory(dir); } } finally { historyStep = null; }
   }
   /** Show the level that the step belongs to (History.leadsTo). While walking, the walker stays on its level instead (syncWalk). */
   function followHistory(current: string) {
@@ -718,6 +749,7 @@ const Editor: EditorSelf = (() => {
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
     if (d.before) { const L = level(); for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) { back = true; dirtyObj(o); Object.assign(o, clone(b)); dirtyObj(o); } } }
+    if (d.type === "mark") select(null);
     state.drag = null; updateCursor();
     const n = applied;
     edit(() => { if (History.inTransaction()) History.cancel(state.map); });
@@ -744,29 +776,56 @@ const Editor: EditorSelf = (() => {
 
   /* ---- prebuilts ---- */
   const ghostCache = new Map<string, HTMLCanvasElement>();
+  const pieceGhosts = new WeakMap<Piece, { look: string; img: HTMLCanvasElement; pad: number }>(); // by the piece itself: a prebuilt that is read again is drawn again
+  /** A picture of a piece at a place: an area on the move, or one of the DM's own prebuilts under the pointer. */
+  function pieceGhost(piece: Piece, at: CellPos): PrefabGhost {
+    const look = state.map.settingId + "|" + state.styleId; let g = pieceGhosts.get(piece);
+    if (!g || g.look !== look) {
+      const { level: lv, pad } = MyPrebuilts.pieceLevel(piece), px = clamp(Math.floor(2400 / Math.max(lv.width, lv.height)), 8, 40); // a large area is drawn smaller, not on a canvas of its full size
+      g = { look, pad, img: Render2D.renderToCanvas({ settingId: state.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: state.styleId, labels: false, showLight: false }) };
+      // An empty square of a piece leaves the map under it alone, so the picture shows the map there too. The rim keeps the walls whole.
+      const c = g.img.getContext("2d")!, m = pad + (Render2D.STYLES[state.styleId]?.sketch ? 1 : 0), rim = Math.ceil(px * 0.14);
+      const filled = (x: number, y: number) => !!piece.cells[y]?.[x] || piece.objects.some((o) => { const [w, h] = effSize(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; });
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      for (let y = -m; y < piece.h + m; y++) for (let x = -m; x < piece.w + m; x++) if (!filled(x, y)) {
+        const l = filled(x - 1, y) ? rim : 0, t = filled(x, y - 1) ? rim : 0;
+        c.clearRect((x + m) * px + l, (y + m) * px + t, px - l - (filled(x + 1, y) ? rim : 0), px - t - (filled(x, y + 1) ? rim : 0));
+      }
+      pieceGhosts.set(piece, g);
+    }
+    return { x: at.x, y: at.y, w: piece.w, h: piece.h, img: g.img, margin: g.pad + (Render2D.STYLES[state.styleId]?.sketch ? 1 : 0) };
+  }
   /** Where the prebuilt under the cursor would land, with a rendered preview of it. */
   function prefabGhost(): PrefabGhost | null {
-    const h = state.hover, L = level(), ground = getSetting(state.map.settingId).defaultTerrain, pf = Library.get(state.prefabId, state.prefabRot, ground);
+    const h = state.hover, L = level(), ground = getSetting(state.map.settingId).defaultTerrain, pf = MyPrebuilts.find(state.prefabId, state.prefabRot, ground);
     if (!h || !pf) return null;
     const x = clamp(Math.round(h.wx - pf.w / 2), 0, Math.max(0, L.width - pf.w)), y = clamp(Math.round(h.wy - pf.h / 2), 0, Math.max(0, L.height - pf.h));
+    if (pf.piece) return Object.assign(pieceGhost(pf.piece, roomFor(L, pf.piece, { x, y }) || { x, y }), { pf });
     const key = [pf.id, state.prefabRot, state.map.settingId, state.styleId].join("|");
     let img = ghostCache.get(key);
     if (!img) {
       if (ghostCache.size > 24) ghostCache.clear();
-      const lv = Library.toLevel(pf);
+      const lv = MyPrebuilts.levelOf(pf);
       img = Render2D.renderToCanvas({ settingId: state.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, 40, { styleId: state.styleId, labels: false, showLight: false });
       ghostCache.set(key, img);
     }
     return { x, y, w: pf.w, h: pf.h, img, margin: Render2D.STYLES[state.styleId] && Render2D.STYLES[state.styleId].sketch ? 1 : 0, pf };
   }
   function pickPrefab(id: string) {
-    if (!Library.BY_ID[id]) return;
+    if (!MyPrebuilts.find(id)) return;
     state.prefabId = id; state.prefabRot = 0; setTool("prefab");
   }
   /** Stamp the chosen prebuilt: floor, walls and objects, as one undo step. Whatever stood in its way is removed first. */
   function stampPrefab() {
     const gp = prefabGhost(), L = level();
-    if (!gp) return false;
+    if (!gp || !gp.pf) return false;
+    if (gp.pf.piece) {
+      const { piece, name } = gp.pf, { ops, leftOut } = stampArea(state.map, L, piece, gp);
+      edit(() => inTx("Place " + name, () => ops.forEach((op) => History.exec(state.map, op))));
+      if (piece.w > L.width || piece.h > L.height) UI.toast("This level is smaller than " + name + ", so a part of it was left\u00a0out.", "warn");
+      else if (leftOut.length) UI.toast("Left out, because the level ends there: " + nameList(leftOut) + ".", "warn");
+      return true;
+    }
     const pf = gp.pf, x0 = gp.x, y0 = gp.y, covered = (x: number, y: number) => { const px = x - x0, py = y - y0; return px >= 0 && py >= 0 && px < pf.w && py < pf.h && !!pf.cells[py][px]; };
     History.begin("Place " + pf.name);
     for (const o of L.objects.slice()) { const [ew, eh] = effSize(o); let hit = false; for (let y = o.y; y < o.y + eh && !hit; y++) for (let x = o.x; x < o.x + ew; x++) if (covered(x, y)) { hit = true; break; } if (hit) removeObject(o.id); }
@@ -847,6 +906,7 @@ const Editor: EditorSelf = (() => {
     let cur = "crosshair";
     if (d && d.type === "pan") cur = "grabbing"; else if (state.spaceDown) cur = "grab";
     else if (state.tool === "object" && state.badgeHover && !state.altDown) cur = "pointer";
+    else if (state.tool === "select" && state.selectArea) cur = d && d.type === "area" ? "grabbing" : !d && area.over(state.hover) ? "move" : "crosshair";
     else if (state.tool === "select") cur = d && (d.type === "move" || d.type === "rotate") ? "grabbing" : d && d.type === "resize" ? "nwse-resize" : !t ? "default" : t.kind === "handle" ? (t.which === "resize" ? "nwse-resize" : "grab") : t.kind === "object" ? "move" : t.kind === "edge" ? "pointer" : "default";
     canvas.style.cursor = cur;
   }
@@ -947,6 +1007,7 @@ const Editor: EditorSelf = (() => {
         break;
       }
       case "select": {
+        if (state.selectArea) { state.drag = area.press(h, ev.shiftKey); break; }
         const hit = hitTest(h), ids = selIds();
         if (hit && hit.kind === "handle") {
           const o = findObject(L, hit.id)!, [ew, eh] = effSize(o);
@@ -998,6 +1059,7 @@ const Editor: EditorSelf = (() => {
       }
       else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
+      else if (d.type === "mark" || d.type === "area") area.pull(d, h);
       else if (d.type === "marquee") { d.x1 = h.wx; d.y1 = h.wy; if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) > 0.25) d.moved = true; }
       else if (d.type === "move") {
         let dx = h.cx - d.startCx, dy = h.cy - d.startCy; // clamp the whole group, so it keeps its shape at the border
@@ -1016,7 +1078,8 @@ const Editor: EditorSelf = (() => {
     } else if (state.tool === "object") {
       const on = overBadge(h, ev.altKey);
       if (on !== state.badgeHover) { state.badgeHover = on; updateCursor(); }
-    } else if (state.tool === "select") {
+    } else if (state.tool === "select" && state.selectArea) updateCursor();
+    else if (state.tool === "select") {
       const t = hitTest(h), a = state.hoverTarget;
       if (JSON.stringify(t) !== JSON.stringify(a)) { state.hoverTarget = t; updateCursor(); }
     }
@@ -1051,7 +1114,8 @@ const Editor: EditorSelf = (() => {
         History.commit();
         changed();
       }
-    } else if (d.type === "marquee") {
+    } else if (d.type === "mark" || d.type === "area") area.drop(d);
+    else if (d.type === "marquee") {
       if (!d.moved) select(d.cell && d.cell.kind === "cell" ? d.cell : null);
       else {
         const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), x1 = Math.max(d.x0, d.x1), y1 = Math.max(d.y0, d.y1);
@@ -1089,7 +1153,7 @@ const Editor: EditorSelf = (() => {
   }
 
   return {
-    state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
+    state, area, setSelectArea, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
     badge, rotateObject, turnObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,

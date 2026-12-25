@@ -2535,6 +2535,12 @@ const Render2D: Render2DSelf = (() => {
         for (const id of sel.ids) { const o = findObject(level, id); if (!o) continue; const [ew, eh] = effSize(o), m = 3 * px1; c.setLineDash([6 * px1, 4 * px1]); c.strokeRect(o.x - m, o.y - m, ew + m * 2, eh + m * 2); c.setLineDash([]); }
       } else if (sel.kind === "edge") strokeEdges(c, [sel], sig, Math.max(0.12, 5 * px1));
       else if (sel.kind === "cell") c.strokeRect(sel.x + px1, sel.y + px1, 1 - 2 * px1, 1 - 2 * px1);
+      else { // an area: a light tint, and a dashed line with an edge of the paper's or the night's colour, so it reads on any floor
+        const w = sel.x1 - sel.x0 + 1, h = sel.y1 - sel.y0 + 1;
+        c.globalAlpha = 0.14; c.fillStyle = sig; c.fillRect(sel.x0, sel.y0, w, h); c.globalAlpha = 1;
+        c.lineWidth = 5 * px1; c.strokeStyle = sk || PRINT ? rgba(pal.paper, 0.75) : "rgba(10,13,16,.6)"; c.strokeRect(sel.x0, sel.y0, w, h);
+        c.lineWidth = 2.5 * px1; c.setLineDash([9 * px1, 5 * px1]); c.strokeStyle = sig; c.strokeRect(sel.x0, sel.y0, w, h); c.setLineDash([]);
+      }
     }
     if (ov.measure) { // the Measure tool: a dashed line from cell centre to cell centre, and for a radius the squares it covers
       const m = ov.measure, ex = m.x1 + 0.5, ey = m.y1 + 0.5;

@@ -28,6 +28,11 @@ const BODY: Record<Role, string> = {
   TvMode: "const openTvMode = () => 1;\n",
   EarlierMaps: "const Keeper = {};\n",
   HomeDialog: "const openHome = () => 1;\n",
+  AreaCore: "const areaOf = () => 1;\n",
+  PersonalCore: "const personal = () => 1;\n",
+  AreaTool: "const createAreaTool = () => 1;\n",
+  MyPrebuilts: "const MyPrebuilts = {};\n",
+  PrebuiltsDialog: "const openPrebuilts = () => 1;\n",
   EditorTypes: "const editorTypes = 1;\n",
 };
 // The bootstrap has two halves. start() lives with IO, in src/editor/io.js. The last lines build window.Gridwalk and call it, and live in src/editor/main.js.
@@ -38,7 +43,8 @@ const EXPORTS: Record<Role, string[]> = {
   Editor: ["Editor"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO", "start"],
   CoreIndex: ["coreIndex"], CoreTypes: ["coreTypes"], Nav: ["buildNav"], Catalog: ["catalogRows"], Settings: ["settingRows"], Terrains: ["terrainRows"],
   FpRender: ["drawFrame"], FpShared: ["TILE"], Sprites: ["SPRITES"], PrintMap: ["planPages"], PrintDialog: ["openPrintDialog"], TvMode: ["openTvMode"],
-  EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], EditorTypes: ["editorTypes"],
+  EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], 
+  AreaCore: ["areaOf"], PersonalCore: ["personal"], AreaTool: ["createAreaTool"], MyPrebuilts: ["MyPrebuilts"], PrebuiltsDialog: ["openPrebuilts"], EditorTypes: ["editorTypes"],
 };
 /** The four core modules that the stand-in re-export file of viaCore covers. */
 const VIA_CORE: Role[] = ["Model", "Library", "History", "Generators"];

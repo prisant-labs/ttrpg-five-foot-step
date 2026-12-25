@@ -17,6 +17,8 @@ import type {
 } from "../core/types";
 import type * as ModelModule from "../core/model";
 import type { NamedCreatures } from "../core/model";
+import type { Piece } from "../core/area";
+import type { PersonalPrebuilt } from "../core/personal";
 
 /* ====================================================================== Bus (src/editor/editor.js) */
 
@@ -43,7 +45,9 @@ export interface CellPos { x: number; y: number }
 export interface Point { x: number; y: number }
 /** A rectangle of cells, corners included. */
 export interface CellRect { x0: number; y0: number; x1: number; y1: number }
-export type Selection = { kind: "object"; ids: string[] } | { kind: "edge"; x: number; y: number; side: EdgeSide } | { kind: "cell"; x: number; y: number };
+export type Selection = { kind: "object"; ids: string[] } | { kind: "edge"; x: number; y: number; side: EdgeSide } | { kind: "cell"; x: number; y: number }
+  /** Squares marked with the Select tool's Area choice, corners included. */
+  | ({ kind: "area" } & CellRect);
 /** What the Select tool would act on at the pointer (hitTest). */
 export type HitTarget =
   | { kind: "handle"; which: "rotate" | "resize"; id: string }
@@ -62,11 +66,41 @@ export type Drag =
   | { type: "marquee"; x0: number; y0: number; x1: number; y1: number; cell: HitTarget | null; add: boolean; moved: boolean }
   | { type: "move"; ids: string[]; startCx: number; startCy: number; before: MapObject[]; moved: boolean }
   | { type: "rotate" | "resize"; ids: string[]; before: MapObject[]; cx: number; cy: number; moved: boolean }
-  | { type: "measure" };
+  | { type: "measure" }
+  /** Marking an area. wx, wy: the press, in cells. Only the selection changes. */
+  | { type: "mark"; wx: number; wy: number }
+  /** Moving the marked area. The map changes when the button goes up; until then `piece` is drawn at `at`. */
+  | { type: "area"; startCx: number; startCy: number; at: CellPos; piece: Piece };
 /** The Measure tool's line. Editor state only: never saved, never in History, never exported. */
 export interface MeasureLine { levelId: string; x0: number; y0: number; x1: number; y1: number; radius: boolean }
 /** What Copy puts on the clipboard (and what Paste accepts from another tab, so a pasted payload is checked before use). */
 export interface ClipboardPayload { gridwalkClipboard: 1; x0: number; y0: number; objects: MapObject[] }
+/** The area copied last: its text on the system clipboard, and where it was. */
+export interface AreaClip { piece: Piece; text: string; levelId: string; x: number; y: number }
+/** The Select tool's Area choice (area-tool.ts). Everything that changes the map is one undo step. */
+export interface AreaTool {
+  /** The marked area, or null. */
+  current(): Extract<Selection, { kind: "area" }> | null;
+  press(h: Hover, fresh: boolean): Extract<Drag, { type: "mark" | "area" }>;
+  pull(d: Extract<Drag, { type: "mark" | "area" }>, h: Hover): void;
+  drop(d: Extract<Drag, { type: "mark" | "area" }>): void;
+  over(h: Hover | null): boolean;
+  /** Text for the system clipboard, and what was copied in words. Null after a message. */
+  copy(): { text: string; say: string } | null;
+  /** Asks first when stairs would go. taken runs once the area is cut. */
+  cut(taken: (copied: { text: string; say: string }) => void): void;
+  /** text: what the system clipboard holds, which may come from anybody. None means the area copied here. True when it is there and nothing was said yet. */
+  paste(text?: string): boolean;
+  duplicate(): void;
+  remove(): void;
+  turn(): void;
+  nudge(dx: number, dy: number): void;
+  markAll(): void;
+  /** The marked area as a prebuilt without a name yet, and the stairs that are not in it. Null after a message. */
+  toSave(): { prebuilt: PersonalPrebuilt; leftOut: MapObject[] } | null;
+  noteOp(op: Op): void;
+  afterHistory(dir: "undo" | "redo"): void;
+}
 /** The Wall tool's choice: an edge type it draws, or erase. */
 export type WallType = "wall" | "window" | "secret" | "erase";
 /** Where a walk starts: a position in cells and a facing in radians. */
@@ -84,6 +118,8 @@ export interface EditorState {
   windowVariant: string | null;
   doorTypeId: string; objectTypeId: string; placeRotation: number; prefabId: string; prefabRot: number;
   eraseMode: EraseMode;
+  /** The Select tool marks an area of squares, not objects. */
+  selectArea: boolean;
   /** The object the Object tool just placed, which shows the rotate badge. Never saved, never in History. */
   justPlaced: { id: string; levelId: string; t: number } | null;
   badgeHover: boolean;
@@ -94,12 +130,17 @@ export interface EditorState {
   view: { ox: number; oy: number; zoom: number };
   styleId: string; showGrid: boolean; showLight: boolean; showGhost: boolean;
   spaceDown: boolean; altDown: boolean; zooming: boolean; clipboard: ClipboardPayload | null;
+  /** One of the two clipboards is null: the last copy counts. */
+  areaClip: AreaClip | null;
   /** Recently picked catalog type ids, newest first, at most six. */
   recent: string[];
 }
 
 export interface EditorApi {
   state: EditorState;
+  area: AreaTool;
+  /** Switch the Select tool between objects and an area. What was selected is let go. */
+  setSelectArea(on: boolean): void;
   /** The current level. */
   level(): Level;
   /** The ids of the selected objects, or none. */
@@ -181,8 +222,10 @@ export interface MapStyle { name: string; sketch?: boolean; paint?: boolean; pri
 export type IconFn = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 /** The object the Object tool would place under the pointer (ghostPlacement). */
 export interface GhostObject { typeId: string; rotation: number; w: number; h: number; x: number; y: number }
+/** A prebuilt as findPrebuilt gives it. piece is there for one the DM saved. */
+export type AnyPrebuilt = Prebuilt & { piece?: Piece };
 /** The prebuilt the Prebuilt tool would stamp under the pointer, with its rendered preview (prefabGhost). */
-export interface PrefabGhost { x: number; y: number; w: number; h: number; img: HTMLCanvasElement; margin: number; pf: Prebuilt }
+export interface PrefabGhost { x: number; y: number; w: number; h: number; img: HTMLCanvasElement; margin: number; pf?: AnyPrebuilt }
 /** What the editor draws over the map: every field is optional, and the previews pass {}. Built by scene() in editor.js. */
 export interface Overlay {
   selection?: Selection | null; anchor?: CellPos | null; measure?: MeasureLine;
