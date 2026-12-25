@@ -183,24 +183,25 @@ The page shell is `index.html` at the repository root. The sections run in the o
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 836 | 76,176 | None | The page's HTML and CSS, and the one script tag. |
+| `index.html` | 846 | 76,765 | None | The page's HTML and CSS, and the one script tag. |
 | `src/core/model.ts` (was `01-model.js`) | 623 | 41,908 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,043 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 354 | 28,755 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/history.ts` (was `02-history.js`) | 161 | 8,251 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 226 | 17,983 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 8, 49 | 10,019, 209, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,164 | 76,875 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,696 | 247,167 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/core/dress.ts` | 634 | 38,277 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 9, 49 | 10,040, 234, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,175 | 78,075 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,760 | 252,882 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,393 | 116,454 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 493 | 45,564 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,354 | 210,528 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,374 | 213,737 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 992 | 74,021 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 291 | 22,307 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
@@ -213,7 +214,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/my-prebuilts.ts` | 73 | 4,433 | `MyPrebuilts` | The DM's own prebuilts in the browser's storage (#43), and a level to draw one from. |
 | `src/editor/prebuilts-dialog.ts` | 108 | 8,292 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
-| `src/editor/types.ts` | 466 | 30,796 | Types | One interface per editor object, and the page's globals. |
+| `src/editor/types.ts` | 496 | 32,606 | Types | One interface per editor object, and the page's globals. |
 | `src/platform/` | 940 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
@@ -357,6 +358,7 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 - **Transactions group ops.** `begin(label)` opens one, `exec` and `record` add to it, and `commit()` pushes it as one undo step. `cancel()` rolls it back.
 - **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
 - **The limit** is 400 undo steps. Older steps are dropped.
+- **The newest step.** `newest()` gives the first op of the step that Undo would take back, or null. Dress a room uses it to know whether its last click is still the last change.
 - **A step remembers the level on screen.** `onScreen()` gives the level before the step, and the editor's `changed()` reports the level after it with `shown(levelId)`. After an undo or redo, `leadsTo(map, current)` names the level to show, or null to stay. A step without these ids leads to the level it changed. The ids live in memory only and never reach the map.
 - **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
 

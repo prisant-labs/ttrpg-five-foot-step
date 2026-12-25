@@ -162,10 +162,20 @@ const faults = (page) => page.evaluate(() => {
     await p.mode(1); check('and the arrow goes away with the mode', !(await G(() => !!Gridwalk.Editor.badge())));
     await p.press('v'); check('another tool keeps the panel', (await G(() => Gridwalk.Editor.state.tool)) === 'select' && await page.locator('#objectModes').isVisible());
     await page.click('[data-look="library"]'); check('a theme picked there takes the Object tool up again', (await G(() => Gridwalk.Editor.state.tool)) === 'object' && (await G(() => Gridwalk.Editor.state.dressThemeId)) === 'library');
+    // The choice stays behind in the Object tool: the keys and the pointer of every other tool do what they always did.
+    await p.rooms(); await p.mode(1); await p.click(13.5, 4.5); const full = (await p.objects()).length; await p.press('v'); await p.click(5.5, 5.5);
+    const turned = () => G(() => Gridwalk.Editor.level().objects.find((o) => o.id === 'own').rotation), was = await turned(); await p.press('r');
+    check('Select: R turns the selected table, not the room', (await turned()) !== was && (await p.objects()).length === full && (await p.undos()) === 2, await p.undos());
+    for (const k of ['v', 'b', 'm', 'w', 'p']) { await p.press(k); await p.move(30.5, 1.5); const off = await p.colour(13.7, 7.7); await p.move(17.5, 4.5); check('no room outline with the tool of key ' + k.toUpperCase(), JSON.stringify(await p.colour(13.7, 7.7)) === JSON.stringify(off)); }
+    check('Prebuilt: its own library is in the panel', await page.locator('#catalogSection').isVisible() && !(await page.locator('#objectModes').count()));
+    const turn = await G(() => Gridwalk.Editor.state.prefabRot); await p.press('r'); check('Prebuilt: R turns the prebuilt', (await G(() => Gridwalk.Editor.state.prefabRot)) !== turn && (await p.undos()) === 2);
+    await p.press('o'); await p.mode(2); await p.press('b'); await p.press(']');
+    check('Brush: ] changes the floor brush, not the scatter brush', await G(() => Gridwalk.Editor.state.brushSize === 2 && Gridwalk.Editor.state.scatterSize === 3)); await p.press('[');
+    await p.click(20.5, 12.5); check('Brush: a click paints floor and scatters nothing', (await p.undos()) === 3 && (await p.objects()).length === full);
     const checks = await G(() => Gridwalk.IO.selfCheck().filter((r) => !r.ok)); check('the self-check passes', checks.length === 0, checks);
 
     // ---- 8. Reading: the wide letters of Firefox on Linux, and a window of 310 by 480.
-    await page.addStyleTag({ content: WIDE }); for (const m of [0, 1, 2]) { await p.mode(m); check('wide letters: nothing sticks out and no line of one word, choice ' + (m + 1), (await faults(page)).length === 0, await faults(page)); }
+    await p.press('o'); await page.addStyleTag({ content: WIDE }); for (const m of [0, 1, 2]) { await p.mode(m); check('wide letters: nothing sticks out and no line of one word, choice ' + (m + 1), (await faults(page)).length === 0, await faults(page)); }
     const t = await open(ctx, errors, { width: 310, height: 480 }); await t.rooms(); await t.page.keyboard.press('o');
     if (!(await t.page.locator('#left').isVisible())) await t.page.click('#btnLeft'); await t.wait(); await t.mode(1);
     await t.page.screenshot({ path: 'e2e/out/dress-7-small.png' });
@@ -178,6 +188,13 @@ const faults = (page) => page.evaluate(() => {
     await t.page.click('#btnLeft'); await t.page.setViewportSize({ width: 800, height: 600 }); await t.wait(150);
     check('800 x 600, panel closed: the line along the bottom offers it', await t.page.evaluate(() => { const b = document.getElementById('mbAgain'), r = b && b.getBoundingClientRect(); return !!r && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
     await t.page.click('#mbAgain'); await t.wait(); check('and it works', (await t.undos()) === 3);
+    // The line along the bottom, with its longest theme and with Scatter: nothing overlaps and nothing leaves it.
+    for (const mode of ['dress', 'scatter']) for (const w of [1440, 1200, 1000, 800, 620, 480]) {
+      await t.G((m) => { Gridwalk.Editor.setOption('dressThemeId', 'laboratory'); Gridwalk.Editor.setOption('scatterKindId', 'blood'); Gridwalk.Editor.setObjectMode(m); }, mode); await t.page.setViewportSize({ width: w, height: 600 }); await t.wait(120);
+      const bad = await t.G(() => { const bar = document.getElementById('mapBar').getBoundingClientRect(), kids = [...document.querySelectorAll('#mapBar > *')].filter((e) => e.offsetWidth && getComputedStyle(e).display !== 'contents').map((e) => ({ id: e.id || e.className, r: e.getBoundingClientRect() })).sort((a, b) => a.r.left - b.r.left), out = []; kids.forEach((k, i) => { if (k.r.right > bar.right + 1 || k.r.left < bar.left - 1) out.push('leaves: ' + k.id); if (i && k.r.left < kids[i - 1].r.right - 1) out.push('overlaps: ' + kids[i - 1].id + ' ' + k.id); }); return out; });
+      check(mode + ', ' + w + ' px, panel closed: the line along the bottom holds everything', bad.length === 0, bad);
+    }
+    await t.page.setViewportSize({ width: 800, height: 600 }); await t.G(() => Gridwalk.Editor.setObjectMode('dress')); await t.wait(150);
     await t.page.click('#btnLeft'); await t.wait(); check('with the panel open, only the panel has it', (await t.page.locator('#mbAgain').count()) === 0 && await t.page.locator('#dressAgain').isVisible());
     check('no console errors', errors.length === 0, errors);
   } finally { await browser.close(); }
