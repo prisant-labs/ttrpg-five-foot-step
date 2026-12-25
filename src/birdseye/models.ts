@@ -1030,5 +1030,64 @@ export const PROPS: Dict = {
     k.mesh(GEO.ball, 0xff5a1e, 0.5, 0.98, 0.5, 0.23, 0.1, 0.23, { emissive: 0.9 });
     k.flame(0.5, 1.02, 0.5, 0.26); k.flame(0.39, 1.02, 0.58, 0.15); k.flame(0.62, 1.02, 0.42, 0.16);
   },
+  sluice_wheel(k: Loose) { // a red handwheel on an iron post, its face to the south
+    k.box(0.2, 0, 0.46, 0.6, 0.1, 0.4, C.iron); k.box(0.42, 0.1, 0.56, 0.16, 0.42, 0.16, C.iron);
+    k.ring(0.5, 0.56, 0.42, 0.31, 0xdc503d); for (let i = 0; i < 3; i++) { const a = 0.35 + i * Math.PI / 3, x = Math.cos(a) * 0.3, y = Math.sin(a) * 0.3; k.rod(0.5 - x, 0.56 - y, 0.42, 0.5 + x, 0.56 + y, 0.42, 0.025, 0xdc503d, { low: true }); }
+    k.rod(0.5, 0.56, 0.36, 0.5, 0.56, 0.6, 0.07, C.iron, { low: true });
+  },
+  pump_cylinder(k: Loose) {
+    k.box(0.12, 0, 1.07, 0.76, 0.08, 0.76, C.iron); k.cyl(0.5, 0.08, 1.45, 0.34, 0.62, 0x5a9c86); k.rod(0.04, 0.3, 1.45, 0.4, 0.3, 1.45, 0.09, 0x5a9c86);
+    k.cyl(0.5, 0.7, 1.45, 0.09, 0.2, C.iron, { low: true }); k.rod(0.5, 0.86, 1.62, 0.72, 1.12, 0.3, 0.045, C.iron, { low: true }); k.rod(0.62, 1.12, 0.3, 0.84, 1.12, 0.3, 0.06, C.wood, { low: true });
+  },
+  outfall_pipe(k: Loose) { // the mouth faces east, where the silt fan starts
+    k.rod(0.06, 0.38, 0.5, 1.6, 0.38, 0.5, 0.31, 0xb0683c); for (const x of [0.5, 1.12, 1.6]) k.rod(x, 0.38, 0.5, x + 0.14, 0.38, 0.5, 0.36, 0xb0683c);
+    k.rod(1.735, 0.38, 0.5, 1.75, 0.38, 0.5, 0.26, C.dark, { small: true });
+    for (const x of [0.25, 0.95]) k.box(x, 0, 0.2, 0.14, 0.12, 0.6, C.stoneD);
+  },
+  silt_fan(k: Loose, w: Loose, h: Loose) { k.mesh(GEO.siltWide, 0x937d55, 0, 0, 0, w / 2, 1, h / 2); k.mesh(GEO.siltWet, 0x735a38, 0, 0, 0, w / 2, 1, h / 2); },
+  orrery(k: Loose, w: Loose, h: Loose) {
+    const X = w / 2, Z = h / 2, Y = 0.72;
+    k.cyl(X, 0, Z, 0.4, 0.1, C.woodD); k.cyl(X, 0.1, Z, 0.055, 0.62, C.gold, { low: true }); k.mesh(GEO.lowball, C.gold, X, Y, Z, 0.17, 0.17, 0.17);
+    for (const r of [0.86, 0.55]) k.mesh(GEO.hoop, C.gold, X, Y, Z, r, 0.5, r);
+    for (const [a, r, s, col] of [[-0.6, 0.86, 0.13, C.bookBlue], [2.5, 0.86, 0.1, C.red], [1.15, 0.55, 0.085, C.cloth], [3.9, 0.55, 0.075, C.greenD]]) { const x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, y = Y + (r > 0.6 ? 0.22 : 0.12); k.rod(X, Y - 0.1, Z, x, y, z, 0.02, C.gold, { low: true }); k.ball(x, y + s, z, s, col, { low: true }); }
+  },
+  star_map(k: Loose, w: Loose, h: Loose) { for (const [g, col] of [[GEO.starField, 0x1d2a52], [GEO.starGold, C.gold]]) k.mesh(g, col, 0, LAYER.starMap, 0, w / 4, 1, h / 4, { flat: true }); },
+  crystal_ball(k: Loose) { // a small round table under a purple cloth, with the ball on a gold ring
+    k.lathe(0.5, 0, 0.5, [[0.43, 0], [0.35, 0.25], [0.35, 0.45], [0, 0.46]], 0x6b3f9a, { seg: 8 });
+    k.mesh(GEO.lowhoop, C.gold, 0.5, 0.48, 0.5, 0.14, 0.7, 0.14); k.ball(0.5, 0.66, 0.5, 0.18, 0x8fb0ff, { emissive: 0.4, r: 0.2, small: true });
+  },
+  magic_mirror(k: Loose) { // an oval glass in a gilt frame, its face to the south
+    k.box(0.14, 0, 0.38, 0.72, 0.07, 0.24, C.woodD); for (const x of [0.12, 0.8]) k.box(x, 0.07, 0.45, 0.08, 0.66, 0.1, C.woodD);
+    k.mesh(GEO.ring, C.gold, 0.5, 0.76, 0.5, 0.31, 0.6, 0.35);
+    const g = k.mesh(GEO.cyl, 0xa9c9dd, 0.5, 0.76, 0.5, 0.29, 0.03, 0.58, { emissive: 0.15, r: 0.15, m: 0.3 }); g.rotation.x = Math.PI / 2;
+  },
+  scroll_rack(k: Loose, w: Loose) {
+    k.box(0.04, 0, 0.2, w - 0.08, 1.4, 0.06, C.woodD); for (const x of [0.02, w / 2 - 0.035, w - 0.09]) k.box(x, 0, 0.2, 0.07, 1.42, 0.56, C.woodD);
+    for (const y of [0.04, 0.38, 0.72, 1.06, 1.4]) k.box(0.02, y, 0.18, w - 0.04, 0.05, 0.6, C.wood);
+    for (let s = 0; s < 4; s++) for (let i = 0; i < 10; i++) { const x = 0.17 + (i % 5) * 0.165 + (i > 4 ? 0.955 : 0), y = 0.155 + s * 0.34; if ((i * 3 + s) % 7) k.rod(x, y, 0.3, x, y, 0.79, 0.065, C.cloth, { low: true }); }
+    for (const [x, z, a] of [[0.3, 0.42, 0.3], [0.62, 0.5, -0.2], [1.2, 0.4, 0.15], [1.6, 0.55, -0.4]]) k.rod(x - 0.2, 1.51, z - a * 0.2, x + 0.2, 1.51, z + a * 0.2, 0.06, C.cloth, { low: true });
+  },
+  specimen_tank(k: Loose) { // open at the top with a gold rim, so the overview looks in at the creature
+    k.cyl(0.5, 0, 0.5, 0.36, 0.18, C.gold); k.mesh(GEO.hoop, C.gold, 0.5, 1.16, 0.5, 0.32, 0.7, 0.32);
+    k.cyl(0.5, 0.18, 0.5, 0.31, 0.96, 0x3fc4ab, { opacity: 0.45, emissive: 0.35, small: true });
+    k.ball(0.5, 0.84, 0.5, 0.15, 0x5a2347, { low: true });
+    for (let i = 0; i < 5; i++) { const a = i * TAU / 5; k.rod(0.5, 0.8, 0.5, 0.5 + Math.cos(a) * 0.23, 0.42, 0.5 + Math.sin(a) * 0.23, 0.035, 0x5a2347, { low: true }); }
+  },
+  book_stacks(k: Loose) { // each book is two boards and a spine round its pages
+    for (const [x, z, turn, list] of [[0.3, 0.33, 0.3, [C.bookBlue, C.red, C.bookBlue]], [0.7, 0.38, -0.25, [C.red, C.bookBlue]], [0.44, 0.74, -0.5, [C.bookBlue, C.red]]] as Loose) list.forEach((col: Loose, i: Loose) => {
+      const a = turn + i * 0.2, y = i * 0.12, part = (c: Loose, dx: number, dy: number, sx: number, sy: number, sz: number, o?: Loose) => { k.mesh(GEO.box, c, x + Math.cos(a) * dx, y + dy, z - Math.sin(a) * dx, sx, sy, sz, o).rotation.y = a; };
+      for (const dy of [0.012, 0.108]) part(col, 0, dy, 0.42, 0.024, 0.31);
+      part(col, -0.198, 0.06, 0.024, 0.08, 0.31); part(C.cloth, 0, 0.06, 0.38, 0.072, 0.28, { small: true });
+    });
+  },
+  unfinished_golem(k: Loose, w: Loose, h: Loose) { // it lies on its back, head to the north; a peg waits for the right arm, which lies beside it
+    const M = 0xb08a68, lump = (x: Loose, y: Loose, z: Loose, r: Loose) => k.ball(x, y, z, r, M, { low: true }), limb = (x: Loose, z: Loose, x2: Loose, z2: Loose, r: Loose) => k.rod(x, 0.57, z, x2, 0.57, z2, r, M, { low: true });
+    k.box(0.1, 0.36, 0.1, w - 0.2, 0.08, h - 0.2, C.wood); for (const x of [0.16, w - 0.28]) for (const z of [0.16, h - 0.28]) k.box(x, 0, z, 0.12, 0.36, 0.12, C.woodD);
+    lump(1, 0.61, 0.31, 0.19); k.box(0.64, 0.44, 0.48, 0.72, 0.32, 0.5, M); k.box(0.74, 0.44, 0.98, 0.52, 0.24, 0.16, M);
+    lump(0.55, 0.59, 0.61, 0.16); limb(0.5, 0.65, 0.42, 1.08, 0.1); lump(0.41, 0.57, 1.16, 0.13); k.box(1.36, 0.54, 0.55, 0.09, 0.12, 0.12, C.woodD);
+    for (const x of [0.85, 1.15]) { limb(x, 1.1, x, 1.62, 0.125); lump(x, 0.6, 1.68, 0.14); }
+    lump(1.6, 0.57, 0.98, 0.13); limb(1.6, 1, 1.72, 1.44, 0.1); lump(1.73, 0.57, 1.52, 0.13);
+    for (const [x, z, s, y] of [[0.93, 0.29, 0.045, 0.785], [1.07, 0.29, 0.045, 0.785], [1, 0.71, 0.12, 0.77]]) k.mesh(GEO.gem, 0x7df0d8, x, y, z, s, s * 0.4, s, { emissive: 0.9, small: true });
+  },
   // ---- end #46
 };

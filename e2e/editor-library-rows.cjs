@@ -61,7 +61,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     // search
     await page.locator('#catalogSearch').click(); await page.keyboard.type('goblin'); await page.waitForTimeout(250);
     const found = await G(() => [...document.querySelectorAll('#catalog .cat-item')].map((b) => b.dataset.typeId));
-    const want = await G(() => Gridwalk.Model.CATALOG.filter((e) => e.name.toLowerCase().includes('goblin') || e.category.includes('goblin')).map((e) => e.typeId));
+    const want = await G(() => Gridwalk.Model.CATALOG.filter((e) => e.name.toLowerCase().includes('goblin') || e.category.includes('goblin') || (e.hint || '').toLowerCase().includes('goblin')).map((e) => e.typeId));
     check(tag('search filters the rows to what matches'), found.length >= 1 && JSON.stringify(found.slice().sort()) === JSON.stringify(want.slice().sort()), { found, want });
     check(tag('a search keeps the shapes on the group headings'), (await page.locator('#catalog .cat-head[data-group] .grp-mark').count()) >= 1);
     // a setting change keeps the creature tiles
@@ -143,6 +143,34 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     // A setting's name counts from the start of a word only, so two letters from the middle of one do not fill the list.
     const mid = await search('ewer');
     check('letters from the middle of a setting name add nothing', JSON.stringify(mid) === JSON.stringify(['sewer_junction']), mid);
+    const wizard = await search('wizard');
+    check('a search for "wizard" finds the study and the three rooms made for the Wizard\'s tower', JSON.stringify(wizard) === JSON.stringify(['tower_library', 'tower_observatory', 'tower_workshop', 'wizard_study']), wizard);
+    // People leave the apostrophe out, and a tablet types a curly one. The searches do not look at apostrophes.
+    const same = async (find, ways, want) => { for (const q of ways) { const got = await find(q); check('a search for "' + q + '" finds the same ' + want.length, JSON.stringify(got) === JSON.stringify(want), got); } };
+    await same(search, ["wizard's tower", 'wizards tower', 'wizard\u2019s tower', 'wizard\u2018s tower'], ['tower_library', 'tower_observatory', 'tower_workshop']);
+    await same(search, ["wizard's study", 'wizards study', 'wizard\u2019s study'], ['wizard_study']);
+    await search('dragon\u2019s den');
+    check('a search that finds nothing repeats what was typed', (await page.locator('#catalog .hint').last().textContent()).includes('"dragon\u2019s den"'), await page.locator('#catalog').textContent());
+    const lighthouse = await search('lighthouse');
+    check('the telescope, which two settings share, puts no tower room under "lighthouse"', lighthouse.length >= 1 && lighthouse.every((id) => id.startsWith('lighthouse_')), lighthouse);
+    // The object search follows the same rule: the name of the one setting a piece is made for. It also looks in the piece's tooltip.
+    await page.locator('#catalogSearch').fill(''); await page.click('#rail .ri[data-tool="object"]'); await page.waitForTimeout(300);
+    const things = async (q) => { await page.locator('#catalogSearch').fill(q); await page.waitForTimeout(200); return G(() => [...new Set([...document.querySelectorAll('#catalog .cat-item')].map((b) => b.dataset.typeId))].sort()); };
+    const towerPieces = ['book_stacks', 'crystal_ball', 'magic_mirror', 'orrery', 'scroll_rack', 'specimen_tank', 'star_map', 'unfinished_golem'];
+    for (const [q, want] of [['wizard', towerPieces], ['tower', towerPieces], ['sewer', ['outfall_pipe', 'pump_cylinder', 'silt_fan', 'sluice_wheel']], ['ewer', []], ['scry', ['crystal_ball']], ['tome', ['book_stacks']]]) {
+      const got = await things(q);
+      check('an object search for "' + q + '" finds ' + (want.length ? 'exactly its ' + want.length : 'nothing'), JSON.stringify(got) === JSON.stringify(want), got);
+    }
+    await same(things, ["wizard's tower", 'wizards tower', 'wizard\u2019s tower', 'Wizards Tow'], towerPieces);
+    // Seven of the eight names fit on one line of their tile. "Unfinished golem" takes two, as many older names do.
+    await things('wizard');
+    const wrapped = await G(() => [...document.querySelectorAll('#catalog .cat-item[data-type-id] span')].filter((s) => { const r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1; }).map((s) => s.textContent));
+    check('the name "Book stacks" fits on one line of its tile', !wrapped.includes('Book stacks') && !(await G(() => Gridwalk.Model.CATALOG_BY_ID.book_stacks.name.split(' ').length > 2)), wrapped);
+    const lair = await things("dragon's lair");
+    check('an object search for "dragon\'s lair" finds the objects made for it', lair.length >= 1, lair);
+    await same(things, ['dragons lair', 'dragon\u2019s lair'], lair);
+    await things("'");
+    check('an apostrophe alone hides nothing', (await page.locator('#catalogCount').textContent()) === String(await G(() => Gridwalk.Model.CATALOG.length)), await page.locator('#catalogCount').textContent());
     check('no console errors (keyboard and search)', errors.length === 0, errors);
     await page.context().close();
   }

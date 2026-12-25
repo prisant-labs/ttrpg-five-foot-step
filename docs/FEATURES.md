@@ -299,7 +299,7 @@ The Object tool's panel lists every object in three groups.
 
 A **Recent** row above them holds the last six objects used. Inside the larger groups, each kind is a folding row with its name and count. The kinds are Doors, Hazards, Furniture, Decor, Structures, Nature, Light, Ships and shore, Connectors, Creatures and Markers.
 
-Search covers all three groups and matches a name or a kind. **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
+Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(unreleased)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
 
@@ -350,6 +350,8 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Castle keep pieces (new in v0.8.0).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
 
+**Wizard's tower pieces (unreleased).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
+
 ### Prebuilt rooms and scenes
 
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
@@ -374,6 +376,8 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 **Crypt rooms (new in v0.8.0).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
 **Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
+
+**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 ### Settings
 
@@ -648,7 +652,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
 - Each kind of door in its own shape. A barred door is a grille that light passes through. A curtain is cloth that stops light and slides aside. A secret door looks like plain wall.
-- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
+- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**. The four objects of the Sluice pump house have models of their own too **(unreleased)**.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
@@ -932,7 +936,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `src/editor/editor.ts` (was `legacy/03-editor.js`), `src/editor/ui.ts` (was `legacy/07-ui.js`), `src/editor/io.ts` (was `legacy/08-io.js`) and `src/editor/raycaster.ts` (was `legacy/05-raycaster.js`).
 - The content totals, the generator names and their level choices, and the sample maps. They were counted by loading the core (then entered through `src/core/gridwalk-core.js`, now `src/core/index.ts`). The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
-- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
+- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry had one except doors, which are wall edges, the creatures, and the four Sewers pump house objects. Those four have models since the wizard's tower pack.
 
 **Taken from a read of the code by a helper agent, with spot checks (medium confidence):**
 

@@ -191,6 +191,7 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Sewers: sluice_wheel, pump_cylinder and outfall_pipe (structures), silt_fan (decor)
 - Crypts: burial_niches, ossuary_wall and sealed_slab (structures), open_sarcophagus, bier and censer (furniture), grave_goods (decor). All but the censer and the grave goods block movement
 - Castle keep: battlement, battlement_corner, gate_winch, murder_hole and catapult (structures), banquet_table and arrow_barrel (furniture), signal_fire (light). All but the murder hole block movement
+- Wizard's tower: orrery, crystal_ball*, magic_mirror, scroll_rack, specimen_tank* and unfinished_golem (furniture), star_map and book_stacks (decor). The star map and the book stacks do not block movement. The scroll rack also blocks sight
 - Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
 - Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
 - Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
@@ -198,17 +199,17 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Giant's hall adds `giant_table`, `giant_chair`, `giant_bed`, `giant_tankard` and `giant_hearth` (light).
 - Fey glade adds `moonbloom`, `wisp_light` (light), `living_arch`, `briar_throne` and the `toadstool_ring` decal.
 - Prison adds `plank_cot`, `bucket`, `key_rack` and `stocks`.
-- Lighthouse adds `great_lamp` (light), `signal_bell`, `lobster_pots` and `telescope`.
+- Lighthouse adds `great_lamp` (light), `signal_bell`, `lobster_pots` and `telescope` (the telescope belongs to the Wizard's tower too).
 - Sunken ruins adds `coral`, `kelp`, `giant_clam` and `fallen_column`.
 - Markers: npc, boss, objective, note_pin, monster_spawn, treasure, player_start
 
-Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (only the grand stair has one: "A sweeping staircase. Use Stairs to link levels."). A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers, which are every marker but player_start (npc, boss, objective, note_pin, monster_spawn, treasure). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
+Each catalog entry also carries `footprint`, `blocksMovement`, `blocksSight`, `icon2d`, `sprite3d { kind: billboard | floor | edge | none, gen, height, w?, lift? }`, the settings it belongs to, and optionally `light { radius, color }` and `hint`, a short note the Object tool's tooltip adds after the name and size (the grand stair and the Wizard's tower pieces have one, such as "A sweeping staircase. Use Stairs to link levels."). The object search looks in it too. A few entries also carry `dmOnly: true`: the concealed traps (pit, spike_trap, pressure_plate, collapsing_floor, bear_trap, arrow_trap, glyph, poison_gas, falling_rocks, quicksand) and the DM markers, which are every marker but player_start (npc, boss, objective, note_pin, monster_spawn, treasure). `dmOnly` is catalog vocabulary only. It is never written to a save, `canonical()` does not know about it, and adding or moving it needs no schema bump. The Export dialog's Player copy option uses it through `playerView(level)`, which returns a copy of a level without those objects, without labels and cell notes, and with secret doors turned into plain walls.
 
 ### Prebuilts
 
 A prebuilt is a short recipe in `src/core/library.ts`, built into ordinary map data when stamped. The generators place the same prebuilts as sites.
 
-- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber
+- Rooms: Bedroom, Tavern common room, Kitchen, Library, Smithy, Shrine, Throne room, Barracks, Storeroom, Guard post, Wizard's study, Alchemist's lab, Feast table, Hearth hall, Giant's bedchamber, Tower observatory, Tower library, Tower workshop
 - Dungeon: Cell block, Treasure vault, Crypt chamber, Trapped corridor, Ritual chamber, Sewer junction, Chasm crossing, Dragon's hoard, Mausoleum, Hatchery, Bone pit, Sleeping hollow, Sluice pump house, Robbed crypt, Crypt chapel, Sealed crypt, Prison guardroom, Exercise yard, Solitary cells, Drowned shrine, Coral garden, Flooded gallery
 - Buildings: Cottage, Shop, Stable, Barn, Chapel, Watchtower, Ruined house, Command tent, Foyer, Portrait gallery, Dust-sheeted parlour, Lamp room, Keeper's quarters, Cliff landing, Keep great hall, Keep gatehouse, Keep tower top
 - Outdoors: Campsite, Stone circle, Graveyard plot, Market row, Well square, Fenced field, Fountain plaza, Walled garden, Drill yard, Road ambush, Ruined temple, Smugglers' cache, Wreck on the sand, Lookout ledge
