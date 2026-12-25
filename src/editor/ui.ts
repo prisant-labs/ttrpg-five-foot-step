@@ -2015,7 +2015,7 @@ const UI: UISelf = (() => {
     const lk = ev.key.toLowerCase();
     if (!(ev.ctrlKey || ev.metaKey) || (lk !== "s" && lk !== "o")) return false;
     ev.preventDefault();
-    runFileKey(lk);
+    if (!ev.repeat) runFileKey(lk); // a key that is held down saves one file
     return true;
   }
   function runFileKey(key: "s" | "o") {
