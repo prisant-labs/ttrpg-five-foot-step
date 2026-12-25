@@ -96,7 +96,6 @@ Stage R1.6 (TypeScript) is done: every module of `src/core/` and `src/editor/` i
 
 ## Ideas held back from this pass
 
-- **Low barriers as a wall type** (fences, railings, hedges you can see over but not cross). Today these are objects. Doing it properly is a new edge type, which means schema v3 and a migration.
 - **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost. Now [issue #47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) in the [backlog](BACKLOG.md).
 - **Biome blends** (forest into swamp on one map). The wilderness generator takes one parameter set per map today.
 

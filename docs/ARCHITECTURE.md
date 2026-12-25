@@ -194,6 +194,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 654 | 40,200 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
+| `src/core/fences.ts` | 51 | 3,809 | `FENCES`, `isFence`, `fenceBoxes` | Fences, railings and hedges (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 9, 49 | 10,040, 234, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,192 | 79,805 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,760 | 252,882 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
@@ -507,7 +508,8 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 1. **Floor and ceiling**, one screen row at a time. Each row has one distance, and the world position is stepped across it.
 2. **Walls**, one ray per screen column. The ray steps from square to square and tests the edge it crosses. It keeps up to five hits, so see-through edges layer correctly.
 3. **Door leaves**, only while a door is swinging.
-4. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
+4. **Fences**, only on a level that has them: the low boxes of `fenceBoxes()`, tested against the wall depth, which they then write.
+5. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
 
 Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.
 

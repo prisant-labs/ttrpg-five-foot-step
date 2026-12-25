@@ -50,6 +50,7 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
+| Kinds of fence **(unreleased)** | 3 | Wooden fence, iron railing and hedge. |
 | Map styles | 3 | Tactical is the default. A fourth style, Print (a beta), merged after this count, in [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154). |
 
 ## New in v0.6.0 at a glance
@@ -194,7 +195,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Select.** A switch in the line along the bottom of the map: Objects, which is the start, or Area **(new in v0.8.0)**.
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
-- **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**.
+- **Wall.** Five cards: Wall, Window, Fence **(unreleased)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden fence, Iron railing and Hedge.
 - **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are new in v0.6.0.
 - **Object.** The library, described in section 6. A Rotate button turns the object before you place it. A row at the top chooses what a click does: One by one, which is the start, Dress a room, or Scatter **(new in v0.8.0)**.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
@@ -308,7 +309,7 @@ Every object has a size in squares, and flags for blocking movement and blocking
 
 **Dress a room** fills the room that you click with things that suit a theme. There are twelve themes: Storeroom, Crypt, Barracks, Abandoned, Kitchen, Library, Tavern, Temple, Armory, Bedroom, Smithy and Laboratory.
 
-- The room under the pointer shows its outline before you click. A room ends at walls, windows and doors, open archways included.
+- The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Low things such as barrels may stand against a fence. Tall ones and cobwebs do not.
 - It fills only empty floor. It never moves or removes anything.
 - Doors, stairs and the ways between them stay free. So does the floor in front of them.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
@@ -330,15 +331,18 @@ By keyboard, Tab and Enter reach every choice in the panel. The room or the squa
 
 ### Doors, walls and windows
 
-Walls, doors and windows sit on the lines between squares, not in squares. A door is part of the wall it is in.
+Walls, doors, windows and fences sit on the lines between squares, not in squares. A door is part of the wall it is in.
 
 | Kind | Types |
 |---|---|
 | Wall | Wall, and Secret, which is a hidden door that a Player copy draws as plain wall. |
 | Door | Wood, iron, double, portcullis, barred, curtain, archway. A door can be closed, open or locked. |
 | Window | Plain, arrow slit, stained glass. A window blocks walking and lets sight through. |
+| Fence **(unreleased)** | Wooden fence, iron railing, hedge. A fence blocks walking, and everyone sees over it. |
 
 A portcullis and a barred door let sight and light through when shut. A curtain blocks both. An archway is always open.
+
+**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, leave one side open: there is no gate. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. The library also has a Fence and a Hedge as objects, which fill squares.
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
@@ -479,7 +483,7 @@ The style is a view setting. It is remembered in the browser and is never writte
 
 ### Light on the map
 
-An object that gives light casts a pool of light around it. The pool stops at walls and closed doors, and passes through windows, bars and open doors. A level's darkness comes from its setting.
+An object that gives light casts a pool of light around it. The pool stops at walls and closed doors, and passes through windows, bars, fences and open doors. A level's darkness comes from its setting.
 
 ### Zoom and pan
 
@@ -742,7 +746,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
-One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
+One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. A fence at its end is not a wall. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 
 A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
@@ -765,7 +769,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls, and thin broken lines mark fences **(unreleased)**. A key explains doors, windows, fences, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
@@ -908,7 +912,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
 | Your own prebuilts as a file to share | [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
-| Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |
 | A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |
 
 ## 20. What was checked, and what was not
