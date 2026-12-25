@@ -124,9 +124,19 @@ const runts = (page, sel) => page.evaluate((sel) => {
       const c = await ctx.newCDPSession(page), box = await page.locator('#catalog').boundingBox(), tabs = ctx.pages().length, data = { items: [], files: [onDisk('from-disk.prebuilts.json', fileOf(named('From the disk')))], dragOperationsMask: 1 };
       await p.hush(); await p.arrival(async () => { for (const type of ['dragEnter', 'dragOver', 'drop']) await c.send('Input.dispatchDragEvent', { type, x: box.x + 60, y: box.y + 60, data }); });
       check('so is a file from the disk, through the browser\'s own drag, and no tab opens', (await p.names()).at(-1) === 'From the disk' && ctx.pages().length === tabs && /^Added under My prebuilts: “From the\sdisk”\.$/.test(await p.said()), [await p.names(), ctx.pages().length, await p.said()]);
+      const had = await p.names(), here = page.url(); await page.click('#btnFile'); await page.click('#btnNew'); await p.wait(); const win = await p.modal().boundingBox();
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await c.send('Input.dispatchDragEvent', { type, x: win.x + win.width / 2, y: win.y + 30, data }); await p.wait(400);
+      check('on an open window a file from the disk is refused, and the browser does not open it', (await p.modal().count()) === 1 && page.url() === here && ctx.pages().length === tabs && same(await p.names(), had), [await p.names(), page.url(), ctx.pages().map((x) => x.url())]);
+      await page.keyboard.press('Escape'); await p.wait();
     } else await p.dropOn('#catalog', ['from-disk.prebuilts.json', fileOf(named('From the disk'))]);
+    await page.click('#btnFile'); await page.click('#btnNew'); await p.wait(); const before = await p.names(), refused = await G((text) => {
+      const on = document.querySelector('#modalRoot .modal'), files = new DataTransfer(), words = new DataTransfer(); files.items.add(new File([text], 'on-a-window.prebuilts.json')); words.setData('text/plain', 'cave');
+      const sent = (type, dataTransfer) => { const ev = new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }); on.dispatchEvent(ev); return ev.defaultPrevented; };
+      return [sent('dragover', files), sent('drop', files), sent('dragover', words)];
+    }, fileOf(named('On a window'))); await p.wait(200); await page.keyboard.press('Escape'); await p.wait();
+    check('a file dropped on an open window is refused, and dragged text is left alone', same(refused, [true, true, false]) && same(await p.names(), before) && !(await p.modal().count()), [refused, await p.names()]);
     const mapNow = await G(() => Gridwalk.IO.toJSON(Object.assign(Gridwalk.Generators.newMap('dungeon', 'beside', { levels: 1 }), { name: 'Beside' })));
-    await p.dropOn('#stage', ['m1.prebuilts.json', fileOf(named('M1'))], ['beside.battlemap.json', mapNow], ['m2.prebuilts.json', fileOf(named('M2'))]);
+    await p.dropOn('#stage', ['m1.prebuilts.json', fileOf(named('M1'))], ['beside.battlemap.json', mapNow], ['m2.prebuilts.json.txt', fileOf(named('M2'))]);
     check('of several files, all prebuilts are added, and the message names the one that was not used', same((await p.names()).slice(-2), ['M1', 'M2']) && /^Added 2 prebuilts under My prebuilts\. “beside\.battlemap\.json” was not used, because it holds no prebuilts\. To open a map, drop it on its\s+own\.$/.test(await p.said()) && (await p.map()) === edited, [await p.names(), await p.said()]);
     check('one-word last lines: none there', same(await runts(page, '#toasts .toast, .pb-came p'), []), await runts(page, '#toasts .toast, .pb-came p')); await p.wait(250); await page.screenshot({ path: 'e2e/out/pbfile-9-several.png' });
     await page.fill('#catalogSearch', 'M1'); await p.wait(); check('a search shows what it finds, without the buttons for files', same(await p.listed(), ['M1']) && !(await page.locator('.pb-files, .pb-came').count()), await p.listed()); await page.fill('#catalogSearch', ''); await p.wait();

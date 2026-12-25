@@ -8,11 +8,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **Your own prebuilts as a file.** Under **My prebuilts**, **Save all to a file** saves all of them in one file, to keep, to take to another computer or to send to another game master. To save only one, choose it and press **Save file**. The file's name ends in `.prebuilts.json` (#44).
 - **Add from a file…** brings them back, or adds a friend's. Nothing you have is replaced. If a name is in use, the new one gets a number, such as "Tavern (2)". A prebuilt you already have is skipped. One message says how many were added, renamed and skipped, and how many could not be read. **Take them out again** removes what the file brought (#44).
-- You can also drop a prebuilts file anywhere on the editor, or several at once, or open one with File, then Open. That adds the prebuilts, and your map stays open. A map that you pick under **Add from a file…** is not opened, and a message says how to open it (#44).
+- You can also drop a prebuilts file anywhere on the editor, or several at once, or open one with File, then Open. Close an open window first, such as the one that asks for a setting. That adds the prebuilts, and your map stays open. A map that you pick under **Add from a file…** is not opened, and a message says how to open it (#44).
 
 ### Changed
 
-- A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own (#44).
+- A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own. While a window is open, a dropped file is refused, and the browser no longer opens it (#44).
 
 ### For developers
 

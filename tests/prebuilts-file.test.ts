@@ -176,6 +176,11 @@ describe("adding a file", () => {
     expect(t.last().message).toBe("Added under My prebuilts: “Small”. 1 did not fit, because your library is full. Remove some prebuilts, then add the file\u00a0again.");
     t.add(file(big("Three"))); expect(t.last().message).toBe("Nothing was added from “keep.prebuilts.json”. Your library of prebuilts is full. Remove some prebuilts, then try\u00a0again."); expect(t.names()).toEqual(["One", "Two", "Small"]);
   });
+  it("counts a prebuilt that cannot be read as one of the 1,000 that fit", async () => {
+    const t = await tab(), later = { format: 9, name: "Later" }; host.put(KEY, raw(...Array.from({ length: LIBRARY_MAX_COUNT - 2 }, (_, i) => stored("Room " + i)), later));
+    t.add(file(made("Pier"), made("Mill"))); expect(t.names()).toHaveLength(LIBRARY_MAX_COUNT - 1); expect(t.names().at(-1)).toBe("Pier"); expect(t.last().message).toMatch(/^Added under My prebuilts: “Pier”\. 1 did not fit, /);
+    await t.D.savePrebuiltsFile(t.kit); expect(why(t.saved[0].data as string)).toBe(""); // so the file of the whole shelf can be added again
+  });
   it("a full or blocked browser keeps what was there", async () => {
     const t = await tab(); t.add(file(made("Mine"))); const was = inStore(); host.setFull(true); t.add(file(made("Pier")));
     expect(t.last()).toMatchObject({ kind: "warn", message: expect.stringMatching(/^Nothing was added .*no room left/) }); expect(inStore()).toBe(was); expect(t.names()).toEqual(["Mine"]);
@@ -217,6 +222,7 @@ describe("saving a file", () => {
     shelf(LIBRARY_MAX_COUNT + 201); await t.D.savePrebuiltsFile(t.kit); expect(why(t.saved[1].data as string)).toMatch(/^It holds 1,201 prebuilts/);
     const warning = "A file with more than 1,000 prebuilts cannot be added again. Save some of them one by one and remove those, then save all\u00a0again."; expect(t.last()).toEqual({ message: "Saved 1,200 prebuilts to my-own.prebuilts.json. " + warning, kind: "warn" });
     await t.D.savePrebuiltsFile(t.kit, t.MyPrebuilts.shelf().library.prebuilts[0].id); expect(t.last().message).toBe("Saved “Room 0” to room-0.prebuilts.json.");
+    shelf(LIBRARY_MAX_COUNT + 1); await t.D.savePrebuiltsFile(t.kit); expect(t.last()).toEqual({ message: "Saved 1,000 prebuilts to my-own.prebuilts.json. " + warning, kind: "warn" }); // 1,000 that can be read and one that cannot
     t.refuse({ status: "unavailable", reason: "blocked" }); await t.D.savePrebuiltsFile(t.kit); expect(t.dumps[0][1]).toMatch(/my-own\.prebuilts\.json\. A file with more than 1,000/); expect(t.dumps[0][1]).not.toMatch(/File, then Open/);
   });
   it("never asks for a file name that Windows reserves", async () => {

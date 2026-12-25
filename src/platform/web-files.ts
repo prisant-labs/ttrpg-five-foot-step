@@ -147,10 +147,14 @@ export function createWebFiles(): MapFiles {
       on("drop", (ev) => {
         if (forField(ev)) return;
         ev.preventDefault(); depth = 0; if (watcher.hover) watcher.hover(false);
-        const all = [...((ev as DragEvent).dataTransfer?.files || [])], json = all.filter((f) => /\.json$/i.test(f.name));
+        const all = [...((ev as DragEvent).dataTransfer?.files || [])], json = all.filter((f) => /\.json\b/i.test(f.name)); // also "keep.json.txt" and "keep.json (1)", as mail programs and browsers name them
         const wanted = all.length > 1 && json.length ? json : all.slice(0, 1); // a folder of pictures is not read as text
         if (wanted.length) Promise.all(wanted.map(read)).then(([first, ...others]) => deliver(first, others));
       });
+      // Outside the zone (an open window of the editor) a file is refused. If nobody cancelled the drag, the browser would open the file itself, in this tab or a new one.
+      const refuse = (ev: Event) => { if (ev.defaultPrevented || noFiles(ev)) return; ev.preventDefault(); const dt = (ev as DragEvent).dataTransfer; if (dt) dt.dropEffect = "none"; };
+      const page = (zone as Partial<Element>).ownerDocument?.defaultView; // none when the zone is the window itself
+      if (page) for (const type of ["dragover", "drop"]) { page.addEventListener(type, refuse); stops.push(() => page.removeEventListener(type, refuse)); }
       const mine = { watcher, stop: () => { for (const s of stops) s(); } };
       watching = mine;
       let live = true;
