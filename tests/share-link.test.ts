@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Generators, SETTINGS, canonical, makeMap, serialize, type GridMap, type LinkParams } from "../src/core";
+import { Generators, SETTINGS, canonical, makeMap, migrate, serialize, type GridMap, type LinkParams } from "../src/core";
 
 const G = Generators;
 /** A map as the compare rule sees it: everything except id and name. */
@@ -194,5 +194,58 @@ describe("share link: recoverLink", () => {
     Math.random = () => { touched++; return 0.5; }; Date.now = () => { touched++; return 0; };
     try { expect(G.recoverLink(m)).toEqual(G.recoverLink(m)); } finally { Math.random = realRandom; Date.now = realNow; }
     expect(touched).toBe(0);
+  });
+});
+
+/* A saved map carries no density and no hazard level, so recoverLink has to find them again. In a settlement too small for a house, repair() adds
+   one for the cellar or the upper floor, where the fewest objects stand. So the floor plan differs between options, and recoverLink used to give
+   up when it did not match the plan at normal density and normal hazards. */
+describe("share link: a small map that was saved and opened again", () => {
+  const DENSITIES = ["normal", "sparse", "busy"] as const, HAZARDS = ["normal", "none", "many"] as const;
+  const reopened = (p: LinkParams) => migrate(JSON.parse(JSON.stringify(serialize(G.mapFromLink(p)))));
+  const plan = (m: GridMap) => JSON.stringify(m.levels.map((L) => [L.width, L.height, L.cells, L.edges]));
+  const nine = (id: string, over: Partial<LinkParams>) => DENSITIES.flatMap((density) => HAZARDS.map((hazards) => params(id, { ...over, density, hazards })));
+  /** The params whose map has no link after a save, or a link to another map. */
+  const lost = (all: LinkParams[]) => all.filter((p) => { const map = reopened(p), found = G.recoverLink(map); return !found || shape(G.mapFromLink(found)) !== shape(map); }).map((p) => G.encodeLink(p));
+  const small = params("town", { seed: "p0", levels: 2, width: 12, height: 12, density: "sparse", hazards: "none" });
+
+  it("keeps the link of two-level towns with few objects and no hazards (issue #81)", () => {
+    const towns = [7, 12].flatMap((size) => Array.from({ length: 10 }, (_, i) => ({ ...small, seed: "p" + i, width: size, height: size })));
+    expect(lost(towns)).toEqual([]);
+  });
+  it("keeps the link of 5 by 5 busy Common towns with many hazards (issue #81)", () => {
+    const towns = [1, 2, 3].flatMap((levels) => Array.from({ length: 8 }, (_, i) => params("town", { seed: "p" + i, levels, width: 5, height: 5, density: "busy", hazards: "many" })));
+    expect(lost(towns)).toEqual([]);
+  });
+  it.each(["town", "village", "city"])("finds a link at every density and hazard level: %s", (id) => {
+    const all = [[5, 5], [8, 8], [14, 6]].flatMap(([width, height]) => [2, 3].flatMap((levels) => nine(id, { levels, width, height, seed: "small " + id })));
+    expect(lost(all)).toEqual([]);
+  });
+  it("finds a link for a small map of every setting, at its most levels", () => {
+    const all = SETTINGS.filter((s) => G.hasGenerator(s.settingId)).flatMap((s) => (["sparse", "busy"] as const).map((density, i) =>
+      params(s.settingId, { seed: "tiny", width: 9, height: 9, levels: Math.max(...G.levelChoices(s.settingId)), density, hazards: i ? "many" : "none" })));
+    expect(lost(all)).toEqual([]);
+  });
+  it("finds a link where the furniture decides which secret doors a prison reveals", () => {
+    const all = nine("prison", { seed: "m3", levels: 1, width: 18, height: 18 });
+    expect(new Set(all.map((p) => plan(G.mapFromLink(p)))).size).toBeGreaterThan(1); // the reason this seed is here
+    expect(lost(all)).toEqual([]);
+  });
+  it("still gives no link once such a town is edited", () => {
+    const fresh = () => { const m = reopened(small); expect(G.recoverLink(m)).not.toBeNull(); return m; };
+    expect(plan(fresh())).not.toBe(plan(G.mapFromLink({ ...small, density: "normal", hazards: "normal" })));
+    const note = fresh(); note.levels[1].cells.flat().find(Boolean)!.note = "edited"; expect(G.recoverLink(note)).toBeNull();
+    const turned = fresh(); turned.levels[0].objects[0].rotation = (turned.levels[0].objects[0].rotation + 90) % 360; expect(G.recoverLink(turned)).toBeNull();
+    const wall = fresh(); wall.levels[0].edges.pop(); expect(G.recoverLink(wall)).toBeNull();
+    const fewer = fresh(); fewer.levels[1].objects.pop(); expect(G.recoverLink(fewer)).toBeNull();
+    const more = fresh(); more.levels[0].objects.push({ ...more.levels[0].objects[0], id: "obj_by_hand" }); expect(G.recoverLink(more)).toBeNull();
+    const flat = fresh(); flat.levels.pop(); expect(G.recoverLink(flat)).toBeNull();
+    const seed = fresh(); seed.seed = "p1"; expect(G.recoverLink(seed)).toBeNull();
+  });
+  it("gives no link for a prison whose door was opened by hand", () => {
+    const m = reopened(params("prison", { seed: "m3", levels: 1, width: 18, height: 18 }));
+    const door = m.levels[0].edges.find((e) => e.type === "door" && e.state !== "open")!;
+    door.state = "open";
+    expect(G.recoverLink(m)).toBeNull();
   });
 });
