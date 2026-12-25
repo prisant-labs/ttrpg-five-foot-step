@@ -1,6 +1,6 @@
 import { Library } from "../core/library";
 import { addPersonal, listPersonal, makePersonal, PERSONAL_GROUP, removePersonal, removeUnread, renamePersonal, type PersonalPrebuilt } from "../core/personal";
-import { nameList } from "./area-tool";
+import { nameList, squares } from "./area-tool";
 import { MyPrebuilts, type Kept } from "./my-prebuilts";
 import type { AnyPrebuilt, AreaTool } from "./types";
 
@@ -59,7 +59,7 @@ function openSavePrebuilt(kit: PrebuiltsKit, got: NonNullable<ReturnType<AreaToo
   openNaming(kit, {
     title: "Save as prebuilt", name: "", group: PERSONAL_GROUP, yes: "Save", intro: [
       h("div", { class: "pb-pic" }, kit.picture(toShow(p), 640, 400)),
-      h("p", { text: p.w + " x " + p.h + " squares, " + count(p.objects.length, "object") + ". This browser keeps it under My prebuilts, ready for any\u00a0map." }),
+      h("p", { text: squares(p.w, p.h) + ", " + count(p.objects.length, "object") + ". This browser keeps it under My prebuilts, ready for any\u00a0map." }),
       got.leftOut.length ? h("p", { class: "pb-left", text: "Left out, because " + (got.leftOut.length === 1 ? "it leads" : "they lead") + " to another level: " + nameList(got.leftOut) + "." }) : null],
     send(name, group, failed, again) {
       const made = makePersonal(p, name, group);

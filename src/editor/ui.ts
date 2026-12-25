@@ -364,7 +364,7 @@ const UI: UISelf = (() => {
     [true, "Area", "A drag on the map marks an area of squares: floor, walls, doors and objects together"],
   ];
   /** "6 x 4 squares, 30 x 20 ft". */
-  const areaSize = (a: CellRect, feet: number) => { const w = a.x1 - a.x0 + 1, d = a.y1 - a.y0 + 1; return w + " x " + d + " squares, " + w * feet + " x " + d * feet + " ft"; };
+  const areaSize = (a: CellRect, feet: number) => { const w = a.x1 - a.x0 + 1, d = a.y1 - a.y0 + 1; return (w * d === 1 ? "1 square, " : w + " x " + d + " squares, ") + w * feet + " x " + d * feet + " ft"; };
   /** The Select tool's line while a drag marks an area. */
   const AREA_HINT = "Drag to mark an area. Drag inside it to move it, R turns it, and Esc clears it. Shift+drag marks a new one.";
   const AREA_KEYS: [string, string][] = [["Drag", "mark an area"], ["Drag inside", "move it"], ["R", "turn"], ["Esc", "clear"]];
@@ -1262,12 +1262,13 @@ const UI: UISelf = (() => {
         ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
     }
     else if (s && s.kind === "area" && st.drag?.type !== "mark") {
+      const onMap = (fn: () => void) => () => { if (view3d) close3d(); fn(); }; // Bird's-eye covers the map, and a whole room would change out of sight: go back first, as a tool does
       const n = L.objects.filter((o) => { const [w, d] = effSize(o); return o.x <= s.x1 && o.x + w > s.x0 && o.y <= s.y1 && o.y + d > s.y0; }).length;
       body = h("section", {},
         h("h2", {}, "Area"),
         h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: areaSize(s, feet).split(", ")[0] }), h("small", { text: areaSize(s, feet).split(", ")[1] + ", " + n + (n === 1 ? " object" : " objects") + ". Drag it to move it. Ctrl+C copies, and Ctrl+V pastes at the\u00a0pointer." }))),
-        h("div", { class: "btn-row" }, btn("Turn (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")),
-        h("div", { class: "btn-row" }, btn("Save as prebuilt…", saveArea, "primary")));
+        h("div", { class: "btn-row" }, btn("Turn (R)", onMap(Editor.rotate)), btn("Duplicate", onMap(Editor.duplicateSelection)), btn("Delete", onMap(Editor.deleteSelection), "danger")),
+        h("div", { class: "btn-row" }, btn("Save as prebuilt…", onMap(saveArea), "primary")));
     }
     $("selSection").hidden = !body;
     $("props").replaceChildren(...(body ? [body] : []));

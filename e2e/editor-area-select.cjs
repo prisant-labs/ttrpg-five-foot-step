@@ -242,6 +242,49 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await unfill(); await p.press('Escape');
     await G((k) => localStorage.removeItem(k), KEY); await q.page.close();
 
+    // ---- 5b. Creatures and what the DM wrote: named where the area lands, and the message goes when it is no longer true.
+    /** More objects on the level: type, label, x, y. */
+    const put = (...rows) => G((rows) => { const M = Gridwalk.Model, L = Gridwalk.Editor.level(); for (const [type, label, x, y] of rows) { const o = M.makeObject(type, x, y); o.props.label = label; L.objects.push(o); } }, rows);
+    const goblins = () => G(() => Gridwalk.Editor.level().objects.filter((o) => o.typeId === 'goblin').map((o) => o.props.label).sort());
+    /** Each goblin's label and the number players see for it. */
+    const players = () => G(() => { const L = Gridwalk.Editor.level(), n = Gridwalk.Model.publicNumbers(L); return L.objects.filter((o) => o.typeId === 'goblin').map((o) => o.props.label + ' ' + n.get(o)).sort(); });
+    await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode();
+    await put(['goblin', 'Grik the Sly', 11, 4], ['goblin', 'Goblin 2', 12, 5], ['goblin', 'Goblin 3', 13, 5], ['goblin', '', 14, 5], ['chest', 'Hoard', 11, 5], ['barrel', '', 13, 4], ['ogre', '', 14, 4], ['wolf', 'Wolf 1', 14, 3], ['wolf', 'Wolf 2', 13, 3], ['wolf', 'Wolf 3', 12, 4]);
+    const crowd = await p.text(); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.drag([3.5, 3.5], [11.5, 4.5]);
+    check('a drag onto creatures and a named chest names them in a short message, with no question', !(await p.modal().count()) && (await p.undos()) === 1 && /^Removed where the area landed: Grik the Sly, Hoard, 3 goblins and 4 more\. Undo brings them\s+back\.$/.test(await banner()), [await banner(), await p.types()]);
+    check('that message has no one-word last line', same(await runts(page, '#toasts .toast'), []), await runts(page, '#toasts .toast'));
+    await p.wait(250); await page.screenshot({ path: 'e2e/out/area-12-creatures.png' });
+    await p.press('Control+z'); check('Undo brings them back and takes the message away', (await p.text()) === crowd && (await banner()) === '', await banner());
+    await p.press('Control+y'); await p.press('Control+z'); await p.drag([3.5, 3.5], [11.5, 4.5]); const told = await banner(); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown'); await p.wait();
+    check('so does the next step, when the area has moved on and they are back', /^Removed/.test(told) && (await banner()) === '' && (await goblins()).includes('Grik the Sly') && same(await p.area(), [10, 12, 14, 15]), [told, await banner(), await p.area()]);
+
+    // A letter typed into a name field, and a save in between, change nothing for an area that lies on something.
+    await p.room(); await p.press('Escape'); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.drag([3.5, 3.5], [11.5, 4.5]);
+    const lies = await p.text(); check('the area lies on the statue', !(await p.types()).includes('statue 12,3') && (await p.undos()) === 1);
+    await page.click('#rail [data-panel="map"]'); await page.click('#prop-map-name'); await page.keyboard.press('End'); await page.keyboard.type('x');
+    const saved = await G(() => { Gridwalk.IO.flushAutosave(); return /"name":"Area testx"/.test(localStorage.getItem('gridwalk.autosave.v1')); }); // the save that a pause, another map or a closing page would make
+    await page.keyboard.press('Backspace'); await p.wait(); check('an autosave took in the letter, and it is no step', saved && (await p.undos()) === 1 && (await p.text()) === lies, [saved, await p.undos()]);
+    await p.move(12.5, 5.5); await page.mouse.down(); await page.mouse.up(); await p.wait(); for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown'); await p.wait();
+    check('what it lies on still comes back when it moves on', (await p.types()).includes('statue 12,3') && same(await p.area(), [10, 9, 14, 12]) && (await G(() => Gridwalk.Editor.state.map.name)) === 'Area test', [await p.types(), await p.area()]);
+
+    // Cut and paste. Snik stands outside, and players see him as Goblin 1 while the room's goblin is on the clipboard.
+    await p.press('Escape'); await p.room(); await put(['goblin', 'Snik', 15, 6], ['goblin', 'Grik', 4, 4]); const seen = await players(); await p.drag([2.5, 2.5], [6.5, 5.5]);
+    await p.press('Control+x'); await p.wait(); check('after the cut players see another number for Snik', same(await players(), ['Snik 1']) && /Players now see Snik as Goblin 1\./.test(await p.toast()), [await players(), await p.toast()]);
+    await p.move(3.5, 10.5); await page.keyboard.press('Control+v'); await p.wait(200);
+    check('the paste brings the goblins back with their labels, and every number is as before', same(await players(), seen) && (await banner()) === '' && same(await p.area(), [3, 10, 7, 13]), [seen, await players(), await banner()]);
+    await p.press('ArrowRight'); await p.press('r'); check('also while the area moves on and turns', same(await players(), seen), await players());
+    const once = await p.text(); await p.move(17.5, 10.5); await page.keyboard.press('Control+v'); await p.wait(200);
+    check('a second paste is a copy: Goblin 1 is another number there, and the message says so', same((await goblins()).slice(1), ['Goblin 5', 'Grik', 'Grik', 'Snik']) && /^In the copy, Goblin 1 is now Goblin 5, because the old number is\s+taken\.$/.test(await banner()), [await goblins(), await banner()]);
+    check('that message has no one-word last line (2)', same(await runts(page, '#toasts .toast'), []), await runts(page, '#toasts .toast'));
+    await p.wait(250); await page.screenshot({ path: 'e2e/out/area-13-renamed.png' });
+    await p.press('Control+z'); check('Undo takes the copy and the message away', (await p.text()) === once && (await banner()) === '', await banner());
+
+    // One square is "1 square", in the bar, the panel and the window.
+    await p.press('Escape'); await p.drag([12.2, 3.2], [12.8, 3.8]);
+    check('one square is 1 square in the bar and the panel', (await page.locator('#mbSize').innerText()) === '1 square, 5 x 5 ft' && /1 square\n/.test(await page.locator('#selSection').innerText()), [await page.locator('#mbSize').innerText(), await page.locator('#selSection').innerText()]);
+    await page.click('#mbSaveArea'); await p.wait(150); check('and in the window', /(^|\n)1 square, 1 object\./.test(await p.modal().innerText()), await p.modal().innerText());
+    await page.screenshot({ path: 'e2e/out/area-14-one-square.png' }); await p.press('Escape'); await p.press('Escape');
+
     // ---- 6. The other views, with an area marked.
     await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]);
     const plain = await p.text(), mode = () => G(() => Gridwalk.Editor.state.mode);
@@ -259,6 +302,23 @@ const runts = (page, sel) => page.evaluate((sel) => {
     check('Bird\'s-eye: the map keys do nothing to the area', (await p.text()) === plain && !(await p.modal().count()));
     await page.click('#btnView2d'); await p.wait(400);
     check('and it is still marked after Bird\'s-eye', same(await p.area(), [2, 2, 6, 5]) && (await mode()) === '2d', [await p.area(), await mode()]);
+
+    // The buttons of the Area panel go back to the map first, so that the DM sees what they do.
+    const away = async () => (await page.locator('.view3d').count()) === 0 && (await mode()) === '2d';
+    const bird = async (name) => { await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); await p.wait(400); await page.locator('#selSection button', { hasText: name }).click(); await p.wait(); };
+    await bird('Turn (R)'); check('Bird\'s-eye: Turn in the panel goes back to the map and turns the area there', (await away()) && same(await p.area(), [2, 2, 5, 6]) && (await p.undos()) === 1, [await away(), await p.area()]);
+    await p.press('Control+z'); check('and one Undo takes it back, with the keyboard on the map', (await p.text()) === plain);
+    await bird('Duplicate'); check('Bird\'s-eye: Duplicate too', (await away()) && same(await p.area(), [7, 2, 11, 5]), [await away(), await p.area()]);
+    await p.press('Control+z');
+    await bird('Save as prebuilt'); check('Bird\'s-eye: Save as prebuilt too, and its window opens over the map', (await away()) && (await p.modal().count()) === 1 && (await p.text()) === plain, [await away(), await p.modal().count()]);
+    await page.screenshot({ path: 'e2e/out/area-15-birdseye-save.png' }); await p.press('Escape');
+    await p.room(true); await p.press('Escape'); await p.drag([2.5, 2.5], [6.5, 5.5]); const laddered = await p.text();
+    await bird('Delete'); const onTop = await G(() => { const t = document.querySelector('#toasts .toast'), r = t && t.getBoundingClientRect(); return !!r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === t; });
+    check('Bird\'s-eye: Delete too, and its message can be read', (await away()) && onTop && /^Deleted the area and its stairs/.test(await banner()) && same(await p.types(), ['statue 12,3']), [await away(), onTop, await banner(), await p.types()]);
+    await p.wait(700); await page.screenshot({ path: 'e2e/out/area-16-birdseye-delete.png' });
+    await p.press('Control+z'); check('and Undo brings the room back', (await p.text()) === laddered && (await banner()) === '', await banner());
+    await bird('Turn (R)'); check('Bird\'s-eye: a turn with a ladder asks over the map', (await away()) && (await p.modal().count()) === 1 && (await p.text()) === laddered); await p.press('Escape');
+    await p.press('Escape'); await p.room(); await p.drag([2.5, 2.5], [6.5, 5.5]);
 
     // ---- 7. The bar and the words fit, in each look and width.
     for (const width of [1440, 1200, 1000, 800, 620]) {

@@ -633,7 +633,7 @@ const Editor: EditorSelf = (() => {
     state, level, changed, select, applied: () => applied,
     showArea: () => { if (state.tool !== "select") setTool("select"); setSelectArea(true); },
     middle: () => { const w = toWorld(cssW / 2, cssH / 2); return { x: Math.floor(w.wx), y: Math.floor(w.wy) }; },
-    toast: (message, kind) => UI.toast(message, kind),
+    toast: (message, kind, holds) => UI.toast(message, kind, holds),
     confirmBox: (title, message, yes, onYes, loses) => UI.confirmBox(title, message, yes, onYes, loses),
   });
   const dress = createDressTool({ state, level, changed, toast: (message, kind, holds) => UI.toast(message, kind, holds) });
