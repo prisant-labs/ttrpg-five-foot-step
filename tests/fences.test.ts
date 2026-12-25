@@ -1,7 +1,7 @@
 // Fences, railings and hedges (#55): window edges with a variant of their own (src/core/fences.ts).
 import { describe, expect, it } from "vitest";
 import {
-  addPersonal, DOOR_VARIANTS, DRESS_THEMES, FENCES, Generators, Library, SETTINGS, WINDOW_VARIANTS, buildNav, canStand, castRay, createHistory, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, emptyLibrary, fenceBoxes, getEdge, isFence,
+  addPersonal, DOOR_VARIANTS, DRESS_THEMES, FENCES, Generators, Library, SETTINGS, WINDOW_VARIANTS, buildNav, canStand, castRay, createHistory, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, emptyLibrary, fenceBoxes, getEdge, isFence, joinLibraries, readLibraryFile,
   loneSecrets, makeCell, makeEdge, makeMap, makePersonal, migrate, moveArea, playerView, readLibrary, roomAt, scatterDecor, serialize, setEdge, turnPiece, writeLibrary, type Edge, type GridMap, type Level,
 } from "../src/core";
 import { FENCE_EDGE, HEDGE_EDGE, LOW_HALF, LOW_TOP, WALL_H as WALL_3D } from "../src/birdseye/data";
@@ -74,6 +74,17 @@ describe("a fence in the tools", () => {
     expect(back.library.prebuilts[0].edges).toEqual(made.prebuilt.edges);
     const h = createHistory(); for (const op of moveArea(map, L, { x0: 2, y0: 2, x1: 5, y1: 4 }, { x: 5, y: 6 }).ops) h.exec(map, op);
     expect(getEdge(L, 5, 6, "n")).toMatchObject({ type: "window", variant: "railing" });
+  });
+  it("goes with a prebuilt to a file and to another game master's shelf, in every kind (#44)", () => {
+    let mine = emptyLibrary();
+    for (const k of KINDS) {
+      const made = makePersonal(cutArea(yard(k).L, { x0: 2, y0: 2, x1: 5, y1: 4 })!.piece, FENCES[k]); if (!made.ok) throw new Error(made.reason);
+      const added = addPersonal(mine, made.prebuilt); if (!added.ok) throw new Error(added.reason); mine = added.library;
+    }
+    const file = readLibraryFile(writeLibrary(mine)); if (!file.ok) throw new Error(file.reason);
+    const theirs = joinLibraries(emptyLibrary(), file.library); if (!theirs.ok) throw new Error(theirs.reason);
+    expect(theirs.library.prebuilts.map((p) => p.edges)).toEqual(mine.prebuilts.map((p) => p.edges));
+    expect(theirs.library.prebuilts.map((p) => p.edges.filter((e) => isFence(e as Edge)).length)).toEqual([14, 14, 14]);
   });
   it("shows on a Player copy, and joins no wall there: a secret door between two fences still stands alone", () => {
     const { L } = open();
