@@ -1946,9 +1946,13 @@ const Render2D: Render2DSelf = (() => {
         c.save(); c.lineWidth = 0.02; line(c, [0.12, 0, 0.88, 0], INK); c.restore();
         if (open) fold(0.14, 0.32, 3, 0.07 * Y, 0.11 * Y); else fold(0.14, 0.86, 6, 0.06 * Y, 0.09 * Y);
         circ(c, 0.12, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK); circ(c, 0.88, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK);
+      } else if (v === "portcullis" && SKETCH) { // Parchment (#191): a gap in the wall's ink with pointed bars across it. Closed, five bars on a crossbar; open, the points of the raised bars between the two at the sides
+        c.fillStyle = pal.door; c.fillRect(0.1, -0.11, 0.8, 0.22);
+        if (!open) rect(c, 0.1, -0.025, 0.8, 0.05, INK);
+        for (const x of [0.14, 0.32, 0.5, 0.68, 0.86]) if (open && x > 0.2 && x < 0.8) circ(c, x, 0, 0.035, INK); else poly(c, [x - 0.045, -0.13, x, -0.19, x + 0.045, -0.13, x + 0.045, 0.13, x, 0.19, x - 0.045, 0.13], INK);
       } else if (v === "portcullis") {
-        thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], SKETCH ? INK : "#f6f2e8"); c.setLineDash([]); });
-        for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, SKETCH ? INK : "#3d4148", SKETCH ? null : "#f6f2e8");
+        thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], "#f6f2e8"); c.setLineDash([]); });
+        for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, "#3d4148", "#f6f2e8");
       } else if (open) {
         c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = PRINT || SKETCH ? INK : "rgba(255,255,255,.55)";
         if (v === "double") { c.beginPath(); c.arc(0.12, 0, 0.38, 0, Math.PI / 2); c.stroke(); c.beginPath(); c.arc(0.88, 0, 0.38, Math.PI / 2, Math.PI); c.stroke(); } else { c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); }
