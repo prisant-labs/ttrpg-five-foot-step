@@ -487,7 +487,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         const room = Math.min(tx - 0.06, 29.94 - tx, tz - 0.06, 21.94 - tz, over);
         if (room < worst) { worst = room; at = [p.x, p.z, c]; }
       }
-      check('yaw ' + yaw + ', pitch ' + pitch + ': the top edge of all 30 planes stays inside the walls (worst ' + worst.toFixed(3) + ' cells clear, at ' + JSON.stringify(at) + ')', ps.length === 30 && worst >= -0.02);
+      // the bound is the claim, as in check d: not one point of a top edge behind a wall's face (the lean keeps 0.04 short of it, issue #185)
+      check('yaw ' + yaw + ', pitch ' + pitch + ': the top edge of all 30 planes stays inside the walls (worst ' + worst.toFixed(3) + ' cells clear, at ' + JSON.stringify(at) + ')', ps.length === 30 && worst >= -1e-6);
     }
     // e. the turn follows the camera: from another side every plane's face points that way; walking, the plane stands upright and faces the camera's position
     await pose(H.pg, { t: [14, 6], yaw: 0.4, pitch: 0.9, dist: 30 });
@@ -700,6 +701,24 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const fa = await probe(A.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), fb = await probe(B.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), wash = [242, 235, 216];
       check('at the farthest zoom the floor is still washed: three 7 by 7 means are lighter than Tactical\'s and close to the wash colour (' + JSON.stringify(fa.w) + ' against ' + JSON.stringify(fb.w.map((c) => Math.round(lum(c)))) + ')', fa.w.every((c, i) => lum(c) > lum(fb.w[i]) + 20 && near(c, wash, 60)));
       await A.ctx.close(); await B.ctx.close(); }
+    // 6b. Two repairs of #189 that nothing looked at (issue #185): the wall faces keep their block pattern, and a rug, a glyph's disc and a pit keep
+    // their own colour instead of taking the floor wash. (The third, the Parchment table, is pinned by tests/viewer-parchment.test.ts.)
+    { const flat = JSON.parse(FIX), put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      flat.levels[0].objects.push(put('obj_rug', 'rug', 8, 7, 2, 3), put('obj_glyph', 'glyph', 13, 8, 1, 1), put('obj_pit', 'pit', 15, 8, 1, 1));
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(flat) });
+      // the north wall's face, looked at from the south: the mean of 41 points along each height, so the paper's grain evens out. A mortar course is a
+      // height darker than the ones 0.075 above and below it. A flat wall has none: its light only changes smoothly.
+      await aim(A.pg, Math.PI / 2, 0.6, 14, [12, 2]);
+      const rows = [], heights = Array.from({ length: 57 }, (_, i) => 0.2 + i * 0.025);
+      const wall = await probe(A.pg, heights.flatMap((y) => Array.from({ length: 41 }, (_, i) => [9 + i * 0.15, y, 0.06])), []);
+      for (let r = 0; r < heights.length; r++) rows.push(wall.w.slice(r * 41, (r + 1) * 41).reduce((a, c) => a + lum(c), 0) / 41);
+      const groove = Math.max(...rows.slice(3, -3).map((v, i) => Math.min(rows[i], rows[i + 6]) - v));
+      check('with ink the wall faces keep their block pattern (a mortar course is ' + groove.toFixed(1) + ' levels darker than the blocks above and below it)', groove > 5, rows.map((v) => Math.round(v)));
+      await aim(A.pg, 0, 1.2, 16, [12, 9]);
+      const at = await probe(A.pg, [[8.45, 0.002, 7.7], [13.5, 0.01, 8.74], [15.5, 0.012, 8.5], [11.5, 0, 8.5], [11.5, 0, 10.5]], [], 2), lums = at.w.map(lum), floor = Math.min(lums[3], lums[4]);
+      check('with ink a rug, a glyph\'s disc and a pit keep their own colour: each is far darker than the washed floor (rug ' + lums[0].toFixed(0) + ', disc ' + lums[1].toFixed(0) + ', pit ' + lums[2].toFixed(0) + ', floor ' + floor.toFixed(0) + ')', lums.slice(0, 3).every((v) => v < floor - 30), at.w);
+      if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-flat-pieces.png') }); }
+      await A.ctx.close(); }
     // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
     { const A = await inkOpen({ raw: '"parchment"', manual: true }); await aim(A.pg, -0.7, 0.9, 26); await step(A.pg, 3, 20000); const x = await shot(A.pg); await step(A.pg, 3, 31000); const y = await shot(A.pg);
       check('under Reduce motion two ink frames at different clock times are identical', x.equals(y)); await A.ctx.close(); }

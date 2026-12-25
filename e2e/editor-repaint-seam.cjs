@@ -33,11 +33,52 @@
 // In Painted the floor types are filled in order of first appearance and overlap by a hair, so a paint that changes the order of the types a level
 // already has redraws the whole level; that repaint must match a fresh draw exactly.
 const E2E = require('./browser.cjs');
-const path = require('path');
+const path = require('path'), fs = require('fs');
 const SEAM_MAX = 16; // pixels: the issue repro's edge column may keep a stray pixel or two of scatter (1 after the fix); the seam was 608
 const RUN_LEVEL = 16; // grey levels: a pixel counts as differing at this much or more in any channel
 // pixels: the longest run of such pixels allowed along a row or column, per style and zoom (the fix: 0, 2, 15, 6, 0, 0; main: 736, 243, 161, 40, 573, 239)
 const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8, 'print@32': 8, 'print@13.5': 8 };
+// Issue 182: numbers to record in docs/TESTING.md, not to gate on. SEAM_MEASURE=1 runs only this; a normal run does not.
+async function measurements(browser, scan) {
+  const lit = await scan({}), dark = await scan({ noLight: true });
+  for (const [name, r] of [['light on', lit], ['light off', dark]]) for (const [style, o] of Object.entries(r.outside))
+    console.log('outside the repainted rectangle, ' + name + ', ' + style + ': ' + o.with + ' of ' + o.edits + ' edits (' + o.paintsWith + ' of them paints), at most ' + o.pixels + ' px, ' + o.level + ' levels, longest run ' + o.run + (o.worst ? ', worst ' + o.worst : ''));
+  const { picture, ...streak } = lit.painted;
+  console.log('longest Painted run: ' + JSON.stringify(streak));
+  const out = path.join(__dirname, 'out'); fs.mkdirSync(out, { recursive: true });
+  if (picture) fs.writeFileSync(path.join(out, 'x-seam-painted-streak.png'), Buffer.from(picture.split(',')[1], 'base64'));
+  await browser.close();
+  // Repeated draws of one sheet with no edit, on a software and on a GPU canvas: does a canvas differ from itself?
+  for (const [kind, args] of [['software', ['--disable-gpu', '--disable-accelerated-2d-canvas']], ['gpu', ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11']]]) {
+    const b = await E2E.launch(args);
+    try {
+      const page = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+      await E2E.openEditor(page);
+      const got = await page.evaluate(() => {
+        const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, map = Model.makeMap({ settingId: 'dungeon', width: 24, height: 16 }), L = map.levels[0];
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) L.cells[y][x] = Model.makeCell(x > 15 ? 'water' : 'stone');
+        const put = (id, x, y, rot, w, h) => { const o = Model.makeObject(id, x, y, rot); if (w) { o.w = w; o.h = h; } L.objects.push(o); };
+        put('table', 1, 1, 90); put('bed', 4, 1, 270); put('bookshelf', 7, 1, 90); put('barrel', 9, 1, 270); put('rug', 11, 1, 90, 6, 8);
+        put('hill_giant', 1, 5, 0); put('stone_giant', 5, 5, 0); put('ancient_red_dragon', 1, 10, 0, 6, 6); put('goblin', 10, 11, 0);
+        const gl = document.createElement('canvas').getContext('webgl'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'), rows = [];
+        for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const z of [32, 64]) {
+          let first = null, level = 0, pixels = 0, draws = 0;
+          for (let n = 0; n < 10; n++) {
+            const cv = document.createElement('canvas'); cv.width = 24 * z + 100; cv.height = 16 * z + 100; const c = cv.getContext('2d', { willReadFrequently: false });
+            K.clear(); Render2D.createCache().present(c, cv.width, cv.height, { map, level: L, pxPerCell: z, originX: 50, originY: 50, dpr: 1, styleId, showGrid: true, showLight: true, below: null, overlay: {} }, 'all', false);
+            const d = c.getImageData(0, 0, cv.width, cv.height).data; draws++;
+            if (!first) { first = d; continue; }
+            let differ = 0; for (let i = 0; i < d.length; i += 4) { const m = Math.max(Math.abs(d[i] - first[i]), Math.abs(d[i + 1] - first[i + 1]), Math.abs(d[i + 2] - first[i + 2])); if (m) { differ++; level = Math.max(level, m); } }
+            pixels = Math.max(pixels, differ);
+          }
+          rows.push(styleId + ' ' + z + ' px: ' + pixels + ' px, ' + level + ' levels (' + draws + ' draws)');
+        }
+        return { renderer: x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'no WebGL', rows };
+      });
+      console.log('repeated draws, ' + kind + ' (' + got.renderer + '): ' + got.rows.join('; '));
+    } finally { await b.close(); }
+  }
+}
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
 (async () => {
@@ -50,7 +91,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await E2E.openEditor(page, { editor: process.env.REPAINT_SEAM_HTML }); // the server serves the named build at /
   await page.click('#new-create');
 
-  const r = await page.evaluate(([RUN_MAX, RUN_LEVEL]) => {
+  const scan = (measure) => page.evaluate(([RUN_MAX, RUN_LEVEL, measure]) => {
     const { Model, Render2D, Generators } = Gridwalk, ORIGIN = 50, bad = []; // the level sits at a whole-pixel offset inside the view
     let edits = 0, exact = 0, differing = 0, orderEdits = 0;
     const longest = {}, orderBad = [];
@@ -72,13 +113,42 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     };
     const kept = (map, L, li, style, z, edit) => { // draws the level, makes the edit, repaints; returns the kept pixels and a fresh draw of the edited level
       const W = Math.ceil(L.width * z) + 2 * ORIGIN, H = Math.ceil(L.height * z) + 2 * ORIGIN;
-      const scene = { map, level: L, pxPerCell: z, originX: ORIGIN, originY: ORIGIN, dpr: 1, styleId: style, showGrid: true, showLight: true, below: li > 0 ? map.levels[li - 1] : null, overlay: {} };
+      const scene = { map, level: L, pxPerCell: z, originX: ORIGIN, originY: ORIGIN, dpr: 1, styleId: style, showGrid: true, showLight: !(measure && measure.noLight), below: li > 0 ? map.levels[li - 1] : null, overlay: {} };
       const mk = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; return cv; };
       const k = mk(), cache = Render2D.createCache(); cache.present(k.getContext('2d'), W, H, scene, 'all', false);
       const done = edit(); cache.present(k.getContext('2d'), W, H, scene, done.dirty, false);
       const f = mk(); Render2D.createCache().present(f.getContext('2d'), W, H, scene, 'all', false);
       done.undo();
       return { a: data(k, W, H), b: data(f, W, H), W, H, dirty: done.dirty };
+    };
+    // For SEAM_MEASURE (issue 182): what differs outside the repainted rectangle, per style, and a picture of the longest Painted run.
+    const outside = {}; let painted = { run: 0 };
+    const note = (style, what, z, c, d, label) => {
+      const o = outside[style] || (outside[style] = { edits: 0, with: 0, paintsWith: 0, level: 0, run: 0, pixels: 0, worst: '' });
+      const x0 = Math.floor(ORIGIN + (c.dirty.x0 - 13) * z), y0 = Math.floor(ORIGIN + (c.dirty.y0 - 13) * z); // present() repaints the dirty cells and 13 cells around them
+      const x1 = x0 + Math.ceil((c.dirty.x1 - c.dirty.x0 + 27) * z), y1 = y0 + Math.ceil((c.dirty.y1 - c.dirty.y0 + 27) * z);
+      const a = c.a.slice(), b = c.b.slice(); let n = 0, top = 0;
+      for (let y = 0; y < c.H; y++) for (let x = 0; x < c.W; x++) {
+        const i = (y * c.W + x) * 4;
+        if (x >= x0 && x < x1 && y >= y0 && y < y1) { for (let k = 0; k < 4; k++) a[i + k] = b[i + k]; continue; }
+        const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]), Math.abs(a[i + 3] - b[i + 3]));
+        if (m) { n++; top = Math.max(top, m); }
+      }
+      o.edits++;
+      if (n) {
+        o.with++; if (what.startsWith('paint')) o.paintsWith++;
+        o.run = Math.max(o.run, runs(a, b, c.W, c.H, RUN_LEVEL).run); o.pixels = Math.max(o.pixels, n);
+        if (top > o.level) { o.level = top; o.worst = label; }
+      }
+      if (style === 'painted' && d.run > painted.run) {
+        const [kind, at] = d.at.split(' '), i = d.diff.findIndex((v, i) => v && (kind === 'row' ? Math.floor(i / c.W) : i % c.W) === Number(at));
+        const cx = i % c.W, cy = Math.floor(i / c.W), crop = (px) => { const cv = document.createElement('canvas'); cv.width = c.W; cv.height = c.H; cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px), c.W, c.H), 0, 0); return cv; };
+        const sheet = document.createElement('canvas'); sheet.width = 2 * 320 + 16; sheet.height = 320; const g = sheet.getContext('2d'); g.imageSmoothingEnabled = false;
+        g.fillStyle = '#f0f'; g.fillRect(0, 0, sheet.width, sheet.height);
+        [c.a, c.b].forEach((px, k) => g.drawImage(crop(px), cx - 20, cy - 20, 40, 40, k * 336, 0, 320, 320));
+        let level = 0; for (let p = 0; p < d.diff.length; p++) if (d.diff[p] && Math.abs(p % c.W - cx) < 20 && Math.abs(Math.floor(p / c.W) - cy) < 20) for (let k = 0; k < 4; k++) level = Math.max(level, Math.abs(c.a[p * 4 + k] - c.b[p * 4 + k]));
+        painted = { run: d.run, level, at: d.at, label, picture: sheet.toDataURL() };
+      }
     };
     const typeOrder = (L) => { const o = []; for (const row of L.cells) for (const c of row) if (c && !o.includes(c.terrainId)) o.push(c.terrainId); return o; };
     const creatureMap = () => { // tokens of every size, close enough that a repaint rectangle around one cuts the ring of the next
@@ -109,6 +179,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
         for (const style of ['tactical', 'parchment', 'painted', 'print']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
           const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL), key = style + '@' + z;
           differing += d.any; if (!d.any) exact++; edits++;
+          if (measure) note(style, what, z, c, d, sid + ' L' + (li + 1) + ' ' + z + ' px, ' + what);
           const label = sid + ' L' + (li + 1) + ' ' + key + ' ' + what;
           if (!longest[key] || d.run > longest[key].run) longest[key] = { run: d.run, what: label + (d.at ? ' (' + d.at + ')' : '') };
           if (d.run > RUN_MAX[key]) bad.push(label + ': a run of ' + d.run + ' pixels at ' + d.at + ' (at most ' + RUN_MAX[key] + ')');
@@ -137,8 +208,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       let n = 0; for (let y = 0; y < c.H; y++) if (d.diff[y * c.W + col]) n++;
       seam = { col, n };
     }
-    return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad };
-  }, [RUN_MAX, RUN_LEVEL]);
+    return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad, outside, painted };
+  }, [RUN_MAX, RUN_LEVEL, measure]);
+  if (process.env.SEAM_MEASURE) { await measurements(browser, scan); return; }
+  const r = await scan(null);
   // Issue 182: walls and doors that meet at a corner are drawn over each other there. A change to one, then Undo, must leave the picture and the save as they were.
   const undone = await page.evaluate(() => {
     const { Model, Render2D, IO, History } = Gridwalk, bad = [], z = 64, W = 8 * z + 100;

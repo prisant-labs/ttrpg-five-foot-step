@@ -260,7 +260,8 @@ An archway has no state, because it is always open.
 - **Each of these is one undo step.** Undo and Redo take the outline along.
 - **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
-- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut that would remove them, and names them. A copy leaves them where they are, and says so. Delete removes them, and says so.
+- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
+- **Stairs and ladders where the area lands are removed**, by a move, a turn, a paste or a duplicate. The editor does not ask, because a question would interrupt a drag. A message names them, and one Undo brings them back. A prebuilt stamped from the Prebuilts list, yours or built-in, removes them without a message.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
 - A copy can be up to 100 by 100 squares.
 
@@ -350,7 +351,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 - Choose one of them, and **Rename…** and **Remove…** appear above the list. Remove asks first. Rooms you stamped with it stay on your maps. The built-in prebuilts cannot be renamed or removed.
 - They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
-- If the browser's storage is full or blocked, a message says so, and nothing changes. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
+- If the browser's storage is full or blocked, a message says so, and nothing changes. The window for Save or Rename stays, with what you typed. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
 
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
@@ -403,7 +404,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
 
-The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick that box. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the DM copy, and you can make a Player copy with the same rules as the picture export. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
+The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick **Leave out empty or repeated pages**. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the Player copy **(unreleased)**, made by the same rules as the picture export. Untick **Player copy** to print your own copy, with everything on it. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
 ### TV mode: a level on a screen that lies on the table
 
@@ -739,6 +740,8 @@ A Player copy hides secret doors. It draws one as plain wall, or leaves it out o
 One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 
 A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
+
+The DM's markers are every marker but the Player start: NPC, Boss, Objective, Note pin, Monster spawn and Treasure **(NPC, Objective and Treasure unreleased)**. The Player start stays, except in a Bird's-eye Photo, which has never drawn it. Objects that are not markers stay too, such as a chest, a treasure pile or scattered coins. Version 0.7.1 and earlier show NPC, Objective and Treasure on a Player copy.
 
 With Creatures ticked, an automatic label such as "Goblin 4" stays whole. An automatic label is the creature's own name, one space and a number from 1 to 99. Every other label counts as a name you gave the creature, such as "Vault key 4729", "Goblin 0", "Goblin 07" or "Goblin 4729". None of it reaches the players.
 

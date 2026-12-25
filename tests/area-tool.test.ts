@@ -211,7 +211,56 @@ describe("an area with stairs", () => {
     const e = at(); expect(e.tool.copy()!.say).toBe("4 x 3 squares, without the stairs"); expect(e.asked).toHaveLength(0);
     expect(e.tool.toSave()!.leftOut.map((o) => o.typeId)).toEqual(["ladder"]);
   });
-  it("deletes them with a word", () => { const e = at(); e.tool.remove(); expect(e.said[0][1]).toContain("its stairs"); });
+  it("deletes them with a word, in a message that stays", () => { const e = at(); e.tool.remove(); expect(e.said).toEqual([["warn", "Deleted the area and its stairs. Undo brings them\u00a0back."]]); });
+  it("a duplicate goes to a side where it does not cover stairs that stick out of the area", () => {
+    const m = plan(), down = makeObject("stairs_down", 4, 2, 90); m.levels[0].objects.push(down); // two squares wide, one of them to the right of the area
+    const e = editor(m); e.mark(1, 1, 4, 3); e.tool.duplicate();
+    expect(e.at()).toEqual([1, 4, 4, 6]); expect(e.level().objects.some((o) => o.id === down.id)).toBe(true); expect(e.said).toEqual([[FLASH, "Duplicated without the stairs."]]);
+  });
+});
+
+describe("an area that lands on stairs", () => {
+  type E = ReturnType<typeof editor>;
+  const SAY = ["warn", "Removed where the area landed: Ladder. Undo brings it\u00a0back."];
+  const onto = (x: number, y: number) => { const m = plan(); stairs(m, x, y); const e = editor(m); e.mark(1, 1, 4, 3); return e; };
+  it.each<[string, [number, number], (e: E) => void]>([
+    ["a move", [2, 7], (e) => e.tool.nudge(0, 5)],
+    ["a drag", [2, 7], (e) => { const d = e.tool.press(hover(2.5, 2.5), false); e.tool.pull(d, hover(2.5, 7.5)); e.tool.drop(d); }],
+    ["a turn", [2, 4], (e) => e.tool.turn()],
+    ["a paste", [8, 7], (e) => { e.tool.copy(); e.state.hover = hover(7.5, 6.5); e.tool.paste(); }],
+    ["a duplicate", [6, 2], (e) => e.tool.duplicate()],
+  ])("%s removes them with a message and no question, and one Undo brings them back", (_, [x, y], act) => {
+    const e = onto(x, y), before = e.text(); act(e);
+    expect(e.asked).toHaveLength(0); expect(e.said).toEqual([SAY]); expect(e.steps()).toBe(1);
+    expect(e.level().objects.some(isConnector)).toBe(false); expect(e.state.map.levels[1].objects[0].props.linkedObjectId, "the other end leads nowhere now").toBeNull();
+    e.undo(); expect(e.text()).toBe(before);
+  });
+  it("says it once while the area stays on them, and again at the next landing", () => {
+    const e = onto(2, 7), there = () => e.level().objects.some(isConnector);
+    e.tool.nudge(0, 5); e.tool.nudge(1, 0); expect(there()).toBe(false); expect(e.said).toHaveLength(1);
+    e.tool.nudge(0, -5); expect(there(), "back when the area moves on").toBe(true); expect(e.said).toHaveLength(1);
+    e.tool.nudge(0, 5); expect(there()).toBe(false); expect(e.said).toEqual([SAY, SAY]); expect(e.asked).toHaveLength(0);
+  });
+  it("the question names the area's own, and the message the ones where it lands", () => {
+    const m = plan(); stairs(m, 3, 2); m.levels[0].objects.push(makeObject("stairs_down", 2, 7), makeObject("stairs_up", 4, 7));
+    const e = editor(m), before = e.text(); e.mark(1, 1, 4, 3); e.tool.nudge(0, 5);
+    expect(e.asked[0].message).toContain("Ladder"); expect(e.asked[0].message).not.toContain("Stairs"); expect(e.said).toHaveLength(0);
+    e.asked[0].go();
+    expect(e.said).toEqual([["warn", "Removed where the area landed: Stairs down, Stairs up. Undo brings them\u00a0back."]]); expect(e.steps()).toBe(1);
+    e.undo(); expect(e.text()).toBe(before);
+  });
+  it("asks again when the area is back where it started, with its stairs, and moves off once more", () => {
+    const m = plan(); stairs(m, 3, 2); const e = editor(m), before = e.text(); e.mark(1, 1, 4, 3);
+    e.tool.nudge(0, 1); e.asked[0].go(); e.tool.nudge(0, -1); expect(e.text()).toBe(before);
+    e.tool.nudge(0, 1); expect(e.asked).toHaveLength(2); expect(e.text()).toBe(before);
+  });
+  it("a paste that also leaves something out says both in one message", () => {
+    const m = plan(), cart = makeObject("table", 4, 2); cart.w = 3; m.levels[0].objects.push(cart);
+    m.levels.push(Object.assign(makeMap({ width: 5, height: 5 }).levels[0], { id: "small" }));
+    m.levels[1].objects.push(makeObject("ladder", 2, 2));
+    const e = editor(m); e.mark(1, 1, 4, 3); e.tool.copy(); e.go("small"); e.tool.paste();
+    expect(e.said).toHaveLength(1); expect(e.said[0][1]).toMatch(/^Left out, because the level ends there: .*\. Removed where the area landed: Ladder\. /);
+  });
 });
 
 describe("copy, cut and paste", () => {

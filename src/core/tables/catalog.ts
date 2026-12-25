@@ -10,7 +10,7 @@ type CreatureSize = NonNullable<CatalogEntry["creature"]>["size"];
      placement?:"edge", edge?:{type,variant,state}, connector?:true,
      dmOnly?:true, creature?:{shape,size,skin,garb,feat} }
    dmOnly marks a concealed trap or a DM marker that a player copy leaves out
-   (see playerView). It is catalog vocabulary only and is never saved.
+   (see playerView). Every marker but player_start is one. It is catalog vocabulary only and is never saved.
    creature is a token's recipe: a body shape (Render2D.kit.FIGS) in one size,
    two colours and one feature. A token's side (foe, ally or neutral) is
    props.side on the object, written only when it is not "foe".
@@ -206,12 +206,12 @@ const CATALOG: CatalogEntry[] = [
   entry("spiral_stairs", "connector", "Spiral stairs", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   entry("rope", "connector", "Climbing rope", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   // Markers
-  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3)),
+  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3)),
+  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
+  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker

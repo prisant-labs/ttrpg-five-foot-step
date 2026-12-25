@@ -1,4 +1,4 @@
-import { cutArea, eraseArea, moveArea, pieceIsEmpty, stampArea, turnPiece, type Piece } from "../core/area";
+import { cutArea, eraseArea, leads, moveArea, pieceIsEmpty, stampArea, turnPiece, type Piece } from "../core/area";
 import { History } from "../core/history";
 import { CATALOG_BY_ID, cellsEqual, clamp, edgeKey, edgesEqual, effSize } from "../core/model";
 import { makePersonal, PERSONAL_MAX_SIDE, readPiece, writeLibrary } from "../core/personal";
@@ -36,7 +36,7 @@ interface AreaKit {
 }
 /** The steps made with one floating area. ops: what they changed all together. make: the ops for another place, asked for while the map is as it was before them.
     want: where the DM put it, which a turn at the map's edge may not reach. Each step makes a new Run and leaves the old one as it is, because Undo goes back to it. */
-interface Run { sel: AreaSelection; applied: number; ops: Op[]; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; agreed: boolean; make(at: CellPos, turns: number): Op[] }
+interface Run { sel: AreaSelection; applied: number; ops: Op[]; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; make(at: CellPos, turns: number): Op[] }
 /** The marked area on one side of a step. run: null when it was not floating. */
 interface Side { sel: AreaSelection | null; run: Run | null }
 interface AreaStep { levelId: string; undo: Side; redo: Side }
@@ -57,6 +57,11 @@ function overhang(piece: Piece) {
     out.left = Math.max(out.left, -o.x); out.top = Math.max(out.top, -o.y); out.right = Math.max(out.right, o.x + w - piece.w); out.bottom = Math.max(out.bottom, o.y + h - piece.h);
   }
   return out;
+}
+/** Whether an object covers a square of the w by h rectangle at `at`. */
+function covered(o: MapObject, at: CellPos, w: number, h: number): boolean {
+  const [ow, oh] = effSize(o);
+  return o.x < at.x + w && o.x + ow > at.x && o.y < at.y + h && o.y + oh > at.y;
 }
 /** The place nearest to `want` where the piece and everything that sticks out of it is on the level, or null when there is none. */
 function roomFor(level: Level, piece: Piece, want: CellPos): CellPos | null {
@@ -95,7 +100,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     const now = floating();
     if (now) return now;
     const { piece, leftOut } = cutArea(level(), sel)!;
-    return (run = { sel, applied: kit.applied(), ops: [], turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, agreed: false, make: (at, turns) => moveArea(state.map, level(), sel, at, turns).ops });
+    return (run = { sel, applied: kit.applied(), ops: [], turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => moveArea(state.map, level(), sel, at, turns).ops });
   }
   /** The run's piece after so many quarter turns. */
   function turned(r: Run, turns: number): Piece {
@@ -128,8 +133,9 @@ function createAreaTool(kit: AreaKit): AreaTool {
     const r = runOf(sel), { want, turns } = to(r), piece = turned(r, turns), at = roomFor(level(), piece, want);
     if (!at) { kit.toast("There is no room to " + (label === "Turn area" ? "turn" : "move") + " this area on this\u00a0level.", "warn"); return; }
     if (at.x === sel.x0 && at.y === sel.y0 && turns === r.turns) return;
-    if (r.stairs.length && !r.agreed && !agreed) {
-      askStairs(r.stairs, label === "Turn area" ? "Turn the area without its\u00a0stairs?" : "Move the area without its\u00a0stairs?", label === "Turn area" ? "Turn it" : "Move it", () => { if (run === r && current() === sel) shift(label, to, true); });
+    const own = agreed ? [] : r.stairs.filter((o) => level().objects.some((q) => q.id === o.id)); // still there, so this step would remove them
+    if (own.length) {
+      askStairs(own, label === "Turn area" ? "Turn the area without its\u00a0stairs?" : "Move the area without its\u00a0stairs?", label === "Turn area" ? "Turn it" : "Move it", () => { if (run === r && current() === sel) shift(label, to, true); });
       return;
     }
     let ops: Op[];
@@ -138,7 +144,15 @@ function createAreaTool(kit: AreaKit): AreaTool {
       for (let i = r.ops.length - 1; i >= 0; i--) History.exec(state.map, inverse(r.ops[i]));
       try { ops = r.make(at, turns); } finally { History.cancel(state.map); }
     } else ops = r.make(at, turns);
-    commit(label, follow(r.ops, ops), r, Object.assign({}, r, { sel: rectAt(at, piece), ops, turns, want: label === "Turn area" ? r.want : at, agreed: r.agreed || agreed }));
+    const was = level().objects.slice();
+    commit(label, follow(r.ops, ops), r, Object.assign({}, r, { sel: rectAt(at, piece), ops, turns, want: label === "Turn area" ? r.want : at }));
+    const lost = landedOn(was, r.stairs);
+    if (lost) kit.toast(lost, "warn"); // a message, not a question: it would come up in the middle of a drag or a held arrow key
+  }
+  /** The stairs, ladders and other ways between levels that the last step removed where the area landed, as a sentence, or "". was: the level's objects before it. own: the area's own, which the question has named. */
+  function landedOn(was: MapObject[], own: MapObject[] = []): string {
+    const kept = new Set([...level().objects, ...own].map((o) => o.id)), gone = was.filter((o) => leads(o) && !kept.has(o.id));
+    return gone.length ? "Removed where the area landed: " + nameList(gone) + ". Undo brings " + (gone.length === 1 ? "it" : "them") + "\u00a0back." : "";
   }
   /** Stairs and ladders lead to another level, so an area leaves them behind. Never without a word. */
   function askStairs(stairs: MapObject[], title: string, yes: string, go: () => void) {
@@ -170,7 +184,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     if (!sel) return false;
     const stairs = cutArea(level(), sel)!.leftOut, ops = eraseArea(state.map, level(), sel);
     commit(label, ops, floating(), null);
-    if (stairs.length && label === "Delete area") kit.toast("Deleted the area and its stairs. Undo brings them\u00a0back.");
+    if (stairs.length && label === "Delete area") kit.toast("Deleted the area and its stairs. Undo brings them\u00a0back.", "warn"); // "Players now see…" would write over a passing note
     return ops.length > 0;
   }
   function cut(taken: (copied: { text: string; say: string }) => void) {
@@ -184,10 +198,12 @@ function createAreaTool(kit: AreaKit): AreaTool {
     const L = level();
     if (piece.w > L.width || piece.h > L.height) { kit.toast("Nothing was pasted. The copied area is " + piece.w + " by " + piece.h + " squares, and this level is " + L.width + " by\u00a0" + L.height + ".", "warn"); return false; }
     const at = roomFor(L, piece, want) || { x: clamp(want.x, 0, L.width - piece.w), y: clamp(want.y, 0, L.height - piece.h) }, { ops, leftOut } = stampArea(state.map, L, piece, at);
-    const r: Run = { sel: rectAt(at, piece), applied: 0, ops, turns: 0, want: at, pieces: [piece], stairs: [], agreed: false, make: (to, turns) => stampArea(state.map, level(), turned(r, turns), to).ops };
+    const r: Run = { sel: rectAt(at, piece), applied: 0, ops, turns: 0, want: at, pieces: [piece], stairs: [], make: (to, turns) => stampArea(state.map, level(), turned(r, turns), to).ops };
     kit.showArea();
+    const was = L.objects.slice();
     commit(label, ops, floating(), r);
-    if (leftOut.length) kit.toast("Left out, because the level ends there: " + nameList(leftOut) + ".", "warn");
+    const said = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", landedOn(was)].filter(Boolean);
+    if (said.length) kit.toast(said.join(" "), "warn"); // one message: a second warning would take the first one's place
     return !leftOut.length;
   }
   function paste(text?: string): boolean {
@@ -203,12 +219,12 @@ function createAreaTool(kit: AreaKit): AreaTool {
     if (!at) { const m = kit.middle(); at = { x: m.x - Math.floor(piece.w / 2), y: m.y - Math.floor(piece.h / 2) }; }
     return lay("Paste area", piece, at);
   }
-  /** A copy beside the area, on the first side with room for it: to the right, below, to the left, above. */
+  /** A copy beside the area, on the first side with room for it: to the right, below, to the left, above. Not over stairs that stick out of the area: a duplicate leaves the area's own where they are. */
   function duplicate() {
     const sel = current(), got = take("copied");
     if (!sel || !got) return;
     const { w, h } = got.prebuilt, L = level();
-    const at = [{ x: sel.x1 + 1, y: sel.y0 }, { x: sel.x0, y: sel.y1 + 1 }, { x: sel.x0 - w, y: sel.y0 }, { x: sel.x0, y: sel.y0 - h }].find((p) => { const q = roomFor(L, got.prebuilt, p); return q && q.x === p.x && q.y === p.y; });
+    const at = [{ x: sel.x1 + 1, y: sel.y0 }, { x: sel.x0, y: sel.y1 + 1 }, { x: sel.x0 - w, y: sel.y0 }, { x: sel.x0, y: sel.y0 - h }].find((p) => { const q = roomFor(L, got.prebuilt, p); return q && q.x === p.x && q.y === p.y && !got.leftOut.some((o) => covered(o, p, w, h)); });
     if (!at) { kit.toast("There is no room beside this area. Copy it, then paste it where you want\u00a0it.", "warn"); return; }
     if (lay("Duplicate area", got.prebuilt, at) && got.leftOut.length) kit.toast("Duplicated without the stairs.");
   }

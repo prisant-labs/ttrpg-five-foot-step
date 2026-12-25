@@ -27,6 +27,65 @@ async function checkGroup(page, group, title) {
   }
 }
 
+const machines = ['sluice_wheel', 'pump_cylinder', 'outfall_pipe'];
+
+// The room stamped at each quarter turn, then walked: no machine's square can be stood on, and W from the square beside each one
+// moves the walker up to it and no further (issue #185). First person has its own collision, so this asks the walker, not the core.
+async function checkMachinesBlock(page) {
+  const layouts = new Set();
+  for (const turn of [0, 1, 2, 3]) {
+    await blank(page, 'sewer');
+    await page.evaluate(t => { Gridwalk.Editor.pickPrefab('pump_house'); Gridwalk.Editor.state.prefabRot = t; }, turn);
+    const centre = await page.evaluate(() => {
+      const { ox, oy, zoom } = Gridwalk.Editor.state.view;
+      return { x: ox + 4.5 * zoom, y: oy + 4 * zoom };
+    });
+    await page.click('#cv', { position: centre });
+    await page.focus('#cv');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0);
+    const found = await page.evaluate(ids => {
+      const { Editor, Model, Raycaster } = Gridwalk, L = Editor.level();
+      return ids.map(id => {
+        const o = L.objects.find(q => q.typeId === id);
+        if (!o) return { id };
+        const [w, h] = Model.effSize(o), cells = [];
+        for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) cells.push([x, y]);
+        const inside = (x, y) => cells.some(c => c[0] === x && c[1] === y);
+        let beside = null;
+        for (const [x, y] of cells) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nx = x + dx, ny = y + dy, edge = Model.getEdge(L, Math.max(x, nx), Math.max(y, ny), dx ? 'w' : 'n');
+          if (!beside && !inside(nx, ny) && !edge && Raycaster.canStand(nx + 0.5, ny + 0.5)) beside = { x: nx + 0.5, y: ny + 0.5, dx: -dx, dy: -dy };
+        }
+        return { id, beside, stands: cells.filter(([x, y]) => Raycaster.canStand(x + 0.5, y + 0.5)).length };
+      });
+    }, machines);
+    layouts.add(await page.evaluate(ids => Gridwalk.Editor.level().objects.filter(o => ids.includes(o.typeId)).map(o => o.typeId + o.x + ',' + o.y + ',' + o.rotation).sort().join(), machines));
+    for (const m of found) {
+      assert.ok(m.beside, m.id + ' at turn ' + turn + ': no open square beside it');
+      assert.equal(m.stands, 0, m.id + ' at turn ' + turn + ': squares of the machine that can be stood on');
+      const { x, y, dx, dy } = m.beside;
+      await page.evaluate(p => Gridwalk.Raycaster.poke(p), { x, y, a: Math.atan2(dy, dx), pitch: 0, vx: 0, vy: 0 });
+      // How far the walker is from the machine's edge of the square: 0.5 at the start, and below 0 once inside the machine.
+      const gap = () => page.evaluate(([x, y, dx, dy]) => { const p = Gridwalk.Raycaster.debug(); return 0.5 - ((p.x - x) * dx + (p.y - y) * dy); }, [x, y, dx, dy]);
+      await page.keyboard.down('w');
+      try {
+        await page.waitForFunction(([x, y, dx, dy]) => { const p = Gridwalk.Raycaster.debug(); return (p.x - x) * dx + (p.y - y) * dy > 0.15; }, [x, y, dx, dy], { timeout: 8000 });
+        // twelve more frames with W held: a walker that nothing stops would be well inside by then
+        await page.evaluate(() => new Promise(done => { let n = 12; const next = () => (n-- ? requestAnimationFrame(next) : done()); next(); }));
+      } finally {
+        await page.keyboard.up('w');
+      }
+      const d = await gap(); // the walker's radius is 0.22 of a square
+      assert.ok(d >= 0.21 && d <= 0.35, m.id + ' at turn ' + turn + ': the walker ended ' + d.toFixed(3) + ' of a square from the machine');
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !Gridwalk.Raycaster.isActive());
+  }
+  assert.equal(layouts.size, 4, 'the four quarter turns place the machines in four different ways');
+  console.log('the three pump room machines stop the walker at all four quarter turns (12 walks).');
+}
+
 async function main() {
   fs.mkdirSync(out, { recursive: true });
   const browser = await E2E.launch();
@@ -50,7 +109,8 @@ async function main() {
       const { ox, oy, zoom } = Gridwalk.Editor.state.view;
       return { x: ox + 4.5 * zoom, y: oy + 4 * zoom };
     });
-    await page.locator('#cv').click({ position: centre });
+    // page.click, not a locator's click: the shared setup (browser.cjs) forces only the page's own pointer calls in WebKit (issue #185).
+    await page.click('#cv', { position: centre });
     const ids = await page.evaluate(() => Gridwalk.Editor.level().objects.map(o => o.typeId));
     for (const [id] of pieces) assert.ok(ids.includes(id), 'stamped ' + id);
 
@@ -95,6 +155,9 @@ async function main() {
       await page.evaluate(() => Gridwalk.Raycaster.renderOnce());
       await page.locator('#fp').screenshot({ path: path.join(out, 'pump-house-walk-' + detail + '.png') });
     }
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !Gridwalk.Raycaster.isActive());
+    await checkMachinesBlock(page);
     assert.deepEqual(errors, []);
     console.log('Sewers and Dungeon picker groups, pump search, stamp, catwalk approach and five review images passed.');
   } finally {

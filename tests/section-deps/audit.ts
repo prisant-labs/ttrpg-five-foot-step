@@ -1,10 +1,11 @@
-// Load-order audit of the editor's sections, as a TypeScript module.
+// Load-order audit of every module of src/core/ and src/editor/, as a TypeScript module. A "section" below is one module.
 //
 // It is the plan's tool (docs/plans/2026-12-13-modernization-run/tools/loadtime-audit.mjs) taught the layout the editor has had since stage R1.5 S6: every section is an ES module
 // (src/core/ for Model, Library, History and Generators; src/editor/ for the rest), and the bootstrap lives in src/editor/main.js. Nothing is joined and legacy/ is gone.
 // (Until S5 the tool also read joined sections in legacy/ and partly peeled layouts. That support went with the plugin that joined them.)
-// A section is identified by its role (Model, Library, ...), never by its path. The gate lines name the roles
-// by their old legacy file names (01-model, 05-raycaster, ...), which the golden file keeps.
+// A section is identified by its role (Model, Library, ...), never by its path. The gate lines name the first nine roles
+// by their old legacy file names (01-model, 05-raycaster, ...), which the golden file keeps, and every later module by its path under src/.
+// tests/section-deps.test.ts fails when a module under src/core/ or src/editor/ has no role here (issue #302).
 // In a module a name reaches another section through an import binding, which the audit resolves to the module that defines the name.
 //
 // The analysis is the plan's: it follows immediately-invoked functions, load-time callbacks and local functions
@@ -14,11 +15,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parseAst } from "rolldown/parseAst";
 
-export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO";
+export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO"
+  | "CoreIndex" | "CoreTypes" | "Nav" | "Catalog" | "Settings" | "Terrains"
+  | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
+  | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
+  | "DressCore" | "DressTool" | "DressPanel";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
-// Order is the order of the old joined build, which the gate's labels keep.
+// The first nine keep the order of the old joined build, which the gate's labels keep. A new module of src/core/ or src/editor/ gets a line at the end.
 export const ROLES: RoleInfo[] = [
   { role: "Model", module: "src/core/model", label: "01-model", core: true },
   { role: "Library", module: "src/core/library", label: "01b-library", core: true },
@@ -29,6 +34,29 @@ export const ROLES: RoleInfo[] = [
   { role: "Generators", module: "src/core/generators", label: "06-generators", core: true },
   { role: "UI", module: "src/editor/ui", label: "07-ui", core: false },
   { role: "IO", module: "src/editor/io", label: "08-io", core: false },
+  { role: "CoreIndex", module: "src/core/index", label: "core/index", core: true },
+  { role: "CoreTypes", module: "src/core/types", label: "core/types", core: true },
+  { role: "Nav", module: "src/core/nav", label: "core/nav", core: true },
+  { role: "Catalog", module: "src/core/tables/catalog", label: "core/tables/catalog", core: true },
+  { role: "Settings", module: "src/core/tables/settings", label: "core/tables/settings", core: true },
+  { role: "Terrains", module: "src/core/tables/terrains", label: "core/tables/terrains", core: true },
+  { role: "FpRender", module: "src/editor/fp-render", label: "editor/fp-render", core: false },
+  { role: "FpShared", module: "src/editor/fp-shared", label: "editor/fp-shared", core: false },
+  { role: "Sprites", module: "src/editor/sprites", label: "editor/sprites", core: false },
+  { role: "PrintMap", module: "src/editor/print-map", label: "editor/print-map", core: false },
+  { role: "PrintDialog", module: "src/editor/print-dialog", label: "editor/print-dialog", core: false },
+  { role: "TvMode", module: "src/editor/tv-mode", label: "editor/tv-mode", core: false },
+  { role: "EarlierMaps", module: "src/editor/earlier-maps", label: "editor/earlier-maps", core: false },
+  { role: "HomeDialog", module: "src/editor/home-dialog", label: "editor/home-dialog", core: false },
+  { role: "EditorTypes", module: "src/editor/types", label: "editor/types", core: false },
+  { role: "AreaCore", module: "src/core/area", label: "core/area", core: true },
+  { role: "PersonalCore", module: "src/core/personal", label: "core/personal", core: true },
+  { role: "AreaTool", module: "src/editor/area-tool", label: "editor/area-tool", core: false },
+  { role: "MyPrebuilts", module: "src/editor/my-prebuilts", label: "editor/my-prebuilts", core: false },
+  { role: "PrebuiltsDialog", module: "src/editor/prebuilts-dialog", label: "editor/prebuilts-dialog", core: false },
+  { role: "DressCore", module: "src/core/dress", label: "core/dress", core: true },
+  { role: "DressTool", module: "src/editor/dress-tool", label: "editor/dress-tool", core: false },
+  { role: "DressPanel", module: "src/editor/dress-panel", label: "editor/dress-panel", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
 const EXTS = [".js", ".ts"];

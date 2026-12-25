@@ -8,7 +8,7 @@
 //   The candidate is the Vite build of this checkout (dist/) unless --candidate names another. R1.3 F3: the one-file build is no longer built here.
 //   A baseline commit that has scripts/build-legacy.sh is built the old way (the one-file editor, in a temporary folder). A newer commit, which has no such script, is built with
 //   Vite (npm run build of that commit) in a temporary git worktree, and its dist/ is compared. A frozen commit in scripts/fp-ab.baseline that still has the script is built that way. While the file holds main, the baseline is built with Vite.
-//   add --detail high to any of them to pin High detail where Normal is pinned (Normal stays the default, and is the gate; High is recorded, not a gate)
+//   add --detail high to any of them to check High detail instead of Normal (npm run fp-ab -- --detail high). It exits 1 on a difference, like Normal. CI runs Normal only.
 // Each build is copied to a temporary folder and served over HTTP with e2e/serve.cjs (start({ root })), never opened from file:, because a Vite build has
 // separate JavaScript files. The test hooks are looked for in every .html and .js file of the build, and after load the page must have a function
 // Gridwalk.Raycaster.__abPrep, or the run stops with an error.
@@ -16,7 +16,7 @@
 // It prints both commit ids it compared, and for each built file whether the test hook was built in or injected.
 // It prints one DIFF block per mismatch and ends with "fp-ab: N identical, M different". It exits 1 on any difference or page error.
 //
-// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460; with --detail high: High's 300, 460, 640, 720), it draws the start position at three
+// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460; with --detail high: four of High's, 300, 460, 640, 720), it draws the start position at three
 // view angles with the view level, and the candidate's first-person canvas matches the baseline's byte for byte (compared by a 32-bit
 // FNV-1a hash of the pixels and the canvas size). The usual result is "60 identical, 0 different": 15 samples x 4 row counts, 4 frames each.
 // The fourth frame looks up (pitch 30 rows) at another Normal row count, steps to the row count under test, and draws without resetting
@@ -24,7 +24,8 @@
 // A change that keeps this at 0 different has not changed how Normal draws walls, floors, ceilings, sprites, light or fog at those views.
 //
 // What it does not prove. Other positions, other pitches, walking, door animation, torch flicker (reduce motion holds it steady),
-// the entry fade (frozen at 0, see below), High detail, the HUD and minimap (only the 3D canvas is compared), other view sizes (the view is
+// the entry fade (frozen at 0, see below), the other detail level (High when run plain, Normal with --detail high), High's other rows, smooth scaling,
+// the HUD and minimap (only the 3D canvas is compared), other view sizes (the view is
 // pinned to 1100 x 780 px, see below), other browsers, or which row count the adaptive stepper picks. A 32-bit hash can in principle call two different frames equal,
 // about once in four billion.
 //

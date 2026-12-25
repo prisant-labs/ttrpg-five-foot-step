@@ -1,0 +1,397 @@
+// Browser check of the editor under a finger (issue #301): what a DM does on a tablet, with a real touch context. Run `npm run build` first (npm run e2e does).
+// Every gesture goes in as touch input, so the browser applies touch-action and makes the pointer events itself. No check sends a made-up pointer event.
+// Taps run in Chromium, Firefox and WebKit. Drags, two-finger pan, pinch and swipes run in Chromium only: Playwright's touchscreen can only tap,
+// and the Chromium protocol (Input.dispatchTouchEvent) is what can hold, move and add fingers.
+// A green run is emulation: no real tablet, no iPad Safari, no palm, no fingertip size (every touch here lands on an exact point).
+// What has no check, because it does not work by touch today or was not tried, is listed in docs/TESTING.md ("Touch").
+// Prints PASS/FAIL lines, writes a screenshot to e2e/out/, exits non-zero on any failure.
+require('fs').mkdirSync('e2e/out', { recursive: true });
+const E2E = require('./browser.cjs');
+let failed = 0;
+const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
+
+(async () => {
+  const browser = await E2E.launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl']);
+  try {
+    // A tablet held sideways. isMobile is not offered by Firefox.
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, E2E.name === 'firefox' ? {} : { isMobile: true }));
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20000);
+    const errors = [];
+    page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); }); // Firefox on GitHub has no WebGL, and Bird's-eye says so to the user
+    await E2E.openEditor(page);
+    const G = (fn, arg) => page.evaluate(fn, arg);
+    const frames = () => G(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).then(() => true, () => false);
+    // The editor ignores a second press at the same place for 0.7 s after a window opens or closes, so a tap there waits that out.
+    const afterWindow = () => page.waitForTimeout(750);
+
+    /* ---- the finger ---- */
+    const tapAt = async (p) => { await page.touchscreen.tap(p.x, p.y); await frames(); };
+    /** Taps the middle of an element, and only if a finger there would reach it: nothing lies over it. */
+    const tap = async (selector) => {
+      const el = page.locator(selector).first();
+      await el.waitFor({ state: 'visible' });
+      await el.scrollIntoViewIfNeeded();
+      const b = await el.boundingBox(), p = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      const over = await el.evaluate((e, p) => { const at = document.elementFromPoint(p.x, p.y); return at && (e === at || e.contains(at)) ? null : (at ? at.outerHTML.slice(0, 80) : 'nothing'); }, p);
+      if (over) throw new Error(selector + ' is covered by ' + over);
+      await tapAt(p);
+    };
+    const cdp = E2E.isChromium ? await ctx.newCDPSession(page) : null;
+    const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id || 1 })) });
+    const between = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, id: a.id });
+    // The fingers come to rest before they lift. A lift while still moving is a flick, and Chromium then takes the next tap as "stop", with no click.
+    const rest = async (points) => { await page.waitForTimeout(120); await send('touchMove', points); };
+    /** One finger down at `a`, moved to `b` in steps, lifted. */
+    const drag = async (a, b) => {
+      await send('touchStart', [a]);
+      for (let i = 1; i <= 8; i++) await send('touchMove', [between(a, b, i / 8)]);
+      await rest([b]);
+      await send('touchEnd', []);
+      await frames();
+    };
+    /** Two fingers, landing one after the other as they do, from a0 and b0 to a1 and b1. `after` runs while both are still down. */
+    const twoFingers = async (a0, b0, a1, b1, after) => {
+      const a = Object.assign({ id: 1 }, a0), b = Object.assign({ id: 2 }, b0);
+      await send('touchStart', [a]);
+      await send('touchStart', [a, b]);
+      for (let i = 1; i <= 8; i++) await send('touchMove', [between(a, a1, i / 8), between(b, b1, i / 8)]);
+      await rest([Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1)]);
+      if (after) await after(Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1));
+      await send('touchEnd', []);
+      await frames();
+    };
+
+    /* ---- 1. A new map, by touch, and the proof that the browser sees a finger ---- */
+    await tap('#new-blank'); await tap('#new-create');
+    await afterWindow();
+    check('tapping Blank map and Create map closes the start window', await G(() => document.getElementById('modalRoot').hidden));
+    // Not navigator.maxTouchPoints: emulated Firefox and WebKit leave it at 0.
+    check('the browser reports a touch screen', await G(() => matchMedia('(pointer: coarse)').matches && 'ontouchstart' in window));
+    await G(() => {
+      window.__kinds = []; window.__touches = [];
+      const cv = document.getElementById('cv');
+      cv.addEventListener('pointerdown', (e) => window.__kinds.push(e.pointerType), true);
+      for (const type of ['pointerdown', 'pointermove', 'pointerup']) cv.addEventListener(type, (e) => window.__touches.push({ type, id: e.pointerId }), true);
+    });
+
+    // The map under the finger: 14 by 14 empty squares at a known place, clear of the buttons that float over the map.
+    const fresh = async () => {
+      await G(() => { const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 14, height: 14 }); Editor.setMap(map); });
+      await frames();
+      await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 40; v.ox = 170; v.oy = 60; Gridwalk.Editor.invalidate(); });
+      await frames();
+    };
+    /** A patch of floor and a barrel on square 4,6, put straight into the map, so a gesture there has something to spoil and Undo starts empty. */
+    const furnish = async () => {
+      await G(() => {
+        const { Model, Editor } = Gridwalk, L = Editor.level();
+        for (let y = 5; y <= 8; y++) for (let x = 3; x <= 9; x++) L.cells[y][x] = Model.makeCell('stone');
+        L.objects.push(Model.makeObject('barrel', 4, 6));
+        Editor.invalidate();
+      });
+      await frames();
+    };
+    const view = () => G(() => Object.assign({}, Gridwalk.Editor.state.view));
+    /** The page point of a map position, given in squares. */
+    const at = async (x, y) => { const b = await page.locator('#cv').boundingBox(), v = await view(); return { x: b.x + v.ox + x * v.zoom, y: b.y + v.oy + y * v.zoom }; };
+    const map = () => G(() => {
+      const { Editor, History } = Gridwalk, L = Editor.level(), floor = [];
+      L.cells.forEach((row, y) => row.forEach((c, x) => { if (c) floor.push(x + ',' + y); }));
+      return {
+        floor: floor.sort(), edges: L.edges.map((e) => e.x + ',' + e.y + ',' + e.side + ':' + e.type).sort(),
+        objects: L.objects.map((o) => ({ id: o.id, type: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation })),
+        undo: History.sizes().undo, selected: Editor.selIds(), tool: Editor.state.tool,
+      };
+    });
+    const pick = async (tool) => {
+      if ((await G(() => Gridwalk.Editor.state.tool)) !== tool) await tap((['select', 'measure', 'erase'].includes(tool) ? '#quickTools button' : '#rail .ri') + '[data-tool="' + tool + '"]');
+      await frames();
+      const now = await G(() => Gridwalk.Editor.state.tool);
+      // A check that went on with the wrong tool would prove nothing, so a tap that did not pick the tool fails here.
+      if (now !== tool) check('a tap picks the ' + tool + ' tool', false, now);
+      return now === tool;
+    };
+
+    /* ---- 2. Tools and taps (every browser) ---- */
+    await fresh();
+    for (const tool of ['room', 'wall', 'door', 'object', 'prefab', 'select', 'measure', 'erase', 'brush']) check('a tap picks the ' + tool + ' tool', await pick(tool));
+
+    await fresh();
+    await tapAt(await at(2.5, 2.5));
+    let m = await map();
+    check('a tap with Brush paints that one square, as one undo step', JSON.stringify(m.floor) === '["2,2"]' && m.undo === 1, m);
+    await tap('#btnUndo');
+    check('a tap on Undo takes it back', (await map()).floor.length === 0);
+    await tap('#btnRedo');
+    check('a tap on Redo paints it again', JSON.stringify((await map()).floor) === '["2,2"]');
+    check('the map saw a finger, not a mouse', await G(() => window.__kinds.length > 0 && window.__kinds.every((k) => k === 'touch')), await G(() => window.__kinds));
+
+    await pick('door');
+    await tapAt(await at(5, 5.5));
+    m = await map();
+    check('a tap on a grid line with Door places a door there', JSON.stringify(m.edges) === '["5,5,w:door"]', m.edges);
+
+    await pick('object');
+    await tapAt(await at(7.5, 7.5));
+    m = await map();
+    check('a tap with Objects places the object on that square', m.objects.length === 1 && m.objects[0].x === 7 && m.objects[0].y === 7, m.objects);
+    const badge = await G(() => Gridwalk.Editor.badge()), box = await page.locator('#cv').boundingBox();
+    if (badge) await tapAt({ x: box.x + badge.x, y: box.y + badge.y });
+    m = await map();
+    check('a tap on the round turn arrow turns it, and places nothing', !!badge && m.objects.length === 1 && m.objects[0].rotation === 90, { badge, objects: m.objects });
+
+    await pick('select');
+    await tapAt(await at(7.5, 7.5));
+    check('a tap with Select selects the object', (await map()).selected.length === 1);
+    await tap('#props button:text-is("Rotate (R)")');
+    check('a tap on Rotate in the panel turns it again', (await map()).objects[0].rotation === 180);
+    await tap('#props button:text-is("Duplicate")');
+    check('a tap on Duplicate makes a second one', (await map()).objects.length === 2);
+    await tap('#props button:text-is("Delete")');
+    check('a tap on Delete removes it', (await map()).objects.length === 1);
+
+    await pick('erase');
+    await tapAt(await at(7.5, 7.5));
+    check('a tap with Erase removes the object', (await map()).objects.length === 0);
+
+    await fresh();
+    await pick('prefab');
+    await tapAt(await at(6.5, 6.5));
+    m = await map();
+    check('a tap with Prebuilts stamps the prebuilt, as one undo step', m.floor.length > 1 && m.undo === 1, { floor: m.floor.length, undo: m.undo });
+
+    await fresh();
+    await pick('brush');
+    let v0 = await view();
+    await tap('#btnZoomIn');
+    const zoomed = await until((z) => Gridwalk.Editor.state.view.zoom > z * 1.2, v0.zoom);
+    await tap('#btnZoomOut');
+    const back = await until((z) => Math.abs(Gridwalk.Editor.state.view.zoom - z) < 0.5, v0.zoom);
+    // Half of the map is pushed off the canvas, so Fit has work to do.
+    await G(() => { Gridwalk.Editor.state.view.ox = -280; Gridwalk.Editor.invalidate(); });
+    const wholeMap = () => G(() => { const v = Gridwalk.Editor.state.view, c = document.getElementById('cv'); return v.ox >= 0 && v.oy >= 0 && v.ox + 14 * v.zoom <= c.clientWidth && v.oy + 14 * v.zoom <= c.clientHeight; });
+    const cut = !(await wholeMap());
+    await tap('#btnZoomFit');
+    const fitted = await wholeMap();
+    check('taps on zoom in and zoom out change the zoom, Fit brings the whole map back, and none of them paints', zoomed && back && cut && fitted && (await map()).undo === 0, { zoomed, back, cut, fitted, view: await view() });
+
+    /* ---- 3. One finger dragged over the map (Chromium) ---- */
+    if (!cdp) E2E.skip('drags, two-finger pan, pinch and swipes by touch', 'Playwright can only tap here');
+    else {
+      await fresh();
+      await pick('brush');
+      v0 = await view();
+      await drag(await at(2.5, 2.5), await at(6.5, 2.5));
+      m = await map();
+      check('a drag with Brush paints the line as one undo step, and the map does not move', JSON.stringify(m.floor) === '["2,2","3,2","4,2","5,2","6,2"]' && m.undo === 1 && JSON.stringify(await view()) === JSON.stringify(v0), { floor: m.floor, undo: m.undo, view: await view() });
+
+      await fresh();
+      await pick('room');
+      await drag(await at(2.5, 2.5), await at(4.5, 4.5));
+      m = await map();
+      check('a drag with Room builds 3 by 3 squares of floor with 12 walls', m.floor.length === 9 && m.edges.length === 12 && m.edges.every((e) => e.endsWith(':wall')), { floor: m.floor.length, edges: m.edges });
+
+      await fresh();
+      await pick('wall');
+      await drag(await at(2.2, 3), await at(5.8, 3));
+      m = await map();
+      check('a drag along a grid line with Wall draws four walls', JSON.stringify(m.edges) === '["2,3,n:wall","3,3,n:wall","4,3,n:wall","5,3,n:wall"]', m.edges);
+
+      await fresh();
+      await pick('object');
+      await tapAt(await at(4.5, 4.5));
+      await pick('select');
+      await tapAt(await at(4.5, 4.5));
+      await drag(await at(4.5, 4.5), await at(8.5, 6.5));
+      m = await map();
+      check('with Select, a drag on an object moves it', m.objects.length === 1 && m.objects[0].x === 8 && m.objects[0].y === 6 && m.undo === 2, m);
+      // The two handles of the selected object. The finger lands on their exact middle: a real fingertip is far wider than the handle.
+      const handle = async (which) => {
+        const o = (await map()).objects[0], [w, h] = o.rotation % 180 ? [o.h, o.w] : [o.w, o.h];
+        if (which === 'resize') { const p = await at(o.x + w, o.y + h); return { x: p.x + 4, y: p.y + 4 }; }
+        const p = await at(o.x + w / 2, o.y); return { x: p.x, y: p.y - 24 };
+      };
+      const before = m.objects[0];
+      const corner = await handle('resize');
+      await drag(corner, await at(before.x + before.w + 0.5, before.y + before.h - 0.5));
+      m = await map();
+      check('a drag on the resize handle makes it one square wider', m.objects[0].w === before.w + 1 && m.objects[0].h === before.h, { before, after: m.objects[0] });
+      const top = await handle('rotate');
+      await drag(top, await at(m.objects[0].x + 4, m.objects[0].y + m.objects[0].h / 2));
+      check('a drag on the round handle turns it', (await map()).objects[0].rotation === 90, (await map()).objects);
+
+      await fresh();
+      await pick('object');
+      await tapAt(await at(3.5, 3.5));
+      await tapAt(await at(5.5, 3.5));
+      await pick('select');
+      await drag(await at(1.5, 2.5), await at(8.5, 5.5));
+      check('a drag from empty space box-selects both objects', (await map()).selected.length === 2, await map());
+
+      await fresh();
+      await pick('room');
+      await drag(await at(2.5, 2.5), await at(6.5, 6.5));
+      await pick('erase');
+      await drag(await at(2.5, 2.5), await at(4.5, 6.5));
+      m = await map();
+      check('a drag with Erase clears the floor in the area', m.floor.length === 10 && m.floor.every((c) => +c.split(',')[0] >= 5), m.floor);
+
+      await fresh();
+      await pick('measure');
+      await drag(await at(2.5, 2.5), await at(6.5, 2.5));
+      const measured = await G(() => Gridwalk.Editor.state.measure);
+      await tapAt(await at(9.5, 9.5));
+      check('a drag with Measure measures, and a tap clears it', !!measured && measured.x0 === 2 && measured.x1 === 6 && (await G(() => Gridwalk.Editor.state.measure)) === null, measured);
+
+      /* ---- 4. Two fingers on the map (Chromium) ---- */
+      for (const tool of ['brush', 'room', 'wall', 'erase', 'select']) {
+        await fresh();
+        await pick(tool);
+        // Erase and Select can only do harm where something is, so for them the first finger lands on the barrel.
+        const onBarrel = tool === 'erase' || tool === 'select', y = onBarrel ? 6.5 : 6;
+        if (onBarrel) await furnish();
+        v0 = await view();
+        const was = await map(), a = await at(4.5, y), b = await at(8.5, y);
+        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 });
+        const v = await view();
+        m = await map();
+        check('two fingers with ' + tool + ' move the map with them and change nothing on it', Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1 && Math.abs(v.zoom - v0.zoom) < 0.01 && was.objects.length === (onBarrel ? 1 : 0) && ['floor', 'edges', 'objects', 'undo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k])), { v0, v, was, m });
+      }
+      await fresh();
+      await pick('brush');
+      for (const [what, from, to, factor] of [['apart', 100, 200, 2], ['together', 200, 100, 0.5]]) {
+        v0 = await view();
+        const c = await at(6, 6), b = await page.locator('#cv').boundingBox();
+        const side = (d) => [{ x: c.x - d / 2, y: c.y }, { x: c.x + d / 2, y: c.y }];
+        await twoFingers(...side(from), ...side(to));
+        const v = await view();
+        const was = (c.x - b.x - v0.ox) / v0.zoom, is = (c.x - b.x - v.ox) / v.zoom;
+        check('a pinch with the fingers moving ' + what + ' zooms by ' + factor + ' about the point between them', Math.abs(v.zoom / v0.zoom - factor) < 0.03 && Math.abs(was - is) < 0.1, { v0, v, was, is });
+      }
+      check('the pinches painted nothing', (await map()).floor.length === 0 && (await map()).undo === 0);
+
+      await fresh();
+      await pick('brush');
+      const a = await at(3.5, 6.5), b = await at(8.5, 6.5);
+      // Lift the second finger and keep moving the first: the leftover finger of a pinch must not start to paint.
+      // A touchMove that leaves a finger out does not lift it, so it is lifted by name, and the check asks the page whether it saw that.
+      let seen = [];
+      await twoFingers(a, b, { x: a.x, y: a.y + 40 }, { x: b.x, y: b.y + 40 }, async (first, second) => {
+        await frames();
+        await G(() => { window.__fingers = window.__touches.filter((t) => t.type === 'pointerdown').slice(-2).map((t) => t.id); window.__touches = []; });
+        await send('touchEnd', [second]);
+        await frames();
+        await send('touchMove', [{ x: first.x + 80, y: first.y, id: 1 }]);
+        await send('touchMove', [{ x: first.x + 160, y: first.y, id: 1 }]);
+        await frames();
+        seen = await G(() => window.__touches.map((t) => t.type + ' ' + (window.__fingers.indexOf(t.id) + 1)));
+      });
+      check('after a pinch the second finger lifts and the first moves on alone', seen[0] === 'pointerup 2' && seen.length > 1 && seen.slice(1).every((t) => t === 'pointermove 1'), seen);
+      m = await map();
+      check('the finger left on the glass after a pinch paints nothing', m.floor.length === 0 && m.undo === 0, m);
+      await tapAt(await at(2.5, 2.5));
+      check('and the next tap paints as usual', (await map()).floor.length === 1);
+    }
+
+    /* ---- 5. Menus, windows and lists ---- */
+    await fresh();
+    await pick('brush');
+    await tap('#btnFile');
+    check('a tap on File opens its menu', await G(() => !document.getElementById('fileMenu').hidden));
+    await tap('#btnFile');
+    check('a second tap on File closes it', await G(() => document.getElementById('fileMenu').hidden));
+    // The map is moved so that a square lies under the spot tapped below: a tap that reached the map would paint it.
+    const outside = { x: 1150, y: 400 };
+    await G((p) => { const v = Gridwalk.Editor.state.view, b = document.getElementById('cv').getBoundingClientRect(); v.ox = p.x - b.left - 10.5 * v.zoom; v.oy = p.y - b.top - 6.5 * v.zoom; Gridwalk.Editor.invalidate(); }, outside);
+    await tap('#btnHelp');
+    check('a tap on ? opens the help window', await G(() => !document.getElementById('modalRoot').hidden));
+    await afterWindow();
+    // Over the map: a tap outside a window also presses a button that lies under that spot, which is a known fault and not checked here.
+    await tapAt(outside);
+    m = await map();
+    check('a tap outside the window, over the map, closes it and paints nothing', (await G(() => document.getElementById('modalRoot').hidden)) && m.floor.length === 0 && m.undo === 0, m);
+    await afterWindow();
+    await tapAt(outside);
+    check('the next tap on that spot paints the square there', JSON.stringify((await map()).floor) === '["10,6"]', (await map()).floor);
+    await tap('#btnPrefs');
+    await afterWindow();
+    await tap('#modalRoot button:text-is("Close")');
+    check('Preferences opens and its Close button closes it', await G(() => document.getElementById('modalRoot').hidden));
+    await afterWindow();
+
+    await tap('#rail-levels');
+    check('a tap on Levels in the rail opens the Levels panel', await until(() => !document.getElementById('levelsSection').hidden), await G(() => ({ tool: Gridwalk.Editor.state.tool, shown: document.getElementById('left').innerText.slice(0, 80) })));
+    await tap('#btnAddLevel');
+    const levels = () => G(() => ({ n: Gridwalk.Editor.state.map.levels.length, on: Gridwalk.Editor.state.levelIndex }));
+    const added = await levels();
+    await tap('#btnLevel'); await tap('#levelPick .mi[data-i="0"]');
+    check('a level is added by touch, and the level button switches back', added.n === 2 && added.on === 1 && (await levels()).on === 0, { added, now: await levels() });
+    if (!E2E.isChromium) E2E.skip('two quick taps on a level open its name box', 'emulated taps here give no dblclick event, so the box does not open');
+    else {
+      await afterWindow();
+      await tap('#lvRows .lv[data-i="0"]'); await tap('#lvRows .lv[data-i="0"]');
+      check('two quick taps on a level open its name box', await until(() => !!document.activeElement && document.activeElement.id === 'prop-level-name'));
+    }
+
+    await tap('#rail .ri[data-tool="object"]');
+    await tap('#libOpenAll');
+    const first = await G(() => Gridwalk.Editor.state.objectTypeId);
+    await tap('#catalog .cat-item[data-type-id]:not(.on) >> nth=0');
+    const chosen = await G(() => Gridwalk.Editor.state.objectTypeId);
+    check('a tap on an object in the list picks it', chosen !== first, { first, chosen });
+    if (cdp) {
+      const panel = await page.locator('#left').boundingBox();
+      await G(() => { document.getElementById('left').scrollTop = 0; });
+      await drag({ x: panel.x + panel.width / 2, y: panel.y + panel.height - 60 }, { x: panel.x + panel.width / 2, y: panel.y + 100 });
+      const scrolled = await until(() => document.getElementById('left').scrollTop > 100);
+      check('a swipe up the object list scrolls it and picks nothing', scrolled && (await G(() => Gridwalk.Editor.state.objectTypeId)) === chosen, { scrolled, now: await G(() => Gridwalk.Editor.state.objectTypeId) });
+    }
+
+    await tap('#btnFile'); await tap('#btnHome');
+    await page.waitForSelector('#modalRoot .home');
+    await afterWindow();
+    await tap('#modalRoot .sample-card[data-sample="forest"] .kept-open');
+    check('File, Home and a tap on a sample map open that map', await until(() => document.getElementById('modalRoot').hidden && Gridwalk.Editor.state.map.settingId === 'forest'), await G(() => Gridwalk.Editor.state.map.settingId));
+    await afterWindow();
+
+    /* ---- 6. Walk and Bird's-eye: in and out, and the gestures Bird's-eye has ---- */
+    await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+    await tap('#btnViewFp');
+    check('a tap on Walk opens first person', await until(() => Gridwalk.Editor.state.mode === 'fp'));
+    await tap('#btnView2d');
+    check('a tap on Map leaves it', await until(() => Gridwalk.Editor.state.mode === '2d'));
+
+    const webgl = await G(() => { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
+    await tap('#btnView3d');
+    await page.waitForSelector('.view3d-frame');
+    if (!webgl) E2E.skip("one-finger turn and pinch zoom in Bird's-eye", 'the browser has no WebGL context');
+    else {
+      await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'), w = f && f.contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
+      const bird = () => G(() => { const S = document.querySelector('.view3d-frame').contentWindow.Spike.state; return { yaw: S.yaw, pitch: S.pitch, dist: S.dist, mode: S.mode }; });
+      await page.screenshot({ path: 'e2e/out/x-touch-birdseye.png' });
+      if (cdp) {
+        const b = await page.locator('.view3d-frame').boundingBox(), P = (x, y) => ({ x: b.x + b.width * x, y: b.y + b.height * y });
+        let was = await bird();
+        await drag(P(0.4, 0.5), P(0.6, 0.6));
+        let now = await bird();
+        check("one finger dragged in Bird's-eye turns and tilts the view", Math.abs(now.yaw - was.yaw) > 0.3 && now.pitch - was.pitch > 0.1, { was, now });
+        was = now;
+        await twoFingers(P(0.45, 0.5), P(0.55, 0.5), P(0.3, 0.5), P(0.7, 0.5));
+        now = await bird();
+        check("a pinch outward in Bird's-eye comes closer, and does not turn the view", now.dist < was.dist * 0.8 && now.yaw === was.yaw && now.pitch === was.pitch, { was, now });
+        was = now;
+        await twoFingers(P(0.3, 0.5), P(0.7, 0.5), P(0.45, 0.5), P(0.55, 0.5));
+        now = await bird();
+        check("a pinch inward in Bird's-eye moves away", now.dist > was.dist * 1.2, { was, now });
+      }
+    }
+    await tap('#btnView2d');
+    check("a tap on Map leaves Bird's-eye", await until(() => !document.querySelector('.view3d-frame') && Gridwalk.Editor.state.mode === '2d'));
+
+    check('no page errors', errors.length === 0, errors);
+  } finally { await browser.close(); }
+  console.log(failed ? failed + ' touch check(s) FAILED' : 'all touch checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
