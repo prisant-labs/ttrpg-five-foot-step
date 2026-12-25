@@ -5,7 +5,7 @@ description: Use when adding a floor, object, prebuilt room or scene, or setting
 
 # Adding content to the editor
 
-All content is a data entry in `src/core/`: the tables in `src/core/tables/` (`terrains.ts`, `settings.ts`, `catalog.ts`), the prebuilts in `library.ts` and the generators. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. There is one editor, so a new feature goes into it (decision D4, new features go into the editor first). `src/core/index.ts` re-exports each core module whole (the tests import `../src/core`): neither a new content row nor a new exported function needs a change there.
+All content is a data entry in `src/core/`: the tables in `src/core/tables/` (`terrains.ts`, `settings.ts`, `catalog.ts`), the prebuilts in `library.ts` and the generators. None of it changes the save format, so none of it needs a `SCHEMA_VERSION` bump. There is one editor, so a new feature goes into it (decision D4, new features go into the editor first). `src/core/index.ts` re-exports each core module whole (the tests normally import `../src/core`): neither a new content row nor a new exported function needs a change there.
 
 ## Rules that apply to every kind
 
@@ -99,6 +99,8 @@ A creature is one row at the end of `CATALOG` in `src/core/tables/catalog.ts`, w
 4. A new setting's own `objectPalette` may list new objects. That is how new objects reach maps without changing old ones.
 5. The frozen fingerprint matrix covers the base settings only, so a new setting adds no line to `tests/fingerprints/generators.json`, and that file must not change. Run `npm run fingerprints-new:update` to add six hashes to `tests/fingerprints/settings-new.json`. Check that its diff contains only additions. The map sweep covers a new setting automatically: it must add no line to `tests/sweep/known-failures.txt`.
 6. Do not change how an existing generator uses random numbers. Rule 3 in `AGENTS.md` applies.
+7. Add a row for the setting to the `PARCHMENT` table in `src/birdseye/ink.ts`, with its Parchment paper and ink colours. Bird's-eye draws its ink view from that table, and `tests/viewer-parchment.test.ts` fails until the row is there.
+8. If Walk should play the sea in the setting, set `ambience: ["sea"]` in its row. A setting copied from Coast or Pirate cove inherits the field; set `ambience: []` to leave the sea out.
 
 ## Checks, in order
 
