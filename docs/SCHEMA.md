@@ -191,7 +191,7 @@ A setting's `generator` names its algorithm (`algo`) and the `params` that tune 
 - Sewers: sluice_wheel, pump_cylinder and outfall_pipe (structures), silt_fan (decor)
 - Crypts: burial_niches, ossuary_wall and sealed_slab (structures), open_sarcophagus, bier and censer (furniture), grave_goods (decor). All but the censer and the grave goods block movement
 - Castle keep: battlement, battlement_corner, gate_winch, murder_hole and catapult (structures), banquet_table and arrow_barrel (furniture), signal_fire (light). All but the murder hole block movement
-- Wizard's tower: orrery, crystal_ball*, magic_mirror, scroll_rack, specimen_tank* and unfinished_golem (furniture), star_map (decal) and book_stacks (decor). The star map and the stacks of books do not block movement. The scroll rack also blocks sight
+- Wizard's tower: orrery, crystal_ball*, magic_mirror, scroll_rack, specimen_tank* and unfinished_golem (furniture), star_map and book_stacks (decor). The star map and the stacks of books do not block movement. The scroll rack also blocks sight
 - Dragon's lair: dragon_eggs (nature), great_skull, coin_scatter and scorch_mark (decor)
 - Haunted manor adds `portrait`, `dust_sheet`, `grand_stair`, `tall_clock`, `harpsichord` and `candelabra` (light). The grand stair is furniture. Use Stairs to link levels.
 - Pirate cove adds `beached_hull`, `contraband`, `figurehead` and the `tide_pool` decal.
