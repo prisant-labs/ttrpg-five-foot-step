@@ -28,7 +28,7 @@ async function main() {
       const level = fixture.levels[0];
       level.cells[1][1] = Model.makeCell('stone');
       level.cells[1][1].note = 'Hidden ledger';
-      for (const [i,id] of ['boss','goblin','spike_trap','chest'].entries()) {
+      for (const [i,id] of ['boss','goblin','spike_trap','chest','npc','objective','treasure','player_start'].entries()) {
         level.cells[2][i] = Model.makeCell('stone');
         level.objects.push(Model.makeObject(id,i,2));
       }
@@ -39,8 +39,8 @@ async function main() {
         if (!UI.handoff3d()) throw Error('Secrecy fixture hand-over failed');
         const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
         const dm = JSON.parse(hand.json).levels[0], player = JSON.parse(hand.player).levels[0];
-        if (!dm.cells[1][1].note || dm.objects.length !== 4) throw Error('Secrecy fixture lost its controls');
-        if (player.objects.length !== 1 || player.objects[0].typeId !== 'chest' ||
+        if (!dm.cells[1][1].note || dm.objects.length !== 8) throw Error('Secrecy fixture lost its controls');
+        if (player.objects.map(o => o.typeId).join() !== 'chest,player_start' ||
             player.cells.some(row => row.some(cell => cell && cell.note))) throw Error('Player hand-over contains a secret or lost the chest');
 
         const door = level => level.edges.find(e => e.x === 1 && e.y === 2 && e.side === 'n');
@@ -71,7 +71,7 @@ async function main() {
         } finally { Storage.prototype.setItem = write; localStorage.removeItem(saveKey); }
       } finally { Editor.setMap(sample); }
     });
-    console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, goblin, spike trap and cell note');
+    console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, npc, objective, treasure, goblin, spike trap and cell note, and keeps the player start');
     console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
     const before = await map();
     const el = id => page.locator('#'+id);
@@ -285,15 +285,16 @@ async function main() {
           assert.ok(await page.evaluate(raw => Gridwalk.IO.loadText(raw,'fixture'),raw));
         }
         frame = await open();
-        // A pin over a hidden marker (#179) belongs to the DM's view. The Player copy of Greywatch Keep keeps its five NPC markers, so the photo of it would show pins if they were built with the level.
+        // A pin over a hidden marker (#179) belongs to the DM's view. The Player copy keeps the party's start, which pins mark too, so the photo of it could show a pin and the sign if they were built with the level.
+        // Greywatch Keep also has five NPC markers, which the DM's world holds and the Player copy does not.
         // Every frame drawn is watched: which world it shows, and how many pin heads are visible in it.
         await frame.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__pins = { dm: [], photo: [] };
           r.render = function (s, c) { let heads = 0, starts = 0; s.traverse((o) => { if (o.userData.pin && o.visible && o.parent.visible) heads += o.count; if (o.userData.start && o.visible) starts++; });
-            const w = Spike.world; window.__pins[w === dm ? 'dm' : 'photo'].push({ heads, starts, npcs: w.levels[0].L.objects.filter((o) => o.typeId === 'npc').length }); return draw.call(this, s, c); }; });
+            const w = Spike.world; window.__pins[w === dm ? 'dm' : 'photo'].push({ heads, starts, npcs: w.levels[0].L.objects.filter((o) => o.typeId === 'npc').length, start: w.levels.flatMap((l) => l.L.objects).filter((o) => o.typeId === 'player_start').length }); return draw.call(this, s, c); }; });
         await savePair('birdseye-' + name);
-        const drawn = await frame.evaluate(() => ({ dm: Math.max(...window.__pins.dm.map((f) => f.heads)), dmStarts: Math.max(...window.__pins.dm.map((f) => f.starts)), photo: window.__pins.photo }));
+        const drawn = await frame.evaluate(() => ({ dm: Math.max(...window.__pins.dm.map((f) => f.heads)), dmStarts: Math.max(...window.__pins.dm.map((f) => f.starts)), dmNpcs: window.__pins.dm[0].npcs, photo: window.__pins.photo }));
         assert.ok(drawn.photo.length > 0 && drawn.photo.every((f) => f.heads === 0 && f.starts === 0), name + ': a player photo shows no pin and no start sign ' + JSON.stringify(drawn));
-        if (name === 'greywatch-keep') { assert.ok(drawn.dm >= 10 && drawn.dmStarts === 1 && drawn.photo[0].npcs === 5, 'control: the DM sees the start sign and the pins (heads and stems) and the Player copy holds the five NPCs ' + JSON.stringify(drawn)); console.log('PASS the DM sees pins over hidden markers and the start sign, and the player photo of the same map shows neither', JSON.stringify(drawn)); }
+        if (name === 'greywatch-keep') { assert.ok(drawn.dm >= 10 && drawn.dmStarts === 1 && drawn.dmNpcs === 5 && drawn.photo.every((f) => f.npcs === 0 && f.start === 1), 'control: the DM sees the start sign and the pins (heads and stems), and the Player copy holds the party\u2019s start and none of the five NPCs ' + JSON.stringify(drawn)); console.log('PASS the DM sees pins over hidden markers and the start sign, and the player photo of the same map shows neither', JSON.stringify(drawn)); }
         await page.click('#btnView2d');
         await waitClosed();
       }

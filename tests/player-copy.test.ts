@@ -13,7 +13,7 @@ function maps(): { name: string; map: GridMap }[] {
 }
 
 describe("dmOnly catalog flags", () => {
-  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin"];
+  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin", "npc", "objective", "treasure"];
   const visible = ["lava", "deep_water", "chasm", "fire", "web", "brambles", "acid_pool", "geyser", "thin_ice"];
   it("marks exactly the concealed traps and DM markers", () => {
     expect(CATALOG.filter((e) => e.dmOnly).map((e) => e.typeId).sort()).toEqual([...hidden].sort());
@@ -24,6 +24,16 @@ describe("dmOnly catalog flags", () => {
   it("classifies every hazard in the catalog as hidden or visible", () => {
     const known = new Set([...hidden, ...visible]);
     for (const e of CATALOG.filter((x) => x.category === "hazard")) expect(known.has(e.typeId), e.typeId).toBe(true);
+  });
+  it("hides every marker but the party's start", () => {
+    const markers = CATALOG.filter((e) => e.category === "marker");
+    expect(markers.filter((e) => !e.dmOnly).map((e) => e.typeId)).toEqual(["player_start"]);
+    const L = makeLevel({ width: 8, height: 2 });
+    markers.forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    expect(playerView(L).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(playerView(L, { creatures: true }).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(L.objects).toHaveLength(markers.length + 2); // the DM's level keeps them all
   });
   it("is catalog vocabulary only: a saved map never carries it", () => {
     for (const { map } of maps()) expect(json(map)).not.toContain("dmOnly");

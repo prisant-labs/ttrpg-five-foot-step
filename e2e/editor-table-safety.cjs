@@ -68,22 +68,22 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         const tag = '1. Print at ' + w + ' by ' + h + ': ';
         await page.setViewportSize({ width: w, height: h }); await file(page, '#btnPrintMap', '#print-preview');
         const line = () => page.locator('#print-copy').innerText({ timeout: 1000 }).then(plain, () => 'no line');
-        report(tag + 'it opens on the DM copy, and the line beside the buttons says so', !(await page.isChecked('#print-player')) && (await line()) === DM_LINE, await line());
+        report(tag + 'it opens on the Player copy, and the line beside the buttons says so', (await page.isChecked('#print-player')) && (await line()) === PLAYER_LINE, await line());
         const v = await inView(page, ['#print-copy', '#print-go', '#print-player']);
         report(tag + 'the line, Print and the Player copy box are in view', all(v), v);
         await shot(page, 'print-' + w);
-        await page.check('#print-player');
-        report(tag + 'with Player copy ticked, the line says that', (await line()) === PLAYER_LINE, await line());
+        await page.uncheck('#print-player');
+        report(tag + 'with Player copy unticked, the line says DM copy', (await line()) === DM_LINE, await line());
         await ev(page, () => { const m = document.querySelector('.print-dialog'); m.scrollTop = m.scrollHeight; }); await settle(page);
         const low = await inView(page, ['#print-copy', '#print-go']);
         report(tag + 'at the bottom of the window, the line and Print are still in view', all(low), low);
-        if (w === 800) await shot(page, 'print-800-player');
+        if (w === 800) await shot(page, 'print-800-dm');
         await page.keyboard.press('Escape'); await closed(page);
       }
       await page.setViewportSize({ width: 1440, height: 900 });
       await ev(page, () => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'Two rooms', width: 30, height: 22 }), L = map.levels[0]; for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) { L.cells[i][j] = M.makeCell('stone'); L.cells[i + 15][j + 23] = M.makeCell('stone'); } Editor.setMap(map); });
       await file(page, '#btnPrintMap', '#print-preview');
-      report('1. "Leave out empty pages" starts ticked when there are any', await page.isChecked('#print-skip') && /to print, of 15/.test(await page.innerText('#print-total')), await page.innerText('#print-total'));
+      report('1. "Leave out empty or repeated pages" starts ticked when there are any', await page.isChecked('#print-skip') && /to print, of 15/.test(await page.innerText('#print-total')), await page.innerText('#print-total'));
       await page.uncheck('#print-skip'); await page.fill('#print-overlap', '0.4'); await page.press('#print-overlap', 'Tab');
       report('1. and stays unticked once the DM unticks it', !(await page.isChecked('#print-skip')) && !/to print/.test(await page.innerText('#print-total')));
       await page.keyboard.press('Escape'); await closed(page); await fixture(page);
@@ -309,8 +309,12 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         await page.setViewportSize({ width: w, height: h });
         for (const [n, walls, want] of [[1, false, ONE], [2, false, TWO], [1, true, PLAYER_LINE], [0, false, PLAYER_LINE]]) {
           await doors(n, walls); const got = [];
-          for (const [item, box, line] of [['#btnExport', '#exp-player', '#exp-copy'], ['#btnPrintMap', '#print-player', '#print-copy']]) { await file(page, item, box); got.push(plain(await page.innerText(line))); await page.check(box); got.push(plain(await page.innerText(line))); if (n === 1 && !walls) await shot(page, 'lone' + item.slice(4) + '-' + w); await page.keyboard.press('Escape'); await closed(page); }
-          report('8c. At ' + w + ' px with ' + n + ' such door(s)' + (walls ? ' and walls beside it' : '') + ', the picture and the print window say what players see', got.join('|') === [DM_LINE, want, DM_LINE, want].join('|'), got);
+          // The picture window opens on the DM copy and the print window on the Player copy. Each is read, its box is clicked, and it is read again.
+          for (const [item, box, line, startsPlayer] of [['#btnExport', '#exp-player', '#exp-copy', false], ['#btnPrintMap', '#print-player', '#print-copy', true]]) {
+            const look = async () => { if (n === 1 && !walls && (await page.isChecked(box))) await shot(page, 'lone' + item.slice(4) + '-' + w); got.push(plain(await page.innerText(line))); };
+            await file(page, item, box); if ((await page.isChecked(box)) !== startsPlayer) got.push('the box of ' + item + ' starts the other way'); await look(); await page.click(box); await look(); await page.keyboard.press('Escape'); await closed(page);
+          }
+          report('8c. At ' + w + ' px with ' + n + ' such door(s)' + (walls ? ' and walls beside it' : '') + ', the picture and the print window say what players see', got.join('|') === [DM_LINE, want, want, DM_LINE].join('|'), got);
         }
       }
       // The mat sheet counts the doors of the ticked levels, and has a line only when a Player copy would show one.
@@ -337,7 +341,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         ['Share, a link that gives this map', share],
         ['Share, an edited map', async () => { await fixture(page); await ev(page, () => Gridwalk.Editor.setProp(null, 'seed', 'x')).catch(() => {}); await share(); }],
         ['Export PNG', () => file(page, '#btnExport', '#exp-player')], ['Export PNG, Player copy', () => file(page, '#btnExportPlayer', '#exp-player')],
-        ['Print at one inch a square', () => file(page, '#btnPrintMap', '#print-preview')], ['the same, Player copy', async () => { await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
+        ['Print at one inch a square', () => file(page, '#btnPrintMap', '#print-preview')], ['the same, DM copy', async () => { await file(page, '#btnPrintMap', '#print-preview'); await page.uncheck('#print-player'); }],
         ['Export PNG, a lone secret door', async () => { await lone(1); await file(page, '#btnExportPlayer', '#exp-player'); }], ['Print, two lone secret doors', async () => { await lone(2); await file(page, '#btnPrintMap', '#print-preview'); await page.check('#print-player'); }],
         ['Creature standees', async () => { await fixture(page); await file(page, '#btnStandees', '#sb-named'); }], ['Creature standees, none', async () => { await fixture(page, []); await page.click('#btnFile'); await page.click('#btnStandees'); await page.waitForSelector('.modal'); }],
         ['Mat sheet', () => file(page, '#btnMatSheet', '#mat-player')], ['Mat sheet, two lone secret doors', async () => { await lone(2); await file(page, '#btnMatSheet', '#mat-player'); await page.check('#mat-player'); }],
