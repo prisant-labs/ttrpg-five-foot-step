@@ -200,7 +200,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .seg.three { display: grid; grid-template-columns: auto auto auto; }
 .seg.three button { padding: 5px 4px; white-space: nowrap; }
 /* A card keeps its height without its picture: the panel is built again at each pick, and the new cards take the pictures out of the old ones. */
-.cat-item .pic { width: 100%; max-width: 78px; aspect-ratio: 1; }
+.cat-item .pic { width: 100%; max-width: 78px; aspect-ratio: 1; align-self: start; }
 .looks.pre .pic { max-width: none; aspect-ratio: 7 / 5; }
 .cat-item .pic canvas { display: block; width: 100%; }
 /* A window narrower than the rail and the panel together cuts the panel off: a tool's choices keep to the part that shows. */
