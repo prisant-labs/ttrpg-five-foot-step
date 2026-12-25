@@ -85,6 +85,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In Walk at High detail, an archway has a narrow, faint stone frame. Before, the lines between its stones ran out into the wall and looked like cracks. In the distance, archways are not steadier than before, and at some distances they flicker more (#180).
 - In Walk at High detail, the bars of a portcullis and the hem of a curtain flicker less as you move (#180).
 - A double click with the Object tool puts one object or creature down. Before, it put two on the same square.
+- A double click with the Prebuilts tool stamps once. Before, it stamped twice, and you needed two Undos to take it away.
+- When you make a level smaller and its stairs fall outside, the other end of those stairs loses its link. Before, the map kept a link to stairs that were gone. One Undo brings back both ends and the link.
+- After Walk, the zoom at the bottom of the window is the zoom that the map has. Before, it could show the one from before Walk.
 - On a floor painted with the Brush, a Player copy no longer shows where a secret door on the outer edge is, also where that floor meets a room with walls. Before, the door became the only wall drawn there. A secret door left in empty space, after the Brush took the floor away, is not on the Player copy either.
 - The Tab key stays inside an open window. Before, it went on to the buttons of the page behind it.
 - In a small window, the print window no longer hides the field you reach with Tab behind its buttons. The picture window keeps its buttons, and the line that says which copy it is, in view at the bottom.

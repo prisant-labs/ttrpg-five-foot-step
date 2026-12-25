@@ -406,7 +406,7 @@ const UI: UISelf = (() => {
     return { key: "x:" + id + ":" + again + ":" + st.map.settingId, node: () => {
       const small = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }), src = picture(id, st.map.settingId), k = Math.max(40 / src.width, 40 / src.height);
       small.getContext("2d")!.drawImage(src, 20 - src.width * k / 2, 20 - src.height * k / 2, src.width * k, src.height * k);
-      return h("span", { class: "mb-area" }, h("span", { class: "lbl", text: room ? "Dress" : "Scatter" }), small, h("b", { text: t.name }),
+      return h("span", { class: "mb-area mb-dress" }, h("span", { class: "lbl", text: room ? "Dress" : "Scatter" }), small, h("b", { text: t.name }),
         again ? h("button", { class: "btn", type: "button", id: "mbAgain", title: "Another arrangement in place of the last one (R)", onclick: () => Editor.dress.again() }, h("span", { class: "full", text: "Another arrangement" }), h("span", { class: "short", text: "Another" })) : null);
     } };
   }
@@ -922,7 +922,7 @@ const UI: UISelf = (() => {
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
-      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + sizeWord(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
       if (pf?.piece) kids.push(h("div", { class: "btn-row", id: "myPrebuiltActs" }, h("button", { class: "btn small", type: "button", text: "Rename…", onclick: () => openRenamePrebuilt(prebuiltsKit, pf.id) }), h("button", { class: "btn small danger", type: "button", text: "Remove…", onclick: () => askRemovePrebuilt(prebuiltsKit, pf.id) })));
     }
     // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
@@ -946,10 +946,12 @@ const UI: UISelf = (() => {
     b.dataset.typeId = e.typeId;
     return b;
   }
+  /** The DM's own prebuilts are measured in squares, as in the Area panel and the window that saves them. */
+  const sizeWord = (pf: AnyPrebuilt) => (pf.piece ? " squares" : " cells");
   function prefabItem(def: { id: string; name: string; w: number; h: number }, map: GridMap) {
     const pf = MyPrebuilts.find(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = MyPrebuilts.levelOf(pf), px = Math.max(pf.piece ? 3 : 10, Math.min(30, Math.floor(260 / Math.max(lv.width, lv.height * 1.1))));
     const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
-    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + " cells). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
+    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + sizeWord(pf) + "). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
     b.dataset.prefabId = def.id;
     return b;
   }
@@ -1323,15 +1325,24 @@ const UI: UISelf = (() => {
   }
   /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either.
       When the gap is too small to read (Bird's-eye's buttons on a narrow window), the message is hidden, which also keeps
-      it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast(). */
+      it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast().
+      With Dress a room and Scatter the keys stand last (.mb-dress), so there a message that needs more room takes their place, then goes without the
+      words about R, and in a window under 600 px wide takes the place of the save state too. The style sheet hides what data-over names, only while the message shows. */
   function fitFlash() {
-    const m = $("stTool"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect();
-    let keysEnd = line.left;
-    for (const el of $("mapBar").children) { const r = el.getBoundingClientRect(); if (r.width) keysEnd = Math.max(keysEnd, r.right); }
-    const room = Math.round(save.left - 18 - keysEnd - 18);
-    m.style.right = Math.round(line.right - save.left + 18) + "px";
-    m.style.maxWidth = Math.max(0, room) + "px";
-    m.style.visibility = room < 120 ? "hidden" : ""; // under about a dozen letters, "A pa…" says nothing
+    const m = $("stTool"), bar = $("mapBar"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect(), clip = bar.getBoundingClientRect().right;
+    const end = (kids: Element[]) => Math.max(line.left, ...kids.map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => r.right));
+    /** Put a text between two places, and say whether it is whole there. */
+    const put = (text: string, over: string, from: number, to: number) => {
+      const room = Math.round(to - from - 18);
+      m.textContent = text; m.dataset.over = over; m.style.maxWidth = "none"; const whole = m.getBoundingClientRect().width <= room;
+      m.style.right = Math.round(line.right - to) + "px"; m.style.maxWidth = Math.max(0, room) + "px";
+      m.style.visibility = room < 120 ? "hidden" : ""; // under about a dozen letters, "A pa…" says nothing
+      return whole;
+    };
+    const kids = [...bar.children], short = flash!.replace(/ R\u00a0tries .*/, "");
+    if (put(flash!, "", end(kids), save.left - 18) || !bar.querySelector(".mb-dress")) return;
+    const from = Math.min(clip, end(kids.filter((el) => el !== $("mbKeys"))));
+    if (!put(flash!, "keys", from, save.left - 18) && !put(short, "keys", from, save.left - 18) && line.width < 600) put(short, "keys save", from, line.right - 10);
   }
   /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
   function setSaveStatus(text: string, warn?: boolean) {
@@ -2189,7 +2200,7 @@ const UI: UISelf = (() => {
       case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
       case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
-      case "Enter": if (ev.repeat && t?.matches(".cat-head, .sub-head")) break; return; // one press, one fold: the heading keeps the keyboard, so a held Enter would fold it again and again
+      case "Enter": if (ev.repeat && t?.matches(".cat-head, .sub-head, #dressAgain, #mbAgain")) break; return; // one press, one fold or one arrangement: the heading or the button keeps the keyboard, so a held Enter would press it again and again
       // Space folds a library heading reached by keyboard, as Enter does. Anywhere else, or after a mouse click, it pans.
       case " ": if (t !== mouseBtn && t?.matches(".cat-head, .sub-head")) return; st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;
@@ -2319,7 +2330,7 @@ const UI: UISelf = (() => {
     Bus.on("hover", () => { renderStatus(); if (S().tool === "select" && S().selectArea) { renderMapBar(); renderProps(); } }); // the size follows a drag
     MyPrebuilts.onChangedElsewhere(shelfChanged);
     Bus.on("view", () => { renderStatus(); if (leaving && location.origin !== "null") leaving.postMessage({ type: "gridwalk:leave", view: S().view } satisfies Msg3d, location.origin); }); // so the departing 3D view ends on the map as it is now
-    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
+    Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); renderStatus(); if (S().mode !== "fp") focusMap(); }); // Walk can move and zoom the map
     // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
     window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
     window.addEventListener("pointerdown", () => { tabNav = false; $("stage").classList.remove("kbmap"); }, true); // a click on the map that already has the keyboard puts the ring away

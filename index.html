@@ -361,6 +361,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-choice .seg .short, .mb-area .short, #btnFly3d .short { display: none; }
 .mb-area { display: inline-flex; align-items: center; gap: 8px; }
 .mb-choice .mb-area b { max-width: none; }
+/* With Dress a room and Scatter the keys stand last on the line, so a message can take their place and nothing else moves (fitFlash). */
+.mapbar:has(.mb-dress) .mb-keys { order: 1; padding-left: 10px; border-left: 1px solid var(--line); }
+.mapbar:has(.mb-dress) .mb-choice { padding-left: 0; border-left: 0; }
+#status:has(#stTool.flash[data-over^="keys"]) .mb-keys, #stTool.flash[data-over$="save"] ~ #stSave { visibility: hidden; }
 @container (max-width: 1150px) {
   #btnFly3d .short { display: inline; }
   #btnFly3d .full { display: none; }

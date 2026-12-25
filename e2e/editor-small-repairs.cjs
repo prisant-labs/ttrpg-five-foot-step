@@ -1,6 +1,7 @@
 // Browser check of small interface repairs: the top bar on a narrow window, the brush size labels, no coloured left stripes, the speed
 // readings switch, the zoom buttons on the map (and the Measure label that keeps clear of them), the Blank canvas row in the setting picker, the
-// picker's category buttons on a narrow window, and no one-word last line in the picker, the shortcut list and the Style list.
+// picker's category buttons on a narrow window, and no one-word last line in the picker, the shortcut list and the Style list. Then a double click
+// with the Prebuilts tool, the zoom reading after Walk, and the stairs of a level that is made smaller.
 // Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes pictures to e2e/out/repairs-*.png, exits non-zero on any failure.
 // Set CHROME_PATH to use an installed Chrome; otherwise Playwright's full Chromium is used.
 require('fs').mkdirSync('e2e/out', { recursive: true });
@@ -390,6 +391,88 @@ const runts = (sel) => {
     await page.screenshot({ path: 'e2e/out/repairs-styles-' + w + '.png' });
     await page.keyboard.press('Escape');
   }
+
+  // ---- 10. The Prebuilts tool: the second press of a double click stamps nothing, with a built-in prebuilt and with one of the DM's own.
+  await size(1200, 800);
+  const undos = () => G(() => Gridwalk.History.sizes().undo), mapText = () => G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map));
+  const spot = (x, y) => G(([x, y]) => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return [r.left + v.ox + x * v.zoom, r.top + v.oy + y * v.zoom]; }, [x, y]);
+  const plain = () => G(() => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Model.makeMap({ name: 'Stamps', width: 30, height: 20 })); Object.assign(E.state.view, { zoom: 24, ox: 90, oy: 60 }); E.invalidate(); });
+  await plain();
+  await G(() => { const M = Gridwalk.Model, E = Gridwalk.Editor, L = E.level(); for (let y = 2; y < 5; y++) for (let x = 2; x < 6; x++) L.cells[y][x] = M.makeCell('stone'); const gob = M.makeObject('goblin', 3, 3); gob.props.label = 'Goblin 1'; L.objects.push(gob); E.setTool('select'); E.setSelectArea(true); E.select({ kind: 'area', x0: 2, y0: 2, x1: 5, y1: 4 }); });
+  await page.click('#mbSaveArea'); await page.fill('#pb-name', 'Goblin room'); await page.press('#pb-name', 'Enter'); await settle();
+  const own = await G(() => JSON.parse(localStorage.getItem('gridwalk.prebuilts')).prebuilts[0].id);
+  // An own prebuilt is measured in squares, as the Area panel and the window that saved it say.
+  await G((id) => Gridwalk.Editor.pickPrefab(id), own); await settle();
+  const sizes2 = await G((id) => [document.querySelector('#optSection .opt-label').textContent, document.querySelector('#catalog [data-prefab-id="' + id + '"]').title], own);
+  check('an own prebuilt says its size in squares, in the panel and on its card', sizes2[0] === 'Goblin room, 4 x 3 squares' && sizes2[1].startsWith('Goblin room (4 x 3 squares). Click'), sizes2);
+  for (const [name, id] of [['a built-in prebuilt', 'campsite'], ['an own prebuilt', own]]) {
+    // Another Goblin 1 stands far off, so the goblin of the own prebuilt gets a new number with each stamp, and a second stamp is a step.
+    const tool = async () => { await plain(); await G((id) => { const E = Gridwalk.Editor, gob = Gridwalk.Model.makeObject('goblin', 28, 18); gob.props.label = 'Goblin 1'; E.level().objects.push(gob); E.pickPrefab(id); }, id); await settle(); };
+    await tool(); await page.mouse.dblclick(...await spot(8, 8)); await settle();
+    check('Prebuilts: a double click stamps ' + name + ' once', (await undos()) === 1, await undos());
+    await page.keyboard.press('Control+z'); check('and one Undo takes ' + name + ' away', (await G(() => Gridwalk.Editor.level().cells.flat().filter(Boolean).length)) === 0 && (await undos()) === 0);
+    await page.mouse.click(...await spot(8, 8)); await settle(); check('a click right after that Undo stamps ' + name + ' again', (await undos()) === 1, await undos());
+    await tool(); await page.mouse.click(...await spot(8, 8)); await page.mouse.click(...await spot(20, 8)); await settle();
+    check('two quick clicks on two places stamp ' + name + ' twice', (await undos()) === 2, await undos());
+    await tool(); await page.mouse.click(...await spot(8, 8)); await page.keyboard.press('r'); await page.mouse.click(...await spot(8, 8)); await settle();
+    check('a quick click after R stamps ' + name + ' turned', (await undos()) === 2, await undos());
+    // An own prebuilt that already stands there whole can change nothing, so one of its things goes first.
+    await tool(); await page.mouse.click(...await spot(8, 8)); await settle(); await G(() => { const E = Gridwalk.Editor; E.removeObject(E.level().objects[1].id); E.changed(); }); await page.waitForTimeout(900);
+    const n = await undos(); await page.mouse.click(...await spot(8, 8)); await settle(); check('a later click on the same place stamps ' + name + ' there again', (await undos()) === n + 1, [n, await undos()]);
+  }
+  await plain(); await G(() => { Gridwalk.Editor.pickPrefab('campsite'); }); await page.mouse.click(...await spot(8, 8)); await page.waitForTimeout(900); await page.mouse.click(...await spot(8, 8)); await settle();
+  check('Prebuilts: a second click on purpose, with nothing in between, still stamps', (await undos()) === 2, await undos());
+
+  // ---- 11. After Walk the line along the bottom shows the zoom that the map has now. The pointer stays off the map: moving it there writes the line again.
+  for (const [w, h, zoom] of [[1000, 700, 9], [1440, 900, 33]]) for (const key of ['Escape', 'Tab']) {
+    await size(w, h); await plain();
+    await G((z) => { const M = Gridwalk.Model, E = Gridwalk.Editor, L = E.level(); for (let y = 3; y < 12; y++) for (let x = 3; x < 15; x++) L.cells[y][x] = M.makeCell('stone'); L.objects.push(M.makeObject('player_start', 9, 8)); E.dirtyAll(); E.state.view.zoom = z; Gridwalk.UI.refreshAll(); }, zoom);
+    await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Editor.state.mode === 'fp'); await page.waitForTimeout(150);
+    await page.keyboard.press(key); await page.waitForFunction(() => Gridwalk.Editor.state.mode === '2d'); await settle();
+    const z = await G(() => { const v = Gridwalk.Editor.state.view, c = document.getElementById('cv'); return { says: document.getElementById('stZoom').textContent, zoom: Math.round(v.zoom), mid: [Math.floor((c.clientWidth / 2 - v.ox) / v.zoom), Math.floor((c.clientHeight / 2 - v.oy) / v.zoom)].join() }; });
+    check(w + ' px, back from Walk with ' + key + ': the zoom reading is true', z.says === z.zoom + ' px/cell' && z.zoom === (zoom < 20 ? 28 : zoom), z);
+    check('and the map still shows the place where the DM stood', z.mid === '9,8', z.mid);
+  }
+
+  // ---- 12. A level made smaller removes the stairs outside it, and frees their other ends, in one step.
+  await size(1200, 800);
+  /** Every end that leads to stairs that are not there, or that lead somewhere else. */
+  const dead = () => G(() => { const M = Gridwalk.Model, m = Gridwalk.Editor.state.map; return m.levels.flatMap((l) => l.objects.filter((o) => { const to = o.props.linkedObjectId, at = to && M.locateObject(m, to); return (to || o.props.linkedLevelId) && !(at && at.level.id === o.props.linkedLevelId && at.object.props.linkedObjectId === o.id); }).map((o) => l.name + ' ' + o.typeId + ' ' + o.id)); });
+  const links = () => G(() => Gridwalk.Editor.state.map.levels.flatMap((l) => l.objects).filter((o) => o.props.linkedObjectId).map((o) => o.id).sort().join());
+  await G(() => {
+    const M = Gridwalk.Model, E = Gridwalk.Editor, m = M.makeMap({ name: 'Three floors', width: 20, height: 14 });
+    for (const name of ['Middle', 'Bottom']) m.levels.push(M.makeLevel({ name, elevation: -10 * m.levels.length, width: 20, height: 14 }));
+    for (const l of m.levels) for (const row of l.cells) for (let x = 0; x < 20; x++) row[x] = M.makeCell('stone');
+    const put = (i, id, type, x) => { const o = M.makeObject(type, x, 5); o.id = id; m.levels[i].objects.push(o); return [m.levels[i], o]; };
+    const pair = ([la, a], [lb, b]) => { a.props.linkedLevelId = lb.id; a.props.linkedObjectId = b.id; b.props.linkedLevelId = la.id; b.props.linkedObjectId = a.id; };
+    pair(put(0, 'a1', 'stairs_down', 16), put(1, 'a2', 'stairs_up', 16)); pair(put(1, 'b1', 'stairs_down', 17), put(2, 'b2', 'stairs_up', 3)); // the middle level loses both of these
+    pair(put(0, 'c1', 'ladder', 2), put(2, 'c2', 'ladder', 2)); pair(put(0, 'd1', 'ladder', 4), put(1, 'd2', 'ladder', 4)); // these stay
+    pair(put(1, 'e1', 'portal', 6), put(1, 'e2', 'portal', 18)); // two ends on one level
+    E.setMap(m); E.setLevel(1);
+  });
+  await page.click('#rail-levels'); await settle(); const tall = await mapText();
+  await page.fill('#prop-level-w', '10'); await page.keyboard.press('Enter'); await settle(); const cut = await mapText();
+  check('a smaller level: no stairs lead to stairs that are gone', (await dead()).length === 0 && (await links()) === 'c1,c2,d1,d2', [await dead(), await links()]);
+  check('and it is one step', (await undos()) === 1, await undos());
+  await page.click('#btnUndo'); await settle(); check('one Undo brings back both ends and their links', (await mapText()) === tall && (await links()) === 'a1,a2,b1,b2,c1,c2,d1,d2,e1,e2' && (await dead()).length === 0, await links());
+  const here = () => G(() => [Gridwalk.Editor.level().name, document.getElementById('stTool').textContent, document.querySelectorAll('#toasts .toast').length].join('|'));
+  check('and the DM is still on that level', (await here()) === 'Middle||0', await here());
+  await page.click('#btnRedo'); await settle(); check('Redo frees them again', (await mapText()) === cut && (await here()) === 'Middle||0', await here());
+  const made = await G(() => {
+    const { Model: M, Editor: E, Generators, IO, History } = Gridwalk, out = [], text = () => IO.toJSON(E.state.map); let freed = 0;
+    const count = () => E.state.map.levels.flatMap((l) => l.objects).filter((o) => o.props.linkedObjectId).length;
+    const broken = () => E.state.map.levels.flatMap((l) => l.objects).filter((o) => o.props.linkedObjectId && !M.locateObject(E.state.map, o.props.linkedObjectId)).length;
+    for (const setting of ['dungeon', 'tower', 'castle', 'mine', 'caverns']) for (const seed of ['one', 'two']) {
+      const map = Generators.newMap(setting, seed, { width: 34, height: 34, levels: 3 }); if (!map || map.levels.length < 2) continue;
+      for (let i = 0; i < map.levels.length; i++) {
+        E.setMap(M.migrate(JSON.parse(JSON.stringify(map)))); E.setLevel(i); const was = text(), had = count(); if (broken()) out.push('broken before: ' + setting);
+        E.resizeLevel(14, 14); const now = text(); freed += had - count(); if (broken()) out.push(setting + ' ' + seed + ' level ' + i + ': ' + broken() + ' dead');
+        if (History.sizes().undo !== 1) out.push('steps ' + History.sizes().undo); E.undo(); if (text() !== was) out.push('undo ' + setting + seed + i); E.redo(); if (text() !== now) out.push('redo ' + setting + seed + i);
+      }
+    }
+    return { out, freed };
+  });
+  check('generated maps of several levels: the same, each with one Undo and one Redo', made.out.length === 0 && made.freed > 20, made);
 
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));
