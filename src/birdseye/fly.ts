@@ -1,6 +1,7 @@
 // The fly-through.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
+import { isFence } from "../core/fences.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { TAU } from "./data.js";
@@ -37,7 +38,7 @@ function tourRooms(lv?: Loose) {
   const { w, h, floor } = lv.nav, n = w * h;
   const north = new Uint8Array(w * (h + 1)), west = new Uint8Array((w + 1) * h);
   for (const e of lv.L.edges) {
-    if (e.type === "door" && e.variant === "archway") continue;
+    if (isFence(e) || (e.type === "door" && e.variant === "archway")) continue; // a fence parts a yard, not two rooms: the tour looks over it
     if (e.side === "n") north[e.y * w + e.x] = 1;
     else west[e.y * (w + 1) + e.x] = 1;
   }

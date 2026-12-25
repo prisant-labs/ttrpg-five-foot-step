@@ -79,7 +79,7 @@ const TOOLS: Tool[] = [
 const Editor: EditorSelf = (() => {
   const state: EditorState = {
     map: null!, levelIndex: 0, levelId: null!, mode: "2d",
-    tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
+    tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, fenceVariant: "fence", // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
     doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
     objectMode: "one", dressThemeId: "storeroom", scatterKindId: "bones", dressDensity: "normal", scatterSize: 3, dressSeed: "", // the Object tool's Dress a room and Scatter
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
@@ -262,7 +262,7 @@ const Editor: EditorSelf = (() => {
     if (hd) { const k = (p: Point) => ({ x: p.x * dpr, y: p.y * dpr }); ov.handles = { resize: k(hd.resize), stem: k(hd.stem), rotate: k(hd.rotate) }; }
     if (d && d.type === "rect") ov.rect = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1), erase: d.erase };
     else if (d && d.type === "marquee") { if (d.moved) ov.marquee = { x0: Math.min(d.x0, d.x1), y0: Math.min(d.y0, d.y1), x1: Math.max(d.x0, d.x1), y1: Math.max(d.y0, d.y1) }; }
-    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, state.wallType as EdgeType, null, state.windowVariant)); }
+    else if (d && d.type === "wall") { ov.edges = d.edges; ov.erase = d.erase; if (!d.erase) ov.edgeGhosts = d.edges.map((e) => makeEdge(e.x, e.y, e.side, wallEdge().type, null, wallEdge().variant)); }
     else if (d && d.type === "area") { const s = area.current(); if (s && (d.at.x !== s.x0 || d.at.y !== s.y0)) ov.prefab = pieceGhost(d.piece, d.at); }
     else if (d && d.type === "erase") { ov.eraseTargets = eraseDragTargets(L, d); if (d.moved) ov.eraseTargets.rect = eraseRect(d); }
     else if (d && d.type === "scatter") dress.show(ov, h, d, d.erase);
@@ -275,7 +275,7 @@ const Editor: EditorSelf = (() => {
       else if ((state.tool === "wall" || state.tool === "door") && h.edge) {
         ov.edges = [h.edge]; ov.erase = alt || (state.tool === "wall" && state.wallType === "erase");
         if (!ov.erase) { // preview the real thing, not just a line
-          const def: EdgeSpec = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge! : { type: state.wallType as EdgeType, variant: state.windowVariant };
+          const def: EdgeSpec = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge! : wallEdge();
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
       } else if (state.tool === "object" && state.objectMode !== "one" && !(alt && state.objectMode === "dress")) dress.show(ov, h, null, alt);
@@ -426,6 +426,8 @@ const Editor: EditorSelf = (() => {
       if (e2 <= dx) { err += dx; y += sy; }
     }
   }
+  /** The edge that the Wall tool draws. A fence is saved as a kind of window (src/core/fences.ts). */
+  const wallEdge = (): EdgeSpec => (state.wallType === "fence" ? { type: "window", variant: state.fenceVariant } : { type: state.wallType as EdgeType, variant: state.windowVariant });
   function putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined) {
     const L = level();
     if (!edgeValid(L, x, y, side)) return;
@@ -1129,7 +1131,7 @@ const Editor: EditorSelf = (() => {
       if (History.commit()) changed();
     } else if (d.type === "wall") {
       History.begin(d.erase ? "Erase walls" : "Draw walls");
-      const def = d.erase ? null : { type: state.wallType as EdgeType, variant: state.windowVariant };
+      const def = d.erase ? null : wallEdge();
       for (const e of d.edges) putEdge(e.x, e.y, e.side, def);
       if (History.commit()) changed();
     } else if (d.type === "move" || d.type === "rotate" || d.type === "resize") {

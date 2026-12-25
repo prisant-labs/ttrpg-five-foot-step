@@ -1,4 +1,5 @@
-import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
+import { FENCES, isFence } from "../core/fences";
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { DRESS_THEMES, SCATTER_KINDS } from "../core/dress";
@@ -328,18 +329,20 @@ const UI: UISelf = (() => {
   const ERASE_CHOICES: [EraseMode, string, string, string, string][] = [
     ["all", "Everything", "Everything", "All", "Floor, objects, and any wall or door left with no floor beside it"],
     ["floor", "Floor only", "Floor", "Floor", "Floor, and any wall or door left with no floor beside it. Objects stay"],
-    ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window and secret door in the area and on its edge. Floor and objects stay"],
+    ["walls", "Walls and doors", "Walls, doors", "Walls", "Every wall, door, window, fence and secret door in the area and on its edge. Floor and objects stay"],
     ["objects", "Objects only", "Objects", "Objects", "Objects whose top-left square is in the area. Floor, walls and doors stay"],
   ];
   const WINDOW_LABELS: Record<string, string> = { "": "Plain window", slit: "Arrow slit", stained: "Stained glass" }; // the window types; the key is the edge's variant ("" is null)
   const WINDOW_NOTES: Record<string, string> = { "": "A pane of glass in the wall.", slit: "A narrow slit in a thick wall, for arrows.", stained: "Coloured panes held by lead." };
-  const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
+  const FENCE_NOTES: Record<string, string> = { fence: "Posts and rails, about chest high.", railing: "Thin iron bars with a rail on top, for a balcony, a bridge or a grave.", hedge: "A low row of bushes, for a garden or a field." };
+  const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", fence: "Fence", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
   // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
   const WALL_HINTS: Record<WallType, string> = {
     wall: "A solid wall along the cell edges you drag over.",
     window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
+    fence: "A low fence between two squares. Everyone can see over it, and nobody can walk through it. Pick the kind of fence\u00a0below.",
     secret: "A secret door. Player copies show it as a plain wall.",
-    erase: "Removes every wall, window, door and secret door along your drag.",
+    erase: "Removes every wall, window, fence, door and secret door along your drag.",
   };
   const SHOW_OPTS: { key: "showGrid" | "showLight" | "showGhost"; name: string; k: string; tip: string; icon: string }[] = [
     { key: "showGrid", name: "Grid", k: "G", tip: "Draw the 5-foot grid lines.", icon: "M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" },
@@ -376,9 +379,9 @@ const UI: UISelf = (() => {
       const tr = TERRAIN_BY_ID[st.terrainId];
       return { key: "t:" + st.terrainId, label: "Floor", name: tr ? tr.name : st.terrainId, icon: () => { const i = h("i"); if (tr) i.style.background = tr.color; return i; } };
     }
-    if (t === "wall") { const wv = st.wallType === "window" ? st.windowVariant || "" : "";
-      return { key: "w:" + st.wallType + ":" + wv + ":" + st.map.settingId, label: "Wall", name: wv ? WINDOW_LABELS[wv] : WALL_TYPES[st.wallType] || st.wallType,
-        icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType, variant: wv || null } })) }; }
+    if (t === "wall") { const fence = st.wallType === "fence", wv = fence ? st.fenceVariant : st.wallType === "window" ? st.windowVariant || "" : "";
+      return { key: "w:" + st.wallType + ":" + wv + ":" + st.map.settingId, label: "Wall", name: fence ? FENCES[wv] : wv ? WINDOW_LABELS[wv] : WALL_TYPES[st.wallType] || st.wallType,
+        icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: fence ? "window" : st.wallType as EdgeType, variant: wv || null } })) }; }
     if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
     if (t === "object" && st.objectMode !== "one") return dressChoice(st);
     if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
@@ -891,20 +894,21 @@ const UI: UISelf = (() => {
       };
       kids.push(h("div", { class: "swatches" }, pt === "brush" ? sw(VOID_BRUSH, "Erase", null, "Erase floor. The Erase tool (X) set to Floor only does the same over an area") : null, ordered.map((t) => sw(t.terrainId, t.name, t.color, t.name + (t.difficult ? " (difficult terrain)" : "")))));
     } else if (pt === "wall") {
-      // Two rows of two cards (C4). The edge pictures are drawn by the same code as the door cards and the library's.
-      kids.push(h("div", { class: "cat-grid two edge-cards", role: "group", "aria-label": "Wall type" }, (Object.keys(WALL_TYPES) as WallType[]).map((v) => {
+      // A row of three cards and a row of two. The edge pictures are drawn by the same code as the door cards and the library's.
+      kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Wall type" }, (Object.keys(WALL_TYPES) as WallType[]).map((v) => {
         let pic: HTMLSpanElement | HTMLCanvasElement;
         if (v === "erase") { pic = h("span", { class: "card-ico", "aria-hidden": "true" }); pic.innerHTML = toolSvg("erase"); }
-        else { pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic as HTMLCanvasElement, { placement: "edge", edge: { type: v } }, st.map.settingId); }
+        else { pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic as HTMLCanvasElement, { placement: "edge", edge: v === "fence" ? { type: "window", variant: "fence" } : { type: v } }, st.map.settingId); }
         const b = h("button", { type: "button", class: "cat-item" + (st.wallType === v ? " on" : ""), "data-wall": v, "aria-pressed": st.wallType === v ? "true" : "false", title: WALL_HINTS[v], onclick: () => choose("wallType", v) }, pic, h("span", { text: WALL_TYPES[v] }));
         return b;
       })));
       kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
-      if (st.wallType === "window") { // the window type, "Plain window" first; it is stored in the edge's variant
-        kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": "Window type" }, Object.keys(WINDOW_LABELS).map((v) => {
+      if (st.wallType === "window" || st.wallType === "fence") { // the kind of window ("Plain window" first) or fence; it is stored in the edge's variant
+        const fence = st.wallType === "fence", names = fence ? FENCES : WINDOW_LABELS;
+        kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": fence ? "Fence type" : "Window type" }, Object.keys(names).map((v) => {
           const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: "window", variant: v || null } }, st.map.settingId);
-          const on = (st.windowVariant || "") === v;
-          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), "data-window": v, "aria-pressed": on ? "true" : "false", title: WINDOW_NOTES[v], onclick: () => choose("windowVariant", v || null) }, pic, h("span", { text: WINDOW_LABELS[v] }));
+          const on = (fence ? st.fenceVariant : st.windowVariant || "") === v;
+          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), [fence ? "data-fence" : "data-window"]: v, "aria-pressed": on ? "true" : "false", title: (fence ? FENCE_NOTES : WINDOW_NOTES)[v], onclick: () => (fence ? choose("fenceVariant", v) : choose("windowVariant", v || null)) }, pic, h("span", { text: names[v] }));
         })));
       }
     } else if (pt === "door") {
@@ -1182,7 +1186,7 @@ const UI: UISelf = (() => {
       const o = findObject(L, s.ids[0]);
       return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
     }
-    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? e.type : ""); }
+    if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? isFence(e) ? e.variant : e.type : ""); }
     if (s.kind === "area") return "area:" + [s.x0, s.y0, s.x1, s.y1, st.drag?.type === "mark", History.sizes().undo, History.sizes().redo].join();
     return "cell:" + s.x + "," + s.y + ":" + (getCell(L, s.x, s.y) ? 1 : 0);
   }
@@ -1241,13 +1245,14 @@ const UI: UISelf = (() => {
         e && e.connector ? [h("h3", { text: "Link to another level" }), linkControls(o)] : null,
         h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
     } else if (s && s.kind === "edge") {
-      const get = (): Partial<Edge> => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn: (e: Edge) => void) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door";
+      const get = (): Partial<Edge> => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn: (e: Edge) => void) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door", fence = isFence(get() as Edge);
       body = h("section", {},
         h("h2", {}, "Edge"),
-        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
-        fSelect("prop-edge-type", "Type", EDGE_TYPES.map((t) => [t, titleCase(t)]), () => get().type, (v) => up((x) => { x.type = v as EdgeType; x.variant = null; })),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: fence ? FENCES[get().variant!] : titleCase(get().type || "edge") }), h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
+        fSelect("prop-edge-type", "Type", ["wall", "door", "window", "fence", "secret"].map((t) => [t, titleCase(t)]), () => (isFence(get() as Edge) ? "fence" : get().type), (v) => up((x) => { x.type = v === "fence" ? "window" : v as EdgeType; x.variant = v === "fence" ? S().fenceVariant : null; })), // a fence is saved as a kind of window
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
         isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v as DoorState; })) : null, // an archway has no door: it is always open
+        fence ? fSelect("prop-edge-fence", "Fence", Object.keys(FENCES).map((v) => [v, FENCES[v]]), () => get().variant, (v) => up((x) => { x.variant = v; })) :
         get().type === "window" ? fSelect("prop-edge-window", "Window", Object.keys(WINDOW_LABELS).map((v) => [v, WINDOW_LABELS[v]]), () => get().variant || "", (v) => up((x) => { x.variant = v || null; })) : null,
         h("div", { class: "btn-row" }, btn("Delete", () => Editor.deleteSelection(), "danger")));
     } else if (s && s.kind === "cell") {
@@ -1315,7 +1320,7 @@ const UI: UISelf = (() => {
     const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
     let text = OFF_MAP;
     if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
-    else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
+    else if (d && d.type === "wall") text = (st.wallType === "fence" && !d.erase ? "Fence run " : "Wall run ") + d.edges.length * feet + " ft";
     else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
     // Off the map the reading keeps the width it had, or the line would shift under a pointer that is on its way to a button there. It is never narrower than the hint (min-width).
     if ((text === OFF_MAP) !== offMap) { offMap = !offMap; $("stHover").style.minWidth = offMap ? $("stHover").offsetWidth + "px" : ""; }
