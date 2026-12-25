@@ -12,8 +12,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 async function open(ctx, errors, size) {
   const page = await ctx.newPage();
   if (size) await page.setViewportSize(size);
-  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /WebGL warning/.test(m.text())) return; /* Firefox's own notes on Bird's-eye */ if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /WebGL warning|A WebGL context could not be created|Failed to create WebGL context|Error creating WebGL context|GL Driver Message/.test(m.text())) return; /* the browser's own notes on Bird's-eye: Firefox on GitHub has no WebGL, and Chromium's driver reports slow reads */ if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); });
   await E2E.openEditor(page);
   const G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 60);
   if (await page.locator('#new-blank').count()) { await page.click('#new-blank'); await page.click('#new-create'); await wait(200); }

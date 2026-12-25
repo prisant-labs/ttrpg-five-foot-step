@@ -839,7 +839,7 @@ const UI: UISelf = (() => {
       const q = TOOLS.find((t) => t.id === st.tool)!;
       $("nowTitle").innerHTML = toolSvg(q.id);
       $("nowTitle").append(h("span", { text: q.name }), h("small", { text: "in use" }));
-      $("nowHow").textContent = st.tool === "select" && st.selectArea ? "Drag on the map to mark an area. Then drag it to a new place, turn it, copy it, or save it as your own prebuilt." : TOOL_HOW[q.id] || q.hint;
+      $("nowHow").textContent = st.tool === "select" && st.selectArea ? "Drag on the map to mark an area. Then drag it to a new place, turn it, copy it, or save it as your own\u00a0prebuilt." : TOOL_HOW[q.id] || q.hint;
       const now: HTMLElement[] = [];
       if (st.tool === "erase") {
         now.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
