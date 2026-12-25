@@ -356,12 +356,21 @@ describe("an area that lands on creatures and on what the DM wrote", () => {
   it("a second note with the same words is named when an area with one of its own lands on it", () => { const e = noted([["Trap", 2, 2], ["Safe", 3, 2], ["Trap", 3, 7]]); down(e); expect(e.said).toEqual([["warn", say("the note “Trap”", true)]]); });
   it.each<[string, string, [string, string][], string[]]>([
     ["with a creature", "Grik and the note “Loose stone”", [["goblin", "Grik"]], ["Loose stone"]],
-    ["two notes", "2 notes", [], ["Loose stone", "Cold wind"]],
+    ["with three that the DM named", "Grik, Snik, Zed and the note “Loose stone”", [["goblin", "Grik"], ["goblin", "Snik"], ["goblin", "Zed"]], ["Loose stone"]],
+    ["two notes", "the note “Loose stone” and the note “Cold wind”", [], ["Loose stone", "Cold wind"]],
+    ["two with the same words", "2 notes “Trap”", [], ["Trap", "Trap"]],
+    ["three notes", "Grik, the note “Loose stone” and 2 other notes", [["goblin", "Grik"]], ["Loose stone", "Cold wind", "Trap"]],
     ["a long note on two lines", "the note “The third stone from th…”", [], ["The third\nstone from the left is loose"]],
-    ["a long list, where the notes always have a place", "Grik, Snik, 2 notes and 4 more", [["goblin", "Grik"], ["ogre", ""], ["wolf", "Wolf 1"], ["wolf", "Wolf 2"], ["goblin", "Snik"], ["goblin", "Goblin 9"]], ["Loose stone", "Cold wind"]],
+    ["a long list, where the notes always have a place", "Grik, Snik, Ogre, the note “Loose stone”, the note “Cold wind” and 3 more", [["goblin", "Grik"], ["ogre", ""], ["wolf", "Wolf 1"], ["wolf", "Wolf 2"], ["goblin", "Snik"], ["goblin", "Goblin 9"]], ["Loose stone", "Cold wind"]],
   ])("notes, %s: %s", (_, names, rows, notes) => {
-    const e = noted([["Safe", 2, 2], ["Safe too", 3, 2], ...notes.map((text, i) => [text, 2 + i, 7] as [string, number, number])], ...rows.map(([type, label], i) => [type, label, 1 + (i % 4), 6 + (i % 3)] as [string, string, number, number]));
-    down(e); expect(e.said).toEqual([["warn", say(names, names.startsWith("the note"))]]);
+    const e = noted([["Safe", 2, 2], ["Safe too", 3, 2], ["Safe as well", 4, 2], ...notes.map((text, i) => [text, 2 + i, 7] as [string, number, number])], ...rows.map(([type, label], i) => [type, label, 1 + (i % 4), 6 + (i % 3)] as [string, string, number, number]));
+    down(e); expect(e.said).toEqual([["warn", say(names, names.startsWith("the note") && !names.includes(" and "))]]);
+  });
+  it("a second note with the same words is named anew when the area moves on to it, and only then", () => {
+    const e = noted([["Safe", 2, 2], ["Trap", 2, 7], ["Trap", 3, 7]]), trap = say("the note “Trap”", true); down(e); expect(e.said).toEqual([["warn", trap]]);
+    e.tool.nudge(1, 0); expect([getCell(e.level(), 2, 7)!.note, getCell(e.level(), 3, 7)!.note]).toEqual(["Trap", "Safe"]);
+    expect(e.said, "another note, so it is said again").toEqual([["warn", trap], ["warn", trap]]); expect(e.banner()).toBe(trap);
+    e.tool.nudge(6, 0); expect(e.banner(), "both are back").toBe("");
   });
   it("the message stays while they are gone, is said anew when others go, and leaves when they are back", () => {
     const e = crowd(["goblin", "Grik", 2, 8], ["ogre", "", 2, 10]); e.tool.nudge(0, 5); expect(e.banner()).toBe(say("Grik", true));
