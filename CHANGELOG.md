@@ -22,6 +22,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Fixed
 
 - In the prebuilts **Keep great hall** and **Throne room**, the thrones now look into the room, and the great hall's fireplace opens towards it. Before, they faced the wall, on the map and in Bird's-eye. Only rooms that you stamp from now on change. In a room you already have, select the piece and turn it with R (#46).
+- With Sound in Walk on, the floors of the lighthouse tower sound like the coast. Before, every floor above the ground played the dripping of a cave (#96).
 
 ### For developers
 
@@ -30,6 +31,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `platform.files.watchArrivals()` hands over all `.json` files of one drop together, in the new second argument of `arrive()`, and the new `closed()` lets a page refuse files while a dialog is open. Dragged text is no longer taken for a file, so a text field still accepts it (#44).
 - In `fp-ab`, `b3d-ab` and `gen-ab` the baseline word `main` now means `origin/main`. Before, `fp-ab` and `b3d-ab` read the local `main` first, and so did `gen-ab` when you passed it that word. A local branch that was behind put old code into the comparison without a word (#185).
 - Two more browser checks: after twenty returns from Bird's-eye to the map, no more old 3D views, and no more of their pages, stay in memory than after one (#184). The turn arrow that was showing before a visit to Bird's-eye is the same straight after it (#185).
+- `"dry"` in a setting's `ambience` keeps the drips out of its levels under a ceiling. Lighthouse has `["sea", "dry"]` (#96).
 
 ## [0.8.0] - 2026-12-25
 
