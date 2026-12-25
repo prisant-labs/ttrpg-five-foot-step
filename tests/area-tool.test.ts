@@ -339,6 +339,30 @@ describe("an area that lands on creatures and on what the DM wrote", () => {
   it("a second chest with the same label is named when an area with one of its own lands on it", () => {
     const e = crowd(["chest", "Hoard", 3, 2], ["chest", "Hoard", 2, 7]); down(e); expect(e.said).toEqual([["warn", say("Hoard", true)]]);
   });
+  /** crowd() with floor notes, as [text, x, y]. */
+  const noted = (notes: [string, number, number][], ...rows: [string, string, number, number][]) => { const e = crowd(...rows); for (const [text, x, y] of notes) (e.level().cells[y][x] ??= makeCell("stone")).note = text; return e; };
+  it.each<[string, (e: E) => void]>([
+    ["a move", down], ["a turn", (e) => { e.tool.nudge(0, 1); e.tool.turn(); e.tool.nudge(0, 4); }], ["a paste", (e) => { e.tool.copy(); e.state.hover = hover(1.5, 6.5); e.tool.paste(); }],
+  ])("%s names a floor note that one of its own replaces, and the message goes when the note is back", (_, act) => {
+    const all: [string, number, number][] = [2, 3, 4].flatMap((x) => [6, 7].map((y) => ["Loose stone", x, y] as [string, number, number])), e = noted([["Safe", 2, 2], ["Loose stone", 2, 7], ...(_ === "a turn" ? all : [])]), before = e.text(); act(e);
+    expect(e.said).toEqual([["warn", say("the note “Loose stone”", true)]]);
+    while (e.steps()) e.undo(); expect(e.text()).toBe(before); expect(e.banner()).toBe("");
+  });
+  it("does not name a note that stays under a floor without one, one of its own, or one that a copy brings again", () => {
+    const e = noted([["Safe", 2, 2], ["Rope", 3, 2], ["Loose stone", 4, 7]]); down(e); expect(e.said).toEqual([]); expect(getCell(e.level(), 4, 7)!.note).toBe("Loose stone");
+    const own = noted([["Safe", 2, 2], ["Rope", 3, 2]]); own.tool.nudge(1, 0); own.tool.nudge(1, 0); expect(own.said).toEqual([]);
+    const over = noted([["Safe", 2, 2], ["Rope", 3, 2]]); over.tool.copy(); over.state.hover = hover(1.5, 1.5); over.tool.paste(); expect(over.said).toEqual([]);
+  });
+  it("a second note with the same words is named when an area with one of its own lands on it", () => { const e = noted([["Trap", 2, 2], ["Safe", 3, 2], ["Trap", 3, 7]]); down(e); expect(e.said).toEqual([["warn", say("the note “Trap”", true)]]); });
+  it.each<[string, string, [string, string][], string[]]>([
+    ["with a creature", "Grik and the note “Loose stone”", [["goblin", "Grik"]], ["Loose stone"]],
+    ["two notes", "2 notes", [], ["Loose stone", "Cold wind"]],
+    ["a long note on two lines", "the note “The third stone from th…”", [], ["The third\nstone from the left is loose"]],
+    ["a long list, where the notes always have a place", "Grik, Snik, 2 notes and 4 more", [["goblin", "Grik"], ["ogre", ""], ["wolf", "Wolf 1"], ["wolf", "Wolf 2"], ["goblin", "Snik"], ["goblin", "Goblin 9"]], ["Loose stone", "Cold wind"]],
+  ])("notes, %s: %s", (_, names, rows, notes) => {
+    const e = noted([["Safe", 2, 2], ["Safe too", 3, 2], ...notes.map((text, i) => [text, 2 + i, 7] as [string, number, number])], ...rows.map(([type, label], i) => [type, label, 1 + (i % 4), 6 + (i % 3)] as [string, string, number, number]));
+    down(e); expect(e.said).toEqual([["warn", say(names, names.startsWith("the note"))]]);
+  });
   it("the message stays while they are gone, is said anew when others go, and leaves when they are back", () => {
     const e = crowd(["goblin", "Grik", 2, 8], ["ogre", "", 2, 10]); e.tool.nudge(0, 5); expect(e.banner()).toBe(say("Grik", true));
     e.tool.nudge(1, 0); expect(e.said, "still on Grik: said once").toHaveLength(1); expect(e.banner()).toBe(say("Grik", true));

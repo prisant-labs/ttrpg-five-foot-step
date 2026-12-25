@@ -359,6 +359,22 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await bird('Turn (R)'); check('Bird\'s-eye: a turn with a ladder asks over the map', (await away()) && (await p.modal().count()) === 1 && (await p.text()) === laddered); await p.press('Escape');
     await p.press('Escape'); await p.room(); await p.drag([2.5, 2.5], [6.5, 5.5]);
 
+    // ---- 6b. A floor note that another one replaces is named in the same message, and the message fits its box in a narrow window, also in wide letters.
+    await p.press('Escape'); await page.setViewportSize({ width: 900, height: 800 }); await p.wait(200);
+    const long = (word) => (word + ' of the long and winding road').slice(0, 40), wideLetters = { content: '* { font-family: Verdana, "DejaVu Sans" !important; }' };
+    const crowds = [[['Loose stone'], []], [['Loose stone', 'Cold wind'], [['goblin', 'Grik the Sly']]], [[long('Secret')], [['goblin', long('Marshal')], ['chest', long('Wardrobe')], ['ogre', ''], ['wolf', '']]]];
+    for (const [i, [notes, rows]] of crowds.entries()) for (const wide of [false, true]) {
+      await p.press('Escape'); await p.room(); await p.areaMode(); await G(([notes]) => { const L = Gridwalk.Editor.level(); notes.forEach((note, i) => { L.cells[3][2 + i].note = 'Mine ' + i; L.cells[4][10 + i].note = note; }); }, [notes]); await put(...rows.map(([type, label], i) => [type, label, 11 + i, 5]));
+      const style = wide ? await page.addStyleTag(wideLetters) : null, start = await p.text(); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.drag([3.5, 3.5], [11.5, 4.5]); await p.wait(250);
+      const said = await banner(), named = [/the note “Loose stone”/, /Grik the Sly and 2 notes/, /the note “Secret of the long and…” and 2 more/][i].test(said.replace(/\s+/g, ' '));
+      const box = await G(() => { const t = document.querySelector('#toasts .toast'), r = t.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(t); const b = range.getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth && b.left >= r.left && b.right <= r.right && b.bottom <= r.bottom && t.scrollWidth <= t.clientWidth, lines: Math.round(b.height / parseFloat(getComputedStyle(t).lineHeight) || 0) }; });
+      check('900 px' + (wide ? ', wide letters' : '') + ': the message names what replaced notes said, and fits its box: ' + said, named && box.in && same(await runts(page, '#toasts .toast'), []), [said, box, await runts(page, '#toasts .toast')]);
+      await page.screenshot({ path: 'e2e/out/area-13-notes-' + i + (wide ? '-wide' : '') + '.png' });
+      await p.press('Control+z'); check('Undo brings the notes back and takes the message away', (await p.text()) === start && (await banner()) === '', await banner());
+      if (style) await style.evaluate((e) => e.remove());
+    }
+    await p.press('Escape'); await p.room(); await p.areaMode();
+
     // ---- 7. The bar and the words fit, in each look and width.
     for (const width of [1440, 1200, 1000, 800, 620]) {
       await page.setViewportSize({ width, height: 800 }); await p.wait(250); await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 22; v.ox = 130; v.oy = 60; Gridwalk.Editor.invalidate(); });
