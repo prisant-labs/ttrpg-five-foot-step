@@ -147,12 +147,12 @@ export type SaveOutcome =
 
 /** Files that arrive without a picker: dropped on the drop zone, or (desktop) opened with the app ("Open with") or dropped on its window. */
 export interface FileArrivals {
-  /** The id of the element a drop must land on (web: "stage"). The desktop adapter takes drops anywhere on the window. */
+  /** The id of the element a drop must land on (web: "app", the whole editor without its windows). The desktop adapter takes drops anywhere on the window. */
   dropZone: string;
   /** Called synchronously when a drag enters the zone (true) and when it leaves or drops (false), for the highlight. */
   hover?(over: boolean): void;
-  /** One call per file that arrives. */
-  arrive(file: OpenedFile): void;
+  /** One call per arrival. others: the rest of the .json files, when several files were dropped at once. */
+  arrive(file: OpenedFile, others?: OpenedFile[]): void;
 }
 
 export interface MapFiles {

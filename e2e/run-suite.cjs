@@ -86,6 +86,7 @@ const SCRIPTS = [
   'editor-badge-view.cjs',
   'editor-touch.cjs',
   'editor-fences.cjs',
+  'editor-prebuilts-file.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;

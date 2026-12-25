@@ -387,8 +387,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 /* The map's own ring shows only when Tab reached it (class set in src/editor/ui.js), never for a click or a focus the page gave it. */
 #stage.kbmap::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--signal); box-shadow: inset 0 0 0 1px rgba(10,14,16,.75); }
-#stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
-  display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
+#stage.dropping::after { content: "Drop a map to open it, or a prebuilts file to add\00a0 it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
+  display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); text-align: center; pointer-events: none; }
 #status { grid-area: status; height: 34px; display: flex; gap: 18px; align-items: center; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line);
   font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 #stHover { font-family: var(--font-mono); color: var(--text); min-width: 37ch; overflow: hidden; text-overflow: ellipsis; } /* room for the hint it shows off the map, so a short reading takes as much (renderStatus) */
@@ -450,7 +450,10 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .naming select { padding: 7px 8px; }
 .naming .pb-left, .naming .pb-why, .pb-trouble { color: var(--brass); }
 .naming .pb-why:empty { display: none; }
-.pb-trouble { margin: 0 0 8px; }
+.pb-trouble, .pb-came { margin: 0 0 8px; }
+.pb-came { overflow-wrap: anywhere; } .pb-came .btn { margin-top: 5px; }
+.pb-files, .sub-head + .pb-files { margin: 8px 0; }
+.sub-head.open + .pb-files { margin-top: 2px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 /* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
 .modal.share { width: min(620px, 100%); }
@@ -616,7 +619,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .checks .ok::before { content: "PASS  "; color: #6fd08c; } .checks .bad::before { content: "FAIL  "; color: var(--danger); }
 .modal textarea.dump { width: 100%; height: 220px; font: 11px/1.3 var(--font-mono); }
 #toasts { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: grid; gap: 6px; z-index: 30; justify-items: center; }
-.toast { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: min(90vw, 560px); text-wrap: pretty; }
+.toast { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: min(90vw, 560px); text-wrap: pretty; overflow-wrap: anywhere; }
 /* a small dot says which kind of message it is: red for an error, brass for a warning */
 .toast::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); margin-right: 8px; }
 .toast.error::before { background: var(--danger); }
@@ -838,7 +841,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="styleMenu" class="menu stylemenu" role="listbox" aria-label="Map style" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
-  <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
+  <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved map, a .battlemap.json file, or add the prebuilts from a .prebuilts.json file">Open…<small>Ctrl+O</small></button>
   <button id="btnHome" class="mi" type="button" role="menuitem" title="Your maps as pictures, with New map and the sample maps">Home…</button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>

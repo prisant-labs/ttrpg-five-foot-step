@@ -10,14 +10,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In Walk a fence stands about waist high. You see what is behind it, and between the bars of a railing. In Bird's-eye it is a low fence too, and it stops you there as well. A marker behind a fence or a railing gets no pin there, because you still see it (#55).
 - Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. Handouts, prints and the mat sheet show fences, and the mat sheet draws them as broken lines with their names in the key. Dress a room stops at a fence (#55).
 - Maps with fences also open in versions 0.7.1 and 0.8.0. Those versions draw a fence as a window, and they keep it when they save. The Fence and Hedge objects are still in the library, and no map you have changes (#55).
+- **Your own prebuilts as a file.** Under **My prebuilts**, **Save all to a file** saves all of them in one file, to keep, to take to another computer or to send to another game master. To save only one, choose it and press **Save file**. The file's name ends in `.prebuilts.json` (#44).
+- **Add from a file…** brings them back, or adds a friend's. Nothing you have is replaced. If a name is in use, the new one gets a number, such as "Tavern (2)". A prebuilt you already have is skipped. One message says how many were added, renamed and skipped, and how many could not be read. **Take them out again** removes what the file brought (#44).
+- You can also drop a prebuilts file anywhere on the editor, or several at once, or open one with File, then Open. Close an open window first, such as the one that asks for a setting. That adds the prebuilts, and your map stays open. A map that you pick under **Add from a file…** is not opened, and a message says how to open it (#44).
 
 ### Changed
 
 - With the Wall tool, the line under the map now says what a click adds: a wall, a window, a fence or a secret door. Before, it always said "add a wall" (#55).
+- A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own. While a window is open, a dropped file is refused, and the browser no longer opens it (#44).
 
 ### For developers
 
 - A fence is an edge of type `window` with the variant `fence`, `railing` or `hedge`, so the schema stays at version 2 (#55). `src/core/fences.ts` holds the names and the boxes that both 3D views draw. In Bird's-eye, `nav.bn` and `nav.bw` hold 2 for a fence or a railing and 3 for a hedge, so the pins and the lean of the standees know a low edge from a wall (`src/birdseye/data.ts`). `tests/fences.test.ts` and `e2e/editor-fences.cjs` cover it.
+- `joinLibraries()` now adds what fits and counts the rest in `left`. Before, it refused a whole library that did not fit. `readLibraryFile()` reads a file from outside. A file can hold 1,000 prebuilts, and the library can grow to as many. `migrate()` refuses anything that carries the mark of a prebuilts library, also when it has levels (#44).
+- `platform.files.watchArrivals()` hands over all `.json` files of one drop together, in the new second argument of `arrive()`. Dragged text is no longer taken for a file, so a text field still accepts it (#44).
 
 ## [0.8.0] - 2026-12-25
 

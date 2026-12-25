@@ -212,10 +212,11 @@ describe("a library as text", () => {
     const { library } = read(s), less = removePersonal(library, library.prebuilts[0].id), again = writeLibrary(less);
     expect(again.length).toBeGreaterThan(LIBRARY_MAX_CHARS);
     expect(writeLibrary(read(again).library) === again).toBe(true);
-    const joined = joinLibraries(emptyLibrary(), library);
-    expect(joined.ok ? "" : joined.reason).toBe("The other library is too large. It can have 1,000,000 characters at most.");
-    expect(joinLibraries(library, emptyLibrary())).toEqual({ ok: true, library, added: 0, same: 0, renamed: [] }); // nothing comes, so nothing can be too much
-    expect(joinLibraries(library, clone(library))).toEqual({ ok: true, library, added: 0, same: 2, renamed: [] });
+    expect(joinLibraries(emptyLibrary(), library)).toMatchObject({ ok: true, added: 1, same: 0, left: 1, library: { prebuilts: [{ name: "Small" }] } }); // the crowd alone is over the limit
+    const crowd = joinLibraries(emptyLibrary(), less);
+    expect(crowd.ok ? "" : crowd.reason).toBe("The other library is too large. It can have 1,000,000 characters at most.");
+    expect(joinLibraries(library, emptyLibrary())).toEqual({ ok: true, library, added: 0, same: 0, left: 0, renamed: [] }); // nothing comes, so nothing can be too much
+    expect(joinLibraries(library, clone(library))).toEqual({ ok: true, library, added: 0, same: 2, left: 0, renamed: [] });
   });
   it("refuses one that would grow past what can be read again", () => {
     const r = readLibrary(growing(20_000));
@@ -239,9 +240,9 @@ describe("a library as text", () => {
   });
 
   it("is not taken for a map, and a map is not taken for a library", () => {
-    expect(() => migrate(JSON.parse(writeLibrary(libraryOf(made()))))).toThrow("This file is not a map: it has no levels.");
+    expect(() => migrate(JSON.parse(writeLibrary(libraryOf(made()))))).toThrow("This file holds prebuilts, not a\u00a0map.");
     const r = readLibrary(text(serialize(makeMap())));
-    expect(r).toEqual({ ok: false, reason: "This is a map, not a library of prebuilts. Open it as a map." });
+    expect(r).toEqual({ ok: false, reason: "This is a map, not a library of prebuilts. To open it, choose File, then Open." });
   });
 });
 
@@ -269,7 +270,8 @@ describe("a personal library", () => {
   it("is full at its limit: the add is refused and the library stays as it was", () => {
     const big = () => made("Big", undefined, room("x".repeat(400_000))), lib = libraryOf(big(), big()), was = text(lib);
     expect(addPersonal(lib, big())).toEqual({ ok: false, reason: "Your library of prebuilts is full. Remove some prebuilts, then try again." });
-    expect(joinLibraries(lib, libraryOf(made("Small"), made("Big too", undefined, room("y".repeat(400_000))))).ok).toBe(false);
+    expect(joinLibraries(lib, libraryOf(made("Big too", undefined, room("y".repeat(400_000)))))).toEqual({ ok: false, reason: "Your library of prebuilts is full. Remove some prebuilts, then try again." });
+    expect(joinLibraries(lib, libraryOf(made("Big too", undefined, room("y".repeat(400_000))), made("Small")))).toMatchObject({ ok: true, added: 1, left: 1, renamed: [] }); // a smaller one behind it still comes
     expect(text(lib)).toBe(was);
     expect(addPersonal(removePersonal(lib, lib.prebuilts[0].id), big()).ok).toBe(true);
   });
@@ -297,7 +299,7 @@ describe("a personal library", () => {
     if (!once.ok) throw new Error(once.reason);
     expect(once.library.prebuilts.slice(3).map((p) => p.name)).toEqual(["Tavern (2)", "Pier", "tavern (3)", "Inn (3)"]);
     const twice = joinLibraries(once.library, file);
-    expect(twice).toEqual({ ok: true, library: once.library, added: 0, same: 4, renamed: [] });
+    expect(twice).toEqual({ ok: true, library: once.library, added: 0, same: 4, left: 0, renamed: [] });
   });
 
   it("does not take a prebuilt for the same one because its name only looks alike", () => {
@@ -344,7 +346,7 @@ describe("readPiece: an area from pasted text", () => {
 
   it("refuses anything else, in words", () => {
     expect(why("hello")).toBe("This is not a library of prebuilts, or its text is damaged.");
-    expect(why(text(serialize(makeMap())))).toBe("This is a map, not a library of prebuilts. Open it as a map.");
+    expect(why(text(serialize(makeMap())))).toBe("This is a map, not a library of prebuilts. To open it, choose File, then Open.");
     expect(why(text(room()))).toBe("This is not a library of prebuilts.");
     expect(why(writeLibrary(emptyLibrary()))).toBe("There is no prebuilt in this text.");
     expect(why(writeLibrary(libraryOf(made("One"), made("Two"))))).toBe("This text holds more than one prebuilt. Add them to your library instead.");

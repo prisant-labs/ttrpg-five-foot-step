@@ -300,6 +300,10 @@ async function act(page, spec) {
       await page.waitForFunction(() => !document.getElementById('card').hidden).catch(() => {});
       const card = await ev(page, () => ({ shown: !document.getElementById('card').hidden, title: document.getElementById('cardTitle').textContent }));
       report('9c. A dropped file that is not a map shows the "not a Five Foot Step map" card, as before', card.shown && /not a Five Foot Step map/.test(card.title), card);
+      await page.setInputFiles('#file', { name: 'tavern.prebuilts.json', mimeType: 'application/json', buffer: Buffer.from('{"kind":"five-foot-step-prebuilts","format":1,"prebuilts":[]}') });
+      await page.waitForFunction(() => /prebuilts/.test(document.getElementById('cardTitle').textContent), null, { timeout: 5000 }).catch(() => {});
+      const own = await ev(page, () => [document.getElementById('cardTitle').textContent, document.getElementById('cardText').textContent, document.getElementById('card').hidden].join('|'));
+      report('9c. A prebuilts file opened there says what it is and where to add it, and the map stays', /^That file holds prebuilts, not a map\|To add them to your own, .* choose File, then Open, and pick this\s+file\.\|false$/.test(own) && (await mapName()) === 'Dropped on the window', own);
     });
 
     add('10. Autosave on a full disk', async () => {

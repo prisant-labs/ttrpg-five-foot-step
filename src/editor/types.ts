@@ -393,6 +393,8 @@ export interface UIApi {
   /** Fallback when the browser will not download: show text to copy. */
   openTextDump(title: string, message: string, text: string): void;
   openImage(title: string, message: string, url: string): void;
+  /** Add the prebuilts of one or more files to the DM's own, with one message. The map stays as it is. unused: files of the same drop that hold no prebuilts. */
+  addPrebuilts(files: { name: string; text: string }[], unused?: string[]): void;
   /** onNo: called when the DM says no, by any route (Cancel, Esc, a click outside). */
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): void;
   /** Ask before something replaces a map the browser could not keep a copy of (IO.whenSafe calls its ask). what starts the sentence: "The shared map". */
@@ -427,6 +429,8 @@ export interface MatLayout { sheet: PaperSheet; cell: number; sections: unknown[
 /** paper: "letter" or "a4" (PaperId). Every IO function that takes one falls back to Letter for any other text, and the UI passes a select's value, so it is typed as text. */
 export interface IOApi {
   save(): Promise<void>;
+  /** Why the platform could not save a file, as a sentence. */
+  whyNoFile(reason: "no-route" | "host-failed" | "blocked"): string;
   exportPng(o: ExportPngOptions): void;
   /** Mark the map as changed (schedules an autosave). */
   noteChange(): void;
