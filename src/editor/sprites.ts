@@ -538,9 +538,12 @@ const SPRITES: Record<string, TexFn> = {
     const oval = (rx: number, ry: number, k: string) => kb(c, 0, 32 - rx, 30 - ry, rx * 2, ry * 2, k, () => { c.beginPath(); c.ellipse(32, 30, rx, ry, 0, 0, 7); });
     oval(19, 28, K.gold); oval(14.5, 23, "#a9c9dd"); ln(c, "#eef8ff", 2.5, [24, 32, 36, 14]); ln(c, "#eef8ff", 1.5, [28, 38, 41, 19]); kOrb(c, 32, 3, 3, "#6b3f9a"); kGround(c);
   },
-  scroll_rack(c) { // rolls lying on four shelves, tied in red and blue as on the map
+  scroll_rack(c) { // rolls on wooden rods lie on three shelves, tied in red and blue as on the map
     kBox(c, 1, 0, 62, 64, K.wood);
-    for (let y = 4, n = 0; y < 60; y += 15) { c.fillStyle = "#2a1a0c"; c.fillRect(4, y, 56, 12); for (let i = 0; i < 7; i++, n++) { const x = i < 4 ? 5 + i * 14 : 12 + (i - 4) * 14, v = y + (i < 4 ? 7 : 2); kBox(c, x, v, 12, 5, K.cloth, 2); c.fillStyle = n % 3 ? K.red : "#3f6fa8"; c.fillRect(x + 5, v, 2.5, 5); } }
+    for (const y of [4, 24, 44]) {
+      c.fillStyle = "#2a1a0c"; c.fillRect(4, y, 56, 16);
+      for (const [x, v, k] of [[5, 9, K.red], [23.5, 9, "#3f6fa8"], [42, 9, K.red], [14, 2, "#3f6fa8"], [33, 2, K.red]] as [number, number, string][]) { ln(c, K.gold, 2.5, [x, y + v + 3.2, x + 17, y + v + 3.2]); kBox(c, x + 2, y + v, 13, 6.5, K.cloth, 2); c.fillStyle = k; c.fillRect(x + 7, y + v, 3, 6.5); }
+    }
     kGround(c);
   },
   specimen_tank(c) {
@@ -551,11 +554,15 @@ const SPRITES: Record<string, TexFn> = {
     let y = 64; for (const [x, w, k] of [[6, 30, "#3f6fa8"], [9, 26, K.red], [5, 29, K.greenD], [10, 24, "#7b4fa0"]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); }
     y = 64; for (const [x, w, k] of [[38, 24, K.red], [40, 20, K.gold]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); } kGround(c);
   },
-  unfinished_golem(c) {
-    const k = "#b08a68"; c.save(); c.translate(32, 0); c.scale(0.434, 1);
-    kBox(c, -72, 36, 144, 8, K.wood); for (const x of [-66, 56]) kBox(c, x, 44, 10, 20, K.woodD);
-    kOrb(c, -52, 23, 13, k); kPg(c, k, [-38, 34, -34, 10, 2, 6, 16, 16, 18, 34], 2); kPg(c, k, [16, 34, 18, 20, 46, 23, 48, 34], 2); kPg(c, k, [50, 36, 51, 26, 69, 27, 70, 36], 2); kPg(c, k, [-20, 24, 14, 22, 16, 34, -22, 34], 2);
-    orb(c, -56, 20, 2.5, "#7df0d8"); pg(c, "#7df0d8", [-12, 9, -5, 15, -12, 21, -19, 15]); c.restore(); kGround(c);
+  unfinished_golem(c) { // it lies on its back, head to the left; the loose arm lies under the bench, below its empty socket
+    const k = "#b08a68", glow = "#7df0d8"; c.save(); c.translate(32, 0); c.scale(0.434, 1);
+    kBox(c, -72, 36, 144, 7, K.wood); for (const x of [-66, 56]) kBox(c, x, 43, 10, 21, K.woodD);
+    kPg(c, k, [-42, 35, -42, 18, -30, 15, -30, 35], 2); kOrb(c, -53, 24, 13, k); kPg(c, k, [-60, 14, -57, 8, -51, 8, -48, 14], 2); orb(c, -46, 15, 3.5, glow);
+    kPg(c, k, [18, 35, 17, 19, 40, 18, 44, 35], 2); kPg(c, k, [42, 35, 41, 22, 62, 22, 62, 35], 2); kPg(c, k, [58, 35, 58, 10, 66, 9, 72, 16, 72, 35], 2);
+    kPg(c, k, [-37, 35, -38, 15, -28, 5, -4, 4, 8, 12, 20, 18, 20, 35], 2);
+    orb(c, -24, 21, 8, "#6b4a30"); orb(c, -24, 21, 5, "#2e1c10"); pg(c, glow, [0, 12, 8, 21, 0, 30, -8, 21]);
+    kPg(c, k, [-26, 49, -4, 51, 16, 50, 34, 49, 34, 61, 16, 60, -4, 60, -26, 62], 2); kOrb(c, -26, 55, 8, k); kPg(c, k, [30, 47, 42, 47, 48, 52, 47, 61, 32, 63], 2);
+    c.restore(); kGround(c);
   },
   // ---- end #46
 };

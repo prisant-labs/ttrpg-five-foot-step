@@ -1131,10 +1131,13 @@ const Render2D: Render2DSelf = (() => {
       c.save(); c.translate(0.5, 0.46); c.scale(0.68, 1); kDisc(c, 0, 0, 0.43, MAT.gold, 0); kDisc(c, 0, 0, 0.32, [0, "#a9c9dd"], 0); c.restore();
       line(c, [0.4, 0.5, 0.56, 0.28], "#ffffff"); line(c, [0.45, 0.62, 0.62, 0.4], "#ffffff");
     },
-    scroll_rack(c, w) {
+    scroll_rack(c, w) { // rolls on wooden rods, tied in red and blue
       kBlock(c, 0.05, 0.14, w - 0.1, 0.72, MAT.wood, 0.03);
-      const n = DETAIL ? 7 : 4, s = (w - 0.2) / n;
-      for (const y of [0.2, 0.53]) { rect(c, 0.1, y, w - 0.2, 0.27, "#2a1a0c"); for (let i = 0; i < n; i++) { const x = 0.1 + i * s; kBlock(c, x + s * 0.08, y + 0.03 + (i * 7 % 3) * 0.02, s * 0.84, 0.21, MAT.cloth, 0.03, 16); rect(c, x + s * 0.08, y + 0.11, s * 0.84, 0.06, i % 3 ? "#a8424a" : "#3f6fa8"); } }
+      const s = (w - 0.2) / 3;
+      for (const y of [0.19, 0.52]) {
+        rect(c, 0.1, y, w - 0.2, 0.29, "#2a1a0c");
+        for (let i = 0; i < 3; i++) { const x = 0.1 + i * s, m = y + 0.15; kBar(c, x + 0.05, m, x + s - 0.05, m, 0.07, MAT.gold); kBlock(c, x + 0.08, m - 0.105, s - 0.16, 0.21, MAT.cloth, 0.04, 2); rect(c, x + s / 2 - 0.05, m - 0.1, 0.1, 0.2, i % 2 ? "#3f6fa8" : "#a8424a"); }
+      }
     },
     specimen_tank(c) {
       kBlock(c, 0.1, 0.1, 0.8, 0.8, MAT.gold, 0.12); kDisc(c, 0.5, 0.5, 0.33, [0, "#3fc4ab"], 5 | 32);
@@ -1789,8 +1792,9 @@ const Render2D: Render2DSelf = (() => {
     c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
     c.restore();
   }
-  // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
+  // #46 star map: the constellations, x and y by turns, in cells of the 4 by 4 icon. src/birdseye/geometry.ts has the same list, because Bird's-eye imports nothing from the editor; tests/pack-wizards-tower.test.ts holds the two equal.
   const STAR_LINES = [[0.75, 1.5, 1.15, 0.95, 1.75, 1.1, 2.2, 0.7], [2.75, 0.85, 3.2, 1.35, 3.0, 1.95], [0.65, 2.2, 1.2, 2.7, 0.95, 3.2, 1.7, 3.3], [2.4, 3.35, 2.75, 2.8, 3.35, 2.6]];
+  // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
   const SHADOWS: Record<string, number | [number, number]> = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
