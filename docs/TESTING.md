@@ -425,21 +425,24 @@ WebKit on Linux or Windows approximates Safari but is not Safari. It shares Safa
 |---|---|---|
 | Tap | The start window, every tool, Undo, Redo, the three zoom buttons, a floor square, a door, an object, its turn arrow, a prebuilt, select, the panel's Rotate, Duplicate and Delete, erase one thing | all three |
 | One-finger drag | Paint, room, wall line, move an object, the resize and turn handles, box-select, erase an area, measure | Chromium |
-| Two fingers | Pan with Brush, Room, Wall, Erase and Select, pinch both ways with Brush, and the finger left on the glass afterwards paints nothing | Chromium |
-| Menus and windows | File menu, help, Preferences, a tap outside a window over the map, add and switch a level, pick from the object list, Home and a sample map | all three |
+| Two fingers | Pan with Brush, Room, Wall, Erase and Select (for Erase and Select the first finger lands on an object), pinch both ways with Brush, and one finger lifted after a pinch while the other moves on and paints nothing | Chromium |
+| Menus and windows | File menu, help, Preferences, a tap outside a window over a square of the map, which must not paint it, add and switch a level, pick from the object list, Home and a sample map | all three |
 | Double tap, swipe | Double tap a level to rename it; swipe the object list so that it scrolls and picks nothing | Chromium |
 | Walk and Bird's-eye | In and out by tap; in Bird's-eye one finger turns and tilts, and a pinch zooms | taps in all three, gestures in Chromium |
 
 A drag in the script rests for a moment before the finger lifts. Chromium can take the tap after a flick as "stop", with no click, and the script then fails for a reason that is not the editor's.
 
-**Not covered:** TV mode, the print, picture, share, standee and mat sheet windows, the new-map picker's scrolling, the Levels list and Setting picker menus, a touch that the system cancels, a pen, a phone-sized or upright screen.
+**Not covered:** TV mode, the print, picture, share, standee and mat sheet windows, the new-map picker's scrolling, the Setting and Map style menus, the right-click menu of a level row ("This level"), a touch that the system cancels, a pen, a phone-sized or upright screen. A held finger gives no right click in this emulation, not even on a bare page, so nobody knows yet whether holding a level row opens its menu on a tablet.
 
 **What did not work by touch on 2026-12-24** (seen in emulation; the script has no check for these, and nothing was repaired):
 
 - Walk: a finger cannot look around, move or open a door. A pinch zooms the whole page, which stays zoomed back on the map. On a fresh page a swipe to the right went back a page.
+- One finger never moves the map: it draws, or box-selects with Select. Moving the map takes two fingers.
+- An object or a prebuilt lands with no preview first, because the preview follows a resting pointer.
+- What needs Shift, Alt, Ctrl or Esc has no gesture of its own: for example a Brush rectangle, adding to a selection with a tap, or Alt to remove.
 - A tap outside a window also presses the button under the finger. A mouse click does not.
 - Two fingers with Door, Objects or Prebuilts also place one, and with Measure leave a measurement.
-- Bird's-eye: two fingers do not pan. Walk inside the editor's frame needs the Tab key, and Walk in its own tab can look but not move.
+- Bird's-eye: two fingers do not pan. The Walk button is not shown inside the editor's frame, so Walk there needs the Tab key, and Walk in its own tab can look but not move.
 - A finger 14 px above the turn handle misses it.
 - Emulated Firefox and WebKit give no double-click for two taps.
 
