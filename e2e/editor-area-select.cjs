@@ -146,6 +146,20 @@ const runts = (page, sel) => page.evaluate((sel) => {
 
     // ---- 4. Stairs: never without a word.
     await p.room(true); await p.areaMode(); const withStairs = await p.text();
+    // An area that lands on the ladder removes it with a message, not a question: a question would come up in the middle of a drag.
+    const banner = () => G(() => document.querySelector('#toasts .toast')?.innerText || ''), dismiss = async () => { if (await page.locator('#toasts .toast').count()) await page.locator('#toasts .toast').click(); };
+    const ladder = async () => (await p.types()).some((t) => t.startsWith('ladder')), lost = /^Removed where the area landed: Ladder\. Undo brings it\s+back\.$/;
+    await p.drag([10.5, 4.5], [12.5, 6.5]); await p.drag([11.5, 5.5], [6.5, 5.5]);
+    check('a drag onto a ladder removes it in one step, and says so', !(await p.modal().count()) && !(await ladder()) && (await p.undos()) === 1 && lost.test(await banner()), [await banner(), await p.types()]);
+    await page.screenshot({ path: 'e2e/out/area-9-landed.png' });
+    await p.press('Control+z'); check('Undo brings that ladder back', (await p.text()) === withStairs); await dismiss();
+    await p.press('Control+c'); await p.move(6.5, 5.5); await page.keyboard.press('Control+v'); await p.wait(200);
+    check('a paste onto a ladder says so too, and "Pasted." does not take its place', !(await ladder()) && lost.test(await banner()) && (await G(() => document.getElementById('stTool').textContent)) === 'Pasted.', [await banner(), await p.types()]);
+    await p.press('Control+z'); check('and Undo brings it back', (await p.text()) === withStairs); await dismiss();
+    // A built-in prebuilt removes what it covers, stairs too, without a word. The area's messages do not change that.
+    await G(() => Gridwalk.Editor.pickPrefab(Gridwalk.Library.PREFABS[0].id)); await p.move(6.5, 5.5); await page.mouse.down(); await page.mouse.up(); await p.wait();
+    check('a built-in prebuilt stamped on a ladder removes it, with no question and no message', !(await ladder()) && (await p.undos()) === 1 && !(await p.modal().count()) && (await banner()) === '', [await banner(), await p.types()]);
+    await p.press('Control+z'); check('and one Undo brings it back', (await p.text()) === withStairs); await p.areaMode();
     await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('r');
     check('a turn with a ladder asks first', (await p.modal().count()) === 1 && /Ladder/.test(await p.modal().innerText()) && (await p.text()) === withStairs, await p.modal().allInnerTexts());
     await page.screenshot({ path: 'e2e/out/area-3-stairs.png' });
@@ -208,8 +222,20 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await p.press('Escape'); await p.wait(150);
     check('Esc goes back to the window, with the name and the group', (await p.modal().count()) === 1 && (await page.inputValue('#pb-name')) === 'After damage' && (await page.inputValue('#pb-group')) === 'Buildings' && (await page.locator('.pb-pic canvas').count()) === 1 && (await G((k) => localStorage.getItem(k), KEY)) === damaged, await p.modal().allInnerTexts());
     await page.screenshot({ path: 'e2e/out/area-8-again.png' });
-    await page.click('#pb-ok'); await page.locator('#modalRoot button', { hasText: 'Go on' }).click(); await p.wait(150);
+    // Go on, and the browser then refuses the write: the window comes back with what was typed, and says why.
+    const fill = () => G(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('Full', 'QuotaExceededError'); }; }), unfill = () => G(() => { Storage.prototype.setItem = window.__set; });
+    const goOn = async () => { await page.locator('#modalRoot button', { hasText: 'Go on' }).click(); await p.wait(150); };
+    await page.click('#pb-ok'); await fill(); await goOn();
+    check('Go on into a full store goes back to the window, with the name, the group and why', (await p.modal().count()) === 1 && (await page.locator('#pb-name').count()) === 1 && (await page.inputValue('#pb-name')) === 'After damage' && (await page.inputValue('#pb-group')) === 'Buildings' && (await page.locator('.pb-pic canvas').count()) === 1 && /^It was not saved\. This browser has no room left/.test(await page.locator('#pb-why').innerText()) && (await G((k) => localStorage.getItem(k), KEY)) === damaged, await p.modal().allInnerTexts());
+    check('that window has no one-word last line', same(await runts(page, '#modalRoot p'), []), await runts(page, '#modalRoot p'));
+    await page.screenshot({ path: 'e2e/out/area-10-refused.png' });
+    await unfill(); await page.press('#pb-name', 'Enter'); await p.wait(); await goOn();
     check('Go on saves it', !(await p.modal().count()) && /After damage/.test(await G((k) => localStorage.getItem(k), KEY)), await p.modal().allInnerTexts());
+    // Rename goes the same way.
+    const again = await G(([k, d]) => { const lib = JSON.parse(localStorage.getItem(k)), text = JSON.stringify(lib).replace('"prebuilts":[', '"prebuilts":[' + d + ','); localStorage.setItem(k, text); return text; }, [KEY, '{"format":1,"name":"Deep","deep":' + deep + '}']);
+    await page.keyboard.press('p'); await p.wait(250); await page.locator('#catalog .cat-item.pre', { hasText: 'After damage' }).click(); await page.locator('#myPrebuiltActs button', { hasText: 'Rename' }).click(); await page.fill('#pb-name', 'New name'); await page.press('#pb-name', 'Enter'); await p.wait(); await fill(); await goOn();
+    check('Rename too: a refused write goes back to its window', (await page.locator('#pb-name').count()) === 1 && (await page.inputValue('#pb-name')) === 'New name' && /^Nothing was changed\. This browser has no room left/.test(await page.locator('#pb-why').innerText()) && (await G((k) => localStorage.getItem(k), KEY)) === again, await p.modal().allInnerTexts());
+    await unfill(); await p.press('Escape');
     await G((k) => localStorage.removeItem(k), KEY); await q.page.close();
 
     // ---- 6. The other views, with an area marked.

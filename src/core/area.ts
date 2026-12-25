@@ -222,5 +222,5 @@ function moveArea(map: GridMap, level: Level, rect: Rect, at: { x: number; y: nu
   return { ops, ids: coming.map((o) => o.id), removed, leftOut };
 }
 
-export { cutArea, eraseArea, moveArea, pieceIsEmpty, stampArea, turnPiece };
+export { cutArea, eraseArea, leads, moveArea, pieceIsEmpty, stampArea, turnPiece };
 export type { Piece };

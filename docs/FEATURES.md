@@ -258,7 +258,8 @@ An archway has no state, because it is always open.
 - **Each of these is one undo step.** Undo and Redo take the outline along.
 - **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
-- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut that would remove them, and names them. A copy leaves them where they are, and says so. Delete removes them, and says so.
+- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
+- **Stairs and ladders where the area lands are removed**, by a move, a turn, a paste or a duplicate. The editor does not ask, because a question would interrupt a drag. A message names them, and one Undo brings them back. A prebuilt stamped from the Prebuilts list, yours or built-in, removes them without a message.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
 - A copy can be up to 100 by 100 squares.
 
@@ -324,7 +325,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 - Choose one of them, and **Rename…** and **Remove…** appear above the list. Remove asks first. Rooms you stamped with it stay on your maps. The built-in prebuilts cannot be renamed or removed.
 - They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
-- If the browser's storage is full or blocked, a message says so, and nothing changes. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
+- If the browser's storage is full or blocked, a message says so, and nothing changes. The window for Save or Rename stays, with what you typed. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
 
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
