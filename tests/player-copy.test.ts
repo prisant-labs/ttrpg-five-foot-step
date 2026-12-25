@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, loneSecrets, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 const withLevel = (m: GridMap, i: number, L: Level): GridMap => ({ ...m, levels: m.levels.map((x, j) => (j === i ? L : x)) });
@@ -119,6 +119,28 @@ describe("playerView", () => {
       const L = makeLevel({ width: 3, height: 3 }); for (const row of L.cells) row.fill(makeCell("stone"));
       setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
       expect(playerView(L).edges).toEqual([]);
+    });
+    it("counts a door that stands alone in the copy, also when a secret door beside it is left out", () => {
+      // The last review's map (2026-12-24): a corridor, a hidden alcove at its left and another alcove at its right, floor painted with the Brush. Rock between the alcoves.
+      const L = makeMap({ width: 8, height: 5 }).levels[0], paint = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
+      paint(1, 3, 6, 3); paint(2, 1, 2, 2); paint(4, 1, 5, 2);
+      setEdge(L, 2, 3, "n", { type: "secret" }); setEdge(L, 4, 3, "n", { type: "wall" }); setEdge(L, 5, 3, "n", { type: "wall" });
+      expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "secret" }); // under the rock: left out of the copy, so it joins nothing to the wall behind it
+      expect(getEdge(playerView(L), 3, 3, "n")).toBeNull(); expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "wall" }); expect(loneSecrets(L)).toBe(0);
+    });
+    it("counts every door between two squares of floor that the copy shows with nothing at either end", () => {
+      let s = 7, alone = 0; const r = () => (s = (s * 48271) % 2147483647) / 2147483647, types = ["wall", "secret", "secret", "door", "window"] as const;
+      for (let n = 0; n < 4000; n++) {
+        const w = 3 + Math.floor(r() * 4), h = 3 + Math.floor(r() * 4), L = makeMap({ width: w, height: h }).levels[0];
+        for (const row of L.cells) for (let x = 0; x < w; x++) if (r() < 0.7) row[x] = makeCell("stone");
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (const side of ["n", "w"] as const) if (r() < 0.25) setEdge(L, x, y, side, { type: types[Math.floor(r() * 5)] });
+        const P = playerView(L), touches = (px: number, py: number, x: number, y: number, side: "n" | "w") => ([[px - 1, py, "n"], [px, py, "n"], [px, py - 1, "w"], [px, py, "w"]] as const).some(([a, b, c]) => !(a === x && b === y && c === side) && !!getEdge(P, a, b, c));
+        const seen = L.edges.filter((e) => e.type === "secret" && L.cells[e.y]?.[e.x] && (e.side === "n" ? L.cells[e.y - 1]?.[e.x] : L.cells[e.y][e.x - 1]) && !touches(e.x, e.y, e.x, e.y, e.side) && !touches(e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "n" ? 0 : 1), e.x, e.y, e.side)).length;
+        alone += seen; expect(loneSecrets(L), "level " + n).toBeGreaterThanOrEqual(seen);
+      }
+      expect(alone).toBeGreaterThan(500);
     });
     it("follows a row of secret doors longer than any map without running out of stack", () => {
       /** A row of squares with a door between each two, secret doors all along its top and a window at its near end. Only the first secret door is followed along the row. */

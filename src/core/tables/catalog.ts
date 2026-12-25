@@ -269,6 +269,15 @@ const CATALOG: CatalogEntry[] = [
   entry("censer", "furniture", "Censer", 1, 1, false, false, bb(0.75), ["crypt"]),
   entry("sealed_slab", "structure", "Sealed slab", 1, 1, true, false, { ...bb(0.95), w: 1.1 }, ["crypt"]),
   entry("grave_goods", "decor", "Grave goods", 1, 1, false, false, bb(0.35), ["crypt"]),
+  // Castle keep. All but the murder hole stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
+  entry("battlement", "structure", "Battlement", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("battlement_corner", "structure", "Battlement corner", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("banquet_table", "furniture", "Banquet table", 4, 1, true, false, { ...bb(0.55), w: 3.5 }, ["castle"]),
+  entry("gate_winch", "structure", "Gate winch", 2, 1, true, false, { ...bb(0.6), w: 1.6 }, ["castle"]),
+  entry("murder_hole", "structure", "Murder hole", 1, 1, false, false, flat(), ["castle"]),
+  entry("arrow_barrel", "furniture", "Barrel of arrows", 1, 1, true, false, bb(0.65), ["castle"]),
+  entry("catapult", "structure", "Catapult", 2, 2, true, false, bb(0.8), ["castle"]),
+  entry("signal_fire", "light", "Signal fire", 1, 1, true, false, bb(0.95), ["castle"], { light: { radius: 6, color: "#ff9a3a" } }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
