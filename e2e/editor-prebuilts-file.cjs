@@ -146,6 +146,15 @@ const runts = (page, sel) => page.evaluate((sel) => {
       return ['dragenter', 'dragover', 'drop'].map((type) => { const ev = new DragEvent(type, { dataTransfer: files, bubbles: true, cancelable: true }); document.querySelector('#toasts .toast').dispatchEvent(ev); return ev.defaultPrevented; });
     }, fileOf(named('On a message'))); for (let i = 0; i < 100 && (await p.names()).at(-1) !== 'On a message'; i++) await p.wait(50);
     check('a file dropped on a message is added', same(onMessage, [true, true, true]) && (await p.names()).at(-1) === 'On a message', [onMessage, await p.names()]);
+    if (E2E.isChromium) { // the browser's own drag: over a message that goes away meanwhile, and out of the window
+      const c = await ctx.newCDPSession(page), stage = await page.locator('#stage').boundingBox(), data = { items: [], files: [path.join(dir, 'from-disk.prebuilts.json')], dragOperationsMask: 1 }, outline = () => G(() => document.getElementById('stage').classList.contains('dropping'));
+      await p.hush(); await G(() => Gridwalk.UI.toast('Only a message.', 'warn')); await p.wait(250); const m = await page.locator('#toasts .toast').boundingBox(), over = { x: m.x + m.width / 2, y: m.y + m.height / 2 }, map = { x: stage.x + stage.width / 2, y: stage.y + stage.height - 80 }, seen = [];
+      const go = async (type, at) => { await c.send('Input.dispatchDragEvent', { type, ...at, data }); await p.wait(60); };
+      await go('dragEnter', map); await go('dragOver', map); await go('dragOver', over); seen.push(await outline());
+      await page.evaluate(() => document.querySelector('#toasts .toast').click()); await p.wait(300); await go('dragOver', over); await go('dragOver', map); seen.push(await outline());
+      await go('dragOver', { x: -20, y: -20 }); seen.push(await outline()); // a scripted dragCancel sends the page nothing
+      check('the outline goes when the drag leaves, also after a message went away under it', same(seen, [true, true, false]) && !(await page.locator('#toasts .toast').count()), seen);
+    }
     const mapNow = await G(() => Gridwalk.IO.toJSON(Object.assign(Gridwalk.Generators.newMap('dungeon', 'beside', { levels: 1 }), { name: 'Beside' })));
     await p.dropOn('#stage', ['m1.prebuilts.json', fileOf(named('M1'))], ['beside.battlemap.json', mapNow], ['m2.prebuilts.json.txt', fileOf(named('M2'))]);
     check('of several files, all prebuilts are added, and the message names the one that was not used', same((await p.names()).slice(-2), ['M1', 'M2']) && /^Added 2 prebuilts under My prebuilts\. “beside\.battlemap\.json” was not used, because it holds no prebuilts\. To open a map, drop it on its\s+own\.$/.test(await p.said()) && (await p.map()) === edited, [await p.names(), await p.said()]);
