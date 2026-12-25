@@ -289,7 +289,7 @@ function stopWrites() {
     });
 
     // What is typed belongs to the map it was typed for: a file that is dropped or opened at that moment keeps its own name, level and size.
-    for (const [what, id, text] of [['a map name', '#prop-map-name', 'Zorbo'], ['an emptied map name', '#prop-map-name', ''], ['a level name', '#prop-level-name', 'Zorbo'], ['a level width', '#prop-level-w', '7'], ['a creature\'s name', '#prop-label', 'Zorbo']]) for (const how of ['dropped', 'opened with Ctrl+O']) {
+    for (const [what, id, text] of [['a map name', '#prop-map-name', 'Zorbo'], ['an emptied map name', '#prop-map-name', ''], ['a level name', '#prop-level-name', 'Zorbo'], ['a level width', '#prop-level-w', '7'], ['an elevation', '#prop-level-elev', '35'], ['a creature\'s name', '#prop-label', 'Zorbo']]) for (const how of ['dropped', 'opened with Ctrl+O']) {
       add('2e. ' + what + ' while a file is ' + how, async () => {
         const page = await tab(await context());
         await create(page, 'First'); await selectGoblin(page); await recorded(page);
