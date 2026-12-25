@@ -41,7 +41,7 @@ echo 'APT::Get::Download-Only "true";' | sudo tee "$download_only" > /dev/null
 # The machine may hold settings of its own that win over the ones the step wrote, so the log says which are used.
 apt-config dump Acquire::Retries Acquire::http::Timeout
 
-download 180
+download 5
 
 if [ "$out_of_time" = yes ]; then
   echo "::warning title=Slow package mirror::The system packages for $browser were not here after 3 minutes. Trying once more."
