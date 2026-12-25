@@ -114,6 +114,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you open one map after another in the Bird's-eye tab, the page lets go of the map before. Until now it kept a part of each one in the graphics memory until you closed the tab (#184).
 - Bird's-eye opens a very large level with thousands of light sources, such as fields of lava, sooner. On a level with more than 4,000 light sources the page shows first, and the glow on the floor follows. Without a graphics card, the glow came about half a second to a second later on test levels with 8,000 and 10,000 light sources, and about 4 seconds later with 40,000. We measured this on one computer (#184).
 - If you edited a map file by hand and marked an archway as closed, torchlight in Bird's-eye now shines through it, as you can walk through it (#184).
+- In Bird's-eye, pressing L for the first time no longer holds the picture still for a moment while the light goes off or on (#184).
 
 ### For developers
 
@@ -139,6 +140,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A saved map now lists the object keys this version does not know in a fixed order, sorted by name, so equal maps give equal text. Nested values are sorted 100 levels deep. A key named `__proto__` is no longer lost (#297).
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 - The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
+- Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. In the 16 fixed pictures of `npm run b3d-ab`, drawn in software, at most 203 pixels differ, each by 1 step of 255. On a graphics card a few thousand pixels can differ, by up to about 13 steps, which nobody can see (#341).
 
 ## [0.7.1] - 2026-12-22
 
