@@ -160,6 +160,10 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await G(() => Gridwalk.Editor.pickPrefab(Gridwalk.Library.PREFABS[0].id)); await p.move(6.5, 5.5); await page.mouse.down(); await page.mouse.up(); await p.wait();
     check('a built-in prebuilt stamped on a ladder removes it, with no question and no message', !(await ladder()) && (await p.undos()) === 1 && !(await p.modal().count()) && (await banner()) === '', [await banner(), await p.types()]);
     await p.press('Control+z'); check('and one Undo brings it back', (await p.text()) === withStairs); await p.areaMode();
+    await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('Delete');
+    check('Delete takes the ladder with the area, and says so in a message that stays', !(await ladder()) && /^Deleted the area and its stairs\. Undo brings them\s+back\.$/.test(await banner()), await banner());
+    await page.screenshot({ path: 'e2e/out/area-11-deleted.png' });
+    await p.press('Control+z'); check('Undo brings both back', (await p.text()) === withStairs); await dismiss(); await p.press('Escape');
     await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('r');
     check('a turn with a ladder asks first', (await p.modal().count()) === 1 && /Ladder/.test(await p.modal().innerText()) && (await p.text()) === withStairs, await p.modal().allInnerTexts());
     await page.screenshot({ path: 'e2e/out/area-3-stairs.png' });
