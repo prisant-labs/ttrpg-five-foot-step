@@ -230,7 +230,7 @@ const faults = (page) => page.evaluate(() => {
     const checks = await G(() => Gridwalk.IO.selfCheck().filter((r) => !r.ok)); check('the self-check passes', checks.length === 0, checks);
 
     // ---- 8. Reading: the wide letters of Firefox on Linux, and a window of 310 by 480.
-    await p.press('o'); await page.addStyleTag({ content: WIDE }); for (const m of [0, 1, 2]) { await p.mode(m); check('wide letters: nothing sticks out and no line of one word, choice ' + (m + 1), (await faults(page)).length === 0, await faults(page)); }
+    await p.press('o'); await page.addStyleTag({ content: WIDE + ' button { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' }); for (const m of [0, 1, 2]) { await p.mode(m); check('wide letters: nothing sticks out and no line of one word, choice ' + (m + 1), (await faults(page)).length === 0, await faults(page)); }
     const t = await open(ctx, errors, { width: 310, height: 480 }); await t.rooms(); await t.page.keyboard.press('o');
     if (!(await t.page.locator('#left').isVisible())) await t.page.click('#btnLeft'); await t.wait(); await t.mode(1);
     await t.page.screenshot({ path: 'e2e/out/dress-7-small.png' });

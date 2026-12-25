@@ -70,7 +70,7 @@ function press(g: HTMLElement, row: string): HTMLElement {
 }
 
 function dressPanel(kit: DressPanelKit, st: EditorState): HTMLElement[] {
-  const { h, set } = kit, dress = st.objectMode === "dress", key = dress ? "dressThemeId" : "scatterKindId", row = (label: string, g: HTMLElement) => h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: label }), g);
+  const { h, set } = kit, dress = st.objectMode === "dress", key = dress ? "dressThemeId" : "scatterKindId", row = (label: string, g: HTMLElement) => h("div", { class: "opt-row fit" }, h("span", { class: "opt-label", text: label }), g);
   const feet = st.map.gridFeetPerCell, out: HTMLElement[] = [row("Amount", press(kit.seg(FULL, st.dressDensity, (v) => set("dressDensity", v)), "full"))];
   if (dress) out.push(h("button", { class: "btn", type: "button", id: "dressAgain", "data-keep": "again", "aria-disabled": kit.canAgain ? null : "true", text: "Another arrangement (R)",
     title: kit.canAgain ? "Give the room you clicked last a new arrangement. Undo brings the old one\u00a0back." : "Click a room first. This replaces the last arrangement, while nothing else has changed.", onclick: () => kit.again() }));

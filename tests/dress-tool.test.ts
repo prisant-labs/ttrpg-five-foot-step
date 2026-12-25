@@ -204,7 +204,7 @@ describe("Another arrangement", () => {
       e.state.dressSeed = seed + "r"; e.tool.again(); const now = things();
       expect(now.filter((o) => !was.has(o)).length * 4, t.id + " in " + w + " by " + h + ", " + density + " " + seed).toBeGreaterThanOrEqual(Math.max(now.length, was.size) - 4);
     }
-  });
+  }, 30_000); // 324 rooms, each set out twice: 1.5 seconds here, and over 5 on a slow machine on GitHub
 });
 
 describe("the passing note, R tries another arrangement", () => {
