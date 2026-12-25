@@ -407,6 +407,40 @@ async function main() {
         console.log('PASS a Bird’s-eye view that is older than the map saves no photo, and says how to bring it up to date');
       } finally { await ctx.close().catch(() => {}); }
     }
+    // Version 0.7.1 kept the NPC, Objective and Treasure markers in the Player copy it stored. A Bird's-eye tab that is loaded again after the update reads that
+    // stored copy before the editor writes a new one, so the page drops those markers itself.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
+      try {
+        const ep = await ctx.newPage(), tab = await ctx.newPage();
+        await E2E.openEditor(ep); await ep.click('#new-create');
+        const kept = await ep.evaluate(() => {
+          const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 8, height: 6 }), L = m.levels[0];
+          for (let y = 1; y < 5; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
+          for (const [i, id] of ['npc', 'objective', 'treasure', 'chest', 'player_start'].entries()) L.objects.push(Model.makeObject(id, i + 1, 2));
+          Editor.setMap(m);
+          if (!UI.handoff3d()) throw Error('The hand-over failed');
+          // The stored copy, rewritten as 0.7.1 wrote it: the three markers are still in it.
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d')), copy = JSON.parse(hand.player);
+          copy.levels[0].objects = JSON.parse(hand.json).levels[0].objects;
+          hand.player = JSON.stringify(copy);
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+          return copy.levels[0].objects.map((o) => o.typeId).join();
+        });
+        assert.equal(kept, 'npc,objective,treasure,chest,player_start', 'control: the stored copy holds the three markers');
+        await tab.goto(await E2E.url('/birdseye/index.html?from=editor'));
+        await tab.waitForFunction(() => window.Spike?.world && !Spike.lift.on, null, { timeout: 60000, polling: 100 });
+        // Every frame drawn of a world other than the DM's is the photo's.
+        await tab.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__photo = [];
+          r.render = function (s, c) { if (Spike.world !== dm) window.__photo.push(Spike.world.levels[0].L.objects.map((o) => o.typeId).join()); return draw.call(this, s, c); }; });
+        if (E2E.isChromium) {
+          const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 60000 }), tab.click('#bPhoto')]);
+          await file.saveAs(path.join(output, 'birdseye-photo-old-handover.png'));
+          assert.deepEqual([...new Set(await tab.evaluate(() => window.__photo))], ['chest,player_start'], 'a photo from a copy that 0.7.1 stored shows none of the three markers');
+          console.log('PASS a Player copy that an older editor stored loses its NPC, Objective and Treasure markers before the photo');
+        }
+      } finally { await ctx.close().catch(() => {}); }
+    }
     // R1.7 L1: a Style or Reduce motion change made in the editor's own controls reaches an open Bird's-eye tab through the real storage event
     // (two pages of one fresh context: the editor, and the viewer in its own tab). The Bird's-eye page hears it through platform.prefs.onChangedElsewhere.
     {

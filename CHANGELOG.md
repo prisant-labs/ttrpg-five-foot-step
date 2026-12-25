@@ -31,7 +31,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
-- **A Player copy now hides the NPC, Objective and Treasure markers.** Before, it showed them beside the words "without secrets". Boss, Note pin and Monster spawn markers were hidden already. This goes for the picture export, the print window, the mat sheet, TV mode and the Bird's-eye photo. The Player start stays where it showed before. Chests, treasure piles and scattered coins are objects, not markers, so they still show. Your own copy of the map looks as before.
+- **A Player copy now hides the NPC, Objective and Treasure markers.** Before, it showed them beside the words "without secrets". Boss, Note pin and Monster spawn markers were hidden already. This goes for the picture export, the print window, the mat sheet, TV mode and the Bird's-eye photo. The Player start stays where it showed before. Chests, treasure piles and scattered coins are objects, not markers, so they still show. Your own copy of the map looks as before. A Bird's-eye tab that was open before the update, and is loaded again, leaves the three markers out of its photo too.
 - Creatures that looked alike now have shapes of their own, on the map, on standees and in Walk (#177):
   - The knight carries a long shield with a cross, on the side away from the number badge.
   - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck, a big black nose and black claws.

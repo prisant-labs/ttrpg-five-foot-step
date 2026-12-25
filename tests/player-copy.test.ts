@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, loneSecrets, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { dropOldMarkers } from "../src/birdseye/old-copy";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 const withLevel = (m: GridMap, i: number, L: Level): GridMap => ({ ...m, levels: m.levels.map((x, j) => (j === i ? L : x)) });
@@ -456,5 +457,31 @@ describe("an object type this build does not know", () => {
     // a type that only happens to share the name of something every object has is not in the catalog either
     const odd = makeLevel({ width: 3, height: 1 }); odd.objects = ["constructor", "toString"].map((typeId) => ({ ...makeObject("chest", 0, 0), typeId }));
     expect(playerView(odd, { creatures: true }).objects).toEqual([]);
+  });
+});
+
+// Version 0.7.1 and earlier kept the NPC, Objective and Treasure markers in a Player copy, and left that copy in the browser for Bird's-eye.
+describe("a Player copy that an older editor stored for Bird's-eye", () => {
+  const stored = (m: GridMap, levels: Level[]) => JSON.parse(json({ ...m, levels }));
+
+  it("loses the markers that the older editor kept", () => {
+    const m = makeMap({ settingId: "dungeon", width: 8, height: 2 }), L = m.levels[0];
+    CATALOG.filter((e) => e.category === "marker").forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    // What 0.7.1 stored: today's copy, and with it the three markers that it did not hide yet.
+    const old = playerView(L);
+    old.objects = L.objects.filter((o) => !["boss", "note_pin", "monster_spawn"].includes(o.typeId));
+    const copy = stored(m, [old]);
+    dropOldMarkers(copy);
+    expect(copy).toEqual(stored(m, [playerView(L)]));
+  });
+
+  it("leaves a copy that today's editor wrote as it was", () => {
+    for (const { name, map } of maps()) {
+      const copy = stored(map, map.levels.map((L) => playerView(L)));
+      const before = JSON.stringify(copy);
+      dropOldMarkers(copy);
+      expect(JSON.stringify(copy), name).toBe(before);
+    }
   });
 });
