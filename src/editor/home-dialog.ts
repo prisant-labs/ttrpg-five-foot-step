@@ -103,7 +103,7 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   }
   kit.openModal([
     h("div", { class: "home-row" }, h("h1", { text: "Home" }), h("div", { class: "home-acts" }, start,
-      h("button", { class: "btn", type: "button", id: "home-file", text: "Open a file", title: "Open a saved .battlemap.json file", onclick: () => { leave(); kit.pickFile(); } }))),
+      h("button", { class: "btn", type: "button", id: "home-file", text: "Open a file", title: "Open a saved map, a .battlemap.json file, or add the prebuilts from a .prebuilts.json file", onclick: () => { leave(); kit.pickFile(); } }))),
     h("div", { class: "home-body" },
       h("section", { "aria-label": "Your maps" },
         heading("Your maps", count, h("button", { class: "btn small home-jump", type: "button", text: "Sample maps", title: "Go down to the sample maps", onclick: () => { samples.parentElement!.scrollIntoView(); samples.querySelector("button")!.focus({ preventScroll: true }); } })),

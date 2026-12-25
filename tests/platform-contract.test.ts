@@ -317,6 +317,25 @@ describe("the web adapter's files part (src/platform/web-files.ts)", () => {
     await settle();
     expect(got).toEqual([{ name: "dropped.battlemap.json", text: "{}" }]);
   });
+  it("several files dropped at once arrive in one call: the .json files of them, or the first file when none is", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const got: unknown[] = [], read: string[] = [], file = (name: string) => ({ name, text: () => { read.push(name); return Promise.resolve("{}"); } });
+    files.watchArrivals({ dropZone: "stage", arrive: (f, others) => got.push([f.name, (others || []).map((o) => o.name)]) });
+    stage.dispatch("drop", { dataTransfer: { files: [file("a.png"), file("b.prebuilts.json"), file("C.JSON"), file("d.txt")] } }); await settle();
+    stage.dispatch("drop", { dataTransfer: { files: [file("a.png"), file("d.txt")] } }); await settle();
+    stage.dispatch("drop", { dataTransfer: { files: [file("odd-name")] } }); await settle();
+    expect(got).toEqual([["b.prebuilts.json", ["C.JSON"]], ["a.png", []], ["odd-name", []]]);
+    expect(read).toEqual(["b.prebuilts.json", "C.JSON", "a.png", "odd-name"]); // a folder of pictures is not read as text
+  });
+  it("dragged text is no file: it gives no highlight, a text field still takes it, and elsewhere the browser does not open it", () => {
+    const { files, stage } = webFilesOnStandIn();
+    const hover: boolean[] = [], prevented: string[] = [];
+    files.watchArrivals({ dropZone: "stage", hover: (o) => hover.push(o), arrive: () => {} });
+    const drag = (types: string[], field: boolean) => { for (const type of ["dragenter", "dragover", "dragleave", "drop"]) stage.dispatch(type, { target: { closest: () => (field ? {} : null) }, preventDefault: () => prevented.push(type), dataTransfer: { types, files: [] } }); };
+    drag(["text/plain"], true); expect([hover, prevented]).toEqual([[], []]);
+    drag(["text/uri-list"], false); expect(prevented).toEqual(["dragover", "drop"]); expect(hover).toEqual([false]);
+    prevented.length = 0; hover.length = 0; drag(["Files"], true); expect(prevented).toEqual(["dragenter", "dragover", "drop"]); expect(hover).toEqual([true, false, false]);
+  });
   it("the highlight stays on while the drag is inside a child and goes off when the last dragleave arrives", () => {
     const { files, stage } = webFilesOnStandIn();
     const hover: boolean[] = [];

@@ -361,10 +361,10 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 **Your prebuilts as a file (unreleased).** A file holds one prebuilt or all of them. Its name ends in `.prebuilts.json`.
 
 - **Save.** Open My prebuilts and press **Save all to a file**. To save one, choose it and press **Save file**, above the list. If the browser refuses the download, a window shows the text to copy instead, as it does for a map.
-- **Add.** Press **Add from a file…** in My prebuilts, and pick the file. Before you have any of your own, the button is called **Add prebuilts from a file…** and stands below the last group. File, then Open, and a file dropped on the map do the same. The editor looks at what is in the file, not at its name, so a prebuilts file never replaces your map.
-- **Nothing is replaced.** A prebuilt you already have, with the same name and content, is skipped. Another one under a name in use gets a number, such as "Tavern (2)". One message says how many were added, renamed and skipped, how many could not be read, and how many no longer fit. There is no question for each prebuilt.
+- **Add.** Press **Add from a file…** in My prebuilts, and pick the file. Before you have any of your own, the button is called **Add prebuilts from a file…** and stands below the last group. File, then Open, and a file dropped anywhere on the editor do the same. Several files dropped at once are added together, and a map among them is not opened. The editor looks at what is in the file, not at its name, so a prebuilts file never replaces your map.
+- **Nothing is replaced.** A prebuilt you already have, with the same name and content, is skipped. Another one under a name in use gets a number, such as "Tavern (2)". One message says how many were added, renamed and skipped, how many could not be read, and how many no longer fit. When nothing was added, the message still says how many could not be read. There is no question for each prebuilt.
 - **Take them out again.** Until your prebuilts change again, or you reload the page, a line under the buttons names the file and offers **Take them out again**. The map's Undo does not do this, because your prebuilts are not part of the map. Rooms you stamped stay.
-- **A file that cannot be used changes nothing**, and the message says why: it is damaged, from a newer version, too large, or a map. A file can hold 1,000 prebuilts at most.
+- **A file that cannot be used changes nothing**, and the message says why: it is damaged, from a newer version, too large, or a map. A file can hold 1,000 prebuilts at most. Version 0.8.0 let you keep more, so **Save all to a file** warns you when the file would hold too many to be added again.
 - **Pasted text.** Ctrl+V with the text of a file that holds two or more prebuilts adds them. The text of one prebuilt is the same as a copied area, so Ctrl+V puts it on the map.
 
 **Crypt rooms (new in v0.8.0).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
@@ -702,7 +702,7 @@ When the browser cannot keep your map, the editor asks before anything replaces 
 
 Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a setting dialog opens it too, when there is a map to list. The editor still starts with the Pick a setting dialog.
 
-- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map.
+- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map, or adds the prebuilts from a file **(unreleased)**.
 - **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
@@ -722,7 +722,7 @@ A map opens in five ways:
 - File, Open.
 - Ctrl+O, on the map or in Walk.
 - "Load a file" in the Pick a setting dialog, or Ctrl+O there.
-- A file dropped on the map.
+- A file dropped on the map, or anywhere else on the editor **(unreleased)**. Of several maps dropped at once, the first one opens.
 - Pasted map text.
 
 A file with prebuilts, opened or dropped here, adds them to My prebuilts and leaves the map as it is **(unreleased)**.

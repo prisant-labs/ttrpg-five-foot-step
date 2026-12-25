@@ -41,7 +41,7 @@ type InterfaceShape = [
   Holds<Same<OpenedFile, { name: string; text: string; handle?: string } | { name: string; failed: true }>>,
   Holds<Same<SaveRequest, { suggestedName: string; mime: "application/json" | "image/png"; data: string | Uint8Array; handle?: string; saveAs?: boolean }>>,
   Holds<Same<SaveOutcome, { status: "saved"; place?: string; handle?: string } | { status: "cancelled" } | { status: "unavailable"; reason: "no-route" | "host-failed" | "blocked" }>>,
-  Holds<Same<FileArrivals, { dropZone: string; hover?(over: boolean): void; arrive(file: OpenedFile): void }>>,
+  Holds<Same<FileArrivals, { dropZone: string; hover?(over: boolean): void; arrive(file: OpenedFile, others?: OpenedFile[]): void }>>,
   Holds<Same<Platform["birdseye"], {
     readonly handoff: { readonly key: StorageKey; read(): string | null; write(text: string): void; onChangedElsewhere(handler: () => void): Stop };
     canOpenViewer(): boolean; openWindow(address: string, name: string): boolean;

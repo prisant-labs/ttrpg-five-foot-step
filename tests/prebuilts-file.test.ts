@@ -42,7 +42,9 @@ describe("reading a prebuilts file", () => {
     expect(why(long[0])).toBe("This library is too large. It can have 2,000,000 characters at most.");
     expect(why(long[1])).toMatch(/^This is a map/); // a large map is still called a map
     expect(parse).not.toHaveBeenCalled(); parse.mockRestore();
-    const tiny = { format: 1 }; expect(why(raw(...Array(LIBRARY_MAX_COUNT + 1).fill(tiny)))).toBe("It holds 1,001 prebuilts, and a file can have 1,000 at most.");
+    let read = 0; const one = { get format() { read++; return 1; } }, many = (n: number) => { vi.spyOn(JSON, "parse").mockReturnValueOnce({ kind: LIBRARY_KIND, format: 1, prebuilts: Array(n).fill(one) }); const s = why("{}"); vi.mocked(JSON.parse).mockRestore(); return s; };
+    expect(many(LIBRARY_MAX_COUNT + 1)).toBe("It holds 1,001 prebuilts, and a file can have 1,000 at most."); expect(read).toBe(0);
+    expect(many(2)).toBe("None of the 2 prebuilts in this file can be read."); expect(read).toBeGreaterThan(1); // so the count above would have seen a read
     expect(readLibraryFile(raw(...Array(LIBRARY_MAX_COUNT).fill(stored()))).ok).toBe(true);
   });
   it("a library never grows past what one file may hold, so a file of all of them can be added again", () => {
@@ -50,6 +52,10 @@ describe("reading a prebuilts file", () => {
     expect(j).toMatchObject({ ok: true, added: 1, left: 1 }); if (!j.ok) return;
     expect(addPersonal(j.library, made("Over"))).toEqual({ ok: false, reason: "Your library of prebuilts is full. Remove some prebuilts, then try again." });
     expect(readLibraryFile(writeLibrary(j.library)).ok).toBe(true);
+  });
+  it("one that does not fit is not taken for one that is there already", () => {
+    const big = made("Big", "x".repeat(400_000)), j = joinLibraries(lib(made("One", "y".repeat(400_000)), made("Two", "z".repeat(300_000))), lib(big, Object.assign({}, big, { id: "my_copy" }), made("Small")));
+    expect(j).toMatchObject({ ok: true, added: 1, same: 0, left: 2 });
   });
   it("checks every field as the shelf does, and still brings the good ones", () => {
     const bad = (change: (s: Loose) => void) => { const s = stored("Bad"); change(s); return s; };
@@ -86,6 +92,12 @@ describe("a map and a prebuilts file take their own way", () => {
     const named = serialize(makeMap({ name: LIBRARY_KIND })); for (const t of [mapText(), text(named), "", "hello " + LIBRARY_KIND, "null"]) expect(isLibraryText(t), t.slice(0, 60)).toBe(false);
     expect(migrate(named).name).toBe(LIBRARY_KIND); // a map may mention it
   });
+  it("a text longer than a library may be is never parsed for its mark, wherever that stands, so the page does not freeze", () => {
+    const pad = " ".repeat(2 * LIBRARY_MAX_CHARS), first = file(made("Tavern")) + pad, last = '{"format":1,"prebuilts":[],' + pad + '"kind" : "' + LIBRARY_KIND + '"}', map = text(serialize(makeMap({ name: LIBRARY_KIND }))) + pad, noted = text(serialize(makeMap({ name: '"kind":"' + LIBRARY_KIND + '"' }))) + pad;
+    const parse = vi.spyOn(JSON, "parse");
+    expect([first, last, map, noted].map(isLibraryText)).toEqual([true, true, false, false]); expect([first, last].map(why)).toEqual(Array(2).fill("This library is too large. It can have 2,000,000 characters at most."));
+    expect(parse).not.toHaveBeenCalled(); parse.mockRestore(); expect(isLibraryText(last.replace(pad, ""))).toBe(true);
+  });
   it("migrate never makes a map of one, also when it has levels or a version", () => {
     for (const more of [{}, { schemaVersion: 2 }, serialize(makeMap()), { level: makeMap().levels[0] }]) expect(() => migrate({ ...more, ...JSON.parse(file(made("Tavern"))) })).toThrow("This file holds prebuilts, not a\u00a0map.");
   });
@@ -104,7 +116,7 @@ async function tab() {
     confirmBox: (_t: string, _m: string, _y: string, yes: () => void, _l?: boolean, no?: () => void) => { asked.push({ yes, no }); }, whyNoFile: () => "This browser blocked the download.", openTextDump: (...a: string[]) => { dumps.push(a); } } as unknown as PrebuiltsKit;
   const buttons = () => { const out: Loose[] = [], walk = (e: Loose) => { if (e?.tag === "button") out.push(e); (e?.kids || []).forEach(walk); }; (D.prebuiltFiles(kit) as Loose[]).forEach(walk); return out; };
   return { D, MyPrebuilts, platform, kit, said, dumps, asked, saved, buttons, opened: () => opened, refuse: (o: SaveOutcome) => { outcome = o; },
-    names: () => MyPrebuilts.shelf().library.prebuilts.map((p) => p.name), add: (t: string, from = "keep.prebuilts.json") => D.addPrebuilts(kit, t, from), last: () => said[said.length - 1] };
+    names: () => MyPrebuilts.shelf().library.prebuilts.map((p) => p.name), add: (t: string, from = "keep.prebuilts.json") => D.addPrebuilts(kit, [{ name: from, text: t }]), addAll: (files: Record<string, string>, unused?: string[]) => D.addPrebuilts(kit, Object.entries(files).map(([name, text]) => ({ name, text })), unused), last: () => said[said.length - 1] };
 }
 const inStore = () => (host.area as { getItem(k: string): string | null }).getItem(KEY);
 beforeEach(() => { host.clear(); host.setFull(false); host.install(); });
@@ -114,7 +126,7 @@ describe("adding a file", () => {
   it("adds everything, opens the row, and says how many", async () => {
     const t = await tab(); t.add(file(made("Tavern"), made("Crypt")));
     expect(t.names()).toEqual(["Tavern", "Crypt"]); expect(t.said).toEqual([{ message: "Added 2 prebuilts under My\u00a0prebuilts.", kind: undefined }]); expect(t.opened()).toBe(1); expect(t.asked).toEqual([]);
-    t.add(file(made("Pier"))); expect(t.last().message).toBe("Added “Pier” under My\u00a0prebuilts.");
+    t.add(file(made("Pier"))); expect(t.last().message).toBe("Added under My prebuilts:\u00a0“Pier”."); // the place first: the bottom line cuts off the end of a long name
   });
   it("says in one message what was added, renamed and skipped, and replaces nothing", async () => {
     const t = await tab(), mine = [made("Tavern", "mine"), made("Crypt")]; host.put(KEY, file(...mine));
@@ -126,6 +138,34 @@ describe("adding a file", () => {
     const t = await tab(), f = file(made("Tavern"), made("Crypt")); t.add(f); const was = inStore(), v = t.MyPrebuilts.version(); t.add(f);
     expect(t.last()).toEqual({ message: "Nothing was added from “keep.prebuilts.json”. You already have all 2 prebuilts in\u00a0it.", kind: "warn" }); expect(inStore()).toBe(was); expect(t.MyPrebuilts.version()).toBe(v);
   });
+  it("counts what could not be read, also when nothing was added", async () => {
+    const newer = (name: string) => ({ format: 9, name }), have = JSON.parse(file(made("Tavern"), made("Crypt"))).prebuilts, t = await tab(); host.put(KEY, raw(...have)); const was = inStore();
+    const say = (...items: unknown[]) => { t.add(raw(...items)); expect(t.last().kind).toBe("warn"); expect(inStore()).toBe(was); return t.last().message.replace("Nothing was added from “keep.prebuilts.json”. ", ""); };
+    expect(say(have[0], newer("Pier"), newer("Mill"), { format: 1, name: "Bad" })).toBe("You already have 1 of the 4 prebuilts in it, and the other 3 could not be\u00a0read.");
+    expect(say(...have, newer("Pier"))).toBe("You already have 2 of the 3 prebuilts in it, and the other one could not be\u00a0read.");
+    expect(say(have[0])).toBe("You already have the prebuilt in\u00a0it.");
+  });
+  it("counts what could not be read when the shelf is full", async () => {
+    const big = (name: string) => made(name, "x".repeat(400_000)), t = await tab(), later = { format: 9, name: "Later" }; host.put(KEY, file(big("One"), big("Two"))); const was = inStore(), one = JSON.parse(file(big("Three"))).prebuilts[0];
+    t.add(raw(one, later)); expect(t.last()).toEqual({ message: "Nothing was added from “keep.prebuilts.json”. Your library of prebuilts is full. Remove some prebuilts, then try again. Also, 1 prebuilt in it could not be\u00a0read.", kind: "warn" });
+    t.add(raw(one, later, later)); expect(t.last().message).toMatch(/ Also, 2 prebuilts in it could not be\u00a0read\.$/); expect(inStore()).toBe(was);
+  });
+  it("adds several files in one go, with one message and one way back", async () => {
+    const t = await tab(); t.add(file(made("Mine")));
+    t.addAll({ "a.prebuilts.json": file(made("Tavern")), "b.prebuilts.json": file(made("Tavern", "other"), made("Mine")), "c.prebuilts.json": raw(stored("Pier"), { format: 9 }) });
+    expect(t.names()).toEqual(["Mine", "Tavern", "Tavern (2)", "Pier"]); expect(t.said).toHaveLength(2);
+    expect(t.last()).toEqual({ message: "Added 3 prebuilts under My prebuilts. “Tavern” came in as “Tavern (2)”, because that name was taken. 1 was skipped, because you already have it. 1 could not be read and was left\u00a0out.", kind: "warn" });
+    expect(text(t.D.prebuiltFiles(t.kit))).toContain("3 prebuilts came from the 3 files you\u00a0dropped.");
+    t.buttons().find((b) => /^Take them out/.test(b.attrs.text)).attrs.onclick(); expect(t.names()).toEqual(["Mine"]);
+  });
+  it("says which of several files was not used", async () => {
+    const t = await tab(); t.addAll({ "a.prebuilts.json": file(made("Tavern")), "b.prebuilts.json": "{oops" }, ["keep.battlemap.json"]);
+    expect(t.last()).toEqual({ kind: "warn", message: "Added under My prebuilts: “Tavern”. “b.prebuilts.json” was not used. This is not a library of prebuilts, or its text is damaged. “keep.battlemap.json” was not used, because it holds no prebuilts. To open a map, drop it on its\u00a0own." });
+    const was = inStore(); t.addAll({ "a.prebuilts.json": file(made("Tavern")), "b.prebuilts.json": "{", "c.prebuilts.json": "{" }, ["x.json", "y.json"]);
+    expect(t.last().message).toBe("Nothing was added from the 3 files. You already have the prebuilt in them. 2 of the files could not be used. Add them one by one to see why. 2 files were not used, because they hold no prebuilts. To open a map, drop it on its\u00a0own.");
+    t.addAll({ "b.prebuilts.json": "{", "c.prebuilts.json": "{" }); expect(t.last()).toEqual({ kind: "error", message: "Nothing was added from the 2 files. None of them could be used. Add them one by one to see\u00a0why." }); expect(inStore()).toBe(was);
+    t.addAll({ "b.prebuilts.json": "{" }, ["x.json"]); expect(t.last().message).toMatch(/^Nothing was added from “b\.prebuilts\.json”\. .* its text is damaged\. “x\.json” was not used, /);
+  });
   it.each([["a damaged file", () => "{oops"], ["a map", mapText], ["an empty library", () => raw()]])("%s changes nothing", async (_name, bad) => {
     const t = await tab(); host.put(KEY, file(made("Mine"))); const was = inStore(); t.add(bad());
     expect(t.said).toHaveLength(1); expect(t.last()).toMatchObject({ kind: "error", message: expect.stringMatching(/^Nothing was added from “keep\.prebuilts\.json”\. .+\.$/) }); expect(inStore()).toBe(was); expect(t.names()).toEqual(["Mine"]);
@@ -133,7 +173,7 @@ describe("adding a file", () => {
   it("a shelf with little room takes what fits, and says how many did not", async () => {
     const big = (name: string) => made(name, "x".repeat(400_000)), t = await tab(); host.put(KEY, file(big("One"), big("Two")));
     t.add(file(big("Three"), made("Small"))); expect(t.names()).toEqual(["One", "Two", "Small"]);
-    expect(t.last().message).toBe("Added “Small” under My prebuilts. 1 did not fit, because your library is full. Remove some prebuilts, then add the file\u00a0again.");
+    expect(t.last().message).toBe("Added under My prebuilts: “Small”. 1 did not fit, because your library is full. Remove some prebuilts, then add the file\u00a0again.");
     t.add(file(big("Three"))); expect(t.last().message).toBe("Nothing was added from “keep.prebuilts.json”. Your library of prebuilts is full. Remove some prebuilts, then try\u00a0again."); expect(t.names()).toEqual(["One", "Two", "Small"]);
   });
   it("a full or blocked browser keeps what was there", async () => {
@@ -144,7 +184,7 @@ describe("adding a file", () => {
   });
   it("counts on what the browser holds now: another tab may have saved since", async () => {
     const a = await tab(), b = await tab(); a.names(); b.names(); a.add(file(made("Tavern"))); b.add(file(made("Tavern"), made("Crypt")));
-    expect(b.last().message).toMatch(/^Added “Crypt” .* 1 was skipped/); let heard = 0; const stop = a.MyPrebuilts.onChangedElsewhere(() => { heard++; }); host.fire(KEY, host.area);
+    expect(b.last().message).toMatch(/: “Crypt”\. 1 was skipped/); let heard = 0; const stop = a.MyPrebuilts.onChangedElsewhere(() => { heard++; }); host.fire(KEY, host.area);
     expect(heard).toBe(1); expect(a.names()).toEqual(["Tavern", "Crypt"]); stop();
   });
   it("asks before the write loses a damaged prebuilt, and Cancel changes nothing", async () => {
@@ -169,6 +209,19 @@ describe("saving a file", () => {
   });
   it("takes along what this version cannot read, so that a newer one still can", async () => {
     const t = await tab(); host.put(KEY, raw(stored(), { format: 9, name: "Later" })); await t.D.savePrebuiltsFile(t.kit); expect(t.saved[0].data).toContain("Later");
+    await t.D.savePrebuiltsFile(t.kit, t.MyPrebuilts.shelf().library.prebuilts[0].id); expect(JSON.parse(t.saved[1].data as string).prebuilts.map((p: Loose) => p.name)).toEqual(["Tavern"]); // but not with one that is saved on its own
+  });
+  it("warns that a file of more than 1,000 cannot be added again", async () => {
+    const t = await tab(), shelf = (n: number) => { host.put(KEY, raw(...Array.from({ length: n - 1 }, (_, i) => stored("Room " + i)), { format: 9, name: "Later" })); t.MyPrebuilts.change((l) => ({ ok: true, library: l })); };
+    shelf(LIBRARY_MAX_COUNT); await t.D.savePrebuiltsFile(t.kit); expect(t.last()).toEqual({ message: "Saved 999 prebuilts to my-own.prebuilts.json.", kind: undefined }); expect(why(t.saved[0].data as string)).toBe("");
+    shelf(LIBRARY_MAX_COUNT + 201); await t.D.savePrebuiltsFile(t.kit); expect(why(t.saved[1].data as string)).toMatch(/^It holds 1,201 prebuilts/);
+    const warning = "A file with more than 1,000 prebuilts cannot be added again. Save some of them one by one and remove those, then save all\u00a0again."; expect(t.last()).toEqual({ message: "Saved 1,200 prebuilts to my-own.prebuilts.json. " + warning, kind: "warn" });
+    await t.D.savePrebuiltsFile(t.kit, t.MyPrebuilts.shelf().library.prebuilts[0].id); expect(t.last().message).toBe("Saved “Room 0” to room-0.prebuilts.json.");
+    t.refuse({ status: "unavailable", reason: "blocked" }); await t.D.savePrebuiltsFile(t.kit); expect(t.dumps[0][1]).toMatch(/my-own\.prebuilts\.json\. A file with more than 1,000/); expect(t.dumps[0][1]).not.toMatch(/File, then Open/);
+  });
+  it("never asks for a file name that Windows reserves", async () => {
+    const t = await tab(), names = ["CON", "nul", "Com1", "LPT9", "Console", "COM 1", "Con!"]; host.put(KEY, file(...names.map((n) => made(n)))); for (const p of t.MyPrebuilts.shelf().library.prebuilts) await t.D.savePrebuiltsFile(t.kit, p.id);
+    expect(t.saved.map((s) => s.suggestedName.replace(".prebuilts.json", ""))).toEqual(["prebuilt-con", "prebuilt-nul", "prebuilt-com1", "prebuilt-lpt9", "console", "com-1", "prebuilt-con"]);
   });
   it("starts the download inside the click", async () => { const t = await tab(); host.put(KEY, file(made("Mine"))); void t.D.savePrebuiltsFile(t.kit); expect(t.saved).toHaveLength(1); });
   it("shows the text to copy when the browser refuses the download", async () => {

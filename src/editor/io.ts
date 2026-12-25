@@ -324,7 +324,7 @@ const IO: IOSelf = (() => {
       recognised by what is in it, whatever its name: its prebuilts join the DM's own, and the map stays. */
   function openFile(file: OpenedFile): boolean {
     if ("failed" in file) { UI.toast("Could not read " + file.name + ".", "error"); return false; }
-    if (isLibraryText(file.text)) { UI.addPrebuilts(file.text, file.name); return false; }
+    if (isLibraryText(file.text)) { UI.addPrebuilts([file]); return false; }
     if (!loadText(file.text, file.name)) return false;
     mapHandle = file.handle === undefined ? null : { map: Editor.state.map, handle: file.handle };
     return true;
@@ -332,11 +332,16 @@ const IO: IOSelf = (() => {
   /** Whether text is a map loadText can open. */
   function isMap(text: string): boolean { try { migrate(JSON.parse(text)); return true; } catch (e) { return false; } }
   /** Open a picked or dropped file. It replaces the open map, so ask first when the browser refused to keep the unsaved changes (replaceAnyway: already asked).
-      A file that will not open never asks: openFile says what is wrong with it, and the map stays. */
+      A file that will not open never asks: openFile says what is wrong with it, and the map stays. A prebuilts file never replaces the map, and it can be long, so it is known before isMap reads it all. */
   function openChosen(file: OpenedFile, replaceAnyway?: boolean) {
     const go = () => { openFile(file); };
-    if (replaceAnyway || "failed" in file || !isMap(file.text)) go();
+    if (replaceAnyway || "failed" in file || isLibraryText(file.text) || !isMap(file.text)) go();
     else whenSafe(go, () => UI.askToReplace("The file " + file.name, "Open anyway", go));
+  }
+  /** Open what was dropped. Of several files, all that hold prebuilts are added together, with one message, and then no map is opened. Without any prebuilts, the first one is opened: only one map can be. */
+  function openDropped(file: OpenedFile, others: OpenedFile[] = []) {
+    const all = [file, ...others], sets = others.length ? all.filter((f) => !("failed" in f) && isLibraryText(f.text)) as { name: string; text: string }[] : [];
+    if (sets.length) UI.addPrebuilts(sets, all.filter((f) => !sets.some((s) => s === f)).map((f) => f.name)); else openChosen(file);
   }
   // The picker starts inside the call (no await before it), so it starts inside the click or the key press. open() never rejects.
   function pickFile(replaceAnyway?: boolean) { platform.files.open().then((file) => { if (file) openChosen(file, replaceAnyway); }); }
@@ -489,7 +494,8 @@ const IO: IOSelf = (() => {
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;
-    platform.files.watchArrivals({ dropZone: "stage", hover: (over) => stage.classList.toggle("dropping", over), arrive: (file) => { openChosen(file); } });
+    // The whole editor, so that a file dropped on the list of prebuilts arrives too. An open window lies outside #app, so a map dropped on it does not replace the one behind it.
+    platform.files.watchArrivals({ dropZone: "app", hover: (over) => stage.classList.toggle("dropping", over), arrive: openDropped });
   }
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----

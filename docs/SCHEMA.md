@@ -268,7 +268,7 @@ PersonalPrebuilt {
 - **Neither limit may be lowered**, because a library or a prebuilt over its limit is not read.
 - **A name has at least one character that can be seen.** Control and format characters are taken out of it, except the two joiners that some scripts and emoji need.
 - **A map and a library cannot be confused.** Whatever carries the `kind` above is never a map: `migrate()` refuses it, also when it has `levels` or a `schemaVersion`. `readLibrary()` refuses a map.
-- **A library can grow to 1,000 prebuilts, and a file can hold 1,000** (`LIBRARY_MAX_COUNT`), so a file of the whole library can always be added again. `readLibraryFile()` checks the number before it reads any of them, and refuses a file over it. A stored library with more is still read. This number may be raised, never lowered.
+- **A library can grow to 1,000 prebuilts, and a file can hold 1,000** (`LIBRARY_MAX_COUNT`), so a file of the whole library can be added again. `readLibraryFile()` checks the number before it reads any of them, and refuses a file over it. A stored library with more, which only v0.8.0 could make, is still read. A file of all of it cannot be added again, and **Save all to a file** says so. This number may be raised, never lowered.
 - **An added prebuilt never replaces one.** `joinLibraries()` compares name and content. The same prebuilt is skipped, and another one under a name in use gets a number. An `id` in use, or one that is not of the form above, such as the id of a built-in prebuilt, is replaced by a new one. When the library has no room for all, what fits is added.
 
 To change the form, raise the `format` that changed and keep reading the old one.

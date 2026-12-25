@@ -1,5 +1,5 @@
 import { Library } from "../core/library";
-import { addPersonal, joinLibraries, listPersonal, makePersonal, PERSONAL_GROUP, readLibraryFile, removePersonal, removeUnread, renamePersonal, writeLibrary, type Joined, type PersonalPrebuilt } from "../core/personal";
+import { addPersonal, emptyLibrary, joinLibraries, LIBRARY_MAX_COUNT, listPersonal, makePersonal, PERSONAL_GROUP, readLibraryFile, removePersonal, removeUnread, renamePersonal, writeLibrary, type Joined, type PersonalPrebuilt } from "../core/personal";
 import { platform } from "../platform/index";
 import { nameList, squares } from "./area-tool";
 import { MyPrebuilts, type Kept } from "./my-prebuilts";
@@ -30,7 +30,7 @@ interface PrebuiltsKit {
   picture(pf: AnyPrebuilt, w: number, h: number): HTMLCanvasElement;
 }
 type Change = Parameters<typeof MyPrebuilts.change>[0];
-const count = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");
+const num = (n: number) => n.toLocaleString("en-US"), count = (n: number, one: string) => num(n) + " " + one + (n === 1 ? "" : "s");
 
 /** Do a change, and ask first when the write would lose a damaged prebuilt. back: the question took the place of a window, which comes back after a no, and after a yes that the browser then refuses, with why. */
 function apply(kit: PrebuiltsKit, fn: Change, done: () => void, failed: (reason: string) => void, back?: (reason?: string) => void) {
@@ -114,52 +114,68 @@ function shelfTrouble(kit: PrebuiltsKit): HTMLElement[] {
 /* ---- to and from a file ---- */
 /** The last two words stay together, so that no message ends in a line of one word. */
 const glue = (s: string) => s.replace(/ (?=\S+$)/, "\u00a0");
-/** A name for the file, made as for a map. The ending keeps it apart from a map's. */
-const nameOfFile = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "prebuilt") + ".prebuilts.json";
+/** A name for the file, made as for a map. The ending keeps it apart from a map's. Windows lets no file be called con or com1, whatever its ending, and a browser then picks a name of its own. */
+const nameOfFile = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "prebuilt").replace(/^(con|prn|aux|nul|com\d|lpt\d)$/, "prebuilt-$1") + ".prebuilts.json";
 /** Save one of the DM's own prebuilts to a file, or all of them. Those that this version cannot read go along with all, so that a newer one can still read them. */
 async function savePrebuiltsFile(kit: PrebuiltsKit, id?: string) {
   const { library } = MyPrebuilts.shelf(), some = id === undefined ? library.prebuilts : library.prebuilts.filter((p) => p.id === id);
   if (!some.length) return;
-  const text = writeLibrary({ prebuilts: some, unread: id === undefined ? library.unread : [] }), name = nameOfFile(id === undefined ? "my-own" : some[0].name);
+  const unread = id === undefined ? library.unread : [], text = writeLibrary({ prebuilts: some, unread }), name = nameOfFile(id === undefined ? "my-own" : some[0].name);
+  // Version 0.8.0 had no limit on the number, so a library of tiny prebuilts can hold more than a file may bring back.
+  const tooMany = some.length + unread.length > LIBRARY_MAX_COUNT ? " A file with more than " + num(LIBRARY_MAX_COUNT) + " prebuilts cannot be added again. Save some of them one by one and remove those, then save all\u00a0again." : "";
   const out = await platform.files.save({ suggestedName: name, mime: "application/json", data: text }); // no await before this call: see save() in io.ts
-  if (out.status === "saved") kit.toast("Saved " + (id === undefined ? count(some.length, "prebuilt") : "“" + some[0].name + "”") + " to " + name + ".");
+  if (out.status === "saved") kit.toast("Saved " + (id === undefined ? count(some.length, "prebuilt") : "“" + some[0].name + "”") + " to " + name + "." + tooMany, tooMany ? "warn" : undefined);
   else if (out.status === "cancelled") kit.toast("Save cancelled.");
-  else kit.openTextDump("Copy your prebuilts", kit.whyNoFile(out.reason) + " Copy the text below and keep it in a file named " + name + ". To add the prebuilts again, here or in another browser, choose File, then Open, and pick that\u00a0file.", text);
+  else kit.openTextDump("Copy your prebuilts", kit.whyNoFile(out.reason) + " Copy the text below and keep it in a file named " + name + "." + (tooMany || " To add the prebuilts again, here or in another browser, choose File, then Open, and pick that\u00a0file."), text);
 }
 
 /** What came with the last file, for as long as the library stays as it was then. */
 let came: { version: number; ids: string[]; from: string } | null = null;
-/** What an import did. more: it says more than how many came. */
-function addedSay(j: Joined, unreadable: number): { text: string; more: boolean } {
-  const { added, same, left, renamed } = j, say = [added === 1 ? "Added “" + j.library.prebuilts[j.library.prebuilts.length - 1].name + "” under My prebuilts." : "Added " + added.toLocaleString("en-US") + " prebuilts under My prebuilts."];
+/** What an import did. more: it says more than how many came. notes: what else there is to say. */
+function addedSay(j: Joined, unreadable: number, notes: string[]): { text: string; more: boolean } {
+  const { added, same, left, renamed } = j, say = [added === 1 ? "Added under My prebuilts: “" + j.library.prebuilts[j.library.prebuilts.length - 1].name + "”." : "Added " + num(added) + " prebuilts under My prebuilts."]; // the bottom line can cut off the end of a long name, so the place comes first
   if (renamed.length === 1) say.push("“" + renamed[0].from + "” came in as “" + renamed[0].to + "”, because that name was taken.");
   else if (renamed.length) say.push(renamed.length + " of them got a number behind the name, because the name was taken.");
   if (same) say.push(same === 1 ? "1 was skipped, because you already have it." : same + " were skipped, because you already have them.");
   if (left) say.push(left + " did not fit, because your library is full. Remove some prebuilts, then add the file again.");
   if (unreadable) say.push(unreadable + " could not be read and " + (unreadable === 1 ? "was" : "were") + " left out.");
+  say.push(...notes);
   return { text: glue(say.join(" ")), more: say.length > 1 };
 }
-/** Add the prebuilts of a file to the DM's own. fileName: null for pasted text. Nothing is replaced, and there is one message. */
-function addPrebuilts(kit: PrebuiltsKit, text: string, fileName: string | null) {
-  const from = fileName === null ? "the pasted text" : "“" + fileName + "”";
-  const nothing = (why: string, kind: "error" | "warn") => kit.toast(glue("Nothing was added from " + from + ". " + why), kind);
-  const r = readLibraryFile(text);
-  if (!r.ok) { nothing(r.reason, "error"); return; }
+/** Why nothing was added, when the DM has all that could be read. Those that could not be read are counted, or the file would look as if it held nothing new. */
+function haveSay(same: number, unreadable: number, it: string): string {
+  if (!unreadable) return "You already have " + (same === 1 ? "the prebuilt in " : "all " + num(same) + " prebuilts in ") + it + ".";
+  return "You already have " + num(same) + " of the " + num(same + unreadable) + " prebuilts in " + it + ", and the other " + (unreadable === 1 ? "one" : num(unreadable)) + " could not be read.";
+}
+/** Add the prebuilts of one or more files to the DM's own, in one change. name: null for pasted text. unused: files of the same drop that hold no prebuilts. Nothing is replaced, and there is one message. */
+function addPrebuilts(kit: PrebuiltsKit, files: { name: string | null; text: string }[], unused: string[] = []) {
+  const one = files.length === 1, it = one ? "it" : "them", from = !one ? "the " + files.length + " files" : files[0].name === null ? "the pasted text" : "“" + files[0].name + "”";
+  const other = emptyLibrary(), bad: { name: string | null; reason: string }[] = [];
+  let unreadable = 0;
+  for (const f of files) {
+    const r = readLibraryFile(f.text);
+    if (r.ok) { other.prebuilts.push(...r.library.prebuilts); unreadable += r.problems.length; } else bad.push({ name: f.name, reason: r.reason });
+  }
+  const notes: string[] = [];
+  if (!one && bad.length === 1) notes.push("“" + bad[0].name + "” was not used. " + bad[0].reason); else if (!one && bad.length) notes.push(bad.length + " of the files could not be used. Add them one by one to see why.");
+  if (unused.length) notes.push((unused.length === 1 ? "“" + unused[0] + "” was not used, because it holds" : unused.length + " files were not used, because they hold") + " no prebuilts. To open a map, drop it on its own.");
+  const nothing = (why: string, kind: "error" | "warn") => kit.toast(glue(["Nothing was added from " + from + ".", why, ...notes].join(" ")), kind);
+  if (bad.length === files.length) { if (!one) notes.shift(); nothing(one ? bad[0].reason : "None of them could be used. Add them one by one to see why.", "error"); return; }
   let joined: Joined | null = null;
   apply(kit, (lib) => {
-    const j = joinLibraries(lib, r.library);
-    if (!j.ok) return j;
-    if (!j.added) return { ok: false, reason: "You already have " + (j.same === 1 ? "the prebuilt in it." : "all " + j.same + " prebuilts in it.") };
+    const j = joinLibraries(lib, other);
+    if (!j.ok) return unreadable ? { ok: false, reason: j.reason + " Also, " + count(unreadable, "prebuilt") + " in " + it + " could not be read." } : j;
+    if (!j.added) return { ok: false, reason: haveSay(j.same, unreadable, it) };
     joined = j; return j;
   }, () => {
-    const { library, added } = joined!, say = addedSay(joined!, r.problems.length);
-    came = { version: MyPrebuilts.version(), ids: library.prebuilts.slice(-added).map((p) => p.id), from };
+    const { library, added } = joined!, say = addedSay(joined!, unreadable, notes);
+    came = { version: MyPrebuilts.version(), ids: library.prebuilts.slice(-added).map((p) => p.id), from: one ? from : from + " you dropped" };
     kit.showMine(); kit.toast(say.text, say.more ? "warn" : undefined);
   }, (reason) => nothing(reason, "warn"));
 }
 /** The picker, for the button in the list. A map picked here is not opened: the DM asked for prebuilts, and a map would replace the open one. */
 function pickPrebuiltsFile(kit: PrebuiltsKit) {
-  platform.files.open().then((file) => { if (file) { if ("failed" in file) kit.toast("Could not read " + file.name + ".", "error"); else addPrebuilts(kit, file.text, file.name); } });
+  platform.files.open().then((file) => { if (file) { if ("failed" in file) kit.toast("Could not read " + file.name + ".", "error"); else addPrebuilts(kit, [file]); } });
 }
 /** The buttons for files in the list, and what came with the last one, with a way back. The map's Undo does not reach the library. */
 function prebuiltFiles(kit: PrebuiltsKit): HTMLElement[] {

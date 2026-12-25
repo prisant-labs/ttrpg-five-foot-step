@@ -47,8 +47,8 @@ const READ_MAX_CHARS = 2 * LIBRARY_MAX_CHARS;
 /** The most characters that the floor squares of one prebuilt may take in a map. A stored floor is written once for all its squares, but a map writes it for each one: without this limit, a small file with a
     long note makes a map too large to save. 100 by 100 squares with 100 characters of note on each stay under it. It may be raised, never lowered: a prebuilt over the limit is not read. */
 const PERSONAL_MAX_FLOOR_TEXT = 2_000_000;
-/** The most prebuilts that a file may hold, and that the library may grow to, so that a file of the whole library can always be added again. The picker draws a picture of each one, and thousands of tiny
-    ones fit under the limit on the text. A stored library with more is still read. It may be raised, never lowered. */
+/** The most prebuilts that a file may hold, and that the library may grow to, so that a file of the whole library can be added again. The picker draws a picture of each one, and thousands of tiny
+    ones fit under the limit on the text. A stored library with more, which v0.8.0 could make, is still read, but a file of all of it cannot be added: Save all to a file says so. It may be raised, never lowered. */
 const LIBRARY_MAX_COUNT = 1000;
 const NAME_MAX = 80;
 const OVERHANG = 20; // canonical() keeps an object's sides to 20 squares, so none sticks out further than this
@@ -184,10 +184,13 @@ function readLibrary(text: string, most = Infinity): LibraryRead {
   return { ok: true, library, problems };
 }
 
-/** Whether a text is a library, damaged or not, so that it never goes the way of a map. writeLibrary puts the mark first, so a long text is seldom parsed for this. */
+/** Whether a text is a library, damaged or not, so that it never goes the way of a map. writeLibrary puts the mark first. A text with the mark further on is parsed to see whose mark it is,
+    but not one that is longer than a library may be: parsing that would freeze the page, and readLibrary refuses it by its length. */
 function isLibraryText(text: string): boolean {
-  if (new RegExp('^\\s*\\{\\s*"kind"\\s*:\\s*"' + LIBRARY_KIND + '"').test(text)) return true;
-  if (!text.includes(LIBRARY_KIND)) return false;
+  const mark = '"kind"\\s*:\\s*"' + LIBRARY_KIND + '"';
+  if (new RegExp("^\\s*\\{\\s*" + mark).test(text)) return true;
+  if (!new RegExp(mark).test(text)) return false;
+  if (text.length > READ_MAX_CHARS) return true;
   try { return JSON.parse(text)?.kind === LIBRARY_KIND; } catch (e) { return false; }
 }
 /** Reads a prebuilts file, which anyone may have written. As readLibrary, but it also refuses more prebuilts than a file may bring, and a file that has none to give. */

@@ -2248,7 +2248,7 @@ const UI: UISelf = (() => {
     if (view3d && (own || isArea || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     const older = copyRefused && !!st.areaClip; // the system clipboard still holds what was copied before this area
     if (data && data.gridwalkClipboard && !older) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
-    else if (isArea && (data!.prebuilts as unknown[]).length > 1 && isLibraryText(text)) { ev.preventDefault(); addPrebuilts(prebuiltsKit, text, null); } // the text of a prebuilts file. With one prebuilt it is the same text as a copied area, and lands on the map
+    else if (isArea && (data!.prebuilts as unknown[]).length > 1 && isLibraryText(text)) { ev.preventDefault(); addPrebuilts(prebuiltsKit, [{ name: null, text }]); } // the text of a prebuilts file. With one prebuilt it is the same text as a copied area, and lands on the map
     else if (isArea && !older) { ev.preventDefault(); if (Editor.area.paste(text)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
@@ -2393,7 +2393,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, addPrebuilts: (text, fileName) => addPrebuilts(prebuiltsKit, text, fileName), confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, addPrebuilts: (files, unused) => addPrebuilts(prebuiltsKit, files, unused), confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
 })();
 
 export { UI };
