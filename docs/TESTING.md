@@ -403,13 +403,22 @@ The figures come from 200 runs of the workflow, 1,536 installs in all. Half of t
 
 A limit can also cut an install that would have finished. In those runs, the limits above would have cut one Chromium shard install, two Bird's-eye installs and four WebKit installs in jobs that then passed. Run the failed job again when this happens.
 
-**A slow download gets a second try.** On 2026-12-24 the 10-minute limit stopped two WebKit installs, although nothing was wrong with either change. The browser came from the cache in seconds. The time went to 140 MB of system packages, which arrived at about 30 to 240 kB a second. In the same minute another job got the same packages from the same mirror in 24 seconds. So each install step first runs [.github/scripts/download-browser-packages.sh](../.github/scripts/download-browser-packages.sh), which only downloads the packages:
+**A slow download gets a second try.** On 2026-12-24 the 10-minute limit stopped two WebKit installs, although nothing was wrong with either change. The browser came from the cache in seconds. The time went to 140 MB of system packages, which arrived at about 30 to 240 kB a second. Each install step first runs [.github/scripts/download-browser-packages.sh](../.github/scripts/download-browser-packages.sh). That script only downloads the packages:
 
 1. The first try gets 3 minutes. Most installs need less than one.
 2. If the time runs out, the job shows a warning, and a second try gets 5 minutes. It skips the first mirror in the machine's own list and uses Ubuntu's main server. apt keeps the packages that already arrived.
 3. If that runs out too, the step fails after about 8 minutes with "Browser install gave up". The test steps do not run. Run the failed job again.
 
-Only a try that runs out of time gets another one. An error, such as a package that does not exist, fails the step at once with "Browser install failed". After the download, the same `npx playwright install --with-deps` as before installs everything, so it still reports every error of its own.
+Only a try that runs out of time gets another one. An error, such as a package that does not exist, fails the step at once with "Browser install failed". After the download, the same `npx playwright install --with-deps` as before installs everything, so it still reports every error of its own. When the second try succeeds only at the very end, that install has 1 or 2 minutes left. If it needs more, the step fails with GitHub's own time limit message.
+
+**Where the slow downloads happen.** Every slow one that was found ran on a GitHub machine in the region `westcentralus`. The figures come from the logs of 474 installs that started between 00:49 on 2026-12-24 and 00:43 on 2026-12-25 (UTC):
+
+| Region | Installs | Took 2 minutes or more | Longest | Speed of the finished package downloads |
+|---|---|---|---|---|
+| `westcentralus` | 15 | 10 | 44 minutes | 10 at 21 to 599 kB a second, 3 at more than 10,000 |
+| The 12 other regions together | 459 | 0 | 1.7 minutes | 2,000 kB a second or more |
+
+The two installs that hit the limit are among the 15 and have no finished download. Machines in the other Azure regions ask a server with the same name, `azure.archive.ubuntu.com`, and get the packages quickly. Why `westcentralus` is slow is not known. The line `Region:` near the top of a job's log says where the job ran. Running a job again helps when the new machine is in another region. No log shows yet how fast Ubuntu's main server is from `westcentralus`, so the second try may be slow there too.
 
 The install limits do not follow the Bird's-eye rule of more than twice the longest time seen and never under 15 minutes (see [Bird's-eye browser checks](#birds-eye-browser-checks-and-reference-pictures)). That rule is for check steps. Twice the longest install is more than some whole job limits, so each install limit is chosen to leave the check step its own limit inside the job limit.
 
