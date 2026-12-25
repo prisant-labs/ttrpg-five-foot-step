@@ -19,6 +19,9 @@ import type { Cell, Edge, MapObject, Prebuilt } from "./types";
    so an older editor does not destroy what a newer one saved. One kind cannot
    be written back: lists inside lists, deeper than DEEPEST. Its problem has
    kept = false, so that the caller can warn the DM before the next write.
+
+   Text that is pasted for an area comes in through readPiece, and no other way:
+   area.ts trusts the piece it is given.
    ====================================================================== */
 
 /** A prebuilt the DM saved. Its size is the piece's w and h. */
@@ -64,6 +67,9 @@ const isRecord = (v: unknown): boolean => !!v && typeof v === "object" && !Array
 const isMap = (v: LooseStored): boolean => "levels" in v || "level" in v || "schemaVersion" in v;
 const tooDeep = (v: unknown, left = DEEPEST): boolean => !!v && typeof v === "object" && (!left || Object.values(v).some((x) => tooDeep(x, left - 1)));
 const freshId = (): string => uid("my");
+/** A name without the numbers that joinLibraries puts after it, and short enough to get one. The root of "root (2)" is always the root again. */
+const unnumbered = (name: string): string => name.replace(/(?: \(\d+\))+$/, "").trim();
+const rootOf = (name: string): string => unnumbered(short(unnumbered(name), NAME_MAX - 8));
 
 /** The stored form. Most squares of a room are alike, so each kind of floor is written once and the squares name it by number. A plain floor takes about a thirtieth of the text that way. */
 function pack(p: PersonalPrebuilt): unknown {
@@ -96,7 +102,7 @@ function check(s: LooseStored): { ok: true; prebuilt: PersonalPrebuilt } | Refus
   if (!Array.isArray(s.floors) || !Array.isArray(s.cells) || s.cells.length !== h || !s.cells.every((row: unknown) => Array.isArray(row) && row.length === w)) return refuse("Its floor does not match its size.");
   const floors: Cell[] = [], sizes: number[] = [];
   for (const f of s.floors) {
-    if (!isRecord(f) || typeof f.terrainId !== "string" || !f.terrainId || typeof f.passable !== "boolean" || typeof f.difficult !== "boolean" || typeof f.note !== "string") return refuse("Its floor is damaged.");
+    if (!isRecord(f) || typeof f.terrainId !== "string" || !f.terrainId || f.terrainId in Object.prototype || typeof f.passable !== "boolean" || typeof f.difficult !== "boolean" || typeof f.note !== "string") return refuse("Its floor is damaged."); // a drawing table would answer to a name that every object has, such as "constructor"
     floors.push({ terrainId: f.terrainId, passable: f.passable, difficult: f.difficult, note: f.note });
     sizes.push(JSON.stringify(floors[floors.length - 1]).length);
   }
@@ -134,10 +140,14 @@ function check(s: LooseStored): { ok: true; prebuilt: PersonalPrebuilt } | Refus
   return pieceIsEmpty(prebuilt) ? refuse("It is empty.") : { ok: true, prebuilt };
 }
 
-/** A prebuilt from a piece. It goes through the same check as a stored one, so whatever is saved can be read again. */
+/** A prebuilt from a piece. It goes through the same check as a stored one, so whatever is saved can be read again. Never throws. */
 function makePersonal(piece: Piece, name: string, group?: string): { ok: true; prebuilt: PersonalPrebuilt } | Refused {
-  const { w, h, cells, edges, objects } = piece;
-  return readPersonal(clone(pack({ id: freshId(), name, group: personalGroups().includes(group!) ? group! : PERSONAL_GROUP, w, h, cells, edges, objects })));
+  let raw: unknown;
+  try {
+    const { w, h, cells, edges, objects } = piece;
+    raw = clone(pack({ id: freshId(), name, group: personalGroups().includes(group!) ? group! : PERSONAL_GROUP, w, h, cells, edges, objects }));
+  } catch (e) { return refuse("It is damaged and cannot be read."); }
+  return readPersonal(raw);
 }
 
 /* ---- the library ---- */
@@ -150,7 +160,7 @@ interface Problem { name: string; place: number; reason: string; kept: boolean }
 /** Reads a library. Never throws. When the whole text is refused, the caller must not write an empty library over it. */
 function readLibrary(text: string): { ok: true; library: PersonalLibrary; problems: Problem[] } | Refused {
   if (typeof text !== "string") return refuse("This is not a library of prebuilts.");
-  if (text.length > READ_MAX_CHARS) return refuse(tooLarge("This"));
+  if (text.length > READ_MAX_CHARS) return refuse(tooLarge("This", READ_MAX_CHARS));
   let s: LooseStored;
   try { s = JSON.parse(text); } catch (e) { return refuse("This is not a library of prebuilts, or its text is damaged."); }
   if (!isRecord(s)) return refuse("This is not a library of prebuilts.");
@@ -165,11 +175,22 @@ function readLibrary(text: string): { ok: true; library: PersonalLibrary; proble
     if (kept) library.unread.push(raw);
     problems.push({ name: isRecord(raw) ? cleanName(raw.name) : "", place: i + 1, reason: r.reason, kept });
   });
-  if (writeLibrary(library).length > READ_MAX_CHARS) return refuse(tooLarge("This")); // objects without props grow when they are read
+  if (writeLibrary(library).length > READ_MAX_CHARS) return refuse(tooLarge("This", READ_MAX_CHARS)); // objects without props grow when they are read
   return { ok: true, library, problems };
 }
 
-const tooLarge = (which: string): string => which + " library is too large. It can have " + LIBRARY_MAX_CHARS.toLocaleString("en-US") + " characters at most.";
+/** An area from text that anyone may have put on the clipboard: a library with one prebuilt, as writeLibrary writes it. The only safe way from pasted text to stampArea. Never throws. */
+function readPiece(text: string): { ok: true; piece: Piece } | Refused {
+  const r = readLibrary(text);
+  if (!r.ok) return r;
+  const { library: { prebuilts }, problems } = r;
+  if (prebuilts.length + problems.length > 1) return refuse("This text holds more than one prebuilt. Add them to your library instead.");
+  if (!prebuilts.length) return refuse(problems.length ? problems[0].reason : "There is no prebuilt in this text.");
+  const { w, h, cells, edges, objects } = prebuilts[0];
+  return { ok: true, piece: { w, h, cells, edges, objects } };
+}
+
+const tooLarge = (which: string, max: number): string => which + " library is too large. It can have " + max.toLocaleString("en-US") + " characters at most.";
 const fits = (library: PersonalLibrary): Changed => (writeLibrary(library).length <= LIBRARY_MAX_CHARS ? { ok: true, library } : refuse("Your library of prebuilts is full. Remove some prebuilts, then try again."));
 /** Adds a prebuilt at the end. It gets a new id when the library already has its id. */
 function addPersonal(lib: PersonalLibrary, p: PersonalPrebuilt): Changed {
@@ -184,34 +205,36 @@ function renamePersonal(lib: PersonalLibrary, id: string, name: string, group?: 
   return fits({ prebuilts: lib.prebuilts.map((p) => (p.id === id ? Object.assign({}, p, { name: next, group: personalGroups().includes(group!) ? group! : p.group }) : p)), unread: lib.unread });
 }
 const removePersonal = (lib: PersonalLibrary, id: string): PersonalLibrary => ({ prebuilts: lib.prebuilts.filter((p) => p.id !== id), unread: lib.unread });
+/** Lets go of a stored prebuilt that this version cannot read. at = its place in lib.unread, from 0. The problems of readLibrary with kept = true are in the same order. */
+const removeUnread = (lib: PersonalLibrary, at: number): PersonalLibrary => ({ prebuilts: lib.prebuilts, unread: lib.unread.filter((_, i) => i !== at) });
 /** The library as the picker shows it: the groups that hold something, each by name. A group this version does not know keeps its name in the store and is shown in My prebuilts. */
 function listPersonal(lib: PersonalLibrary): { group: string; prebuilts: PersonalPrebuilt[] }[] {
   const groups = personalGroups(), shown = (p: PersonalPrebuilt) => (groups.includes(p.group) ? p.group : PERSONAL_GROUP);
   return groups.map((group) => ({ group, prebuilts: lib.prebuilts.filter((p) => shown(p) === group).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.prebuilts.length);
 }
 /** Adds the prebuilts of another library, such as one from a file, to the DM's own. Nothing of the DM's changes, and all of them come or none does. A prebuilt the
-    library has already, the same in everything but its id, is counted in `same` and not added twice, also when it came in as "Tavern (2)" the last time. Another one under a name in use comes as "Tavern (2)".
+    library has already, the same in everything but its id, is counted in `same` and not added twice. A number after either name does not count, because a join puts it there: "Tavern" may have come as
+    "Tavern (2)" the last time, here or in the other library. Another prebuilt under a name in use comes as "Tavern (2)".
     What the other library could not read does not come. */
 function joinLibraries(mine: PersonalLibrary, other: PersonalLibrary): { ok: true; library: PersonalLibrary; added: number; same: number; renamed: { from: string; to: string }[] } | Refused {
   const prebuilts = mine.prebuilts.slice(), renamed: { from: string; to: string }[] = [], fold = (s: string) => s.toLowerCase();
   const text = (p: PersonalPrebuilt) => JSON.stringify(pack(Object.assign({}, p, { id: "", name: "" })));
   const ids = new Set(prebuilts.map((p) => p.id)), names = new Set(prebuilts.map((p) => fold(p.name)));
-  const had = new Map<string, string[]>(), came = new Set<string>(); // the names in the DM's library by what they hold, and what has come from the other one
-  for (const p of prebuilts) { const t = text(p); had.set(t, [...(had.get(t) || []), p.name]); }
+  const key = (name: string, t: string) => name + "\n" + t, had = new Set(prebuilts.map((p) => key(rootOf(p.name), text(p)))), came = new Set<string>(); // what the DM's library holds, and what has come from the other one
   let same = 0;
   for (const p of other.prebuilts) {
-    const t = text(p), stem = short(p.name, NAME_MAX - 8) + " (", key = p.name + "\n" + t;
-    if (came.has(key) || had.get(t)?.some((name) => name === p.name || (name.startsWith(stem) && /^\d+\)$/.test(name.slice(stem.length))))) { same++; continue; }
-    came.add(key);
+    const t = text(p), root = rootOf(p.name);
+    if (came.has(key(p.name, t)) || had.has(key(root, t))) { same++; continue; }
+    came.add(key(p.name, t));
     let name = p.name;
-    for (let n = 2; names.has(fold(name)); n++) name = stem + n + ")";
+    for (let n = 2; names.has(fold(name)); n++) name = root + " (" + n + ")";
     if (name !== p.name) renamed.push({ from: p.name, to: name });
     const own = Object.assign({}, p, { name, id: ids.has(p.id) ? freshId() : p.id });
     prebuilts.push(own); ids.add(own.id); names.add(fold(name));
   }
-  const r = fits({ prebuilts, unread: mine.unread });
-  if (r.ok) return { ok: true, library: r.library, added: prebuilts.length - mine.prebuilts.length, same, renamed };
-  return fits({ prebuilts: other.prebuilts, unread: [] }).ok ? r : refuse(tooLarge("The other")); // no room that the DM makes would help
+  const library = { prebuilts, unread: mine.unread }, added = prebuilts.length - mine.prebuilts.length, r: Changed = added ? fits(library) : { ok: true, library }; // a library over its limit can still be joined with one that adds nothing
+  if (r.ok) return { ok: true, library, added, same, renamed };
+  return fits({ prebuilts: other.prebuilts, unread: [] }).ok ? r : refuse(tooLarge("The other", LIBRARY_MAX_CHARS)); // no room that the DM makes would help
 }
 
 /* ---- the picker and the stamp ---- */
@@ -233,5 +256,5 @@ function findPrebuilt(lib: PersonalLibrary, id: string, rot = 0, ground?: string
   return turns[rot];
 }
 
-export { addPersonal, emptyLibrary, findPrebuilt, joinLibraries, LIBRARY_MAX_CHARS, listPersonal, makePersonal, PERSONAL_GROUP, PERSONAL_MAX_FLOOR_TEXT, PERSONAL_MAX_SIDE, personalGroups, readLibrary, readPersonal, removePersonal, renamePersonal, writeLibrary };
+export { addPersonal, emptyLibrary, findPrebuilt, joinLibraries, LIBRARY_MAX_CHARS, listPersonal, makePersonal, PERSONAL_GROUP, PERSONAL_MAX_FLOOR_TEXT, PERSONAL_MAX_SIDE, personalGroups, readLibrary, readPersonal, readPiece, removePersonal, removeUnread, renamePersonal, writeLibrary };
 export type { PersonalLibrary, PersonalPrebuilt };

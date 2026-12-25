@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import {
-  Generators, Library, SETTINGS, clone, createHistory, cutArea, eraseArea, getCell, getEdge, isConnector, makeCell, makeEdge, makeLevel, makeMap, makeObject, pieceIsEmpty, serialize, setEdge, stampArea, turnPiece,
+  Generators, Library, SETTINGS, clone, createHistory, cutArea, eraseArea, getCell, getEdge, isConnector, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, moveArea, pieceIsEmpty, publicNumbers, serialize, setEdge, stampArea, turnPiece,
   type GridMap, type Level, type MapObject, type Op, type Piece,
 } from "../src/core";
 
@@ -48,6 +48,16 @@ function roomMap() {
   put(L, "table", 8, 4, { w: 3, h: 1 }); // two of its three squares stick out past the right border
   return { m, L, room: () => cut(L, 4, 3, 8, 6) };
 }
+
+/** Three goblins in the area, and three more outside it that come between them in the level's list. Players see a named or bare one by its place in that list. */
+function goblins() {
+  const m = makeMap({ width: 12, height: 12 }), L = m.levels[0];
+  for (const row of L.cells) row.fill(makeCell("stone"));
+  for (const [id, label, x, y] of [["grik", "Grik", 2, 2], ["snik", "Snik", 11, 9], ["one", "Goblin 1", 3, 2], ["boss", "Boss", 11, 10], ["bare", "", 2, 3], ["last", "", 11, 11]] as const) put(L, "goblin", x, y, { id, props: { label } });
+  return { m, L, rect: { x0: 1, y0: 1, x1: 4, y1: 4 } };
+}
+/** Each creature with its label and the number players see for it, with both choices for a creature the DM named. */
+const seen = (L: Pick<Level, "objects">) => { const a = publicNumbers(L), b = publicNumbers(L, "nothing"); return L.objects.map((o) => [o.id, o.props.label, a.get(o), b.get(o)]); };
 
 describe("cutArea", () => {
   it("takes floors, notes, edges on every border and objects with all their properties", () => {
@@ -173,6 +183,77 @@ describe("stampArea", () => {
     run(m, () => stampArea(m, L, piece, { x: 1, y: 1 }).ops);
     expect(L.objects).toHaveLength(1);
   });
+
+  it("does not change an area stamped back in its own place, turned or not: no two creatures trade numbers", () => {
+    const { m, L, rect } = goblins(), was = seen(L), { piece } = cutArea(L, rect)!, same = stampArea(m, L, piece, { x: 1, y: 1 });
+    expect([same.ops, same.removed, same.ids]).toEqual([[], [], ["grik", "one", "bare"]]);
+    run(m, () => stampArea(m, L, turnPiece(piece), { x: 1, y: 1 }).ops);
+    expect(seen(L)).toEqual(was);
+    piece.objects[0].props.side = "ally"; // the stamp still brings what the piece has
+    run(m, () => stampArea(m, L, piece, { x: 1, y: 1 }).ops);
+    expect([seen(L), L.objects[0].props.side]).toEqual([was, "ally"]);
+  });
+
+  it("does not take an object that leads somewhere for the one in the piece, because its other end would be left alone", () => {
+    const m = makeMap({ width: 8, height: 8 }), L = m.levels[0], a = put(L, "lift_of_a_newer_build", 1, 1), b = put(L, "lift_of_a_newer_build", 6, 6), { piece } = cut(L, 0, 0, 2, 2);
+    a.props.linkedObjectId = b.id; b.props.linkedObjectId = a.id; a.props.linkedLevelId = b.props.linkedLevelId = L.id;
+    run(m, () => stampArea(m, L, piece, { x: 0, y: 0 }).ops);
+    expect(L.objects.map((o) => o.props.linkedObjectId)).toEqual([null, null]);
+  });
+
+  it("numbers copies of a creature whose number is too large to count with, each on its own", () => {
+    const m = makeMap({ width: 9, height: 9 }), L = m.levels[0], label = "Goblin 99999999999999999999";
+    for (let x = 0; x < 3; x++) { L.cells[0][x] = makeCell("stone"); put(L, "goblin", x, 0, { props: { label } }); }
+    const { piece } = cut(L, 0, 0, 2, 0);
+    for (const y of [2, 4]) run(m, () => stampArea(m, L, piece, { x: 0, y }).ops);
+    expect(L.objects.slice(3).map((o) => o.props.label)).toEqual([4, 5, 6, 7, 8, 9].map((n) => "Goblin " + n)); // players see the first three as Goblin 1 to 3
+  });
+});
+
+describe("moveArea", () => {
+  it("keeps every label, and the number players see for every creature, in place, turned or elsewhere", () => {
+    for (const [x, y, turns] of [[1, 1, 0], [1, 1, 1], [6, 1, 0], [2, 3, 2], [6, 2, 3]]) {
+      const { m, L, rect } = goblins(), was = seen(L), before = canon(m), r = moveArea(m, L, rect, { x, y }, turns);
+      expect([r.ids, r.removed, r.leftOut]).toEqual([["grik", "one", "bare"], [], []]);
+      const h = run(m, () => r.ops), after = canon(m);
+      expect(seen(L), [x, y, turns].join()).toEqual(was);
+      if (r.ops.length) { h.undo(m); expect(canon(m)).toBe(before); h.redo(m); expect(canon(m)).toBe(after); }
+    }
+  });
+
+  it("makes no ops when the area stays where it is, so there is no empty step for Undo", () => {
+    const { m, L, rect } = goblins();
+    expect(moveArea(m, L, rect, { x: 1, y: 1 }).ops).toEqual([]);
+    expect(moveArea(m, L, rect, { x: 1, y: 1 }, 4).ops).toEqual([]);
+    expect(moveArea(m, L, { x0: 50, y0: 50, x1: 60, y1: 60 }, { x: 0, y: 0 })).toEqual({ ops: [], ids: [], removed: [], leftOut: [] });
+  });
+
+  it("says what it takes away: stairs, what stood in the way, and what would stick out past the level", () => {
+    const { m, L } = roomMap(), below = makeLevel({ elevation: -10, width: 16, height: 12 }); m.levels.push(below);
+    const up = put(below, "stairs_up", 7, 5), down = put(L, "stairs_down", 7, 5), urn = put(L, "urn", 12, 1);
+    Object.assign(up.props, { linkedLevelId: L.id, linkedObjectId: down.id }); Object.assign(down.props, { linkedLevelId: below.id, linkedObjectId: up.id });
+    const before = canon(m), r = moveArea(m, L, { x0: 4, y0: 3, x1: 8, y1: 6 }, { x: 11, y: 0 }), h = run(m, () => r.ops);
+    expect(r.removed.map((o) => o.id)).toEqual([down.id, urn.id]);
+    expect(r.leftOut.map((o) => o.typeId)).toEqual(["table"]);
+    expect(L.objects.map((o) => o.id)).toEqual(r.ids);
+    expect(below.objects[0].props).toMatchObject({ linkedLevelId: null, linkedObjectId: null });
+    h.undo(m); expect(canon(m)).toBe(before);
+  });
+
+  it("does not double an object that stands over empty space", () => {
+    const m = makeMap({ width: 12, height: 6 }), L = m.levels[0], one = put(L, "bridge", 1, 1), two = put(L, "bridge", 6, 1), r = moveArea(m, L, { x0: 0, y0: 0, x1: 4, y1: 4 }, { x: 5, y: 0 });
+    run(m, () => r.ops);
+    expect([L.objects.map((o) => o.id), r.removed.map((o) => o.id)]).toEqual([[one.id], [two.id]]);
+  });
+
+  it("brings an object back that is larger than its level", () => {
+    const m = makeMap({ width: 10, height: 3 }), L = m.levels[0], area = { x0: 0, y0: 0, x1: 9, y1: 2 }; put(L, "bridge", 2, 0, { w: 3, h: 4 });
+    const { piece } = cutArea(L, area)!;
+    expect(moveArea(m, L, area, { x: 0, y: 0 })).toMatchObject({ ops: [], leftOut: [] });
+    run(m, () => eraseArea(m, L, area), () => stampArea(m, L, piece, { x: 0, y: 0 }).ops);
+    expect(text(cutArea(L, area)!.piece)).toBe(text(piece));
+    expect(stampArea(m, L, piece, { x: 0, y: 1 }).leftOut).toHaveLength(1); // the loader of maps would move it back up
+  });
 });
 
 describe("eraseArea", () => {
@@ -232,6 +313,60 @@ function plain(m: GridMap, without: string[] = []) {
     return text(isConnector(o) ? o : { ...o, id: "" });
   }).sort() })));
 }
+
+/* Small maps with a crowd: every kind of label, a floor with holes, and objects of every size, some larger than their level. */
+const LABELS = ["", " ", "Grik", "Snik", "Goblin 1", "Goblin 1", "Goblin 2", "Goblin 3", "Goblin 07", "Goblin 99", "Goblin 100", "Wolf 1", "Wolf 2", "Goblin 99999999999999999999"];
+const crowd = fc.record({
+  w: fc.integer({ min: 2, max: 14 }), h: fc.integer({ min: 2, max: 14 }), holes: fc.array(fc.nat(195), { maxLength: 60 }), ax: frac, ay: frac, bx: frac, by: frac, turns: fc.integer({ min: 0, max: 3 }), tx: fc.integer({ min: -3, max: 14 }), ty: fc.integer({ min: -3, max: 14 }), still: fc.boolean(),
+  objects: fc.array(fc.record({ type: fc.constantFrom("goblin", "goblin", "goblin", "wolf", "wolf", "chest", "bridge", "stairs_up"), label: fc.constantFrom(...LABELS), x: frac, y: frac, w: fc.constantFrom(1, 1, 1, 2, 5), h: fc.constantFrom(1, 1, 1, 3), rotation: fc.constantFrom(0, 90, 180, 270) }), { maxLength: 14 }),
+});
+function crowded(p: typeof crowd extends fc.Arbitrary<infer T> ? T : never) {
+  const raw = makeMap({ width: p.w, height: p.h }), R = raw.levels[0], x = (f: number) => Math.floor(f * p.w), y = (f: number) => Math.floor(f * p.h);
+  for (const row of R.cells) for (let i = 0; i < p.w; i++) row[i] = makeCell("stone");
+  for (const n of p.holes) if (n % 14 < p.w && Math.floor(n / 14) < p.h) R.cells[Math.floor(n / 14)][n % 14] = null;
+  for (const o of p.objects) put(R, o.type, x(o.x), y(o.y), { w: o.w, h: o.h, rotation: o.rotation, props: { label: o.label } });
+  const m = migrate(JSON.parse(canon(raw))), rect = { x0: Math.min(x(p.ax), x(p.bx)), y0: Math.min(y(p.ay), y(p.by)), x1: Math.max(x(p.ax), x(p.bx)), y1: Math.max(y(p.ay), y(p.by)) };
+  return { m, L: m.levels[0], rect, at: p.still ? { x: rect.x0, y: rect.y0 } : { x: p.tx, y: p.ty } };
+}
+
+describe("property: moves", () => {
+  it("a moved or turned area keeps every label and the number players see for every creature; only a creature that is gone frees its number", () => {
+    let whole = 0;
+    check(crowd, (p) => {
+      const { m, L, rect, at } = crowded(p), before = canon(m), was = clone(L), r = moveArea(m, L, rect, at, p.turns), h = run(m, () => r.ops), here = new Set(L.objects.map((o) => o.id));
+      const left = was.objects.filter((o) => here.has(o.id));
+      expect(seen(L)).toEqual(seen({ objects: left }));
+      if (left.length === was.objects.length) { whole++; expect(seen(L)).toEqual(seen(was)); }
+      expect(left.length + r.removed.length + r.leftOut.length).toBe(was.objects.length);
+      if (h.sizes().undo) h.undo(m);
+      expect(canon(m)).toBe(before);
+    });
+    expect(whole).toBeGreaterThan(20);
+  });
+
+  it("an area stamped back in its own place without an erase keeps them too", () =>
+    check(crowd, (p) => {
+      const { m, L, rect } = crowded(p), was = clone(L), { piece } = cutArea(L, rect)!, r = stampArea(m, L, piece, { x: rect.x0, y: rect.y0 });
+      run(m, () => r.ops);
+      expect(r.leftOut).toEqual([]);
+      expect(seen(L)).toEqual(seen({ objects: was.objects.filter((o) => L.objects.some((q) => q.id === o.id)) }));
+      expect(r.removed.every(isConnector)).toBe(true);
+    }));
+
+  it("a move does to the map what an erase and a stamp do, apart from labels, ids and the order of the objects", () => {
+    const bare = (m: GridMap) => { const s = clone(m); for (const L of s.levels) for (const o of L.objects) if (!isConnector(o)) o.props.label = ""; return plain(s); };
+    const both = (m: GridMap, L: Level, rect: { x0: number; y0: number; x1: number; y1: number }, at: { x: number; y: number }, turns: number) => {
+      const two = clone(m), T = two.levels.find((l) => l.id === L.id)!; let { piece } = cutArea(T, rect)!; for (let i = 0; i < turns; i++) piece = turnPiece(piece);
+      run(two, () => eraseArea(two, T, rect), () => stampArea(two, T, piece, at).ops);
+      const { ops } = moveArea(m, L, rect, at, turns);
+      for (const op of ops) expect(text("a" in op && op.a)).not.toBe(text("b" in op && op.b));
+      run(m, () => ops);
+      expect(bare(m)).toBe(bare(two));
+    };
+    check(crowd, (p) => { const { m, L, rect, at } = crowded(p); both(m, L, rect, at, p.turns); });
+    check(place, (p) => { const { m, L, rect } = pick(p); both(m, L, rect, { x: p.tx, y: p.ty }, p.turns); });
+  });
+});
 
 describe("property: areas of generated maps", () => {
   it("an area that is erased and stamped back is the same, and so is the rest of the map; Undo gives back the exact map", () =>

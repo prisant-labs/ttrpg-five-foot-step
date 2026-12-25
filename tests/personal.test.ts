@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import {
   Generators, LIBRARY_MAX_CHARS, Library, PERSONAL_GROUP, PERSONAL_MAX_SIDE, SETTINGS, addPersonal, clone, createHistory, cutArea, emptyLibrary, findPrebuilt, joinLibraries, listPersonal, makeCell, makeEdge, makeMap, makeObject,
-  makePersonal, migrate, PERSONAL_MAX_FLOOR_TEXT, personalGroups, pieceIsEmpty, readLibrary, readPersonal, removePersonal, renamePersonal, serialize, setEdge, stampArea, turnPiece, writeLibrary,
+  makePersonal, migrate, PERSONAL_MAX_FLOOR_TEXT, personalGroups, pieceIsEmpty, readLibrary, readPersonal, readPiece, removePersonal, removeUnread, renamePersonal, serialize, setEdge, stampArea, turnPiece, writeLibrary,
   type PersonalLibrary, type PersonalPrebuilt, type Piece,
 } from "../src/core";
 
@@ -46,6 +46,11 @@ describe("the stored form", () => {
     expect(cutArea(m.levels[0], { x0: 2, y0: 4, x1: 4, y1: 5 })!.piece).toEqual(piece);
   });
 
+  it("keeps two squares apart that differ in one thing only", () => {
+    const base = makeCell("stone"), cells = [[base, { ...base, difficult: true }, { ...base, passable: false }, { ...base, note: "Wet" }, { ...base, terrainId: "dirt" }]], piece: Piece = { w: 5, h: 1, cells, edges: [], objects: [] };
+    expect(read(writeLibrary(libraryOf(made("Strip", undefined, piece)))).library.prebuilts[0].cells).toEqual(cells);
+  });
+
   it("writes a floor in far less text than the piece has", () => {
     const piece: Piece = { w: 30, h: 30, cells: Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => makeCell("stone"))), edges: [], objects: [] };
     expect(writeLibrary(libraryOf(made("Yard", undefined, piece))).length).toBeLessThan(text(piece).length / 25);
@@ -84,7 +89,7 @@ describe("a damaged stored form", () => {
     ["no size", (s) => { delete s.w; }, "Its size is missing or damaged."], ["half a square", (s) => { s.h = 1.5; }, "Its size is missing or damaged."],
     ["a huge size", (s) => { s.w = 1e9; }, "It is 1000000000 by 2 squares. A prebuilt can have 100 by 100 at most."],
     ["a row too few", (s) => { s.cells.pop(); }, "Its floor does not match its size."], ["a short row", (s) => { s.cells[0].pop(); }, "Its floor does not match its size."], ["no floors", (s) => { delete s.floors; }, "Its floor does not match its size."],
-    ["a floor that is not listed", (s) => { s.cells[0][0] = 99; }, "Its floor is damaged."], ["a floor with no id", (s) => { s.floors[0].terrainId = ""; }, "Its floor is damaged."],
+    ["a floor that is not listed", (s) => { s.cells[0][0] = 99; }, "Its floor is damaged."], ...Object.getOwnPropertyNames(Object.prototype).map((id): [string, (s: Loose) => unknown, string] => ["a floor with the id " + id, (s) => { s.floors[0].terrainId = id; }, "Its floor is damaged."]), ["a floor with no id", (s) => { s.floors[0].terrainId = ""; }, "Its floor is damaged."],
     ["no edges", (s) => { delete s.edges; }, "A wall, door or window in it is damaged or lies outside it."],
     ["an edge outside", (s) => { s.edges[0].x = 4; }, "A wall, door or window in it is damaged or lies outside it."],
     ["an edge on a side there is none", (s) => { s.edges[0].side = "e"; }, "A wall, door or window in it is damaged or lies outside it."],
@@ -103,6 +108,10 @@ describe("a damaged stored form", () => {
     expect(r).toEqual({ ok: false, reason });
   });
 
+  it("is refused, not thrown, when an area to save has the wrong shape", () => {
+    for (const piece of [null, 7, {}, { w: 1, h: 1, cells: null, edges: [], objects: [] }, { w: 1, h: 1, cells: [null], edges: [], objects: [] }, { ...room(), objects: [{ typeId: "goblin", x: 0, y: 0 }] }]) expect(makePersonal(piece as unknown as Piece, "Hall").ok, text(piece)).toBe(false);
+  });
+
   it("repairs a door state, a missing group and a strange id, as the loader of maps would", () => {
     const s = stored(); s.edges.find((e: Loose) => e.type === "door").state = "ajar"; delete s.group; s.id = "constructor";
     const r = readPersonal(s);
@@ -114,7 +123,7 @@ describe("a damaged stored form", () => {
 
   const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? 20261224 : Math.floor(Math.random() * 2 ** 31); // FC_SEED=<seed> replays a failure
   it("never throws, whatever the value or the text", () => {
-    fc.assert(fc.property(fc.anything(), fc.string(), fc.json(), (v, s, j) => { readPersonal(v); readLibrary(s); readLibrary(j); readLibrary(v as string); }), { seed: SEED, numRuns: 500 });
+    fc.assert(fc.property(fc.anything(), fc.string(), fc.json(), (v, s, j) => { readPersonal(v); readLibrary(s); readLibrary(j); readLibrary(v as string); readPiece(s); readPiece(j); readPiece(v as string); makePersonal(v as Piece, s); }), { seed: SEED, numRuns: 500 });
   });
   it("gives a prebuilt that can be stamped and saved, or a reason, after any one field is replaced", () => {
     let good = 0;
@@ -171,6 +180,21 @@ describe("a library as text", () => {
     expect(read(writeLibrary(r.library)).problems).toHaveLength(2);
   });
 
+  it("lets go of a prebuilt it could not read, so that a library full of them has room again", () => {
+    const s = JSON.parse(writeLibrary(libraryOf(made("One")))); let deep: Loose = 1; for (let i = 0; i < 120; i++) deep = [deep];
+    s.prebuilts = [{ format: 9, name: "Huge", more: "x".repeat(LIBRARY_MAX_CHARS) }, s.prebuilts[0], deep, "junk", "junk"];
+    const { library, problems } = read(text(s)), was = text(library);
+    expect(problems.filter((p) => p.kept).map((p) => [p.name, p.place])).toEqual([["Huge", 1], ["", 4], ["", 5]]); // in the order of library.unread, as removeUnread counts
+    expect(library.unread).toEqual([s.prebuilts[0], "junk", "junk"]);
+    expect(addPersonal(library, made("Two")).ok).toBe(false);
+    const less = removeUnread(library, 0);
+    expect(less).toEqual({ prebuilts: library.prebuilts, unread: ["junk", "junk"] });
+    expect(addPersonal(less, made("Two")).ok).toBe(true);
+    expect(removeUnread(less, 1).unread).toEqual(["junk"]);
+    for (const at of [-1, 2, 0.5, NaN]) expect(removeUnread(less, at)).toEqual(less);
+    expect(text(library)).toBe(was);
+  });
+
   it("says when a prebuilt it could not read will be lost at the next write", () => {
     const s = JSON.parse(writeLibrary(libraryOf(made("One"), made("Deep")))); let v: Loose = 1;
     for (let i = 0; i < 120; i++) v = [v];
@@ -190,10 +214,12 @@ describe("a library as text", () => {
     expect(writeLibrary(read(again).library) === again).toBe(true);
     const joined = joinLibraries(emptyLibrary(), library);
     expect(joined.ok ? "" : joined.reason).toBe("The other library is too large. It can have 1,000,000 characters at most.");
+    expect(joinLibraries(library, emptyLibrary())).toEqual({ ok: true, library, added: 0, same: 0, renamed: [] }); // nothing comes, so nothing can be too much
+    expect(joinLibraries(library, clone(library))).toEqual({ ok: true, library, added: 0, same: 2, renamed: [] });
   });
   it("refuses one that would grow past what can be read again", () => {
     const r = readLibrary(growing(20_000));
-    expect(r.ok ? "" : r.reason).toBe("This library is too large. It can have 1,000,000 characters at most.");
+    expect(r.ok ? "" : r.reason).toBe("This library is too large. It can have 2,000,000 characters at most.");
   });
 
   it("gives a repeated id a new one", () => {
@@ -209,7 +235,7 @@ describe("a library as text", () => {
     for (const s of ["null", "[]", "7", "{}", '{"kind":"other","prebuilts":[]}']) expect(why(s)).toBe("This is not a library of prebuilts.");
     expect(why('{"kind":"five-foot-step-prebuilts","format":2,"prebuilts":[]}')).toBe("This library was saved by a newer version of the editor.");
     expect(why('{"kind":"five-foot-step-prebuilts","format":1}')).toBe("This library of prebuilts is damaged.");
-    expect(why(" ".repeat(2 * LIBRARY_MAX_CHARS + 1))).toBe("This library is too large. It can have 1,000,000 characters at most.");
+    expect(why(" ".repeat(2 * LIBRARY_MAX_CHARS + 1))).toBe("This library is too large. It can have 2,000,000 characters at most.");
   });
 
   it("is not taken for a map, and a map is not taken for a library", () => {
@@ -281,11 +307,51 @@ describe("a personal library", () => {
     expect(other.ok && [other.added, other.same]).toEqual([1, 0]);
   });
 
+  it("does not collect copies when two DMs send their libraries back and forth", () => {
+    const join = (a: PersonalLibrary, b: PersonalLibrary) => { const r = joinLibraries(a, read(writeLibrary(b)).library); if (!r.ok) throw new Error(r.reason); return r; };
+    for (const name of ["Tavern", "Tavern (2)", "Tavern (2) (3)", "\u{1f409}".repeat(80), "x".repeat(68) + " (2) and more", "x".repeat(71) + " y"]) {
+      let a = libraryOf(made(name, undefined, room("A's"))), b = libraryOf(made(name, undefined, room("B's"))), c = libraryOf(made(name, undefined, room("C's")));
+      for (let i = 0; i < 4; i++) { b = join(b, a).library; a = join(a, b).library; c = join(c, a).library; b = join(b, c).library; a = join(a, c).library; }
+      for (const lib of [a, b, c]) {
+        expect(new Set(lib.prebuilts.map((p) => p.cells[1][1]!.note)), name).toEqual(new Set(["A's", "B's", "C's"]));
+        expect(lib.prebuilts.map((p) => p.name), name).toHaveLength(3);
+        expect(new Set(lib.prebuilts.map((p) => p.name)).size).toBe(3);
+        for (const p of lib.prebuilts) expect([...p.name].length).toBeLessThanOrEqual(80);
+      }
+      expect(join(a, b)).toMatchObject({ added: 0, same: 3 });
+    }
+  });
+
+  it("numbers a clash from the name without its number", () => {
+    const r = joinLibraries(libraryOf(made("Tavern"), made("Tavern (2)")), libraryOf(made("Tavern (2)", undefined, room("theirs"))));
+    expect(r.ok && r.renamed).toEqual([{ from: "Tavern (2)", to: "Tavern (3)" }]);
+  });
+
   it("joins a name of full length twice without doubling it", () => {
     const long = "\u{1f409}".repeat(80), file = libraryOf(made(long, undefined, room("theirs"))), once = joinLibraries(libraryOf(made(long)), file);
     if (!once.ok) throw new Error(once.reason);
     expect([...once.library.prebuilts[1].name].length).toBeLessThanOrEqual(80);
     expect(joinLibraries(once.library, file)).toMatchObject({ added: 0, same: 1 });
+  });
+});
+
+describe("readPiece: an area from pasted text", () => {
+  const why = (s: string) => { const r = readPiece(s); return r.ok ? "" : r.reason; };
+  it("gives back the area that was copied as a library of one", () => {
+    const piece = room(), r = readPiece(writeLibrary(libraryOf(made("Area", undefined, piece))));
+    expect(r).toEqual({ ok: true, piece });
+  });
+
+  it("refuses anything else, in words", () => {
+    expect(why("hello")).toBe("This is not a library of prebuilts, or its text is damaged.");
+    expect(why(text(serialize(makeMap())))).toBe("This is a map, not a library of prebuilts. Open it as a map.");
+    expect(why(text(room()))).toBe("This is not a library of prebuilts.");
+    expect(why(writeLibrary(emptyLibrary()))).toBe("There is no prebuilt in this text.");
+    expect(why(writeLibrary(libraryOf(made("One"), made("Two"))))).toBe("This text holds more than one prebuilt. Add them to your library instead.");
+    const s = JSON.parse(writeLibrary(libraryOf(made()))); s.prebuilts[0].format = 2;
+    expect(why(text(s))).toBe("It was saved by a newer version of the editor.");
+    s.prebuilts.push(stored());
+    expect(why(text(s))).toBe("This text holds more than one prebuilt. Add them to your library instead.");
   });
 });
 

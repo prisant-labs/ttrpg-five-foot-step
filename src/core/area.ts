@@ -1,4 +1,4 @@
-import { CATALOG_BY_ID, cellsEqual, clone, creatureLabel, edgeKey, edgesEqual, edgeValid, effSize, eraseTargets, getCell, getEdge, inBounds, isAutoLabel, isConnector, makeEdge, publicNumbers, uid } from "./model";
+import { CATALOG_BY_ID, cellsEqual, clampObject, clone, creatureLabel, edgeKey, edgesEqual, edgeValid, effSize, eraseTargets, getCell, getEdge, inBounds, isAutoLabel, isConnector, makeEdge, publicNumbers, setEdge, uid } from "./model";
 import type { Cell, Edge, EdgeSide, GridMap, Level, MapObject, Op } from "./types";
 
 /* ======================================================================
@@ -8,13 +8,16 @@ import type { Cell, Edge, EdgeSide, GridMap, Level, MapObject, Op } from "./type
    recipe language of the prebuilts cannot hold one: it has no window types,
    floor notes, resized objects or extra props.
 
-   Nothing here changes a map or keeps a state. eraseArea and stampArea give
-   back ops for the map as it is now. The caller runs them in one transaction
-   of the History, so that one Undo takes them back.
+   Nothing here changes a map or keeps a state. eraseArea, stampArea and
+   moveArea give back ops for the map as it is now. The caller runs them in one
+   transaction of the History, so that one Undo takes them back.
+
+   To move or turn an area, call moveArea. An eraseArea and then a stampArea is
+   a cut and a paste: the creatures are new ones, and can get other numbers.
 
    One rule says which objects belong to an area: any that covers at least one
-   of its squares, so an object can stick out past the piece. cutArea,
-   eraseArea and stampArea share it. With a narrower rule, an object across the
+   of its squares, so an object can stick out past the piece. Every function
+   here shares it. With a narrower rule, an object across the
    border would stay behind, and a stamp in the same place would delete it.
    ====================================================================== */
 
@@ -24,7 +27,7 @@ interface Rect { x0: number; y0: number; x1: number; y1: number }
 type PieceObject = Omit<MapObject, "id">;
 /** cells[y][x], where null is empty space and leaves the square under it alone. Edges run to x = w (side "w") and y = h (side "n"): the right and bottom border. */
 interface Piece { w: number; h: number; cells: (Cell | null)[][]; edges: Edge[]; objects: PieceObject[] }
-/** ids: the new objects. removed: the objects that stood in the way. leftOut: objects of the piece that would stick out past the level. */
+/** ids: the objects of the piece, now on the level. removed: the objects that stood in the way, and the stairs of a moved area. leftOut: objects of the piece that would stick out past the level. */
 interface Stamped { ops: Op[]; ids: string[]; removed: MapObject[]; leftOut: PieceObject[] }
 
 const byPlace = (a: Edge, b: Edge): number => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0);
@@ -41,6 +44,14 @@ function covers(o: PieceObject, has: (x: number, y: number) => boolean): boolean
   for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (has(x, y)) return true;
   return false;
 }
+/** Whether it leads to another object. A linked object of an unknown type is a newer build's connector. */
+const leads = (o: MapObject): boolean => isConnector(o) || !!o.props.linkedObjectId || !!o.props.linkedLevelId;
+/** The objects that belong to an area. */
+const within = (level: Level, r: Rect): MapObject[] => level.objects.filter((o) => covers(o, (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1));
+/** Whether the loader of maps would leave the object where it is. One that is larger than the level may stick out, from the first row or column. */
+function fits(level: Level, o: MapObject): boolean { const c = clampObject(level, Object.assign({}, o)); return c.x === o.x && c.y === o.y; }
+/** The same kind of object in the same place. */
+const twins = (a: MapObject, b: MapObject): boolean => a.typeId === b.typeId && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation;
 /** Every edge position of a w by h area, its right and bottom border too. */
 function eachEdge(w: number, h: number, fn: (x: number, y: number, side: EdgeSide) => void) {
   for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) { if (x < w) fn(x, y, "n"); if (y < h) fn(x, y, "w"); }
@@ -55,9 +66,8 @@ function cutArea(level: Level, rect: Rect): { piece: Piece; leftOut: MapObject[]
   for (let y = y0; y <= y1; y++) piece.cells.push(clone(level.cells[y].slice(x0, x1 + 1)));
   eachEdge(w, h, (x, y, side) => { const e = getEdge(level, x0 + x, y0 + y, side); if (e) piece.edges.push(Object.assign({}, e, { x, y })); });
   piece.edges.sort(byPlace);
-  for (const o of level.objects) {
-    if (!covers(o, (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue;
-    if (isConnector(o) || o.props.linkedObjectId || o.props.linkedLevelId) { leftOut.push(clone(o)); continue; } // a linked object of an unknown type is a newer build's connector
+  for (const o of within(level, r)) {
+    if (leads(o)) { leftOut.push(clone(o)); continue; }
     const { id: _, ...q } = clone(o);
     q.x -= x0; q.y -= y0; piece.objects.push(q);
   }
@@ -96,41 +106,32 @@ function eraseArea(map: GridMap, level: Level, rect: Rect): Op[] {
   const r = clip(level, rect), ops: Op[] = [];
   if (!r) return ops;
   const remove = remover(map, ops), gone = eraseTargets(level, r, "all");
-  for (const o of level.objects) if (covers(o, (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)) remove(level, o.id);
+  for (const o of within(level, r)) remove(level, o.id);
   for (const { x, y, side } of gone.edges) ops.push({ t: "edge", L: level.id, x, y, side, a: clone(getEdge(level, x, y, side)), b: null });
   for (const { x, y } of gone.cells) ops.push({ t: "cell", L: level.id, x, y, a: clone(getCell(level, x, y)), b: null });
   return ops;
 }
 
-/** Gives a creature another number when the level already has its label, or shows the players that number for a creature the DM named. Any other label
-    stays, so a piece stamped back where it came from is the same as before. */
+/** Gives a creature that comes with a piece another number when the level already has its label, or shows the players that number for a creature the DM named.
+    Any other label stays. This is the rule for a copy: a creature that moves keeps its label (moveArea). */
 function renumber(level: Level, kept: MapObject[], coming: MapObject[]) {
   const key = (typeId: string, label: string) => typeId + "|" + label, taken = new Set(kept.map((o) => key(o.typeId, o.props.label)));
   for (const [o, n] of publicNumbers({ objects: kept })) if (n) taken.add(key(o.typeId, CATALOG_BY_ID[o.typeId].name + " " + n));
   const clashes = (o: MapObject) => isAutoLabel(o.typeId, o.props.label) && taken.has(key(o.typeId, o.props.label)), changed = coming.filter(clashes);
-  const after = Object.assign({}, level, { objects: [...kept, ...coming.filter((o) => !clashes(o))] }), next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
+  const stay = coming.filter((o) => !clashes(o)), after = Object.assign({}, level, { objects: [...kept, ...stay] }), next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
+  for (const o of stay) taken.add(key(o.typeId, o.props.label));
   for (const o of changed) {
-    const name = CATALOG_BY_ID[o.typeId].name + " ", n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
+    const name = CATALOG_BY_ID[o.typeId].name + " "; let n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
+    if (!Number.isSafeInteger(n)) { n = 1; while (taken.has(key(o.typeId, name + n))) n++; } // one more than such a number is the same number: take the first free one
     o.props.label = name + n; next.set(o.typeId, n + 1);
   }
 }
 
-/** Ops that lay a piece down with its top-left square at `at`, the way the editor stamps a prebuilt: objects that cover the new floor go first, then floor,
-    edges and objects come. Parts off the level are left out.
-    An object that sticks out past the piece removes nothing there: the DM sees the piece's outline before the stamp, and does not expect a loss outside it.
-    The square under an empty square of the piece stays as it is, and a note stays when the new floor has none of its own.
-    An old edge goes where the piece has none, unless it is on the outline of the new floor with other floor behind it: then it is a neighbour's wall too. */
-function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }): Stamped {
-  const ops: Op[] = [], removed: MapObject[] = [], leftOut: PieceObject[] = [], coming: MapObject[] = [], L = level.id;
-  const laid = (x: number, y: number): boolean => inBounds(level, x, y) && !!piece.cells[y - at.y]?.[x - at.x];
-  for (const q of piece.objects) {
-    const o: MapObject = Object.assign({ id: uid("obj") }, clone(q)), [w, h] = effSize(o); o.x += at.x; o.y += at.y;
-    if (o.x < 0 || o.y < 0 || o.x + w > level.width || o.y + h > level.height) leftOut.push(clone(q)); else coming.push(o);
-  }
-  const remove = remover(map, ops);
-  // The same object in the same place goes too. It may stand over empty space, where no new floor covers it, and a second stamp would double it.
-  const twin = (o: MapObject) => coming.some((c) => c.typeId === o.typeId && c.x === o.x && c.y === o.y && c.w === o.w && c.h === o.h && c.rotation === o.rotation);
-  for (const o of level.objects) if (covers(o, laid) || twin(o)) { removed.push(clone(o)); remove(level, o.id); }
+/** Whether a piece laid at `at` puts floor on a square of the level. */
+const floorOf = (level: Level, piece: Piece, at: { x: number; y: number }) => (x: number, y: number): boolean => inBounds(level, x, y) && !!piece.cells[y - at.y]?.[x - at.x];
+/** The floor and the edges of a stamp, as ops. */
+function layFloor(level: Level, piece: Piece, at: { x: number; y: number }): Op[] {
+  const ops: Op[] = [], L = level.id, laid = floorOf(level, piece, at);
   for (let y = at.y; y < at.y + piece.h; y++) for (let x = at.x; x < at.x + piece.w; x++) {
     if (!laid(x, y)) continue;
     const a = clone(getCell(level, x, y)), b = clone(piece.cells[y - at.y][x - at.x])!;
@@ -149,11 +150,68 @@ function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y:
     const a = clone(getEdge(level, x, y, side)), b = e ? makeEdge(x, y, side, e.type, e.state, e.variant) : null;
     if (!edgesEqual(a, b)) ops.push({ t: "edge", L, x, y, side, a, b });
   });
-  const goneIds = new Set(removed.map((o) => o.id)), kept = level.objects.filter((o) => !goneIds.has(o.id));
-  renumber(level, kept, coming);
-  coming.forEach((o, i) => ops.push({ t: "obj", L, id: o.id, idx: kept.length + i, a: null, b: o }));
+  return ops;
+}
+
+/** Ops that lay a copy of a piece down with its top-left square at `at`, the way the editor stamps a prebuilt: objects that cover the new floor go first, then
+    floor, edges and objects come. Parts off the level are left out.
+    An object that sticks out past the piece removes nothing there: the DM sees the piece's outline before the stamp, and does not expect a loss outside it.
+    The square under an empty square of the piece stays as it is, and a note stays when the new floor has none of its own.
+    An old edge goes where the piece has none, unless it is on the outline of the new floor with other floor behind it: then it is a neighbour's wall too.
+    An object that the stamp would delete and lay again stays, with its id, its label and its place in the level's list, so a stamp in the area's own place
+    changes no number that players see. */
+function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }): Stamped {
+  const ops: Op[] = [], leftOut: PieceObject[] = [], coming: MapObject[] = [], L = level.id, laid = floorOf(level, piece, at);
+  for (const q of piece.objects) {
+    const o: MapObject = Object.assign({ id: uid("obj") }, clone(q)); o.x += at.x; o.y += at.y;
+    if (fits(level, o)) coming.push(o); else leftOut.push(clone(q));
+  }
+  const stays = new Map<MapObject, MapObject>(), fresh = new Set(coming); // an object on the level, and the one of the piece that it is
+  const pair = (among: MapObject[], alike: (o: MapObject, c: MapObject) => boolean) => {
+    for (const c of fresh) { const o = among.find((q) => !stays.has(q) && !leads(q) && q.props.label === c.props.label && alike(q, c)); if (o) { stays.set(o, c); fresh.delete(c); } }
+  };
+  pair(level.objects, twins);
+  // The same object in the same place goes too. It may stand over empty space, where no new floor covers it, and a second stamp would double it.
+  const inTheWay = level.objects.filter((o) => !stays.has(o) && (covers(o, laid) || coming.some((c) => twins(o, c))));
+  // A creature that the piece brings back to another square, unless a creature that stays has its number as well: then it is a copy (renumber).
+  const going = new Set(inTheWay), held = new Set(level.objects.flatMap((o) => (!going.has(o) && isAutoLabel(o.typeId, o.props.label) ? [o.typeId + "|" + o.props.label] : [])));
+  pair(inTheWay, (o, c) => o.typeId === c.typeId && !!CATALOG_BY_ID[o.typeId]?.creature && !held.has(o.typeId + "|" + o.props.label));
+  const remove = remover(map, ops), removed = inTheWay.filter((o) => !stays.has(o)).map((o) => clone(o));
+  for (const o of removed) remove(level, o.id);
+  ops.push(...layFloor(level, piece, at));
+  for (const [o, c] of stays) { c.id = o.id; if (JSON.stringify(o) !== JSON.stringify(c)) ops.push({ t: "obj", L, id: o.id, idx: null, a: clone(o), b: c }); }
+  const goneIds = new Set(removed.map((o) => o.id)), kept = level.objects.filter((o) => !goneIds.has(o.id)), added = [...fresh];
+  renumber(level, kept, added);
+  added.forEach((o, i) => ops.push({ t: "obj", L, id: o.id, idx: kept.length + i, a: null, b: o }));
   return { ops, ids: coming.map((o) => o.id), removed, leftOut };
 }
 
-export { cutArea, eraseArea, pieceIsEmpty, stampArea, turnPiece };
+/** Ops that move an area: its top-left square goes to `at`, after `turns` quarter turns clockwise. The map changes as with eraseArea and then stampArea, but the
+    objects are the same ones: each keeps its id, its label and its place in the level's list. The number players see for a creature the DM named depends on both the
+    labels and that list (publicNumbers), so it stays too, for every creature on the level. Only a creature that is gone, because it stood in the way or would stick
+    out past the level, frees its number, as it does when the DM deletes it. An area that stays where it is gives no ops. */
+function moveArea(map: GridMap, level: Level, rect: Rect, at: { x: number; y: number }, turns = 0): Stamped {
+  const r = clip(level, rect), ops: Op[] = [], L = level.id;
+  if (!r) return { ops, ids: [], removed: [], leftOut: [] };
+  let { piece } = cutArea(level, r)!;
+  for (let i = ((turns % 4) + 4) % 4; i > 0; i--) piece = turnPiece(piece);
+  const area = within(level, r), own = area.filter((o) => !leads(o)); // own is in the order of piece.objects
+  const moved = own.map((o, i) => { const { x, y, rotation } = piece.objects[i]; return Object.assign(clone(o), { x: x + at.x, y: y + at.y, rotation }); }), coming = moved.filter((o) => fits(level, o));
+  const laid = floorOf(level, piece, at), comes = new Set(coming.map((o) => o.id)), mine = new Set(own), others = new Set(area);
+  const removed = level.objects.filter((o) => !mine.has(o) && (others.has(o) || covers(o, laid) || coming.some((c) => twins(o, c)))).map((o) => clone(o)), leftOut = own.filter((o) => !comes.has(o.id)).map((o) => clone(o));
+  const remove = remover(map, ops), gone = new Set([...removed, ...leftOut].map((o) => o.id));
+  for (const o of level.objects) if (gone.has(o.id)) remove(level, o.id);
+
+  // The stamp has to see the level without the area. A square or an edge that both halves change gets one op.
+  const bare: Level = Object.assign({}, level, { cells: level.cells.map((row) => row.slice()), edges: level.edges.slice() }), changes = new Map<string, Op>();
+  const note = (op: Op) => { if (op.t !== "cell" && op.t !== "edge") return; const k = op.t === "edge" ? edgeKey(op.x, op.y, op.side) : op.x + "," + op.y, was = changes.get(k); changes.set(k, (was ? Object.assign({}, was, { b: op.b }) : op) as Op); };
+  for (const op of eraseArea(map, level, r)) { note(op); if (op.t === "cell") bare.cells[op.y][op.x] = null; else if (op.t === "edge") setEdge(bare, op.x, op.y, op.side, null); }
+  for (const op of layFloor(bare, piece, at)) note(op);
+  for (const op of changes.values()) if (!(op.t === "cell" ? cellsEqual(op.a, op.b) : op.t === "edge" && edgesEqual(op.a, op.b))) ops.push(op);
+
+  own.forEach((o, i) => { const b = moved[i]; if (comes.has(o.id) && (o.x !== b.x || o.y !== b.y || o.rotation !== b.rotation)) ops.push({ t: "obj", L, id: o.id, idx: null, a: clone(o), b }); });
+  return { ops, ids: coming.map((o) => o.id), removed, leftOut };
+}
+
+export { cutArea, eraseArea, moveArea, pieceIsEmpty, stampArea, turnPiece };
 export type { Piece };
