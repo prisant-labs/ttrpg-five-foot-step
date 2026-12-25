@@ -80,6 +80,8 @@ function refuse(url) {
 function guardPage(page) {
   if (!page || page[GUARD]) return page;
   page[GUARD] = true;
+  // Playwright holds back the system's file window only from the moment a test first listens for it, and a fast key press can come before that. So listen from the start.
+  page.on('filechooser', () => {});
   const orig = page.goto.bind(page);
   page.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : orig(url, options));
   const frame = page.mainFrame();

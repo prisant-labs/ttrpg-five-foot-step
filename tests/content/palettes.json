@@ -1,0 +1,35 @@
+{
+  "dungeon": {"objectPalette":["torch","brazier","chest","barrel","pit","spike_trap","stairs_down","player_start"]}
+, "ship": {"objectPalette":["mast","wheel","cannon","rigging","gangplank","hatch","barrel","crate","lantern","player_start"]}
+, "town": {"objectPalette":["table","chair","bed","barrel","counter","tree","campfire","lantern","player_start"]}
+, "village": {"objectPalette":["market_stall","counter","crate","barrel","table","bench","anvil","lantern","player_start"]}
+, "city": {"objectPalette":["market_stall","counter","bookshelf","throne","altar","brazier","lantern","stairs_up","player_start"]}
+, "dwarven": {"objectPalette":["forge","anvil","brazier","lava","cliff_edge","rocks","throne","ladder","player_start"]}
+, "elven": {"objectPalette":["tree","rocks","cliff_edge","altar","lantern","campfire","ladder","portal","player_start"]}
+, "cavern": {"objectPalette":["stalagmite","boulder","rocks","mushrooms","crystal","bones","campfire","rope","player_start"]}
+, "icecave": {"objectPalette":["ice_block","stalagmite","crystal","thin_ice","bones","campfire","rope","player_start"]}
+, "grotto": {"objectPalette":["mushrooms","crystal","stalagmite","reeds","lily_pads","web","bones","rope","player_start"]}
+, "mine": {"objectPalette":["rail_track","mine_cart","ore_pile","lantern","crate","barrel","ladder","falling_rocks","player_start"]}
+, "sewer": {"objectPalette":["cobweb","bones","nest","barrel","crate","lantern","ladder","poison_gas","player_start"],"themes":["cistern","junction","den","store","nest","empty"]}
+, "crypt": {"objectPalette":["sarcophagus","coffin","urn","bones","cobweb","candles","statue","glyph","player_start"],"themes":["tombs","ossuary","crypt","shrine","embalming","tombs","empty"]}
+, "castle": {"objectPalette":["throne","banner","weapon_rack","armor_stand","round_table","bunk_bed","fireplace","pillar","player_start"],"themes":["barracks","armory","kitchen","bedchamber","chapel","library","store","guard"],"endTheme":"great_hall"}
+, "temple": {"objectPalette":["altar","pillar","statue","basin","candles","bench","lectern","fountain","player_start"],"themes":["shrine","library","cloister","cell","cell","reliquary","chapel"],"endTheme":"nave"}
+, "tavern": {"objectPalette":["counter","keg_rack","round_table","stool","fireplace","bed","candles","barrel","player_start"],"themes":["kitchen","bedchamber","bedchamber","store","parlor","bedchamber"],"startTheme":"taproom","endTheme":"parlor"}
+, "tower": {"objectPalette":["spiral_stairs","bookshelf","alchemy_table","ritual_circle","crystal","lectern","candles","portal","player_start"]}
+, "arena": {"objectPalette":["pillar","weapon_rack","cage","banner","brazier","bloodstain","spike_trap","training_dummy","player_start"]}
+, "forest": {"objectPalette":["tree","pine_tree","bush","stump","log","mushrooms","campfire","tent","player_start"]}
+, "jungle": {"objectPalette":["palm_tree","tree","bush","reeds","totem","boulder","quicksand","rope","player_start"]}
+, "swamp": {"objectPalette":["dead_tree","reeds","lily_pads","log","mushrooms","quicksand","poison_gas","rowboat","player_start"]}
+, "desert": {"objectPalette":["cactus","palm_tree","boulder","bones","obelisk","tent","quicksand","well","player_start"]}
+, "tundra": {"objectPalette":["pine_tree","ice_block","boulder","thin_ice","tent","campfire","bones","log","player_start"]}
+, "mountain": {"objectPalette":["boulder","pine_tree","rocks","cliff_edge","falling_rocks","chasm","campfire","rope","player_start"]}
+, "volcanic": {"objectPalette":["lava","fire","geyser","boulder","rocks","stalagmite","bones","crystal","player_start"]}
+, "farmland": {"objectPalette":["hay_bale","scarecrow","fence","cart","trough","sacks","hedge","well","player_start"]}
+, "graveyard": {"objectPalette":["gravestone","statue","dead_tree","coffin","sarcophagus","candles","fence","bones","player_start"]}
+, "road": {"objectPalette":["tree","bush","log","cart","signpost","stump","campfire","bear_trap","player_start"]}
+, "river": {"objectPalette":["bridge","reeds","lily_pads","rowboat","rocks","tree","fishing_net","deep_water","player_start"]}
+, "ruins": {"objectPalette":["pillar","statue","obelisk","boulder","altar","tree","collapsing_floor","glyph","player_start"]}
+, "warcamp": {"objectPalette":["tent","palisade","weapon_rack","banner","campfire","training_dummy","archery_target","cart","player_start"]}
+, "coast": {"objectPalette":["rowboat","fishing_net","anchor","palm_tree","rocks","crate","barrel","reeds","player_start"]}
+, "island": {"objectPalette":["palm_tree","rowboat","treasure_pile","boulder","bones","campfire","crate","anchor","player_start"]}
+}

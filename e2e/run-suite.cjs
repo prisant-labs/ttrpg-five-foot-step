@@ -82,6 +82,7 @@ const SCRIPTS = [
   'editor-table-safety.cjs',
   'editor-drawing-guard.cjs',
   'editor-area-select.cjs',
+  'editor-badge-view.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;

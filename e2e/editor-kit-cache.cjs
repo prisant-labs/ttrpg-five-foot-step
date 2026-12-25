@@ -17,8 +17,85 @@ const path = require('path');
 const PAN_MAX = 6; // check 4: the most copies a pan frame after the first may build (the fix builds 2 or 3; main built 9 to 23 a frame after its first)
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
+// Issue 183: timings to record in docs/TESTING.md, not to gate on. KIT_TIMINGS=software or KIT_TIMINGS=gpu runs only this; a normal run does not.
+// Each figure is the median of the runs, and a 1 px read after each draw makes the browser finish drawing before the clock stops.
+async function timings(kind) {
+  const browser = await E2E.launch(kind === 'gpu' ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'] : ['--disable-gpu', '--disable-accelerated-2d-canvas']);
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
+    const fresh = async () => { await E2E.openEditor(page); await page.click('#new-create'); };
+    await fresh();
+    console.log('renderer: ' + await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl'), x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'no WebGL'; }));
+    const rows = await page.evaluate(() => {
+      const { Model, Render2D, Generators } = Gridwalk, K = Render2D.kit.cache, W = 2880, H = 1800, out = [];
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d', { willReadFrequently: false });
+      const scene = (map, L, px, styleId) => ({ map, level: L, pxPerCell: px, originX: 0, originY: 0, dpr: 2, styleId, showGrid: true, showLight: true, below: null, overlay: {} });
+      const run = (name, n, setup, fn) => {
+        const ms = [];
+        for (let i = 0; i < n; i++) { const s = setup(i); c.getImageData(0, 0, 1, 1); const t = performance.now(); fn(s); c.getImageData(0, 0, 1, 1); ms.push(performance.now() - t); }
+        ms.sort((a, b) => a - b); out.push(name + ': ' + ms[n >> 1].toFixed(1) + ' ms (' + ms[0].toFixed(1) + ' to ' + ms[n - 1].toFixed(1) + ', ' + n + ' runs)');
+      };
+      const whole = (name, map, px, style, cold) => run(name + ', ' + style + ', ' + px + ' px', 7, () => { if (cold) K.clear(); return Render2D.createCache(); },
+        (cache) => cache.present(c, W, H, scene(map, map.levels[0], px, style), 'all', false));
+      const forest = Generators.sample('forest');
+      for (const px of [32, 64, 128, 256]) { whole('first forest draw at a zoom', forest, px, 'parchment', true); whole('the same with the object copies kept', forest, px, 'parchment', false); }
+      const zoo = Model.makeMap({ settingId: 'forest', width: 44, height: 40 }), L = zoo.levels[0];
+      for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('grass');
+      let x = 0, y = 0, tall = 0;
+      for (const e of Model.CATALOG.filter((e) => e.creature)) {
+        const [w, h] = e.footprint;
+        if (x + w > 44) { x = 0; y += tall; tall = 0; }
+        L.objects.push(Model.makeObject(e.typeId, x, y)); x += w; tall = Math.max(tall, h);
+      }
+      L.height = y + tall + 3; L.cells.length = L.height;
+      for (const style of ['tactical', 'parchment', 'painted', 'print']) { whole('first draw of every creature type', zoo, 64, style, true); whole('the same with the copies kept', zoo, 64, style, false); }
+      for (const [id, px] of [['goblin', 64], ['goblin', 128], ['ancient_red_dragon', 64], ['ancient_red_dragon', 128]]) {
+        const [w, h] = Model.CATALOG_BY_ID[id].footprint, o = Model.makeObject(id, 0, L.height - h - (h > 1 ? 0 : 1));
+        if (h > 1) { L.height += h; for (let i = 0; i < h; i++) L.cells.push(Array.from({ length: L.width }, () => Model.makeCell('grass'))); o.y = L.height - h; }
+        L.objects.push(o);
+        const sc = () => Object.assign(scene(zoo, L, px, 'parchment'), { originY: H - L.height * px }), cache = Render2D.createCache();
+        K.clear(); cache.present(c, W, H, sc(), 'all', false);
+        run('single-creature repaint, ' + id + ', parchment, ' + px + ' px', 9, () => { o.x = o.x ? 0 : 1; }, () => cache.present(c, W, H, sc(), { x0: 0, y0: o.y - 1, x1: w + 1, y1: o.y + h }, false));
+        L.objects.pop();
+      }
+      return out;
+    });
+    for (const r of rows) console.log('  ' + r);
+    // The first frame of a drag, through the editor itself: from the pointer move that takes the creature one square to the end of that frame.
+    for (const id of ['purple_worm', 'roc']) {
+      const ms = [];
+      for (let i = 0; i < 5; i++) {
+        await fresh();
+        const at = await page.evaluate((id) => {
+          const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 16, height: 12 }), L = map.levels[0];
+          for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('stone');
+          L.objects.push(Model.makeObject(id, 3, 3));
+          Editor.setMap(map); Editor.setTool('select');
+          const s = Editor.state, r = document.getElementById('cv').getBoundingClientRect();
+          s.styleId = 'parchment'; s.view.zoom = 64; s.view.ox = 20; s.view.oy = 20; Editor.invalidate();
+          return { x: r.left + 20 + 5 * 64, y: r.top + 20 + 5 * 64 };
+        }, id);
+        await page.waitForTimeout(600);
+        await page.mouse.move(at.x, at.y); await page.mouse.down();
+        await page.evaluate(() => {
+          window.__ms = null; let t = null;
+          window.addEventListener('pointermove', () => { if (t !== null) return; t = performance.now(); requestAnimationFrame(() => { document.getElementById('cv').getContext('2d').getImageData(0, 0, 1, 1); window.__ms = performance.now() - t; }); });
+        });
+        await page.mouse.move(at.x + 64, at.y);
+        await page.waitForFunction(() => window.__ms !== null);
+        ms.push(await page.evaluate(() => window.__ms));
+        await page.mouse.up();
+        const moved = await page.evaluate(() => Gridwalk.Editor.level().objects[0].x);
+        if (moved !== 4) throw new Error('the drag did not move the ' + id + ': x ' + moved);
+      }
+      ms.sort((a, b) => a - b);
+      console.log('  first drag frame, ' + id + ', parchment, 128 px: ' + ms[2].toFixed(1) + ' ms (' + ms[0].toFixed(1) + ' to ' + ms[4].toFixed(1) + ', 5 runs)');
+    }
+  } finally { await browser.close(); }
+}
 (async () => {
   if (!E2E.isChromium) { E2E.skip('the kit icon cache check', 'it needs a software canvas, which only Chromium offers by flag'); return; }
+  if (process.env.KIT_TIMINGS) return timings(process.env.KIT_TIMINGS);
   const browser = await E2E.launch(['--disable-gpu', '--disable-accelerated-2d-canvas']);
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errors = [];
@@ -138,6 +215,28 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   });
   check('an export of a creature that fits at full size leaves one copy of it in the cache (four styles)', one.every((r) => r.live.entries === 2 && r.exported.entries === 2 && r.exported.built === r.live.built), one);
 
+  // 1g. Two looks in one warm cache (issue #185). Check 1 clears the cache for every object, so two objects that shared one entry would pass it.
+  // A chair and a chest on the same square, so nothing but the object tells their entries apart: each must come out as it does alone, with no cache.
+  const two = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, cache = Render2D.kit.cache, bad = [], alike = [];
+    const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    const draw = (style, px, id) => {
+      const map = Model.makeMap({ settingId: 'town', width: 9, height: 9 }), L = map.levels[0];
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = Model.makeCell('stone');
+      L.objects.push(Model.makeObject(id, 3, 3, 0)); L.lighting.ambient = 0.9;
+      const cv = Render2D.renderToCanvas(map, L, px, { styleId: style, showLight: false, labels: false });
+      return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    };
+    for (const style of ['tactical', 'parchment', 'painted', 'print']) for (const px of [34, 13.5]) {
+      cache.clear(); cache.off(true); const alone = { chair: draw(style, px, 'chair'), chest: draw(style, px, 'chest') }; cache.off(false);
+      if (same(alone.chair, alone.chest)) alike.push(style + '@' + px);
+      cache.clear(); // one cache for the four draws that follow
+      ['chair', 'chest', 'chair', 'chest'].forEach((id, k) => { if (!same(draw(style, px, id), alone[id])) bad.push(style + '@' + px + ' ' + id + ' draw ' + (k + 1)); });
+    }
+    return { bad, alike };
+  });
+  check('a chair and a chest drawn into one warm cache each look as they do with no cache (4 styles, 2 zooms)', two.bad.length === 0 && two.alike.length === 0, two);
+
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {
     const { Generators, Render2D } = Gridwalk, bad = [];
@@ -184,6 +283,62 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   check('a pan zoomed far in builds at most ' + PAN_MAX + ' copies a frame after the first (forest, Parchment, 256 px a cell)', Math.max(...later) <= PAN_MAX, p.built);
   check('the same pan drawn twice gives the same pixels in all 12 frames', p.differ === 0, p.differ + ' frames differ');
   console.log('copies built per pan frame: ' + p.built.join(' ') + '; cache after: ' + JSON.stringify(p.stats));
+
+  // 5. Eviction (issue 183), on two maps drawn in Parchment screen by screen on a 2880 x 1800 canvas. At every screen the cache is within its two caps and
+  // the screen has the pixels of a draw with no cache. 5a: every creature type in a forest at maximum zoom (256 device px a cell at dpr 2): drawing a screen
+  // again must build no copy. 5b: a different object or turn on every square at 256 and 280 device px a cell, more looks than the cache holds, so old ones
+  // must be dropped. One such screen can need more than the 12-million-pixel cap, and then drawing it again does build copies: the count is printed, not asserted.
+  const sweep = (kind, px, dpr) => page.evaluate(([kind, px, dpr]) => {
+    const { Model, Render2D } = Gridwalk, K = Render2D.kit.cache, W = 2880, H = 1800, cols = Math.floor(W / px), rows = Math.floor(H / px);
+    const creatures = Model.CATALOG.filter((e) => e.creature), icons = K.icons().filter((id) => { const e = Model.CATALOG_BY_ID[id]; return e && e.footprint[0] === 1 && e.footprint[1] === 1; });
+    const map = Model.makeMap({ settingId: 'forest', width: 30, height: kind === 'creatures' ? 200 : 18 }), L = map.levels[0];
+    for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) L.cells[y][x] = Model.makeCell('grass');
+    if (kind === 'creatures') { // in shelves, each at its own footprint, no wider than one screen
+      let x = 0, y = 0, tall = 0;
+      for (const e of creatures) {
+        const [w, h] = e.footprint;
+        if (x + w > cols) { x = 0; y += tall; tall = 0; }
+        L.objects.push(Model.makeObject(e.typeId, x, y)); x += w; tall = Math.max(tall, h);
+      }
+      L.height = y + tall; L.cells.length = L.height;
+    } else {
+      L.width = Math.ceil(icons.length * 4 / L.height);
+      for (const row of L.cells) row.length = L.width;
+      for (let i = 0; i < icons.length * 4; i++) L.objects.push(Model.makeObject(icons[i % icons.length], i % L.width, Math.floor(i / L.width), 90 * Math.floor(i / icons.length)));
+    }
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    const draw = (x, y) => { // a new level cache each time, so the level is drawn again and asks the kit cache for every look on screen
+      Render2D.createCache().present(c, W, H, { map, level: L, pxPerCell: px, originX: -x * px, originY: -y * px, dpr, styleId: 'parchment', showGrid: true, showLight: false, below: null, overlay: {} }, null, false);
+      const d = new Uint32Array(c.getImageData(0, 0, W, H).data.buffer); let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h;
+    };
+    const out = { screens: 0, objects: L.objects.length, shown: new Set(), most: { entries: 0, pixels: 0 }, rebuilt: [], third: [], stuck: [], wrong: [], built: 0, kept: 0 };
+    let bare = 0; // copies built by the no-cache reference draws, which stats().built counts too
+    K.clear();
+    for (let y = 0; y < L.height; y += rows) for (let x = 0; x < (kind === 'creatures' ? 1 : L.width); x += cols) {
+      const had = K.stats().built, first = draw(x, y), st = K.stats(); if (!out.start) out.start = st; const again = draw(x, y), rebuilt = K.stats().built - st.built;
+      out.screens++;
+      out.most = { entries: Math.max(out.most.entries, K.stats().entries), pixels: Math.max(out.most.pixels, K.stats().pixels) };
+      if (rebuilt) out.rebuilt.push('screen ' + x + ',' + y + ': ' + rebuilt);
+      if (rebuilt && rebuilt >= st.built - had) out.stuck.push('screen ' + x + ',' + y); // nothing of this screen was kept: no old look made way
+      const before = K.stats().built; if (draw(x, y) !== again) out.wrong.push('third draw ' + x + ',' + y);
+      const third = K.stats().built - before; if (third) out.third.push('screen ' + x + ',' + y + ': ' + third);
+      out.built = K.stats().built - bare; out.kept = K.stats().entries;
+      const was = K.stats().built; K.off(true); const plain = draw(x, y); K.off(false); bare += K.stats().built - was;
+      if (first !== plain || again !== plain) out.wrong.push('screen ' + x + ',' + y);
+      for (const o of L.objects) if (o.x < x + cols && o.x + o.w > x && o.y < y + rows && o.y + o.h > y) out.shown.add(kind === 'creatures' ? o.typeId : o.id);
+    }
+    out.shown = out.shown.size; out.creatures = creatures.length;
+    return out;
+  }, [kind, px, dpr]);
+  const sweptOk = (r) => r.most.entries <= 600 && r.most.pixels <= 12e6 && r.wrong.length === 0;
+  const seen = (r) => r.screens + ' screens, ' + r.built + ' copies built in three draws of each, at most ' + r.most.entries + ' kept and ' + r.most.pixels + ' pixels';
+  const forest = await sweep('creatures', 256, 2);
+  check('every creature type at maximum forest zoom: within the caps, nothing on screen built twice, pixels as with no cache (' + forest.shown + ' of ' + forest.creatures + ' types; ' + seen(forest) + ')', sweptOk(forest) && forest.rebuilt.length === 0 && forest.third.length === 0 && forest.shown === forest.creatures, forest);
+  for (const [px, dpr] of [[256, 2], [280, 2.5]]) {
+    const many = await sweep('looks', px, dpr);
+    check('a different look on every square at ' + px + ' device px: the cache drops old looks to stay within its caps and the pixels stay as with no cache (' + many.shown + ' of ' + many.objects + ' looks; ' + seen(many) + ')', sweptOk(many) && many.shown === many.objects && many.built > many.kept && many.stuck.length === 0, many);
+    console.log('  at ' + px + ' px the first screen built ' + many.start.built + ' copies and kept ' + many.start.entries + '; copies built again: by a second draw of a screen, ' + (many.rebuilt.join('; ') || 'none') + '; by a third, ' + (many.third.join('; ') || 'none'));
+  }
 
   check('no console errors', errors.length === 0, errors);
   await browser.close();
