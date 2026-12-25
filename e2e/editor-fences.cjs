@@ -118,7 +118,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
         const out = [], panel = document.getElementById('left').getBoundingClientRect();
         for (const el of document.querySelectorAll('#wallHint, #optHow, #toolOptions .cat-item')) {
           const r = el.getBoundingClientRect(); if (r.right > panel.right + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push('sticks out: ' + el.textContent);
-          if (el.classList.contains('cat-item')) continue;
+          if (el.classList.contains('cat-item')) continue; // a card's name may take two lines in wide letters, as Stained glass does
           const lines = new Map(), n = el.firstChild; for (const m of n.data.matchAll(/[^ \n]+/g)) { const q = document.createRange(); q.setStart(n, m.index); q.setEnd(n, m.index + m[0].length); for (const b of q.getClientRects()) lines.set(Math.round(b.top), (lines.get(Math.round(b.top)) || 0) + 1); }
           const last = [...lines].sort((a, b) => a[0] - b[0]).pop(); if (lines.size > 1 && last[1] === 1 && !/\u00a0\S+$/.test(n.data)) out.push('one word: ' + el.textContent);
         }

@@ -51,13 +51,13 @@ function moduleNames(dir) {
 const CORE_TABLE_FILES = ["src/core/tables/catalog", "src/core/tables/terrains", "src/core/tables/settings"];
 
 /**
- * The text of the core model for a vm that has no module loader: the table files, then model.ts, as JavaScript with every import and export statement removed,
+ * The text of the core model for a vm that has no module loader: the table files, fences.ts, then model.ts, as JavaScript with every import and export statement removed,
  * so the names of the tables are plain top-level names in front of model.ts. Three Bird's-eye browser scripts evaluate it. The repo root is found from this file.
  */
 function readCoreModelText() {
   const root = path.join(__dirname, "..", "..");
   const strip = (t) => t.replace(/^import\b[^;]*;[ \t]*$/gm, "").replace(/^export\s*\{[^}]*\};?[ \t]*$/gm, "");
-  return [...CORE_TABLE_FILES, "src/core/model"].map((b) => strip(readSource(path.join(root, b)))).join("\n");
+  return [...CORE_TABLE_FILES, "src/core/fences", "src/core/model"].map((b) => strip(readSource(path.join(root, b)))).join("\n");
 }
 
 /** Evaluates `const <name> = [ ... ];` from the text of a module and returns the array. Written for TOOLS in src/editor/editor.js; the text must be plain JavaScript (readSource). */
