@@ -2,6 +2,7 @@
 //
 // Usage, from the repository root:
 //   npm run fp-ab                                  build the baseline named in scripts/fp-ab.baseline ("main", or a commit id), build this checkout's with Vite (npm run build, fresh every run), compare them
+//                                                  "main" means origin/main, or the local main in a repository that has no origin/main (scripts/lib/baseline-ref.cjs)
 //   node scripts/fp-ab.cjs --ref <git ref>         the same, with another branch, tag or commit as the baseline (wins over the file)
 //   node scripts/fp-ab.cjs <baseline> <candidate>  compare two built editors as they are (wins over the file); each is a built .html file or a build folder with an index.html
 //   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder you name, built or not by you (nothing is rebuilt)
@@ -44,6 +45,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
+const { resolveBaseline } = require('./lib/baseline-ref.cjs');
 let ROWS = [220, 300, 380, 460]; // Normal's four row counts
 const ROWS_HIGH = [300, 460, 640, 720]; // four steps of High's ladder at the 780 px view this script pins
 let DETAIL = 'normal';
@@ -56,15 +58,13 @@ const temps = [], worktrees = [];
  *  A commit with scripts/build-legacy.sh is built from legacy/ with that script. A commit without it is built with Vite in a temporary git worktree. */
 function buildAt(ref) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 64 << 20 });
-  let sha;
-  try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
-  catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); } // a pull request checkout has no local main
+  const { name, sha } = resolveBaseline((a) => git(...a).toString(), ref);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpab-base-')); temps.push(dir);
   const files = git('ls-tree', '-r', '--name-only', sha, '--', 'legacy', 'scripts/build-legacy.sh').toString().split('\n').filter(Boolean);
-  if (!files.includes('scripts/build-legacy.sh')) { fs.rmSync(dir, { recursive: true, force: true }); temps.pop(); return buildViteAt(ref, sha); }
+  if (!files.includes('scripts/build-legacy.sh')) { fs.rmSync(dir, { recursive: true, force: true }); temps.pop(); return buildViteAt(name, sha); }
   for (const f of files) { const out = path.join(dir, f); fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, git('show', sha + ':' + f)); }
   execFileSync('sh', ['scripts/build-legacy.sh'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log('baseline: ' + ref + ' (' + sha + ')');
+  console.log('baseline: ' + name + ' (' + sha + ')');
   return path.join(dir, 'dist-legacy', 'gridwalk.html');
 }
 /** Builds a commit that has no scripts/build-legacy.sh with Vite: a detached git worktree in a temporary folder, this checkout's node_modules linked in, npm run build there. */
