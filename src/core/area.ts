@@ -122,7 +122,8 @@ function renumber(level: Level, kept: MapObject[], coming: MapObject[]) {
   for (const o of stay) taken.add(key(o.typeId, o.props.label));
   for (const o of changed) {
     const name = CATALOG_BY_ID[o.typeId].name + " "; let n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
-    if (!Number.isSafeInteger(n)) { n = 1; while (taken.has(key(o.typeId, name + n))) n++; } // one more than such a number is the same number: take the first free one
+    if (!Number.isSafeInteger(n)) n = 1; // one more than such a number is the same number: take the first free one
+    while (taken.has(key(o.typeId, name + n))) n++;
     o.props.label = name + n; next.set(o.typeId, n + 1);
   }
 }
@@ -189,13 +190,15 @@ function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y:
 /** Ops that move an area: its top-left square goes to `at`, after `turns` quarter turns clockwise. The map changes as with eraseArea and then stampArea, but the
     objects are the same ones: each keeps its id, its label and its place in the level's list. The number players see for a creature the DM named depends on both the
     labels and that list (publicNumbers), so it stays too, for every creature on the level. Only a creature that is gone, because it stood in the way or would stick
-    out past the level, frees its number, as it does when the DM deletes it. An area that stays where it is gives no ops. */
+    out past the level, frees its number, as it does when the DM deletes it. An area that stays where it is gives no ops, and keeps its stairs too.
+    leftOut has the objects as they are on the level. */
 function moveArea(map: GridMap, level: Level, rect: Rect, at: { x: number; y: number }, turns = 0): Stamped {
   const r = clip(level, rect), ops: Op[] = [], L = level.id;
   if (!r) return { ops, ids: [], removed: [], leftOut: [] };
+  const area = within(level, r), own = area.filter((o) => !leads(o)), quarters = ((turns % 4) + 4) % 4; // own is in the order of piece.objects
+  if (at.x === r.x0 && at.y === r.y0 && !quarters) return { ops, ids: own.map((o) => o.id), removed: [], leftOut: [] };
   let { piece } = cutArea(level, r)!;
-  for (let i = ((turns % 4) + 4) % 4; i > 0; i--) piece = turnPiece(piece);
-  const area = within(level, r), own = area.filter((o) => !leads(o)); // own is in the order of piece.objects
+  for (let i = 0; i < quarters; i++) piece = turnPiece(piece);
   const moved = own.map((o, i) => { const { x, y, rotation } = piece.objects[i]; return Object.assign(clone(o), { x: x + at.x, y: y + at.y, rotation }); }), coming = moved.filter((o) => fits(level, o));
   const laid = floorOf(level, piece, at), comes = new Set(coming.map((o) => o.id)), mine = new Set(own), others = new Set(area);
   const removed = level.objects.filter((o) => !mine.has(o) && (others.has(o) || covers(o, laid) || coming.some((c) => twins(o, c)))).map((o) => clone(o)), leftOut = own.filter((o) => !comes.has(o.id)).map((o) => clone(o));

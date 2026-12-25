@@ -191,7 +191,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/library.ts` (was `01b-library.js`) | 188 | 25,032 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 159 | 8,018 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/area.ts` | 217 | 17,106 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops. Not in the build yet (#43). |
+| `src/core/area.ts` | 220 | 17,327 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops. Not in the build yet (#43). |
 | `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them. Not in the build yet (#43). |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 8, 49 | 9,858, 209, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,048 | 67,511 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
@@ -288,7 +288,7 @@ These two modules are the data half of [#43 (select an area, and save it as your
 |---|---|
 | `cutArea(level, rect)` | `{ piece, leftOut }`: a copy of the area, its right and bottom border too, and the stairs and ladders that are not in it. Null off the level. |
 | `stampArea(map, level, piece, at)` | `{ ops, ids, removed, leftOut }`: the ops that lay a **copy** of the piece down, the ids of its objects on the level, what stood in the way, and what would stick out past the level. |
-| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. `removed` also lists the stairs that the move takes away. |
+| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. `removed` also lists the stairs that the move takes away, and `leftOut` holds the objects as they are on the level. |
 | `eraseArea(map, level, rect)` | The ops that empty the area. It takes stairs too, and frees the other end of each. |
 | `turnPiece(piece)`, `pieceIsEmpty(piece)` | The piece a quarter turn clockwise, and whether it holds anything. |
 
@@ -307,8 +307,8 @@ These two modules are the data half of [#43 (select an area, and save it as your
 - **An object that is larger than its level** counts as inside it when the loader of maps would leave it where it is (`clampObject`), so it survives a move in place.
 - **Only the new floor clears objects.** A stamped object that sticks out past its piece can share a square with an object that is already there, and `removed` does not list it. This is a choice: the DM sees the piece's outline before the stamp, so nothing outside it should disappear.
 - **Stamping follows `stampPrefab`**, with two additions. It clears old edges that the piece does not have, except a wall on its outline with other floor behind it. It also gives a creature of the copy a new number in the case the table above names.
-- **A stamp in the area's own place, without an erase, changes no number.** An object that the stamp would delete and lay again stays, with its id, its label and its place in the list. So does a creature that the piece brings back to another square, unless another creature that stays has the same automatic label.
-- **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `moveArea` takes them away, as `eraseArea` does. The editor should look at the `leftOut` of `cutArea` first.
+- **A stamp in the area's own place, without an erase, changes no number.** An object that the stamp would delete and lay again stays, with its id, its label and its place in the list. So does a creature that the piece brings back to another square, unless another creature that stays has the same automatic label. `removed` does not list an object that stays.
+- **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `moveArea` takes them away, as `eraseArea` does. The editor should look at the `leftOut` of `cutArea` first. An area that is put back where it was, without a turn, keeps them.
 
 `personal.ts` gives a piece a name and a group, and keeps such prebuilts in a library, which is a plain value. `makePersonal` makes one. `addPersonal`, `renamePersonal` and `joinLibraries` give back a new library, or a sentence that says why not. `removePersonal` and `removeUnread` always give back a new library. `listPersonal` gives the groups for the picker, and `findPrebuilt` looks an id up among the built-in prebuilts first and then in the library. `writeLibrary` and `readLibrary` turn a library into text and back. [SCHEMA.md](SCHEMA.md) describes that text.
 

@@ -207,6 +207,9 @@ describe("stampArea", () => {
     const { piece } = cut(L, 0, 0, 2, 0);
     for (const y of [2, 4]) run(m, () => stampArea(m, L, piece, { x: 0, y }).ops);
     expect(L.objects.slice(3).map((o) => o.props.label)).toEqual([4, 5, 6, 7, 8, 9].map((n) => "Goblin " + n)); // players see the first three as Goblin 1 to 3
+    const one = makeMap({ width: 9, height: 9 }), O = one.levels[0]; put(O, "goblin", 8, 8, { props: { label } }); put(O, "goblin", 7, 8, { props: { label: "Goblin 3" } });
+    run(one, () => stampArea(one, O, piece, { x: 0, y: 0 }).ops);
+    expect(O.objects.slice(2).map((o) => o.props.label)).toEqual(["Goblin 2", "Goblin 4", "Goblin 5"]); // Goblin 3 is there, and players see the large one as Goblin 1
   });
 });
 
@@ -225,6 +228,9 @@ describe("moveArea", () => {
     const { m, L, rect } = goblins();
     expect(moveArea(m, L, rect, { x: 1, y: 1 }).ops).toEqual([]);
     expect(moveArea(m, L, rect, { x: 1, y: 1 }, 4).ops).toEqual([]);
+    const down = put(L, "stairs_down", 4, 4), still = moveArea(m, L, rect, { x: 1, y: 1 });
+    expect([still.ops, still.removed, still.ids]).toEqual([[], [], ["grik", "one", "bare"]]); // a room that is dropped where it was keeps its stairs
+    expect(moveArea(m, L, rect, { x: 1, y: 1 }, 1).removed.map((o) => o.id)).toEqual([down.id]);
     expect(moveArea(m, L, { x0: 50, y0: 50, x1: 60, y1: 60 }, { x: 0, y: 0 })).toEqual({ ops: [], ids: [], removed: [], leftOut: [] });
   });
 
@@ -356,6 +362,7 @@ describe("property: moves", () => {
   it("a move does to the map what an erase and a stamp do, apart from labels, ids and the order of the objects", () => {
     const bare = (m: GridMap) => { const s = clone(m); for (const L of s.levels) for (const o of L.objects) if (!isConnector(o)) o.props.label = ""; return plain(s); };
     const both = (m: GridMap, L: Level, rect: { x0: number; y0: number; x1: number; y1: number }, at: { x: number; y: number }, turns: number) => {
+      if (at.x === rect.x0 && at.y === rect.y0 && !turns) { expect(moveArea(m, L, rect, at).ops).toEqual([]); return; } // a move to its own place keeps the stairs, an erase and a stamp do not
       const two = clone(m), T = two.levels.find((l) => l.id === L.id)!; let { piece } = cutArea(T, rect)!; for (let i = 0; i < turns; i++) piece = turnPiece(piece);
       run(two, () => eraseArea(two, T, rect), () => stampArea(two, T, piece, at).ops);
       const { ops } = moveArea(m, L, rect, at, turns);
