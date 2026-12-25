@@ -1,16 +1,17 @@
 import { fenceBoxes, isFence } from "../core/fences";
+import { variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
 import { Render2D } from "./render2d";
 import { Editor } from "./editor";
 import { IO } from "./io";
 import { platform } from "../platform/index";
-import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
+import type { Edge, EdgeSide, GridMap, Level, MapObject, ObjectProps, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
 import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
 import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
 import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
-import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
+import { PAPER_SPRITES, SPRITES, paintSprite, pg } from "./sprites";
 
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
 interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number; crack?: number }
@@ -806,11 +807,11 @@ const Raycaster: RaycasterSelf = (() => {
   Object.assign(FULLBRIGHT, { signal_fire: 1 });
   Object.assign(FLOAT, {});
   Object.assign(FLICKER, { signal_fire: FIRE });
-  const spriteTex = new Map<string, Tex>(); // keyed by type and pixel size
-  function spriteFor(typeId: string, size?: number): Tex {
-    const S = size || T, key = typeId + "@" + S;
+  const spriteTex = new Map<string, Tex>(); // keyed by type, choice of colour and pixel size
+  function spriteFor(o: { typeId: string; props?: Partial<ObjectProps> }, size?: number): Tex {
+    const typeId = SPRITES[o.typeId] ? o.typeId : "unknown", v = variantOf(o), S = size || T, key = typeId + (v ? "~" + v.id : "") + "@" + S;
     let t = spriteTex.get(key);
-    if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
+    if (!t) { t = texFrom(paintSprite(SPRITES[typeId], v), 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
     return t;
   }
 
@@ -911,7 +912,7 @@ const Raycaster: RaycasterSelf = (() => {
           sw = s3.w; lift = s3.lift || lift;
           if (!v.sky && hw + lift > 1) { const f = 1 / (hw + lift); sw *= f; sh *= f; lift *= f; }
         }
-        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(o, TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
       }
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
@@ -1405,7 +1406,7 @@ const Raycaster: RaycasterSelf = (() => {
   }
 
   /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
-  function spriteCanvas(typeId: string, size?: number) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
+  function spriteCanvas(typeId: string, size?: number, props?: Partial<ObjectProps>) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor({ typeId, props }, S).buffer.slice(0)), S, S), 0, 0); return cv; }
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
       (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
   function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (PAPER_SPRITES[typeId] || SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }

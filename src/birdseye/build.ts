@@ -2,6 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { fenceBoxes, isFence } from "../core/fences.js";
+import { variantOf } from "../core/variants.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { BLOCKS, C, CONNECTORS, FENCE_EDGE, FT, HAZARDS, HAZ_TINT, HEDGE_EDGE, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
@@ -68,7 +69,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
     outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
     const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
-    (cInfo ? (k?: Loose) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k?: Loose, w?: Loose, h?: Loose) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner), o.w, o.h);
+    (cInfo ? (k?: Loose) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k?: Loose, w?: Loose, h?: Loose) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner, variantOf(o)), o.w, o.h);
     const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (tallH >= HIDES && tallH > nav.hides[i] && !THIN.has(o.typeId)) nav.hides[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });

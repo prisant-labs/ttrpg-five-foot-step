@@ -1,4 +1,6 @@
 import { CATALOG } from "../core/model";
+import { repaint } from "../core/variants";
+import type { Variant } from "../core/variants";
 import { Render2D } from "./render2d";
 import type { Painter } from "./types";
 import type { Ctx, KName, TexFn } from "./fp-shared";
@@ -552,4 +554,7 @@ for (const e of CATALOG) if (e.creature) {
   SPRITES[e.typeId] = draw(false); PAPER_SPRITES[e.typeId] = draw(true);
 }
 
-export { SPRITES, PAPER_SPRITES, pg };
+/** An object's drawing in the colours of its choice (src/core/variants.ts). */
+const paintSprite = (draw: TexFn, v: Variant | null): TexFn => (v ? (c, h) => repaint(K, v, (hex) => hex, () => draw(c, h)) : draw);
+
+export { SPRITES, PAPER_SPRITES, paintSprite, pg };

@@ -1,5 +1,6 @@
 export * from "./model";
 export * from "./fences";
+export * from "./variants";
 export * from "./library";
 export * from "./history";
 export * from "./generators";

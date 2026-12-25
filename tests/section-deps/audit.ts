@@ -19,7 +19,7 @@ export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Ra
   | "CoreIndex" | "CoreTypes" | "Nav" | "Catalog" | "Settings" | "Terrains"
   | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
   | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
-  | "FencesCore" | "DressCore" | "DressTool" | "DressPanel";
+  | "FencesCore" | "VariantsCore" | "DressCore" | "DressTool" | "DressPanel";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
@@ -55,6 +55,7 @@ export const ROLES: RoleInfo[] = [
   { role: "MyPrebuilts", module: "src/editor/my-prebuilts", label: "editor/my-prebuilts", core: false },
   { role: "PrebuiltsDialog", module: "src/editor/prebuilts-dialog", label: "editor/prebuilts-dialog", core: false },
   { role: "FencesCore", module: "src/core/fences", label: "core/fences", core: true },
+  { role: "VariantsCore", module: "src/core/variants", label: "core/variants", core: true },
   { role: "DressCore", module: "src/core/dress", label: "core/dress", core: true },
   { role: "DressTool", module: "src/editor/dress-tool", label: "editor/dress-tool", core: false },
   { role: "DressPanel", module: "src/editor/dress-panel", label: "editor/dress-panel", core: false },
