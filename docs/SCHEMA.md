@@ -238,7 +238,7 @@ A prebuilt must not hold a connector (it would be left unlinked) and every objec
 
 A prebuilt that the DM saves from an area of a map is not a recipe. It is the area itself, so that nothing is lost. The code is `src/core/personal.ts`. The editor keeps the library in the browser under the key `gridwalk.prebuilts`, as exactly this text (`src/editor/my-prebuilts.ts`). An area copied with Ctrl+C is the same text with one prebuilt in it.
 
-This is **not part of a map**, and `SCHEMA_VERSION` does not cover it. The library and each prebuilt in it carry a `format` number of their own. The same text is meant for the browser's storage and for a library file.
+This is **not part of a map**, and `SCHEMA_VERSION` does not cover it. The library and each prebuilt in it carry a `format` number of their own. The same text is in the browser's storage and in a prebuilts file (#44), whose name ends in `.prebuilts.json`. The editor knows such a file by its `kind`, not by its name.
 
 ```
 Library {
@@ -267,7 +267,9 @@ PersonalPrebuilt {
 - **The whole library is limited** to 1,000,000 characters of text. Up to 2,000,000 are still read, because a library can grow without a change by the DM when a version adds to every object. A longer text is refused before it is parsed.
 - **Neither limit may be lowered**, because a library or a prebuilt over its limit is not read.
 - **A name has at least one character that can be seen.** Control and format characters are taken out of it, except the two joiners that some scripts and emoji need.
-- **A map and a library cannot be confused.** A library has no `levels`, `level` or `schemaVersion`, so `migrate()` refuses it, and `readLibrary()` refuses a map.
+- **A map and a library cannot be confused.** Whatever carries the `kind` above is never a map: `migrate()` refuses it, also when it has `levels` or a `schemaVersion`. `readLibrary()` refuses a map.
+- **A library can grow to 1,000 prebuilts, and a file can hold 1,000** (`LIBRARY_MAX_COUNT`), so a file of the whole library can be added again. `readLibraryFile()` checks the number before it reads any of them, and refuses a file over it. A stored library with more, which only v0.8.0 could make, is still read. A file of all of it cannot be added again, and **Save all to a file** says so. This number may be raised, never lowered.
+- **An added prebuilt never replaces one.** `joinLibraries()` compares name and content. The same prebuilt is skipped, and another one under a name in use gets a number. An `id` in use, or one that is not of the form above, such as the id of a built-in prebuilt, is replaced by a new one. When the library has no room for all, what fits is added.
 
 To change the form, raise the `format` that changed and keep reading the old one.
 

@@ -183,8 +183,8 @@ The page shell is `index.html` at the repository root. The sections run in the o
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 850 | 77,091 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 623 | 41,908 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `index.html` | 860 | 78,246 | None | The page's HTML and CSS, and the one script tag. |
+| `src/core/model.ts` (was `01-model.js`) | 653 | 44,570 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,043 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 363 | 29,818 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
@@ -192,7 +192,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
-| `src/core/personal.ts` | 260 | 20,654 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
+| `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 654 | 40,200 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 115, 9, 49 | 10,040, 234, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,192 | 79,805 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
@@ -201,21 +201,21 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/sprites.ts` (R1.9 X4) | 493 | 45,564 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,394 | 216,361 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.ts` (was `08-io.js`) | 1,007 | 74,975 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,399 | 217,326 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.ts` (was `08-io.js`) | 1,017 | 76,218 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 292 | 22,542 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/tv-mode.ts` (issue #39) | 317 | 24,799 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
-| `src/editor/home-dialog.ts` | 163 | 12,039 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
 | `src/editor/area-tool.ts` | 336 | 23,797 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-tool.ts` | 182 | 12,871 | `createDressTool` | Dress a room, Another arrangement and Scatter (#40): what a click, a stroke and R do, each in one undo step, and the messages. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-panel.ts` | 85 | 6,951 | `dressPanel`, `objectModes`, `picture`, `DRESS_HOW` | What the Objects panel shows for the two (#40): the row that chooses, the amount, and a card with a drawn picture for each theme and kind. `ui.ts` hands it the panel helpers. |
 | `src/editor/my-prebuilts.ts` | 73 | 4,433 | `MyPrebuilts` | The DM's own prebuilts in the browser's storage (#43), and a level to draw one from. |
-| `src/editor/prebuilts-dialog.ts` | 109 | 8,700 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43). `ui.ts` hands it the dialog helpers. |
+| `src/editor/prebuilts-dialog.ts` | 195 | 17,727 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43), and prebuilts to and from a file (#44). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
-| `src/editor/types.ts` | 497 | 32,693 | Types | One interface per editor object, and the page's globals. |
-| `src/platform/` | 940 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
+| `src/editor/types.ts` | 501 | 33,087 | Types | One interface per editor object, and the page's globals. |
+| `src/platform/` | 980 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
 
@@ -317,13 +317,14 @@ These two modules are the data half of [#43 (select an area, and save it as your
 - **A stamp in the area's own place, without an erase, changes no number.** An object that the stamp would delete and lay again stays, with its id, its label and its place in the list. So does a creature that the piece brings back to another square, unless another creature that stays has the same automatic label. `removed` does not list an object that stays.
 - **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `moveArea` takes them away, as `eraseArea` does. The editor should look at the `leftOut` of `cutArea` first. An area that is put back where it was, without a turn, keeps them.
 
-`personal.ts` gives a piece a name and a group, and keeps such prebuilts in a library, which is a plain value. `makePersonal` makes one. `addPersonal`, `renamePersonal` and `joinLibraries` give back a new library, or a sentence that says why not. `removePersonal` and `removeUnread` always give back a new library. `listPersonal` gives the groups for the picker, and `findPrebuilt` looks an id up among the built-in prebuilts first and then in the library. `writeLibrary` and `readLibrary` turn a library into text and back. [SCHEMA.md](SCHEMA.md) describes that text.
+`personal.ts` gives a piece a name and a group, and keeps such prebuilts in a library, which is a plain value. `makePersonal` makes one. `addPersonal`, `renamePersonal` and `joinLibraries` give back a new library, or a sentence that says why not. `joinLibraries` adds what fits and counts the rest in `left`; it refuses only when nothing that should come fits. `removePersonal` and `removeUnread` always give back a new library. `listPersonal` gives the groups for the picker, and `findPrebuilt` looks an id up among the built-in prebuilts first and then in the library. `writeLibrary` and `readLibrary` turn a library into text and back. [SCHEMA.md](SCHEMA.md) describes that text.
 
 - **A result of `findPrebuilt` with a `piece` must be stamped with `stampArea`.** Its `cells` hold floor ids for the previews only.
 - **Pasted text becomes a piece through `readPiece` only.** Any text can come back from the clipboard, and `stampArea` and `turnPiece` trust the piece they are given. To copy, make a prebuilt with `makePersonal` and write it with `writeLibrary({ prebuilts: [prebuilt], unread: [] })`. To paste, call `readPiece(text)`, which never throws and gives a checked piece or a reason. This route takes areas of up to 100 by 100 squares; `makePersonal` refuses a larger one with a reason.
 - **When `readLibrary` refuses the whole text, do not write an empty library over it.** The DM would lose prebuilts that a newer version can read.
 - **A problem with `kept: false` is a prebuilt that the next write loses.** Tell the DM before you write.
 - **Prebuilts that cannot be read count toward the limit.** `removeUnread(library, at)` lets go of one, where `at` is its place in `library.unread` from 0. The problems with `kept: true` are in the same order. Their `place` is something else: the place in the text, from 1. Ask the DM first, because a newer version may read it.
+- **Read a file through `readLibraryFile` only.** It is `readLibrary` with a limit on the number of prebuilts, and it refuses a file that has none to give. `isLibraryText` says whether a text is a library, damaged or not, and never parses a text that is longer than a library may be. `IO.openChosen()` and `IO.openFile()` ask it before a text can become a map. Several files dropped at once go through `IO.openDropped()`, which adds all that hold prebuilts in one change.
 - **Import a file through `joinLibraries` only.** It keeps the DM's own prebuilts, holds the library to its limit, and adds nothing when the same file comes twice, or when two DMs send their libraries back and forth. A number after a name, such as "Tavern (2)", does not make it another prebuilt. A prebuilt that the DM moved to another group, or changed, comes again.
 
 ### The editor's half of an area
@@ -338,7 +339,7 @@ These two modules are the data half of [#43 (select an area, and save it as your
 - **Pasted text goes through `readPiece()`** unless it is the text this tab copied itself.
 - **A cut leaves its `Origin` with the clip**, in a `WeakMap` and never in the text. `originOf()` gives it to a paste only while none of the cut objects is on the map, so a second paste, and a paste after Undo brought them back, are copies.
 - **A banner goes away when it is no longer true.** `warn()` gives `UI.toast()` the condition `holds`, as Dress a room does: the banner goes with the next step. One about the place where an area lies (`Run.news`, which `laidBy()` writes: what was left out, what is gone there by `missed()`, and which creatures got another number) stays while the area moves on and the news is the same, or a held arrow key would wipe it out at once. Every step works the news out again, because a pasted creature can need another number only when the area moves on. After an Undo or a Redo it is said again.
-- **`MyPrebuilts.change()` is the only way to write the library.** It reads the stored text again first, because another tab may have written it, and takes the new library into memory only after the write succeeded. It never writes over a text that it could not read. A file import (#44) can go through it with `joinLibraries`.
+- **`MyPrebuilts.change()` is the only way to write the library.** It reads the stored text again first, because another tab may have written it, and takes the new library into memory only after the write succeeded. It never writes over a text that it could not read. A file import (#44) goes through it with `joinLibraries`, in `addPrebuilts()` of `prebuilts-dialog.ts`. What the last file brought is remembered with `MyPrebuilts.version()`, so **Take them out again** goes away with the next change of the library.
 
 ### `src/core/history.ts` (was `02-history.js`)
 
@@ -671,7 +672,7 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 
 **The rules the interface keeps.**
 
-- No browser type crosses it. Files cross as a name and text, pictures as PNG bytes in a `Uint8Array`, and the drop zone as an element id. `tests/platform-contract.test.ts` fails if `types.ts` names one.
+- No browser type crosses it. Files cross as a name and text, pictures as PNG bytes in a `Uint8Array`, and the drop zone as an element id (`app`, the whole editor without its windows). `tests/platform-contract.test.ts` fails if `types.ts` names one.
 - Preferences, the autosave slot and the hand-over are synchronous, and an adapter never swallows a failed write. The hand-over depends on it: it writes a padded copy to probe for space, falls back to a smaller copy when that throws, and shows "This map is too large to hand over directly" inside the click when the smaller copy throws too. Where the editor carries on after a failure (autosave, which shows a notice, and preferences, which do not), it keeps its own `try`/`catch`.
 - Opening the Bird's-eye tab and writing to the clipboard begin inside the call, with no `await` first, because Safari refuses both otherwise. The interface holds the file picker and the download to the same rule: browsers refuse a file picker that starts after the click's activation has run out, and today's Save starts its download inside the click.
 - Everything that waits on the person or the disk returns a promise. `files.save` resolves `saved`, `cancelled` or `unavailable` with one of three reasons, because the editor's copy-the-JSON dialog words each one differently.

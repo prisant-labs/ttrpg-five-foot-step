@@ -23,6 +23,8 @@ import { POSTFX, setPostfx } from "./postfx.js";
 
 /* ---------------- loading ---------------- */
 function accept(data?: Loose, source?: Loose, creatures?: Loose) {
+  // LIBRARY_KIND of src/core/model.ts, written out: this page does not load the editor's core.
+  if (data && data.kind === "five-foot-step-prebuilts") { need("That file holds prebuilts, not a map", "To add them to your own, go back to the map in the editor, choose File, then Open, and pick this\u00a0file."); return; }
   if (!data || !Array.isArray(data.levels) || !data.levels.length || !Array.isArray(data.levels[0].cells)) { need("That file is not a Five Foot Step map", "Expected the JSON the editor saves: an object with a levels array. " + (source || "")); return; }
   try { loadMap(data, creatures); } catch (e: Loose) { need("Could not build that map", e.message); }
 }
