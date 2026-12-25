@@ -121,7 +121,7 @@ export interface DressTool {
   show(ov: Overlay, h: Hover | null, d: Extract<Drag, { type: "scatter" }> | null, alt: boolean): void;
 }
 /** The Wall tool's choice: an edge type it draws, or erase. */
-export type WallType = "wall" | "window" | "secret" | "erase";
+export type WallType = "wall" | "window" | "fence" | "secret" | "erase";
 /** Where a walk starts: a position in cells and a facing in radians. */
 export interface WalkStart { x: number; y: number; angle: number }
 
@@ -135,6 +135,8 @@ export interface EditorState {
   tool: ToolId; terrainId: string; brushSize: number; wallType: WallType;
   /** null (plain), "slit" or "stained"; used when wallType is "window". */
   windowVariant: string | null;
+  /** One of FENCES (src/core/fences.ts); used when wallType is "fence". */
+  fenceVariant: string;
   doorTypeId: string; objectTypeId: string; placeRotation: number; prefabId: string; prefabRot: number;
   eraseMode: EraseMode;
   objectMode: ObjectMode; dressThemeId: string; scatterKindId: string;

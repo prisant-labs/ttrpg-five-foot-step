@@ -85,6 +85,7 @@ const SCRIPTS = [
   'editor-dress-room.cjs',
   'editor-badge-view.cjs',
   'editor-touch.cjs',
+  'editor-fences.cjs',
   'editor-prebuilts-file.cjs',
   // ---- end lane C
 ];

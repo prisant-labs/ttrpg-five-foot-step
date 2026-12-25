@@ -1,6 +1,7 @@
 // Soft shadows, particles, flames and torch light.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
+import { isFence } from "../core/fences.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
 import { BLOCKS, CONNECTORS, HAZARDS, LIGHTS, T, TALL, TAU } from "./data.js";
@@ -41,7 +42,7 @@ export function buildAO(L?: Loose, edges?: Loose) {
   const grp = new THREE.Group(), w = L.width, h = L.height, D = 0.62, VH = 0.8, Y = 0.006, off = T / 2 + 0.004, M = aoTextures();
   const flo: Loose = [], uvf: Loose = [], wal: Loose = [], uvw: Loose = [], blo: Loose = [], uvb: Loose = [];
   const quad = (pos?: Loose, uv?: Loose, a?: Loose, b?: Loose, c?: Loose, d?: Loose) => { for (const i of [a, b, c, a, c, d]) { pos.push(i[0], i[1], i[2]); uv.push(i[3], i[4]); } };
-  const walled = (x?: Loose, y?: Loose, side?: Loose) => { const e = edges.get(x + "," + y + "," + side); return !!e && (e.type === "wall" || e.type === "window" || e.type === "secret"); };
+  const walled = (x?: Loose, y?: Loose, side?: Loose) => { const e = edges.get(x + "," + y + "," + side); return !!e && (e.type === "wall" || e.type === "window" || e.type === "secret") && !isFence(e); };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!L.cells[y][x]) continue;
     // [wall is on this side, floor quad from the wall inward, wall-face quad rising from the floor]

@@ -1,5 +1,6 @@
 import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, Terrain } from "../core/types";
 import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
+import { isFence } from "../core/fences";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
 /* ======================================================================
@@ -1817,6 +1818,7 @@ const Render2D: Render2DSelf = (() => {
 
   /* ---- edges ---- */
   const isArch = (e: Edge) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
+  const isWalled = (e: Edge) => !isArch(e) && !isFence(e); // a wall stands on this edge, also around a door or a window
   function edgeFrame(c: Ctx, e: EdgeAt) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
   /* Print walls are 0.20 of a square thick between two floor cells and PRINT_WALL_OUT thick on the outside, where floor meets empty space,
      so a cave's outline does not drown the map in black. Where a thin wall meets a thick one, each reaches past the corner by the other's
@@ -1826,10 +1828,10 @@ const Render2D: Render2DSelf = (() => {
   const printCell = (lv: Level, x: number, y: number) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
   /** How thick the wall on one cell edge is in Print: thick between two floor cells, thin when either side is empty space. */
   const printThick = (lv: Level, x: number, y: number, side: EdgeSide) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
-  /** The thickness inked on one cell edge in Print, or 0 where nothing is: open floor, or an archway. */
+  /** The thickness of the wall inked on one cell edge in Print, or 0 where none is: open floor, an archway, or a fence. */
   function printInk(lv: Level, x: number, y: number, side: EdgeSide) {
     const e = getEdge(lv, x, y, side);
-    if (e) return isArch(e) ? 0 : printThick(lv, x, y, side);
+    if (e) return !isWalled(e) ? 0 : printThick(lv, x, y, side);
     return printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0;
   }
   /** How far the wall on cell edge (x, y, side) reaches past its end at vertex (vx, vy), in squares. Past the corner it covers
@@ -1840,7 +1842,41 @@ const Render2D: Render2DSelf = (() => {
     const along = side === "n" ? printInk(lv, atEnd ? vx : vx - 1, vy, "n") : printInk(lv, vx, atEnd ? vy : vy - 1, "w");
     return along ? 0.02 : own / 2;
   }
+  /** How wide a fence's shadow is on the floor. */
+  const fenceWide = (e: Edge) => (e.variant === "hedge" ? 0.26 : 0.09);
+  /** Fences, railings and hedges (#55), all of the picture's at once, because what meets at a corner must join: first every dark line, then what lies on it, then the posts.
+      None is as thick as a wall. A fence is a brown rail with square posts, a railing a thin pale one with round knobs, and a hedge a row of leaves.
+      With lv, the level the list is from, a fence that runs into a wall or a door has no post there, because the post would show on the other side of the wall. */
+  function drawFences(c: Ctx, list: Edge[], lv?: Level) {
+    if (!list.length) return;
+    const ink = INK, of = (kind: string) => list.filter((e) => e.variant === kind);
+    if (PRINT) INK = PRINT_BOLD; // the grey ink of Print's objects is too pale for a line across the floor
+    c.save(); SEED = 0; c.lineJoin = "round";
+    const walled = (x: number, y: number) => !!lv && ([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(lv, ex, ey, side); return !!o && isWalled(o); });
+    /** Calls fn with the place on the map a share a of the way along each edge of the list, but for an end at a wall. */
+    const along = (kind: string, places: number[], fn: (x: number, y: number, i: number) => void) => { for (const e of of(kind)) places.forEach((a, i) => { const x = e.side === "n" ? e.x + a : e.x, y = e.side === "n" ? e.y : e.y + a; if (a % 1 || !walled(x, y)) fn(x, y, i); }); };
+    const rail = (kind: string, width: number, color: string, shift = 0) => {
+      c.lineWidth = width; c.lineCap = "round"; c.strokeStyle = color; c.beginPath();
+      for (const e of of(kind)) { c.moveTo(e.x + shift, e.y + shift); c.lineTo(e.x + shift + (e.side === "n" ? 1 : 0), e.y + shift + (e.side === "w" ? 1 : 0)); }
+      c.stroke(); c.lineCap = "butt";
+    };
+    const leaves = (more: number, color: string, shift = 0) => {
+      c.fillStyle = color; c.beginPath();
+      along("hedge", [0, 0.2, 0.4, 0.6, 0.8, 1], (x, y) => { const r = 0.115 + hash(Math.round(x * 10), Math.round(y * 10), 5) * 0.04 + more; c.moveTo(x + shift + r, y + shift); c.arc(x + shift, y + shift, r, 0, TAU); });
+      c.fill();
+    };
+    leaves(0.03, INK); leaves(0, col(MAT.greenDk[1]));
+    if (DETAIL) leaves(-0.055, col(MAT.greenLt[1]), PRINT ? 0 : -0.02);
+    rail("fence", SKETCH ? 0.1 : 0.14, INK); rail("fence", SKETCH ? 0.05 : 0.08, col(MAT.wood[1]));
+    if (DETAIL && !SKETCH && !PRINT) rail("fence", 0.025, MAT.wood[0], -0.015);
+    rail("railing", 0.1, INK); rail("railing", 0.04, col(MAT.metal[0]));
+    c.lineWidth = DETAIL ? 0.03 : 0.045;
+    along("fence", [0.5, 0, 1], (x, y, i) => { const h = i ? 0.1 : 0.075; block(c, x - h, y - h, h * 2, h * 2, MAT.wood, 0.015); });
+    along("railing", [0.25, 0.5, 0.75, 0, 1], (x, y, i) => circ(c, x, y, i > 2 ? 0.075 : 0.05, MAT.metal[0], INK));
+    c.restore(); INK = ink;
+  }
   function drawEdge(c: Ctx, e: Edge, pal: Palette) {
+    if (isFence(e)) { drawFences(c, [e]); return; }
     c.save(); edgeFrame(c, e);
     SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
     const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
@@ -2302,7 +2338,7 @@ const Render2D: Render2DSelf = (() => {
       const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
       const strip = (x: number, y: number, side: EdgeSide, flip: boolean) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
       for (const e of edgesNear) {
-        if (e.type === "door" && e.state === "open") continue;
+        if ((e.type === "door" && e.state === "open") || (isFence(e) && cellAt(e.x, e.y) && (e.side === "n" ? cellAt(e.x, e.y - 1) : cellAt(e.x - 1, e.y)))) continue; // a fence is no wall base, but it can stand at a drop
         if (e.side === "n") { if (cellAt(e.x, e.y)) strip(e.x, e.y, "n", false); if (cellAt(e.x, e.y - 1)) strip(e.x, e.y, "n", true); } else { if (cellAt(e.x - 1, e.y)) strip(e.x, e.y, "w", false); if (cellAt(e.x, e.y)) strip(e.x, e.y, "w", true); }
       }
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -2367,7 +2403,7 @@ const Render2D: Render2DSelf = (() => {
     // 7. wall shadows on the floor (tactical)
     if (pt) { // soft, blurred wall shadows
       c.save(); c.shadowColor = "rgba(0,0,0,.7)"; c.shadowBlur = z * 0.34; c.shadowOffsetX = z * 0.09; c.shadowOffsetY = z * 0.12; c.fillStyle = "#111"; c.beginPath();
-      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WT / 2, e.y - WT / 2, 1 + WT, WT); else c.rect(e.x - WT / 2, e.y - WT / 2, WT, 1 + WT); }
+      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; const t = isFence(e) ? fenceWide(e) : WT; if (e.side === "n") c.rect(e.x - t / 2, e.y - t / 2, 1 + t, t); else c.rect(e.x - t / 2, e.y - t / 2, t, 1 + t); }
       c.fill(); c.restore();
     } else if (!sk && !PRINT) {
       // Each rectangle edge snaps to a whole device pixel, so no edge is part-covered: part-covered edges came out one level
@@ -2377,8 +2413,8 @@ const Render2D: Render2DSelf = (() => {
       featherFill(c, 0.06, 0.07, (g) => {
         for (const e of edgesNear) {
           if (e.type === "door" && e.state === "open") continue;
-          const l = e.x - WALL_T / 2 + 0.07 - g, t = e.y - WALL_T / 2 + 0.08 - g;
-          if (e.side === "n") box(l, t, 1 + WALL_T + g * 2, WALL_T + g * 2); else box(l, t, WALL_T + g * 2, 1 + WALL_T + g * 2);
+          const wd = isFence(e) ? fenceWide(e) : WALL_T, l = e.x - wd / 2 + 0.07 - g, t = e.y - wd / 2 + 0.08 - g;
+          if (e.side === "n") box(l, t, 1 + wd + g * 2, wd + g * 2); else box(l, t, wd + g * 2, 1 + wd + g * 2);
         }
       });
     }
@@ -2406,7 +2442,8 @@ const Render2D: Render2DSelf = (() => {
     if (pt) { for (const o of byLayer[1]) { if (shadowOf(o) == null) continue; const [ew, eh] = effSize(o); c.save(); c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = z * 0.2; c.shadowOffsetX = z * 0.06; c.shadowOffsetY = z * 0.09; c.fillStyle = "rgba(0,0,0,.4)"; roundPath(c, o.x + 0.16, o.y + 0.16, ew - 0.32, eh - 0.32, 0.1); c.fill(); c.restore(); } }
     else if (!sk && !PRINT) for (const o of byLayer[1]) drawShadow(c, o);
     for (const o of byLayer[1]) drawObject(c, o, 1);
-    // 9. walls and doors
+    // 9. fences, so that a wall covers the end of one that runs into it, then walls and doors
+    drawFences(c, edgesNear.filter(isFence), level);
     if (PRINT) {
       // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
       device(); c.fillStyle = "#000000";
@@ -2426,7 +2463,7 @@ const Render2D: Render2DSelf = (() => {
       }
       world();
     } else if (sk) {
-      const segs = edgesNear.filter((e) => !isArch(e)), thinSegs: EdgeAt[] = [];
+      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [];
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
@@ -2445,11 +2482,11 @@ const Render2D: Render2DSelf = (() => {
     } else {
       const hpx = 1.5 * px1, hw = WALL_T + hpx * 2, hl = 1 + WALL_T + hpx * 2, ho = WALL_T / 2 + hpx;
       c.fillStyle = pal.wallHalo!; c.beginPath();
-      for (const e of edgesNear) { if (isArch(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
+      for (const e of edgesNear) { if (!isWalled(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
       c.fill();
       for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
     }
-    for (const e of edgesNear) if (e.type !== "wall") drawEdge(c, e, pal);
+    for (const e of edgesNear) if (e.type !== "wall" && !isFence(e)) drawEdge(c, e, pal);
     if (pt && scene.showLight !== false) { // darkness over everything but the markers; each light cuts a hole as far as walls let it
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, pdark = clamp((0.8 - amb) * 1.25, 0, 0.62); // kept short of black so the DM can still read unlit rooms
       if (pdark > 0.05) {
@@ -2500,7 +2537,7 @@ const Render2D: Render2DSelf = (() => {
     }
     if (ov.squares) { c.globalAlpha = 0.16; c.fillStyle = ov.squares.erase ? eraseInk : sig; for (const q of ov.squares.cells) c.fillRect(q.x, q.y, 1, 1); c.globalAlpha = 1; }
     if (ov.brush) { const b = ov.brush; c.lineWidth = 2 * px1; c.strokeStyle = b.erase ? eraseInk : sig; c.strokeRect(b.x, b.y, b.n, b.n); }
-    if (ov.edgeGhosts) { c.globalAlpha = 0.85; for (const e of ov.edgeGhosts) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts, 0.11, 1); } c.globalAlpha = 1; }
+    if (ov.edgeGhosts) { c.globalAlpha = 0.85; drawFences(c, ov.edgeGhosts.filter(isFence)); for (const e of ov.edgeGhosts) if (!isFence(e)) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts.filter((e) => !isFence(e)), 0.11, 1); } c.globalAlpha = 1; }
     if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? eraseInk : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));
     if (ov.eraseObject) { const o = findObject(level, ov.eraseObject); if (o) { const [ew, eh] = effSize(o); c.globalAlpha = 0.3; c.fillStyle = eraseInk; c.fillRect(o.x, o.y, ew, eh); c.globalAlpha = 1; } }
     if (ov.eraseTargets) { // the Erase tool: what will go is tinted red; the dragged rectangle is only outlined, because in some modes most of it stays

@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { S } from "./context.js";
-import { LAYER, T, WALL_H } from "./data.js";
+import { LAYER, LOW_HALF, LOW_TOP, T, WALL_H } from "./data.js";
 import { REACH, camera } from "./renderer.js";
 import { GEO } from "./geometry.js";
 import { FX, mat } from "./materials.js";
@@ -127,7 +127,7 @@ export function buildStand(g?: Loose, list?: Loose) {
 /** Walks from (x, z) along the unit vector (dx, dz) over the cells, through the wall edges, the edge of the floor and the tall props of nav.
     With hh = 0 it returns how far a plane's side may reach that way (to 0.05 short of a wall's face, in cells, at most LEAN_MAX). With hh > 0, the plane's height, it returns the largest lean in
     radians (at most pi / 2) of a plane standing at (x, z) with its bottom edge base cells up and leaning away along (dx, dz): its top moves hh * sin(tilt) that way, so past a wall
-    it would sit inside the wall and the depth test would cut it (the top stops 0.04 short of the face); a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane.
+    it would sit inside the wall and the depth test would cut it (the top stops 0.04 short of the face); a prop of height H stops it at atan(distance / H), or at asin(distance / hh) when the prop is as tall as the plane, and so does a fence.
     It leaves in marchHit the kind of edge it stopped at: 1 for one running along z (met while moving in x), 2 for one running along x, 0 for none. */
 let marchHit = 0;
 function marchRoom(nav?: Loose, x?: Loose, z?: Loose, dx?: Loose, dz?: Loose, hh?: Loose, base?: Loose) {
@@ -136,12 +136,21 @@ function marchRoom(nav?: Loose, x?: Loose, z?: Loose, dx?: Loose, dz?: Loose, hh
   if (cx < 0 || cy < 0 || cx >= w || cy >= nav.h) return hh ? lim : LEAN_MAX;
   const sx = dx > 0 ? 1 : -1, sy = dz > 0 ? 1 : -1, tdx = dx ? Math.abs(1 / dx) : 1e9, tdz = dz ? Math.abs(1 / dz) : 1e9;
   let tx = dx ? (dx > 0 ? cx + 1 - x : x - cx) * tdx : 1e9, ty = dz ? (dz > 0 ? cy + 1 - z : z - cy) * tdz : 1e9;
+  let over = false; // the ray has passed over a fence
   for (let i = 0; i < 8; i++) {
     const vert = tx < ty, t = vert ? tx : ty;
     if (t >= LEAN_MAX) break;
-    let hit = vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx]; // a wall edge
+    const edge = vert ? nav.bw[cy * (w + 1) + (sx > 0 ? cx + 1 : cx)] : nav.bn[(sy > 0 ? cy + 1 : cy) * w + cx], low = edge > 1; // low: a fence (data.ts)
+    let hit = edge; // a wall edge
     if (vert) { cx += sx; tx += tdx; } else { cy += sy; ty += tdz; }
-    if (!hit && (cx < 0 || cy < 0 || cx >= w || cy >= nav.h || !nav.floor[cy * w + cx])) hit = 1; // the edge of the floor counts as a wall
+    if (hh && low) { // a fence behind the plane stops the lean at its own top, as a prop does, but never sooner than a wall would. Past a fence at the edge of the floor there is no wall
+      const a = Math.abs(vert ? dx : dz), wall = Math.asin(Math.min(1, Math.max(0, t - (T / 2 + 0.04) / a) / hh)), H = LOW_TOP[edge] - base;
+      if (H > 0.05) lim = Math.min(lim, Math.max(wall, Math.atan(Math.max(0, t - (LOW_HALF[edge] + 0.04) / a) / H)));
+      hit = 0; over = true;
+    }
+    const out = cx < 0 || cy < 0 || cx >= w || cy >= nav.h;
+    if (!hit && over && out) return lim;
+    if (!hit && !over && (out || !nav.floor[cy * w + cx])) hit = 1; // the edge of the floor counts as a wall
     if (hit) { // the wall's face, and a little to spare: along a slanting ray the face is nearer than the wall's middle line, by the spare over the ray's slant to the wall
       marchHit = vert ? 1 : 2; const a = Math.abs(vert ? dx : dz);
       // The side room keeps 0.05 and floors the slant at 0.2 (a ray that starts on a wall's own line would otherwise come out absurdly short); the lean keeps 0.04 at the exact slant, so a top

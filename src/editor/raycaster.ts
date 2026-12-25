@@ -1,3 +1,4 @@
+import { fenceBoxes, isFence } from "../core/fences";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
 import { Render2D } from "./render2d";
@@ -7,7 +8,7 @@ import { platform } from "../platform/index";
 import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
 import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
-import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
+import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
 import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
 import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
 
@@ -813,10 +814,33 @@ const Raycaster: RaycasterSelf = (() => {
     return t;
   }
 
+  /** The surface of a fence, one square of it to a texture. The wood's and the iron's grain runs along a rail; an upright piece turns it. */
+  const FENCE_FACES: Record<string, TexFn> = {
+    fence(c) { const r = prng(41); c.fillStyle = "#a37a4b"; c.fillRect(0, 0, T, T); for (let y = 0; y < T; y += 2) { c.fillStyle = r() < 0.5 ? "rgba(58,34,12," + (0.08 + r() * 0.24) + ")" : "rgba(255,226,178," + (0.05 + r() * 0.14) + ")"; c.fillRect(0, y, T, 1 + r()); } },
+    railing(c) { const r = prng(43); c.fillStyle = "#59616c"; c.fillRect(0, 0, T, T); for (let i = 0; i < 40; i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.16)" : "rgba(255,255,255,.12)"; c.fillRect(r() * T, r() * T, 5 + r() * 14, 1); } },
+    hedge(c) { leafFace(c, 47, ["#1f4d27", "#2a6433", "#367a41", "#458b4e"], 620); },
+    hedge_top(c) { leafFace(c, 53, ["#275f30", "#33773d", "#43894c", "#549b5b"], 620); },
+  };
+  /** Leaves in four greens, the darkest first, over a dark ground. A leaf that crosses the border is drawn again on the other side, so the texture joins itself. */
+  function leafFace(c: Ctx, seed: number, greens: string[], n: number) {
+    const r = prng(seed); c.fillStyle = "#17391d"; c.fillRect(0, 0, T, T);
+    for (let i = 0; i < n; i++) {
+      const x = r() * T, y = r() * T, a = r() * Math.PI, l = 1.4 + r() * 1.3; c.fillStyle = greens[Math.min(3, (i * 4 / n + r() * 1.2) | 0)];
+      for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) if (x + ox > -4 && x + ox < T + 4 && y + oy > -4 && y + oy < T + 4) { c.beginPath(); c.ellipse(x + ox, y + oy, l, l * 0.55, a, 0, 7); c.fill(); }
+    }
+  }
+  const fenceTexs = new Map<string, Tex>(); // keyed by name and pixel size
+  function fenceTex(name: string, size: number): Tex {
+    const key = name + "@" + size; let t = fenceTexs.get(key);
+    if (!t) { t = texFrom(FENCE_FACES[name], 10, 40 + name.length, null, size); fenceTexs.set(key, t); }
+    return t;
+  }
+
   /* ---------------- level preparation ---------------- */
   function edgeCode(e: Pick<Edge, "type" | "state" | "variant">) {
     if (e.type === "wall") return E_WALL;
     if (e.type === "secret") return E_SECRET;
+    if (isFence(e)) return E_FENCE;
     if (e.type === "window") return e.variant === "slit" ? E_SLIT : e.variant === "stained" ? E_STAINED : E_WINDOW;
     if (e.variant === "archway") return E_ARCH; // always open, but it has a stone frame to draw
     if (e.state === "open") return E_OPEN;
@@ -843,7 +867,7 @@ const Raycaster: RaycasterSelf = (() => {
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
     const v: Prepared = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
-      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], conn: new Map(), hazard: new Map(),
+      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], fences: [], conn: new Map(), hazard: new Map(),
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
@@ -903,8 +927,11 @@ const Raycaster: RaycasterSelf = (() => {
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
     }
+    const faces = new Map<string, number>(); // where each fence texture stands in v.tex
+    const face = (name: string) => { let i = faces.get(name); if (i == null) { i = v.tex.push(fenceTex(name, TS)) - 1; faces.set(name, i); } return i; };
+    for (const b of fenceBoxes(L.edges)) v.fences.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: b.z0 * WALL_H, z1: b.z1 * WALL_H, up: b.up, side: face(b.kind), top: face(b.kind === "hedge" ? "hedge_top" : b.kind) });
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
-      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
+      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor, ...faces.values()]);
       v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
       v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
       v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));

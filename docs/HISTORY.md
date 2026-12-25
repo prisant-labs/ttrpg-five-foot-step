@@ -53,7 +53,7 @@ A record of what was built in the original Claude chat (late November 2026) and 
 
 ## Things deliberately not done
 
-- **Fences and railings as a wall type.** They are objects today. Doing it properly needs a new edge type, schema v3 and a migration.
+- **Fences and railings as a wall type.** They are objects today. Doing it properly needs a new edge type, schema v3 and a migration. (Built later without either, as a kind of window edge: [SCHEMA.md](SCHEMA.md), rule 7.)
 - **Object colour or material variants.** Needs a new field and a lot of art.
 - **Saving your own prebuilts.** Needs a region-select tool first.
 - **Tokens and fog of war.** That is a different product (a virtual tabletop); the owner decided on 2026-12-08 that it stays a map maker; see the decisions in `TRANSITION.md`.

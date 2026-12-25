@@ -7,6 +7,7 @@
      - canonical() / serialize() / migrate()
    ====================================================================== */
 
+import { FENCES, isFence } from "./fences";
 import { CATALOG } from "./tables/catalog";
 import { SETTINGS, SETTING_GROUPS } from "./tables/settings";
 import { TERRAINS } from "./tables/terrains";
@@ -45,7 +46,8 @@ const CATEGORIES: Category[] = [
 const COUNTERPART: Record<string, string> = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
 const isConnector = (o: MapObject | null): boolean => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
 const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
-/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window. */
+/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window.
+    Fences (fences.ts) are window types too, and have a list of their own because they do not look like windows. */
 const WINDOW_VARIANTS: string[] = ["slit", "stained"];
 const DOOR_STATES: DoorState[] = ["closed", "open", "locked"];
 const EDGE_TYPES: EdgeType[] = ["wall", "door", "window", "secret"];
@@ -144,9 +146,9 @@ function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: 
   const isDoor = type === "door";
   return {
     x, y, side, type,
-    // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
+    // An archway has no door to shut, so it is always open. A window or fence type given to a door falls back to a wood door.
     state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state!) ? state! : "closed") : null,
-    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) || (!!variant && Object.hasOwn(FENCES, variant)) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
   };
 }
 const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
@@ -543,14 +545,14 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
 
 /** How many of the two squares beside an edge have floor. 1 is the outline of a floor, which counts as a wall whether one is drawn or not. */
 const floorSides = (L: Level, x: number, y: number, side: EdgeSide): number => Number(!!getCell(L, x, y)) + Number(!!(side === "n" ? getCell(L, x, y - 1) : getCell(L, x - 1, y)));
-/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other.
+/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors, and no further than a fence, which stands in no wall. end 0 is the left or upper end, 1 the other.
     counts, when given, says which walls count. gone holds the edges that are not in the picture: the look ends there. */
 function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boolean, gone?: Set<Edge>): boolean {
   for (let at: Edge | null = e; at;) {
     const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
     if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall" && (!counts || counts(o)); })) return true;
     at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
-    if (at && gone?.has(at)) return false;
+    if (at && (gone?.has(at) || isFence(at))) return false;
   }
   return false;
 }

@@ -1,9 +1,10 @@
 // Building a level and loading a map.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
+import { fenceBoxes, isFence } from "../core/fences.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
-import { BLOCKS, C, CONNECTORS, FT, HAZARDS, HAZ_TINT, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
+import { BLOCKS, C, CONNECTORS, FENCE_EDGE, FT, HAZARDS, HAZ_TINT, HEDGE_EDGE, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
 import { scene } from "./renderer.js";
 import { GEO } from "./geometry.js";
 import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
@@ -30,7 +31,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
   for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny) && !edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); }
-  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it
+  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type) && !isFence(e))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it, nor a fence
   const segs: Loose = [], glass: Loose = [], doors = new Map();
   // a piece of wall along an edge: from a to b along it, from y0 to y1 up. An end at a grid corner (past 0 or 1) goes only as far as the joint there lets it (wallEnd), and the last four numbers keep the wall picture in its place on what is left (wallCuts)
   const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => {
@@ -39,8 +40,9 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   };
   const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
   for (const e of edges.values()) {
-    const blockIdx = () => { if (e.side === "n") nav.bn[e.y * w + e.x] = 1; else nav.bw[e.y * (w + 1) + e.x] = 1; };
+    const blockIdx = (kind = 1) => { if (e.side === "n") nav.bn[e.y * w + e.x] = kind; else nav.bw[e.y * (w + 1) + e.x] = kind; };
     if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }
+    else if (isFence(e)) blockIdx(e.variant === "hedge" ? HEDGE_EDGE : FENCE_EDGE); // drawn below, with the props
     else if (e.type === "window") { piece(e, -T / 2, 1 + T / 2, 0, 0.75); piece(e, -T / 2, 1 + T / 2, 1.4, WALL_H); piece(e, -T / 2, 0.12, 0.75, 1.4); piece(e, 0.88, 1 + T / 2, 0.75, 1.4); piece(e, 0.12, 0.88, 0.75, 1.4, glass); blockIdx(); }
     else if (e.type === "door") {
       const DH = 1.5; piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H);
@@ -71,6 +73,16 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (tallH >= HIDES && tallH > nav.hides[i] && !THIN.has(o.typeId)) nav.hides[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
+  }
+  const fences = fenceBoxes([...edges.values()].filter((e) => standing.has(ek(e.x, e.y, e.side)) || isFence(e)));
+  if (fences.length) { // the same pieces as in Walk (#55), in one group, so that the lift raises them and the batching joins them as it does the props
+    const own = new THREE.Group(), k = kit(own), wood = [C.wood, C.woodD], iron = [C.iron, C.iron]; g.add(own); props.push(own);
+    for (const b of fences) {
+      const low = b.z0 * WALL_H, high = b.z1 * WALL_H - low, leafy = b.kind === "hedge";
+      k.box(b.x0, low, b.y0, b.x1 - b.x0, high, b.y1 - b.y0, leafy ? C.greenD : (b.kind === "fence" ? wood : iron)[+b.up], { small: b.up && b.z0 > 0 }); // the thin bars of a railing cast no shadow of their own
+      if (leafy) { const n = b.x1 - b.x0 > b.y1 - b.y0, len = n ? b.x1 - b.x0 : b.y1 - b.y0, leaf = (a: number, y: number, side: number, r: number, col: Loose) => k.ball(n ? b.x0 + a : (b.x0 + b.x1) / 2 + side, y, n ? (b.y0 + b.y1) / 2 + side : b.y0 + a, r, col, { low: true, small: true });
+        for (let i = 0, count = Math.round(len * 5); i < count; i++) { const a = (i + 0.5) * len / count, odd = i % 2; leaf(a, high - 0.02 + odd * 0.03, odd ? 0.05 : -0.05, 0.13, odd ? C.green : C.greenL); leaf(a, odd ? 0.52 : 0.22, 0.07, 0.13, odd ? C.green : C.greenD); leaf(a, odd ? 0.22 : 0.52, -0.07, 0.13, odd ? C.greenD : C.green); } }
+    }
   }
   const { near, tiles } = batchProps(g, props, flames, lights);
   const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)

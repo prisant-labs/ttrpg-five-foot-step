@@ -33,6 +33,7 @@ const BODY: Record<Role, string> = {
   AreaTool: "const createAreaTool = () => 1;\n",
   MyPrebuilts: "const MyPrebuilts = {};\n",
   PrebuiltsDialog: "const openPrebuilts = () => 1;\n",
+  FencesCore: "const isFence = () => false;\n",
   DressCore: "const dressRoom = () => 1;\n",
   DressTool: "const createDressTool = () => 1;\n",
   DressPanel: "const dressPanel = () => 1;\n",
@@ -48,7 +49,7 @@ const EXPORTS: Record<Role, string[]> = {
   FpRender: ["drawFrame"], FpShared: ["TILE"], Sprites: ["SPRITES"], PrintMap: ["planPages"], PrintDialog: ["openPrintDialog"], TvMode: ["openTvMode"],
   EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], 
   AreaCore: ["areaOf"], PersonalCore: ["personal"], AreaTool: ["createAreaTool"], MyPrebuilts: ["MyPrebuilts"], PrebuiltsDialog: ["openPrebuilts"],
-  DressCore: ["dressRoom"], DressTool: ["createDressTool"], DressPanel: ["dressPanel"], EditorTypes: ["editorTypes"],
+  FencesCore: ["isFence"], DressCore: ["dressRoom"], DressTool: ["createDressTool"], DressPanel: ["dressPanel"], EditorTypes: ["editorTypes"],
 };
 /** The four core modules that the stand-in re-export file of viaCore covers. */
 const VIA_CORE: Role[] = ["Model", "Library", "History", "Generators"];
