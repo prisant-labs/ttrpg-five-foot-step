@@ -1330,7 +1330,7 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- status readout and messages ---------------- */
-  const OFF_MAP = "Move over the map to read coordinates";
+  const OFF_MAP = "Move over the map to read a square";
   let offMap = true;
   function renderStatus() {
     const st = S();
