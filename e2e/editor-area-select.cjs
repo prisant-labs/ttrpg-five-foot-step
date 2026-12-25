@@ -283,7 +283,11 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await p.press('Escape'); await p.drag([12.2, 3.2], [12.8, 3.8]);
     check('one square is 1 square in the bar and the panel', (await page.locator('#mbSize').innerText()) === '1 square, 5 x 5 ft' && /1 square\n/.test(await page.locator('#selSection').innerText()), [await page.locator('#mbSize').innerText(), await page.locator('#selSection').innerText()]);
     await page.click('#mbSaveArea'); await p.wait(150); check('and in the window', /(^|\n)1 square, 1 object\./.test(await p.modal().innerText()), await p.modal().innerText());
-    await page.screenshot({ path: 'e2e/out/area-14-one-square.png' }); await p.press('Escape'); await p.press('Escape');
+    await page.screenshot({ path: 'e2e/out/area-14-one-square.png' });
+    await page.fill('#pb-name', 'One square'); await page.click('#pb-ok'); await p.wait(150); await p.press('p'); await page.locator('#catalog .cat-item.pre', { hasText: 'One square' }).click(); await p.wait(150);
+    const named = await page.locator('#catalog .cat-item.pre', { hasText: 'One square' }).getAttribute('title'), chosen = await page.locator('#myPrebuiltActs').evaluate((el) => el.previousElementSibling.innerText);
+    check('and on its card and in the tool options', /\(1 square\)\./.test(named) && /One square, 1 square(\n|$)/.test(chosen), [named, chosen]);
+    await page.locator('#myPrebuiltActs button', { hasText: 'Remove' }).click(); await page.locator('#modalRoot button', { hasText: 'Remove it' }).click(); await p.wait(150); await p.press('v'); await p.press('Escape');
 
     // ---- 6. The other views, with an area marked.
     await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]);

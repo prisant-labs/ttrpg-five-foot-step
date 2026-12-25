@@ -922,7 +922,7 @@ const UI: UISelf = (() => {
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
-      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + sizeWord(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + sizeText(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
       if (pf?.piece) kids.push(h("div", { class: "btn-row", id: "myPrebuiltActs" }, h("button", { class: "btn small", type: "button", text: "Rename…", onclick: () => openRenamePrebuilt(prebuiltsKit, pf.id) }), h("button", { class: "btn small danger", type: "button", text: "Remove…", onclick: () => askRemovePrebuilt(prebuiltsKit, pf.id) })));
     }
     // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
@@ -947,11 +947,11 @@ const UI: UISelf = (() => {
     return b;
   }
   /** The DM's own prebuilts are measured in squares, as in the Area panel and the window that saves them. */
-  const sizeWord = (pf: AnyPrebuilt) => (pf.piece ? " squares" : " cells");
+  const sizeText = (pf: AnyPrebuilt) => (pf.piece && pf.w * pf.h === 1 ? "1 square" : pf.w + " x " + pf.h + (pf.piece ? " squares" : " cells"));
   function prefabItem(def: { id: string; name: string; w: number; h: number }, map: GridMap) {
     const pf = MyPrebuilts.find(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = MyPrebuilts.levelOf(pf), px = Math.max(pf.piece ? 3 : 10, Math.min(30, Math.floor(260 / Math.max(lv.width, lv.height * 1.1))));
     const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
-    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + sizeWord(pf) + "). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
+    const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + sizeText(pf) + "). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
     b.dataset.prefabId = def.id;
     return b;
   }
