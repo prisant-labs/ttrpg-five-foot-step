@@ -23,7 +23,7 @@ const VARIANTS: Record<string, VariantSet> = {
   round_table: WOODS,
   banner: { id: "banner", label: "Colour", list: [
     { id: "", name: "Red" },
-    { id: "blue", name: "Blue", paint: { red: "#2f5fb8" } },
+    { id: "blue", name: "Blue", paint: { red: "#2a4fa3" } },
     { id: "green", name: "Green", paint: { red: "#3f9a4e" } },
     { id: "yellow", name: "Yellow", paint: { red: "#ecc53f", gold: "#7a2f22" } },
     { id: "black", name: "Black", paint: { red: "#33323a" } },
