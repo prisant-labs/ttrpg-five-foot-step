@@ -651,7 +651,11 @@ const IO: IOSelf = (() => {
     return name;
   }
   function matLevel(level: Level, player: boolean): Level {
-    if (player) return playerView(level);
+    if (player) {
+      const view = playerView(level); // its objects and their props are copies
+      for (const o of view.objects) o.props.trapDC = null; // a trapped chest or web stays in sight; its DC must not
+      return view;
+    }
     const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
     return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
   }
@@ -740,7 +744,7 @@ const IO: IOSelf = (() => {
       if (!occupants.has(pos)) occupants.set(pos, { x: cx - x, y: cy - y, keys: [] });
       occupants.get(pos)!.keys.push(key);
       if (o.props?.label) note(cx, cy, o.props.label);
-      if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
+      if (o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
       if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
     }
     for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
