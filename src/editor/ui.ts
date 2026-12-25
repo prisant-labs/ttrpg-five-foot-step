@@ -13,8 +13,9 @@ import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
+import { isLibraryText } from "../core/personal";
 import { MyPrebuilts } from "./my-prebuilts";
-import { askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, shelfTrouble } from "./prebuilts-dialog";
+import { addPrebuilts, askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, prebuiltFiles, savePrebuiltsFile, shelfTrouble } from "./prebuilts-dialog";
 import type { PrebuiltsKit } from "./prebuilts-dialog";
 import { DRESS_HOW, dressPanel, objectModes, picture } from "./dress-panel";
 import type { DressPanelKit } from "./dress-panel";
@@ -923,7 +924,7 @@ const UI: UISelf = (() => {
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + sizeText(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
-      if (pf?.piece) kids.push(h("div", { class: "btn-row", id: "myPrebuiltActs" }, h("button", { class: "btn small", type: "button", text: "Rename…", onclick: () => openRenamePrebuilt(prebuiltsKit, pf.id) }), h("button", { class: "btn small danger", type: "button", text: "Remove…", onclick: () => askRemovePrebuilt(prebuiltsKit, pf.id) })));
+      if (pf?.piece) kids.push(h("div", { class: "btn-row", id: "myPrebuiltActs" }, h("button", { class: "btn small", type: "button", text: "Rename…", onclick: () => openRenamePrebuilt(prebuiltsKit, pf.id) }), h("button", { class: "btn small", type: "button", text: "Save file", title: "Save this prebuilt as a .prebuilts.json file, to keep or to share", onclick: () => { void savePrebuiltsFile(prebuiltsKit, pf.id); } }), h("button", { class: "btn small danger", type: "button", text: "Remove…", onclick: () => askRemovePrebuilt(prebuiltsKit, pf.id) })));
     }
     // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
     // The Objects and Prebuilts lists are the library below (renderCatalog).
@@ -955,7 +956,8 @@ const UI: UISelf = (() => {
     b.dataset.prefabId = def.id;
     return b;
   }
-  const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast, changed: () => shelfChanged(),
+  const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast, openTextDump, whyNoFile: (reason) => IO.whyNoFile(reason), changed: () => shelfChanged(),
+    showMine: () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); },
     picture(pf: AnyPrebuilt, w: number, d: number) {
       const st = S(), lv = MyPrebuilts.levelOf(pf), m = Render2D.STYLES[st.styleId]?.sketch ? 2 : 0; // Parchment draws a margin of a square
       return Render2D.renderToCanvas({ settingId: st.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, clamp(Math.floor(Math.min(w / (lv.width + m), d / (lv.height + m))), 2, 64), { styleId: st.styleId, labels: false, showLight: false });
@@ -964,7 +966,7 @@ const UI: UISelf = (() => {
   /** Save the marked area as a prebuilt: the name and the group are asked for in a window. */
   function saveArea() {
     const got = Editor.area.toSave();
-    if (got) openSavePrebuilt(prebuiltsKit, got, () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); });
+    if (got) openSavePrebuilt(prebuiltsKit, got, prebuiltsKit.showMine);
   }
   /** The library changed, here or in another tab. The chosen prebuilt may be gone. */
   function shelfChanged() {
@@ -1059,6 +1061,7 @@ const UI: UISelf = (() => {
       if (own.length) {
         const open = !!q || libOpen.has(MINE);
         kids.push(subRow(MINE, "My prebuilts", String(own.length), open, "picks", own.map((p) => p.id)));
+        if (open && !q) kids.push(...prebuiltFiles(prebuiltsKit));
         if (open) for (const g of mine) {
           if (g.group) kids.push(h("h3", { text: g.group }));
           kids.push(h("div", { class: "cat-grid pre", "data-sub": MINE }, g.prebuilts.map((p) => prefabItem(p, st.map))));
@@ -1070,6 +1073,7 @@ const UI: UISelf = (() => {
         kids.push(subRow(id, gname, String(items.length), open, gname, items.map((d) => d.id)));
         if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
+      if (!q && !own.length) kids.push(...prebuiltFiles(prebuiltsKit)); // with none of his own yet, the DM still finds the way in
       if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
       $("catalogCount").textContent = q ? found.length + own.length + " of " + all : String(all);
     } else {
@@ -1911,7 +1915,7 @@ const UI: UISelf = (() => {
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
-    const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "Map JSON" });
+    const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
     openModal([
       h("h1", { text: title }), h("p", { text: message }), area,
       h("div", { class: "foot" }, btn("Close", closeModal),
@@ -2244,6 +2248,7 @@ const UI: UISelf = (() => {
     if (view3d && (own || isArea || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     const older = copyRefused && !!st.areaClip; // the system clipboard still holds what was copied before this area
     if (data && data.gridwalkClipboard && !older) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
+    else if (isArea && (data!.prebuilts as unknown[]).length > 1 && isLibraryText(text)) { ev.preventDefault(); addPrebuilts(prebuiltsKit, text, null); } // the text of a prebuilts file. With one prebuilt it is the same text as a copied area, and lands on the map
     else if (isArea && !older) { ev.preventDefault(); if (Editor.area.paste(text)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
@@ -2388,7 +2393,7 @@ const UI: UISelf = (() => {
     document.addEventListener("click", (ev) => { const b = (ev.target as Element).closest && (ev.target as Element).closest<HTMLButtonElement>("button"); if (b && ev.detail > 0 && !b.closest("#modalRoot") && !(menuEl && menuEl.contains(b))) { mouseBtn = b; setTimeout(() => { const a = document.activeElement; if (!a || a === document.body) focusMap(); }, 0); } }); // a menu or dialog the click opened keeps the keyboard it took
   }
 
-  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
+  return { init, focusMap, toast, openNewMap, openHelp, openPrefs, openTextDump, openImage, openShare, addPrebuilts: (text, fileName) => addPrebuilts(prebuiltsKit, text, fileName), confirmBox, askToReplace, closeModal, setSaveStatus, refreshAll, goFirstPerson, rememberGen, handoff3d, creaturesHandoff, typing, tell };
 })();
 
 export { UI };

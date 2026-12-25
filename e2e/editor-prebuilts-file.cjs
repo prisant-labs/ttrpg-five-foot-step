@@ -1,0 +1,163 @@
+// Browser check of the DM's own prebuilts as a file (#44): Save to a file, Add from a file, and a prebuilts file on the way of a map, with real clicks,
+// a real download and the real file chooser. A drop is the event a browser sends, with a real File in it.
+// Run `npm run build` first (npm run e2e does). Prints PASS/FAIL lines, writes screenshots to e2e/out/pbfile-*.png, exits non-zero on any failure.
+// What a file may hold, and what each message says, is tested in tests/prebuilts-file.test.ts.
+const fs = require('fs'), path = require('path');
+fs.mkdirSync('e2e/out', { recursive: true });
+const E2E = require('./browser.cjs');
+const { WIDE } = require('./text-fit.cjs');
+const KEY = 'gridwalk.prebuilts';
+let failed = 0;
+const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) + ')' : '')); if (!ok) failed++; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const dir = path.resolve('e2e/out/pbfile'); fs.mkdirSync(dir, { recursive: true });
+const onDisk = (name, text) => { const p = path.join(dir, name); fs.writeFileSync(p, text); return p; };
+
+async function open(ctx, errors) {
+  const page = await ctx.newPage(), G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 120);
+  page.on('console', (m) => { if (!E2E.ignoreConsole(m) && (m.type() === 'error' || m.type() === 'warning')) errors.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('dialog', (d) => { errors.push('a dialog opened: ' + d.message()); d.dismiss(); });
+  await E2E.openEditor(page);
+  if (await page.locator('#new-blank').count()) { await page.click('#new-blank'); await page.click('#new-create'); await wait(200); }
+  /** A map with a room of planks and a goblin, and an edit that is not saved yet. */
+  const room = () => G(() => {
+    const M = Gridwalk.Model, E = Gridwalk.Editor, m = M.makeMap({ name: 'My open map', width: 24, height: 18 }), L = m.levels[0];
+    for (let y = 2; y <= 5; y++) for (let x = 2; x <= 6; x++) L.cells[y][x] = M.makeCell('wood_planks');
+    for (let x = 2; x <= 6; x++) { M.setEdge(L, x, 2, 'n', { type: 'wall' }); M.setEdge(L, x, 6, 'n', { type: x === 4 ? 'door' : 'wall' }); }
+    for (let y = 2; y <= 5; y++) { M.setEdge(L, 2, y, 'w', { type: 'wall' }); M.setEdge(L, 7, y, 'w', { type: 'wall' }); }
+    L.objects.push(M.makeObject('chest', 5, 2), M.makeObject('table', 3, 4)); E.setMap(m); const v = E.state.view; v.zoom = 30; v.ox = 190; v.oy = 40; E.invalidate();
+  });
+  const at = async (x, y) => { const v = await G(() => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return { z: v.zoom, x: r.left + v.ox, y: r.top + v.oy }; }); return [v.x + x * v.z, v.y + y * v.z]; };
+  /** Mark an area by hand and save it as a prebuilt, as the DM does. */
+  const keep = async (a, b, name) => {
+    await page.keyboard.press('v'); await page.locator('#mbSelect button').nth(1).click(); await wait();
+    await page.mouse.move(...(await at(...a))); await page.mouse.down(); await page.mouse.move(...(await at(...b)), { steps: 4 }); await page.mouse.up(); await wait();
+    await page.click('#mbSaveArea'); await page.fill('#pb-name', name); await page.press('#pb-name', 'Enter'); await wait(150);
+  };
+  const map = () => G(() => JSON.stringify([Gridwalk.Model.serialize(Gridwalk.Editor.state.map), Gridwalk.History.sizes().undo]));
+  const names = () => G((k) => (JSON.parse(localStorage.getItem(k)) || { prebuilts: [] }).prebuilts.map((p) => p.name), KEY);
+  const listed = () => page.locator('#catalog [data-sub="pre:mine"] .cat-item.pre span').allInnerTexts();
+  const said = () => G(() => document.querySelector('#toasts .toast')?.innerText || document.getElementById('stTool').textContent);
+  const hush = async () => { const t = page.locator('#toasts .toast'); if (await t.count()) await t.first().click(); };
+  /** Press a button that opens the file chooser, and pick a file from the disk in it. */
+  const choose = async (press, file) => { await hush(); const [c] = await Promise.all([page.waitForEvent('filechooser'), press()]); await c.setFiles(file); await wait(300); };
+  const addFrom = (file) => choose(() => page.locator('.pb-files button', { hasText: 'from a file' }).click(), file);
+  const fileOpen = (file) => choose(async () => { await page.click('#btnFile'); await page.click('#btnLoad'); }, file);
+  const drop = async (name, text) => { await hush(); await G(([name, text]) => {
+    const stage = document.getElementById('stage'), dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'application/json' }));
+    for (const type of ['dragenter', 'dragover', 'drop']) stage.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, [name, text]); await wait(300); };
+  const paste = async (t) => { await hush(); await G((t) => { const d = new DataTransfer(); d.setData('text/plain', t); const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }); if (!ev.clipboardData || !ev.clipboardData.getData('text')) Object.defineProperty(ev, 'clipboardData', { value: { getData: () => t } }); document.getElementById('cv').dispatchEvent(ev); }, t); await wait(250); };
+  /** Press a button that saves, and give back the file's name and text. */
+  const download = async (press) => { const [d] = await Promise.all([page.waitForEvent('download'), press()]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
+  const modal = () => page.locator('#modalRoot .modal');
+  return { page, G, wait, room, keep, map, names, listed, said, addFrom, fileOpen, drop, paste, download, modal };
+}
+/** Lines of a box's text that hold one word only, after a line with more. */
+const runts = (page, sel) => page.evaluate((sel) => {
+  const out = [];
+  for (const p of document.querySelectorAll(sel)) {
+    if (!p.offsetParent && getComputedStyle(p).position !== 'fixed') continue;
+    const lines = new Map(), walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[^ \n]+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); for (const b of r.getClientRects()) { const k = Math.round(b.top / 6); lines.set(k, (lines.get(k) || []).concat(m[0].split('\u00a0'))); } }
+    const last = [...lines].sort((a, b) => a[0] - b[0]);
+    if (last.length > 1 && last[last.length - 1][1].length === 1) out.push(p.textContent);
+    if (p.scrollWidth > p.clientWidth + 1) out.push('too wide: ' + p.textContent);
+  }
+  return out;
+}, sel);
+
+(async () => {
+  const browser = await E2E.launch(), errors = [];
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const p = await open(ctx, errors), { page, G } = p; await p.room();
+
+    // ---- 1. Save to a file.
+    await page.keyboard.press('p'); await p.wait(250);
+    check('with none of your own yet, the list ends in a way to add some, and offers no save', same(await page.locator('.pb-files button').allInnerTexts(), ['Add prebuilts from a file…']) && await page.locator('.pb-files button').isVisible(), await page.locator('.pb-files').allInnerTexts());
+    await page.screenshot({ path: 'e2e/out/pbfile-1-empty.png' });
+    await p.keep([2.5, 2.5], [6.5, 5.5], 'Guard post'); await p.keep([4.5, 2.5], [6.5, 3.5], 'Strongroom');
+    await page.keyboard.press('p'); await p.wait(250);
+    check('both files buttons are in My prebuilts', same(await page.locator('.pb-files button').allInnerTexts(), ['Add from a file…', 'Save all to a file']), await page.locator('.pb-files button').allInnerTexts());
+    const all = await p.download(() => page.locator('.pb-files button', { hasText: 'Save all' }).click()); await p.wait();
+    check('Save all gives one file with both, under a name no map has', all.name === 'my-own.prebuilts.json' && same(JSON.parse(all.text).prebuilts.map((x) => x.name), ['Guard post', 'Strongroom']) && /^Saved 2 prebuilts to my-own\.prebuilts\.json\.$/.test(await p.said()), [all.name, await p.said()]);
+    await page.locator('#catalog .cat-item.pre', { hasText: 'Guard post' }).click(); await p.wait(); await page.screenshot({ path: 'e2e/out/pbfile-2-buttons.png' });
+    const one = await p.download(() => page.locator('#myPrebuiltActs button', { hasText: 'Save file' }).click());
+    check('a chosen prebuilt saves on its own', one.name === 'guard-post.prebuilts.json' && same(JSON.parse(one.text).prebuilts.map((x) => x.name), ['Guard post']), one.name);
+
+    // ---- 2. Another computer: the browser holds none. A second tab is open.
+    await G((k) => localStorage.removeItem(k), KEY); await E2E.reloadEditor(page); if (await p.modal().count()) await page.keyboard.press('Escape'); await p.room(); await page.keyboard.press('p'); await p.wait(250);
+    const q = await open(ctx, errors); await q.page.keyboard.press('p'); await q.wait(250);
+    await page.bringToFront(); const was = await p.map();
+    await p.addFrom(onDisk(all.name, all.text));
+    check('Add prebuilts from a file brings both back, and shows them', same(await p.names(), ['Guard post', 'Strongroom']) && same(await p.listed(), ['Guard post', 'Strongroom']) && /^Added 2 prebuilts under My\s+prebuilts\.$/.test(await p.said()), [await p.names(), await p.listed(), await p.said()]);
+    check('the map and its Undo are as they were', (await p.map()) === was);
+    await page.screenshot({ path: 'e2e/out/pbfile-3-added.png' });
+    check('the other tab sees them', (await q.page.locator('#catalog .sub-head').first().innerText()).includes('My prebuilts') && (await q.G(() => document.getElementById('catalogCount').textContent)) === (await p.G(() => document.getElementById('catalogCount').textContent)), await q.page.locator('#catalog .sub-head').allInnerTexts());
+    const text = () => G((k) => localStorage.getItem(k), KEY), held = await text();
+    await p.addFrom(path.join(dir, all.name));
+    check('the same file again adds nothing, and says so', (await text()) === held && /You already have all 2 prebuilts in\s+it\.$/.test(await p.said()), await p.said());
+    await page.locator('#catalog .cat-item.pre', { hasText: 'Strongroom' }).click(); await page.mouse.move(900, 500); await p.wait(); await page.mouse.down(); await page.mouse.up(); await p.wait();
+    check('one that came from the file can be stamped', (await G(() => Gridwalk.Editor.level().objects.filter((o) => o.typeId === 'chest').length)) === 2);
+
+    // ---- 3. A drop, with a name in use, one that is there already and one that cannot be read.
+    const other = JSON.parse(all.text); other.prebuilts[0].floors[0].note = 'Loose board'; other.prebuilts.push(Object.assign(JSON.parse(one.text).prebuilts[0], { id: 'campsite', name: '<img src=x onerror=alert(1)>' }), { format: 9, name: 'Later' });
+    const edited = await p.map(); await p.drop('from-a-friend.prebuilts.json', JSON.stringify(other, null, 2));
+    check('a dropped prebuilts file adds its prebuilts, and says what was added, renamed and skipped', same(await p.names(), ['Guard post', 'Strongroom', 'Guard post (2)', '<img src=x onerror=alert(1)>']) && /^Added 2 prebuilts under My prebuilts\. “Guard post” came in as “Guard post \(2\)”, because that name was taken\. 1 was skipped, because you already have it\. 1 could not be read and was left\s+out\.$/.test(await p.said()), [await p.names(), await p.said()]);
+    check('the open map stays, with no question', (await p.map()) === edited && !(await p.modal().count()));
+    check('no one-word last line in the message or the note', same(await runts(page, '#toasts .toast, .pb-came p'), []), await runts(page, '#toasts .toast, .pb-came p'));
+    await p.wait(250); await page.screenshot({ path: 'e2e/out/pbfile-4-dropped.png' });
+    check('the built-in prebuilt whose id the file used is as it was', (await G(() => Gridwalk.Library.get('campsite').name)) === 'Campsite');
+    await page.locator('.pb-came button').click(); await p.wait();
+    check('Take them out again removes what the file added, and nothing else', same(await p.names(), ['Guard post', 'Strongroom']) && !(await page.locator('.pb-came').count()) && (await p.map()) === edited, await p.names());
+
+    // ---- 4. The wrong way in, both directions.
+    const mapText = await G(() => Gridwalk.IO.toJSON(Object.assign(Gridwalk.Generators.newMap('dungeon', 'file-seed', { levels: 1 }), { name: 'Another map' }))), mapFile = onDisk('another-map.battlemap.json', mapText);
+    await p.addFrom(mapFile);
+    check('a map picked under Add from a file is not opened, and the message says how to', (await p.map()) === edited && same(await p.names(), ['Guard post', 'Strongroom']) && /^Nothing was added from “another-map\.battlemap\.json”\. This is a map, .* choose File, then\s+Open\.$/.test(await p.said()), await p.said());
+    check('that message has no one-word last line', same(await runts(page, '#toasts .toast'), []), await runts(page, '#toasts .toast')); await p.wait(250); await page.screenshot({ path: 'e2e/out/pbfile-5-map.png' });
+    await G((k) => localStorage.removeItem(k), KEY); await E2E.reloadEditor(page); if (await p.modal().count()) await page.keyboard.press('Escape'); await p.room(); const kept = await p.map();
+    await p.fileOpen(onDisk('plain.json', all.text));
+    check('File, then Open knows a prebuilts file under any name: it adds, and the map stays', (await p.map()) === kept && same(await p.names(), ['Guard post', 'Strongroom']) && /^Added 2 prebuilts/.test(await p.said()), [await p.names(), await p.said()]);
+    await p.drop('trick.battlemap.json', JSON.stringify(Object.assign(JSON.parse(mapText), JSON.parse(one.text))));
+    check('a prebuilts file with levels in it never replaces the map', (await p.map()) === kept && /You already have the prebuilt in\s+it\./.test(await p.said()), await p.said());
+    for (const [name, bad] of [['cut short', all.text.slice(0, 200)], ['newer', '{"kind":"five-foot-step-prebuilts","format":7,"prebuilts":[]}'], ['too many', JSON.stringify({ kind: 'five-foot-step-prebuilts', format: 1, prebuilts: Array(1001).fill({}) })], ['too large', all.text + ' '.repeat(2e6)]]) {
+      await p.drop('bad.prebuilts.json', bad); check('refused, and nothing changes: ' + name, (await p.map()) === kept && same(await p.names(), ['Guard post', 'Strongroom']) && /^Nothing was added from “bad\.prebuilts\.json”\. /.test(await p.said()), await p.said());
+    }
+    await p.paste(JSON.stringify(other)); check('the pasted text of a prebuilts file adds them too', same(await p.names(), ['Guard post', 'Strongroom', 'Guard post (2)', '<img src=x onerror=alert(1)>']) && (await p.map()) === kept, [await p.names(), await p.said()]);
+    await p.paste(one.text); check('the text of one prebuilt is a copied area, and lands on the map', (await p.map()) !== kept && (await p.names()).length === 4 && (await p.said()) === 'Pasted.', await p.said());
+    await p.drop('another-map.battlemap.json', mapText); check('a dropped map still opens', (await G(() => Gridwalk.Editor.state.map.name)) === 'Another map');
+
+    // ---- 5. A browser that refuses: the download, then the storage.
+    await page.keyboard.press('p'); await p.wait(250); await G(() => { window.__url = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('blocked on purpose'); }; });
+    await page.locator('.pb-files button', { hasText: 'Save all' }).click(); await p.wait(200);
+    const dump = await page.inputValue('#dump-text');
+    check('with downloads blocked, the text is there to copy', JSON.parse(dump).prebuilts.length === 4 && /This browser blocked the download/.test(await p.modal().innerText()), await p.modal().allInnerTexts());
+    check('that window has no one-word last line', same(await runts(page, '#modalRoot p'), []), await runts(page, '#modalRoot p')); await page.screenshot({ path: 'e2e/out/pbfile-6-blocked.png' });
+    await page.keyboard.press('Escape'); await G(() => { URL.createObjectURL = window.__url; });
+    await G((k) => localStorage.removeItem(k), KEY); await E2E.reloadEditor(page); if (await p.modal().count()) await page.keyboard.press('Escape'); await p.room(); await page.keyboard.press('p'); await p.wait(250);
+    await G(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('Full', 'QuotaExceededError'); }; });
+    await p.addFrom(path.join(dir, all.name)); check('a full browser says so, and nothing is half added', (await text()) === null && /^Nothing was added from “my-own\.prebuilts\.json”\. This browser has no room left/.test(await p.said()), await p.said());
+    await G(() => { Storage.prototype.setItem = window.__set; });
+    await p.addFrom(onDisk('copied.prebuilts.json', dump)); check('the copied text, kept in a file, brings them back', (await p.names()).length === 4, await p.names());
+
+    // ---- 6. Wide letters, as on GitHub's Linux machines, and a small window.
+    for (const [css, what] of [[WIDE, 'wide'], ['* { font-family: Verdana, sans-serif !important; } p, .toast { text-wrap: wrap !important; }', 'Verdana']]) {
+      const style = await page.addStyleTag({ content: css }); await G((k) => localStorage.removeItem(k), KEY); await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.prebuilts', storageArea: localStorage }))); await p.wait();
+      check(what + ' letters: the button of an empty list fits', same(await runts(page, '.pb-files, .pb-files button'), []), await runts(page, '.pb-files, .pb-files button'));
+      await p.addFrom(path.join(dir, all.name)); const few = await runts(page, '.pb-files, .pb-files button, .pb-came p, .pb-came button');
+      await p.drop('a-very-long-name-without-a-space-that-a-friend-gave-to-this-file-of-rooms.prebuilts.json', JSON.stringify(other)); await page.locator('#catalog .cat-item.pre').first().click(); await p.wait();
+      check(what + ' letters: nothing in the list or the message ends in one word or sticks out', same([...few, ...(await runts(page, '#toasts .toast, .pb-files, .pb-files button, .pb-came p, .pb-came button, #myPrebuiltActs'))], []), [...few, ...(await runts(page, '#toasts .toast, .pb-files, .pb-files button, .pb-came p, .pb-came button, #myPrebuiltActs'))]);
+      await page.screenshot({ path: 'e2e/out/pbfile-7-' + what.toLowerCase() + '.png' });
+      const odd = []; for (const w of [320, 390, 480, 620, 900]) { await page.setViewportSize({ width: w, height: 800 }); await p.wait(60); odd.push(...(await runts(page, '#toasts .toast')).map((t) => w + ' px: ' + t)); }
+      check(what + ' letters: the message at five widths', same(odd, []), odd);
+      await p.addFrom(mapFile).catch(() => {}); await style.evaluate((s) => s.remove()); await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    // The outline while a file hangs over the map.
+    await page.setViewportSize({ width: 1000, height: 700 }); await G(() => document.getElementById('stage').classList.add('dropping')); await p.wait(); await page.screenshot({ path: 'e2e/out/pbfile-8-over.png' });
+    check('no errors in the console', !errors.length, errors);
+  } finally { await browser.close(); }
+  console.log(failed ? failed + ' failed' : 'All prebuilts file checks passed.');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

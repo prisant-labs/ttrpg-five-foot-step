@@ -1,6 +1,7 @@
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, publicNumbers, serialize, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
+import { isLibraryText } from "../core/personal";
 import { History, createHistory } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
@@ -38,7 +39,7 @@ interface IOSelf extends IOApi {
   init(): void;
   /** Start watching for map files dropped on the map (and files that arrive some other way). start() calls it after it has chosen the first map. */
   watchFiles(): void;
-  /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read. */
+  /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read, or holds prebuilts and no map. */
   openFile(file: OpenedFile): boolean;
   /** True from an autosave that failed until one works again. */
   autosaveFailing(): boolean;
@@ -287,8 +288,9 @@ const IO: IOSelf = (() => {
       mapHandle = out.handle === undefined ? null : { map, handle: out.handle };
       done();
     } else if (out.status === "cancelled") UI.toast("Save cancelled.");
-    else dump(out.reason === "no-route" ? "File downloads are not available in this view." : out.reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
+    else dump(whyNoFile(out.reason));
   }
+  const whyNoFile = (reason: Parameters<IOApi["whyNoFile"]>[0]) => (reason === "no-route" ? "File downloads are not available in this view." : reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
 
   /** how: "pasted" and "continued" (the autosave) are kept from the start; a file is kept from its first edit. A kept map passes its record. */
   function loadText(text: string, source?: string, how: "file" | "pasted" | "continued" | KeptMap = "file"): boolean {
@@ -318,9 +320,11 @@ const IO: IOSelf = (() => {
     const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
     if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go), false, wanted);
   }
-  /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
+  /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. A prebuilts file is
+      recognised by what is in it, whatever its name: its prebuilts join the DM's own, and the map stays. */
   function openFile(file: OpenedFile): boolean {
     if ("failed" in file) { UI.toast("Could not read " + file.name + ".", "error"); return false; }
+    if (isLibraryText(file.text)) { UI.addPrebuilts(file.text, file.name); return false; }
     if (!loadText(file.text, file.name)) return false;
     mapHandle = file.handle === undefined ? null : { map: Editor.state.map, handle: file.handle };
     return true;
@@ -916,7 +920,7 @@ const IO: IOSelf = (() => {
     return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, whenSafe, autosaveFailing: () => autosaveFailing, mapArrived, openEarlier, openMapFate, letGo: () => Keeper.letGo(), peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+  return { init, save, whyNoFile, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, whenSafe, autosaveFailing: () => autosaveFailing, mapArrived, openEarlier, openMapFate, letGo: () => Keeper.letGo(), peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
     clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
     colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();

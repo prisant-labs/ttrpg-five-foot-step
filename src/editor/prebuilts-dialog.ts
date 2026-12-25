@@ -1,13 +1,14 @@
 import { Library } from "../core/library";
-import { addPersonal, listPersonal, makePersonal, PERSONAL_GROUP, removePersonal, removeUnread, renamePersonal, type PersonalPrebuilt } from "../core/personal";
+import { addPersonal, joinLibraries, listPersonal, makePersonal, PERSONAL_GROUP, readLibraryFile, removePersonal, removeUnread, renamePersonal, writeLibrary, type Joined, type PersonalPrebuilt } from "../core/personal";
+import { platform } from "../platform/index";
 import { nameList, squares } from "./area-tool";
 import { MyPrebuilts, type Kept } from "./my-prebuilts";
 import type { AnyPrebuilt, AreaTool } from "./types";
 
 /* ======================================================================
    SECTION: MY PREBUILTS (the dialogs and the list)
-   Save as prebuilt, Rename, Remove, and the first row of the Prebuilts
-   list. Each one says what went wrong in place, and leaves the map and the
+   Save as prebuilt, Rename, Remove, the first row of the Prebuilts list,
+   and prebuilts to and from a file. Each one says what went wrong in place, and leaves the map and the
    library as they were when it does.
    ====================================================================== */
 
@@ -20,6 +21,11 @@ interface PrebuiltsKit {
   toast(message: string, kind?: "error" | "warn"): void;
   /** The library changed: draw what shows it again. */
   changed(): void;
+  /** Open the My prebuilts row, for when the list is drawn again. */
+  showMine(): void;
+  /** Why no file could be saved, and a window with the text to copy instead: what a map falls back to. */
+  whyNoFile(reason: "no-route" | "host-failed" | "blocked"): string;
+  openTextDump(title: string, message: string, text: string): void;
   /** A picture that fits in w by h pixels. */
   picture(pf: AnyPrebuilt, w: number, h: number): HTMLCanvasElement;
 }
@@ -105,5 +111,69 @@ function shelfTrouble(kit: PrebuiltsKit): HTMLElement[] {
   });
 }
 
-export { askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, shelfTrouble };
+/* ---- to and from a file ---- */
+/** The last two words stay together, so that no message ends in a line of one word. */
+const glue = (s: string) => s.replace(/ (?=\S+$)/, "\u00a0");
+/** A name for the file, made as for a map. The ending keeps it apart from a map's. */
+const nameOfFile = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "prebuilt") + ".prebuilts.json";
+/** Save one of the DM's own prebuilts to a file, or all of them. Those that this version cannot read go along with all, so that a newer one can still read them. */
+async function savePrebuiltsFile(kit: PrebuiltsKit, id?: string) {
+  const { library } = MyPrebuilts.shelf(), some = id === undefined ? library.prebuilts : library.prebuilts.filter((p) => p.id === id);
+  if (!some.length) return;
+  const text = writeLibrary({ prebuilts: some, unread: id === undefined ? library.unread : [] }), name = nameOfFile(id === undefined ? "my-own" : some[0].name);
+  const out = await platform.files.save({ suggestedName: name, mime: "application/json", data: text }); // no await before this call: see save() in io.ts
+  if (out.status === "saved") kit.toast("Saved " + (id === undefined ? count(some.length, "prebuilt") : "“" + some[0].name + "”") + " to " + name + ".");
+  else if (out.status === "cancelled") kit.toast("Save cancelled.");
+  else kit.openTextDump("Copy your prebuilts", kit.whyNoFile(out.reason) + " Copy the text below and keep it in a file named " + name + ". To add the prebuilts again, here or in another browser, choose File, then Open, and pick that\u00a0file.", text);
+}
+
+/** What came with the last file, for as long as the library stays as it was then. */
+let came: { version: number; ids: string[]; from: string } | null = null;
+/** What an import did. more: it says more than how many came. */
+function addedSay(j: Joined, unreadable: number): { text: string; more: boolean } {
+  const { added, same, left, renamed } = j, say = [added === 1 ? "Added “" + j.library.prebuilts[j.library.prebuilts.length - 1].name + "” under My prebuilts." : "Added " + added.toLocaleString("en-US") + " prebuilts under My prebuilts."];
+  if (renamed.length === 1) say.push("“" + renamed[0].from + "” came in as “" + renamed[0].to + "”, because that name was taken.");
+  else if (renamed.length) say.push(renamed.length + " of them got a number behind the name, because the name was taken.");
+  if (same) say.push(same === 1 ? "1 was skipped, because you already have it." : same + " were skipped, because you already have them.");
+  if (left) say.push(left + " did not fit, because your library is full. Remove some prebuilts, then add the file again.");
+  if (unreadable) say.push(unreadable + " could not be read and " + (unreadable === 1 ? "was" : "were") + " left out.");
+  return { text: glue(say.join(" ")), more: say.length > 1 };
+}
+/** Add the prebuilts of a file to the DM's own. fileName: null for pasted text. Nothing is replaced, and there is one message. */
+function addPrebuilts(kit: PrebuiltsKit, text: string, fileName: string | null) {
+  const from = fileName === null ? "the pasted text" : "“" + fileName + "”";
+  const nothing = (why: string, kind: "error" | "warn") => kit.toast(glue("Nothing was added from " + from + ". " + why), kind);
+  const r = readLibraryFile(text);
+  if (!r.ok) { nothing(r.reason, "error"); return; }
+  let joined: Joined | null = null;
+  apply(kit, (lib) => {
+    const j = joinLibraries(lib, r.library);
+    if (!j.ok) return j;
+    if (!j.added) return { ok: false, reason: "You already have " + (j.same === 1 ? "the prebuilt in it." : "all " + j.same + " prebuilts in it.") };
+    joined = j; return j;
+  }, () => {
+    const { library, added } = joined!, say = addedSay(joined!, r.problems.length);
+    came = { version: MyPrebuilts.version(), ids: library.prebuilts.slice(-added).map((p) => p.id), from };
+    kit.showMine(); kit.toast(say.text, say.more ? "warn" : undefined);
+  }, (reason) => nothing(reason, "warn"));
+}
+/** The picker, for the button in the list. A map picked here is not opened: the DM asked for prebuilts, and a map would replace the open one. */
+function pickPrebuiltsFile(kit: PrebuiltsKit) {
+  platform.files.open().then((file) => { if (file) { if ("failed" in file) kit.toast("Could not read " + file.name + ".", "error"); else addPrebuilts(kit, file.text, file.name); } });
+}
+/** The buttons for files in the list, and what came with the last one, with a way back. The map's Undo does not reach the library. */
+function prebuiltFiles(kit: PrebuiltsKit): HTMLElement[] {
+  const { h } = kit, any = MyPrebuilts.shelf().library.prebuilts.length > 0, last = came && came.version === MyPrebuilts.version() ? came : null;
+  const button = (text: string, title: string, onclick: () => void) => h("button", { class: "btn small", type: "button", text, title, onclick });
+  const out: HTMLElement[] = [h("div", { class: "btn-row pb-files" },
+    button(any ? "Add from a file…" : "Add prebuilts from a file…", "Add the prebuilts from a .prebuilts.json file to your own. Nothing you have is replaced.", () => pickPrebuiltsFile(kit)),
+    any ? button("Save all to a file", "Save all your own prebuilts in one .prebuilts.json file, to keep or to share", () => { void savePrebuiltsFile(kit); }) : null)];
+  if (last) {
+    const takeOut = () => apply(kit, (lib) => ({ ok: true, library: last.ids.reduce(removePersonal, lib) }), () => kit.toast("Took " + (last.ids.length === 1 ? "it" : "them") + " out again."), (reason) => kit.toast(glue("Nothing was taken out. " + reason), "warn"));
+    out.push(h("div", { class: "pb-came" }, h("p", { class: "hint", text: glue(count(last.ids.length, "prebuilt") + " came from " + last.from + ".") }), button("Take " + (last.ids.length === 1 ? "it" : "them") + " out again", "Remove what this file added. Rooms you stamped stay on your maps.", takeOut)));
+  }
+  return out;
+}
+
+export { addPrebuilts, askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, prebuiltFiles, savePrebuiltsFile, shelfTrouble };
 export type { PrebuiltsKit };

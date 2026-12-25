@@ -79,7 +79,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
-- Your own prebuilts stay in one browser. You cannot save them as a file or send them to another DM yet. That is [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44).
+- Your own prebuilts stay in one browser. To use them in another one, or to send them to another DM, save them to a file **(unreleased)** (section 6, "My prebuilts").
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
@@ -357,6 +357,15 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 - Choose one of them, and **Rename…** and **Remove…** appear above the list. Remove asks first. Rooms you stamped with it stay on your maps. The built-in prebuilts cannot be renamed or removed.
 - They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
 - If the browser's storage is full or blocked, a message says so, and nothing changes. The window for Save or Rename stays, with what you typed. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
+
+**Your prebuilts as a file (unreleased).** A file holds one prebuilt or all of them. Its name ends in `.prebuilts.json`.
+
+- **Save.** Open My prebuilts and press **Save all to a file**. To save one, choose it and press **Save file**, above the list. If the browser refuses the download, a window shows the text to copy instead, as it does for a map.
+- **Add.** Press **Add from a file…** in My prebuilts, and pick the file. Before you have any of your own, the button is called **Add prebuilts from a file…** and stands below the last group. File, then Open, and a file dropped on the map do the same. The editor looks at what is in the file, not at its name, so a prebuilts file never replaces your map.
+- **Nothing is replaced.** A prebuilt you already have, with the same name and content, is skipped. Another one under a name in use gets a number, such as "Tavern (2)". One message says how many were added, renamed and skipped, how many could not be read, and how many no longer fit. There is no question for each prebuilt.
+- **Take them out again.** Until your prebuilts change again, or you reload the page, a line under the buttons names the file and offers **Take them out again**. The map's Undo does not do this, because your prebuilts are not part of the map. Rooms you stamped stay.
+- **A file that cannot be used changes nothing**, and the message says why: it is damaged, from a newer version, too large, or a map. A file can hold 1,000 prebuilts at most.
+- **Pasted text.** Ctrl+V with the text of a file that holds two or more prebuilts adds them. The text of one prebuilt is the same as a copied area, so Ctrl+V puts it on the map.
 
 **Crypt rooms (new in v0.8.0).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
@@ -716,6 +725,8 @@ A map opens in five ways:
 - A file dropped on the map.
 - Pasted map text.
 
+A file with prebuilts, opened or dropped here, adds them to My prebuilts and leaves the map as it is **(unreleased)**.
+
 The editor checks every map as it opens:
 
 - Older saves are upgraded as they load, with a note that says so.
@@ -874,6 +885,7 @@ Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 | Standees printed per creature type | 0 to 99 |
 | Seed length in a share link | 64 characters |
 | Recent objects shown | 6 |
+| Your own prebuilts, in the browser and in one file **(unreleased)** | 1,000 |
 
 No limit on the number of levels was found in the code.
 
@@ -906,7 +918,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| Your own prebuilts as a file to share | [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
 | Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |
 | A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |

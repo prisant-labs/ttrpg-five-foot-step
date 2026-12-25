@@ -1,6 +1,6 @@
 import { pieceIsEmpty, turnPiece, type Piece } from "./area";
 import { Library } from "./library";
-import { canonical, clone, EDGE_TYPES, edgeKey, effSize, isConnector, makeEdge, uid } from "./model";
+import { canonical, clone, EDGE_TYPES, edgeKey, effSize, isConnector, LIBRARY_KIND, makeEdge, uid } from "./model";
 import type { Cell, Edge, MapObject, Prebuilt } from "./types";
 
 /* ======================================================================
@@ -36,7 +36,6 @@ type LooseStored = any;
 
 const PERSONAL_FORMAT = 1;
 const LIBRARY_FORMAT = 1;
-const LIBRARY_KIND = "five-foot-step-prebuilts";
 /** The group for the DM's own prebuilts, beside the built-in groups. */
 const PERSONAL_GROUP = "My prebuilts";
 /** The most squares along one side of a saved prebuilt. */
@@ -48,6 +47,9 @@ const READ_MAX_CHARS = 2 * LIBRARY_MAX_CHARS;
 /** The most characters that the floor squares of one prebuilt may take in a map. A stored floor is written once for all its squares, but a map writes it for each one: without this limit, a small file with a
     long note makes a map too large to save. 100 by 100 squares with 100 characters of note on each stay under it. It may be raised, never lowered: a prebuilt over the limit is not read. */
 const PERSONAL_MAX_FLOOR_TEXT = 2_000_000;
+/** The most prebuilts that a file may hold, and that the library may grow to, so that a file of the whole library can always be added again. The picker draws a picture of each one, and thousands of tiny
+    ones fit under the limit on the text. A stored library with more is still read. It may be raised, never lowered. */
+const LIBRARY_MAX_COUNT = 1000;
 const NAME_MAX = 80;
 const OVERHANG = 20; // canonical() keeps an object's sides to 20 squares, so none sticks out further than this
 const DEEPEST = 100; // lists inside lists: anything deeper could overflow the stack when it is written again
@@ -157,16 +159,19 @@ const personalGroups = (): string[] => [...Library.GROUPS, PERSONAL_GROUP];
 const writeLibrary = (lib: PersonalLibrary): string => JSON.stringify({ kind: LIBRARY_KIND, format: LIBRARY_FORMAT, prebuilts: [...lib.prebuilts.map(pack), ...lib.unread] });
 /** A prebuilt that readLibrary could not read: its name when it has one, its place in the list from 1, why, and whether the next write keeps it. */
 interface Problem { name: string; place: number; reason: string; kept: boolean }
-/** Reads a library. Never throws. When the whole text is refused, the caller must not write an empty library over it. */
-function readLibrary(text: string): { ok: true; library: PersonalLibrary; problems: Problem[] } | Refused {
+type LibraryRead = { ok: true; library: PersonalLibrary; problems: Problem[] } | Refused;
+const IS_MAP = "This is a map, not a library of prebuilts. To open it, choose File, then Open.";
+/** Reads a library. Never throws. When the whole text is refused, the caller must not write an empty library over it. most: how many prebuilts it may hold, for one that comes from outside. */
+function readLibrary(text: string, most = Infinity): LibraryRead {
   if (typeof text !== "string") return refuse("This is not a library of prebuilts.");
-  if (text.length > READ_MAX_CHARS) return refuse(tooLarge("This", READ_MAX_CHARS));
+  if (text.length > READ_MAX_CHARS) return refuse(/^\s*\{\s*"schemaVersion"/.test(text) ? IS_MAP : tooLarge("This", READ_MAX_CHARS)); // a map of a few large levels is longer than a library may be
   let s: LooseStored;
   try { s = JSON.parse(text); } catch (e) { return refuse("This is not a library of prebuilts, or its text is damaged."); }
   if (!isRecord(s)) return refuse("This is not a library of prebuilts.");
-  if (s.kind !== LIBRARY_KIND) return refuse(isMap(s) ? "This is a map, not a library of prebuilts. Open it as a map." : "This is not a library of prebuilts.");
+  if (s.kind !== LIBRARY_KIND) return refuse(isMap(s) ? IS_MAP : "This is not a library of prebuilts.");
   if (!isInt(s.format, 1, Infinity) || !Array.isArray(s.prebuilts)) return refuse("This library of prebuilts is damaged.");
   if (s.format > LIBRARY_FORMAT) return refuse("This library was saved by a newer version of the editor.");
+  if (s.prebuilts.length > most) return refuse("It holds " + s.prebuilts.length.toLocaleString("en-US") + " prebuilts, and a file can have " + most.toLocaleString("en-US") + " at most.");
   const library = emptyLibrary(), problems: Problem[] = [], ids = new Set<string>();
   s.prebuilts.forEach((raw: LooseStored, i: number) => {
     const r = readPersonal(raw);
@@ -177,6 +182,20 @@ function readLibrary(text: string): { ok: true; library: PersonalLibrary; proble
   });
   if (writeLibrary(library).length > READ_MAX_CHARS) return refuse(tooLarge("This", READ_MAX_CHARS)); // objects without props grow when they are read
   return { ok: true, library, problems };
+}
+
+/** Whether a text is a library, damaged or not, so that it never goes the way of a map. writeLibrary puts the mark first, so a long text is seldom parsed for this. */
+function isLibraryText(text: string): boolean {
+  if (new RegExp('^\\s*\\{\\s*"kind"\\s*:\\s*"' + LIBRARY_KIND + '"').test(text)) return true;
+  if (!text.includes(LIBRARY_KIND)) return false;
+  try { return JSON.parse(text)?.kind === LIBRARY_KIND; } catch (e) { return false; }
+}
+/** Reads a prebuilts file, which anyone may have written. As readLibrary, but it also refuses more prebuilts than a file may bring, and a file that has none to give. */
+function readLibraryFile(text: string): LibraryRead {
+  const r = readLibrary(text, LIBRARY_MAX_COUNT);
+  if (!r.ok || r.library.prebuilts.length) return r;
+  const n = r.problems.length;
+  return refuse(!n ? "There are no prebuilts in this file." : n === 1 ? "The prebuilt in this file cannot be read. " + r.problems[0].reason : "None of the " + n.toLocaleString("en-US") + " prebuilts in this file can be read.");
 }
 
 /** An area from text that anyone may have put on the clipboard: a library with one prebuilt, as writeLibrary writes it. The only safe way from pasted text to stampArea. Never throws. */
@@ -191,9 +210,11 @@ function readPiece(text: string): { ok: true; piece: Piece } | Refused {
 }
 
 const tooLarge = (which: string, max: number): string => which + " library is too large. It can have " + max.toLocaleString("en-US") + " characters at most.";
-const fits = (library: PersonalLibrary): Changed => (writeLibrary(library).length <= LIBRARY_MAX_CHARS ? { ok: true, library } : refuse("Your library of prebuilts is full. Remove some prebuilts, then try again."));
+const FULL = "Your library of prebuilts is full. Remove some prebuilts, then try again.";
+const fits = (library: PersonalLibrary): Changed => (writeLibrary(library).length <= LIBRARY_MAX_CHARS ? { ok: true, library } : refuse(FULL));
 /** Adds a prebuilt at the end. It gets a new id when the library already has its id. */
 function addPersonal(lib: PersonalLibrary, p: PersonalPrebuilt): Changed {
+  if (lib.prebuilts.length + lib.unread.length >= LIBRARY_MAX_COUNT) return refuse(FULL);
   const own = lib.prebuilts.some((q) => q.id === p.id) ? Object.assign({}, p, { id: freshId() }) : p;
   return fits({ prebuilts: [...lib.prebuilts, own], unread: lib.unread });
 }
@@ -212,29 +233,32 @@ function listPersonal(lib: PersonalLibrary): { group: string; prebuilts: Persona
   const groups = personalGroups(), shown = (p: PersonalPrebuilt) => (groups.includes(p.group) ? p.group : PERSONAL_GROUP);
   return groups.map((group) => ({ group, prebuilts: lib.prebuilts.filter((p) => shown(p) === group).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.prebuilts.length);
 }
-/** Adds the prebuilts of another library, such as one from a file, to the DM's own. Nothing of the DM's changes, and all of them come or none does. A prebuilt the
+type Joined = { ok: true; library: PersonalLibrary; added: number; same: number; left: number; renamed: { from: string; to: string }[] };
+/** Adds the prebuilts of another library, such as one from a file, to the DM's own, at the end. Nothing of the DM's changes. A prebuilt the
     library has already, the same in everything but its id, is counted in `same` and not added twice. A number after either name does not count, because a join puts it there: "Tavern" may have come as
     "Tavern (2)" the last time, here or in the other library. Another prebuilt under a name in use comes as "Tavern (2)".
+    One that no longer fits is counted in `left`, and a smaller one behind it can still come. It is refused only when some should come and none fits.
     What the other library could not read does not come. */
-function joinLibraries(mine: PersonalLibrary, other: PersonalLibrary): { ok: true; library: PersonalLibrary; added: number; same: number; renamed: { from: string; to: string }[] } | Refused {
+function joinLibraries(mine: PersonalLibrary, other: PersonalLibrary): Joined | Refused {
   const prebuilts = mine.prebuilts.slice(), renamed: { from: string; to: string }[] = [], fold = (s: string) => s.toLowerCase();
   const text = (p: PersonalPrebuilt) => JSON.stringify(pack(Object.assign({}, p, { id: "", name: "" })));
   const ids = new Set(prebuilts.map((p) => p.id)), names = new Set(prebuilts.map((p) => fold(p.name)));
   const key = (name: string, t: string) => name + "\n" + t, had = new Set(prebuilts.map((p) => key(rootOf(p.name), text(p)))), came = new Set<string>(); // what the DM's library holds, and what has come from the other one
-  let same = 0;
+  const sizeOf = (p: PersonalPrebuilt) => JSON.stringify(pack(p)).length + 1; // and the comma before it
+  let same = 0, left = 0, size = writeLibrary(mine).length;
   for (const p of other.prebuilts) {
     const t = text(p), root = rootOf(p.name);
     if (came.has(key(p.name, t)) || had.has(key(root, t))) { same++; continue; }
-    came.add(key(p.name, t));
     let name = p.name;
     for (let n = 2; names.has(fold(name)); n++) name = root + " (" + n + ")";
+    const own = Object.assign({}, p, { name, id: ids.has(p.id) ? freshId() : p.id }), more = sizeOf(own);
+    if (size + more > LIBRARY_MAX_CHARS || prebuilts.length + mine.unread.length >= LIBRARY_MAX_COUNT) { left++; continue; }
     if (name !== p.name) renamed.push({ from: p.name, to: name });
-    const own = Object.assign({}, p, { name, id: ids.has(p.id) ? freshId() : p.id });
-    prebuilts.push(own); ids.add(own.id); names.add(fold(name));
+    size += more; came.add(key(p.name, t)); prebuilts.push(own); ids.add(own.id); names.add(fold(name));
   }
-  const library = { prebuilts, unread: mine.unread }, added = prebuilts.length - mine.prebuilts.length, r: Changed = added ? fits(library) : { ok: true, library }; // a library over its limit can still be joined with one that adds nothing
-  if (r.ok) return { ok: true, library, added, same, renamed };
-  return fits({ prebuilts: other.prebuilts, unread: [] }).ok ? r : refuse(tooLarge("The other", LIBRARY_MAX_CHARS)); // no room that the DM makes would help
+  const added = prebuilts.length - mine.prebuilts.length;
+  if (added || !left) return { ok: true, library: { prebuilts, unread: mine.unread }, added, same, left, renamed };
+  return refuse(other.prebuilts.some((p) => sizeOf(p) + writeLibrary(emptyLibrary()).length <= LIBRARY_MAX_CHARS) ? FULL : tooLarge("The other", LIBRARY_MAX_CHARS)); // no room that the DM makes would help
 }
 
 /* ---- the picker and the stamp ---- */
@@ -256,5 +280,5 @@ function findPrebuilt(lib: PersonalLibrary, id: string, rot = 0, ground?: string
   return turns[rot];
 }
 
-export { addPersonal, emptyLibrary, findPrebuilt, joinLibraries, LIBRARY_MAX_CHARS, listPersonal, makePersonal, PERSONAL_GROUP, PERSONAL_MAX_FLOOR_TEXT, PERSONAL_MAX_SIDE, personalGroups, readLibrary, readPersonal, readPiece, removePersonal, removeUnread, renamePersonal, writeLibrary };
-export type { PersonalLibrary, PersonalPrebuilt };
+export { addPersonal, emptyLibrary, findPrebuilt, isLibraryText, joinLibraries, LIBRARY_MAX_CHARS, LIBRARY_MAX_COUNT, listPersonal, makePersonal, PERSONAL_GROUP, PERSONAL_MAX_FLOOR_TEXT, PERSONAL_MAX_SIDE, personalGroups, readLibrary, readLibraryFile, readPersonal, readPiece, removePersonal, removeUnread, renamePersonal, writeLibrary };
+export type { Joined, PersonalLibrary, PersonalPrebuilt };

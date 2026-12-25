@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Your own prebuilts as a file.** Under **My prebuilts**, **Save all to a file** saves all of them in one file, to keep, to take to another computer or to send to another game master. To save only one, choose it and press **Save file**. The file's name ends in `.prebuilts.json` (#44).
+- **Add from a file…** brings them back, or adds a friend's. Nothing you have is replaced. If a name is in use, the new one gets a number, such as "Tavern (2)". A prebuilt you already have is skipped. One message says how many were added, renamed and skipped, and **Take them out again** removes what the file brought (#44).
+- You can also drop a prebuilts file on the map, or open it with File, then Open. It adds the prebuilts, and your map stays open. A map that you pick under **Add from a file…** is not opened, and a message says how to open it (#44).
+
+### For developers
+
+- `joinLibraries()` now adds what fits and counts the rest in `left`. Before, it refused a whole library that did not fit. `readLibraryFile()` reads a file from outside. A file can hold 1,000 prebuilts, and the library can grow to as many. `migrate()` refuses anything that carries the mark of a prebuilts library, also when it has levels (#44).
+
 ## [0.8.0] - 2026-12-25
 
 This release brings your maps to the table: print them at one inch a square, or show them on a TV that lies flat. The browser now keeps every map you work on, and your edits are much harder to lose.
