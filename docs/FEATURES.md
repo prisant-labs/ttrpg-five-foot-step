@@ -153,6 +153,8 @@ The left part shows the current tool, its keys and its current choice. In Walk i
 
 The right part shows messages, the square under the pointer in squares and feet, the zoom, and the save state.
 
+With Dress a room and Scatter, the theme or the kind stands before the keys **(unreleased)**. While a message shows in a narrow window, it takes the place of the keys. If that is not enough, the note about a dressed room is shorter, such as "Storeroom: 24 things added." In a window under 600 pixels wide, a message can cover the save state too. After about four seconds everything shows again, in the same place.
+
 ### Menus and dialogs
 
 | Name | Opens from | What it holds |
@@ -201,7 +203,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 ### How the tools behave
 
 - **Room** adds a wall only on an outside edge that has nothing on it already.
-- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
+- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers. A double click stamps once **(unreleased)**. To stamp again on the same place, wait a moment or turn it first.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
 - **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(unreleased)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
@@ -311,6 +313,7 @@ Every object has a size in squares, and flags for blocking movement and blocking
 - Doors, stairs and the ways between them stay free. So does the floor in front of them.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
 - **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
+- **On a touch screen**, the outline shows when your finger is down, and the room fills when you lift it. A pinch that starts in a room zooms and fills nothing. A finger that you drag fills nothing either.
 - **Another arrangement**, in the panel or with R, gives the room you clicked last a new arrangement. If you clicked that room more than once, with no other change in between, all that those clicks added is replaced. Things you added from another theme stay. It uses the theme and the amount that are chosen now. It works as long as the last change to the map is that click. Where the room allows it, a new arrangement moves at least a quarter of the things. If a small room has no other arrangement, the message does not offer R. The note that offers R at the bottom of the window goes away when R would do something else. This also holds after Undo and Redo.
 - Another arrangement is an undo step of its own. The first Undo brings back the arrangement you saw before, and the next one empties the room.
 - **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
@@ -436,7 +439,7 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Delete | Removes the level. A map keeps at least one level. Undo brings it back. |
 | Rename | Changes the name. |
 | Move up, Move down | Changes the order of the list. |
-| Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. |
+| Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. If stairs or another connector are among them, the other end loses its link **(unreleased)**. |
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
 | Fill empty cells | Fills every empty square with the setting's default floor. |

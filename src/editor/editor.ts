@@ -100,6 +100,12 @@ const Editor: EditorSelf = (() => {
   // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it. A press with another turn, or 0.7 seconds after the first, does.
   const TWICE_MS = 700, TWICE_PX = 4;
   let putDown: { id: string; px: number; py: number; t: number } | null = null;
+  const twice = (last: { px: number; py: number; t: number }, h: Hover, samePlace: boolean) => performance.now() - last.t < TWICE_MS && (samePlace || Math.hypot(h.px - last.px, h.py - last.py) <= TWICE_PX);
+  // The same for the Prebuilts tool's last stamp, as long as it is still the newest step. t is when it was done, because a large one takes a moment.
+  let stamped: { what: string; x: number; y: number; px: number; py: number; t: number; step: Op | null } | null = null;
+  // With Dress a room, a finger fills the room when it lifts: the first finger of a pinch comes down in a room too. This is the press that waits for that.
+  const TAP_PX = 12;
+  let tap: Hover | null = null;
   let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
   const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 
@@ -357,7 +363,7 @@ const Editor: EditorSelf = (() => {
   /* ---- map lifecycle ---- */
   function setMap(map: GridMap) {
     if (state.mode === "fp") Raycaster.exit();
-    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null; clearJustPlaced();
+    state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; tap = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null; clearJustPlaced();
     pushed.clear(); // the same file opened again has the same ids
     History.clear(); dirtyAll();
     syncPaletteToSetting(true); // the chosen object stays, as on a setting change (owner, 2026-12-11)
@@ -562,8 +568,13 @@ const Editor: EditorSelf = (() => {
     const b = clone(L); b.width = w; b.height = h;
     b.cells = []; for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push(y < L.height && x < L.width && L.cells[y][x] ? Object.assign({}, L.cells[y][x]) : null); b.cells.push(row); }
     b.edges = b.edges.filter((e) => edgeValid(b, e.x, e.y, e.side));
-    b.objects = b.objects.filter((o) => o.x < w && o.y < h).map((o) => clampObject(b, o));
+    const gone = new Set(b.objects.filter((o) => o.x >= w || o.y >= h).map((o) => o.id)), loose = (o: MapObject) => !!o.props.linkedObjectId && gone.has(o.props.linkedObjectId); // led to stairs that go
+    b.objects = b.objects.filter((o) => !gone.has(o.id)).map((o) => clampObject(b, o));
+    b.objects.filter(loose).forEach(clearLink);
+    History.begin("Resize level");
+    for (const other of state.map.levels) if (other !== L) for (const o of other.objects.filter(loose)) execObjOn(other, o.id, clearLink);
     History.exec(state.map, { t: "level", id: L.id, idx: state.levelIndex, a: clone(L), b });
+    History.commit();
     changed(); Bus.emit("map"); fitView();
   }
 
@@ -753,6 +764,7 @@ const Editor: EditorSelf = (() => {
   }
   /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
+    tap = null;
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
@@ -989,10 +1001,10 @@ const Editor: EditorSelf = (() => {
         break;
       case "object":
         if (state.objectMode === "scatter") state.drag = dress.start(h, erase);
-        else if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (state.objectMode === "dress") dress.fill(h);
+        else if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (state.objectMode === "dress") { if (ev.pointerType === "touch") tap = h; else dress.fill(h); }
         else if (h.inside) {
           const g = ghostPlacement(), last = putDown && findObject(L, putDown.id), now = performance.now(), creature = !!g && !!CATALOG_BY_ID[g.typeId]?.creature;
-          if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && now - putDown!.t < TWICE_MS && ((last.x === g.x && last.y === g.y) || Math.hypot(h.px - putDown!.px, h.py - putDown!.py) <= TWICE_PX)) {
+          if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && twice(putDown!, h, last.x === g.x && last.y === g.y)) {
             if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
           } else if (g) {
             const n = makeObject(g.typeId, g.x, g.y, g.rotation);
@@ -1002,9 +1014,12 @@ const Editor: EditorSelf = (() => {
           }
         }
         break;
-      case "prefab":
-        if (h.inside) stampPrefab();
+      case "prefab": {
+        const g = h.inside ? prefabGhost() : null, what = [state.prefabId, state.prefabRot, L.id].join();
+        if (!g || (stamped && stamped.what === what && stamped.step === History.newest() && twice(stamped, h, stamped.x === g.x && stamped.y === g.y))) break;
+        stampPrefab(); stamped = { what, x: g.x, y: g.y, px: h.px, py: h.py, t: performance.now(), step: History.newest() };
         break;
+      }
       case "measure": {
         const x = clamp(h.cx, 0, L.width - 1), y = clamp(h.cy, 0, L.height - 1);
         state.measure = { levelId: L.id, x0: x, y0: y, x1: x, y1: y, radius: ev.shiftKey };
@@ -1059,6 +1074,7 @@ const Editor: EditorSelf = (() => {
     const d = state.drag, L = level();
     if (d && d.type === "pan") { state.view.ox = d.ox + (p.x - d.px); state.view.oy = d.oy + (p.y - d.py); invalidate(); return; }
     const h = updateHover(p);
+    if (tap && Math.hypot(h.px - tap.px, h.py - tap.py) > TAP_PX) tap = null; // a drag, also when it comes back
     if (d) {
       if (d.type === "paint") {
         if (h.cx !== d.lastX || h.cy !== d.lastY) { edit(() => stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase)); d.lastX = h.cx; d.lastY = h.cy; }
@@ -1101,6 +1117,7 @@ const Editor: EditorSelf = (() => {
     pointers.delete(ev.pointerId);
     try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     if (pinch) { if (pointers.size < 2) pinch = null; return; }
+    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") dress.fill(at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
     state.drag = null;

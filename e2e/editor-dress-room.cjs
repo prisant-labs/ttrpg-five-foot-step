@@ -10,9 +10,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 async function open(ctx, errors, size) {
   const page = await ctx.newPage();
   if (size) await page.setViewportSize(size);
-  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /willReadFrequently/.test(m.text())) return; // Chromium's advice about colour() below
+  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /willReadFrequently|WebGL/i.test(m.text())) return; // Chromium's advice about colour() below, and what a browser says about its own 3D drawing or the lack of it when Bird's-eye opens
     if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); }); // Firefox on GitHub has no 3D
   await E2E.openEditor(page);
   const G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 60);
   if (await page.locator('#new-blank').count()) { await page.click('#new-blank'); await page.click('#new-create'); await wait(200); }
@@ -102,6 +102,10 @@ const faults = (page) => page.evaluate(() => {
     check('the button does the same as R', (await p.undos()) === 3 && ![first, second].includes(await p.text()));
     await page.keyboard.down('r'); await page.keyboard.down('r'); await page.keyboard.down('r'); await page.keyboard.up('r'); await p.wait();
     check('a held R gives one arrangement', (await p.undos()) === 4, await p.undos());
+    /** Enter held on a button that the keyboard reached: the button is built again after each arrangement, and keeps the keyboard. */
+    const hold = async (q, sel, key) => { await q.page.locator(sel).focus(); await q.page.keyboard.press('Shift+Tab'); await q.page.keyboard.press('Tab'); const n = await q.undos(); for (let i = 0; i < 4; i++) await q.page.keyboard.down(key); await q.wait(); const down = await q.undos(); await q.page.keyboard.up(key); await q.wait(); return [down - n, (await q.undos()) - n, await q.G((s) => document.activeElement === document.querySelector(s), sel)]; };
+    const enter = await hold(p, '#dressAgain', 'Enter'); check('Enter held on the button gives one arrangement, and the button keeps the keyboard', JSON.stringify(enter) === '[1,1,true]', enter);
+    const space = await hold(p, '#dressAgain', ' '); check('and a held Space at most one', space[1] <= 1, space); console.log('note: Space held on the button: ' + JSON.stringify(space));
     await p.press('b'); await p.click(20.5, 12.5); await p.press('o');
     const painted = await p.text(), steps = await p.undos(); await p.press('r');
     check('after any other change R leaves the room alone, and says why', steps > 4 && (await p.text()) === painted && /while nothing else has.changed/.test(await p.said()), await p.said());
@@ -242,6 +246,8 @@ const faults = (page) => page.evaluate(() => {
     await t.page.click('#btnLeft'); await t.page.setViewportSize({ width: 800, height: 600 }); await t.wait(150);
     check('800 x 600, panel closed: the line along the bottom offers it', await t.page.evaluate(() => { const b = document.getElementById('mbAgain'), r = b && b.getBoundingClientRect(); return !!r && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
     await t.page.click('#mbAgain'); await t.wait(); check('and it works', (await t.undos()) === 3);
+    const held = await hold(t, '#mbAgain', 'Enter'); check('and Enter held on it gives one arrangement', JSON.stringify(held) === '[1,1,true]', held);
+    const kept2 = await hold(t, '#mbAgain', ' '); check('and a held Space at most one there', kept2[1] <= 1, kept2);
     // The line along the bottom, with its longest theme and with Scatter: nothing overlaps and nothing leaves it.
     for (const mode of ['dress', 'scatter']) for (const w of [1440, 1200, 1000, 800, 620, 480]) {
       await t.G((m) => { Gridwalk.Editor.setOption('dressThemeId', 'laboratory'); Gridwalk.Editor.setOption('scatterKindId', 'blood'); Gridwalk.Editor.setObjectMode(m); }, mode); await t.page.setViewportSize({ width: w, height: 600 }); await t.wait(120);
@@ -250,6 +256,41 @@ const faults = (page) => page.evaluate(() => {
     }
     await t.page.setViewportSize({ width: 800, height: 600 }); await t.G(() => Gridwalk.Editor.setObjectMode('dress')); await t.wait(150);
     await t.page.click('#btnLeft'); await t.wait(); check('with the panel open, only the panel has it', (await t.page.locator('#mbAgain').count()) === 0 && await t.page.locator('#dressAgain').isVisible());
+    // ---- 9. The note after a click on a room, with the panel closed: at every width it shows whole, it covers nothing, and nothing beside it moves.
+    const s = await open(ctx, errors, { width: 1440, height: 700 }); if (await s.page.locator('#left').isVisible()) await s.page.click('#btnLeft');
+    await s.G(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...a) => (ms === 4200 ? ((window.__noteOver = fn), 0) : real(fn, ms, ...a)); }); // the note stays until the check ends it, as its 4.2 seconds do
+    /** What of the line along the bottom is on screen, and where. A part that the bar cuts off counts as far as it shows. */
+    const line = () => s.G(() => {
+      const bar = document.getElementById('mapBar').getBoundingClientRect(), n = document.getElementById('stTool'), out = {};
+      for (const id of ['mbTool', 'mbKeys', 'mbChoice', 'mbAgain', 'stHover', 'stZoom', 'stSave']) {
+        const e = document.getElementById(id), r = e && e.getBoundingClientRect(); if (!r || !r.width) continue;
+        const right = id.startsWith('mb') ? Math.min(r.right, bar.right) : r.right; if (right <= r.left) continue;
+        out[id] = [Math.round(r.left), Math.round(right), getComputedStyle(e).visibility === 'visible'];
+      }
+      const r = n.getBoundingClientRect(), shown = r.width > 0 && getComputedStyle(n).visibility === 'visible';
+      return { parts: out, keys: [...document.querySelectorAll('#mbKeys > :not([hidden])')].map((k) => k.textContent).join(), note: shown ? { text: n.textContent, title: n.title, left: r.left, right: r.right, whole: n.scrollWidth <= n.clientWidth } : null };
+    });
+    const WIDTHS = [310, 330, 360, 400, 440, 480, 520, 560, 600, 640, 700, 760, 820, 860, 900, 960, 1000, 1100, 1200, 1300, 1440], texts = {};
+    for (const theme of ['storeroom', 'laboratory']) for (const w of WIDTHS) {
+      await s.page.setViewportSize({ width: w, height: 700 }); await s.wait(60); await s.rooms(); await s.page.keyboard.press('o');
+      await s.G((id) => { const E = Gridwalk.Editor; E.setOption('dressThemeId', id); E.setObjectMode('dress'); Object.assign(E.state.view, { zoom: 20, ox: 60, oy: 60 }); E.invalidate(); }, theme);
+      await s.click(5.5, 7.5); const during = await line(), n = during.note, at2 = theme + ', ' + w + ' px: ';
+      check(at2 + 'the note says what was added, whole', !!n && n.whole && /^(Storeroom|Laboratory): \d+ things added\.( R.tries another.arrangement\.)?$/.test(n.text) && /R.tries another.arrangement\.$/.test(n.title), during);
+      const under = Object.entries(during.parts).filter(([, p]) => n && p[2] && p[0] < n.right && p[1] > n.left).map(([id]) => id);
+      check(at2 + 'it covers nothing that shows, and stays in the window', under.length === 0 && (!n || (n.left >= 0 && n.right <= w)), [under, during]);
+      if ([310, 700, 820, 1200].includes(w)) await s.page.screenshot({ path: 'e2e/out/dress-9-note-' + theme + '-' + w + '.png', clip: { x: 0, y: 600, width: w, height: 100 } });
+      await s.G(() => window.__noteOver()); await s.wait(40); const after = await line(), where = (l) => JSON.stringify(Object.entries(l.parts).map(([id, p]) => [id, p[0], p[1]]));
+      check(at2 + 'when it goes, everything is back, and nothing has moved', !after.note && where(after) === where(during) && after.keys === during.keys && Object.values(after.parts).every((p) => p[2]), [during.parts, after.parts]);
+      texts[theme + w] = n && n.text;
+    }
+    check('a wide window shows the whole sentence', [1200, 1300, 1440].every((w) => /arrangement\.$/.test(texts['storeroom' + w])), texts); console.log('note: the text at each width: ' + JSON.stringify(texts));
+    // Another view takes the line over while the note shows: its own keys are there at once.
+    for (const [name, sel] of [['Walk', '#btnViewFp'], ["Bird's-eye", '#btnView3d']]) {
+      await s.page.setViewportSize({ width: 820, height: 700 }); await s.rooms(); await s.page.keyboard.press('o'); await s.wait(); await s.click(5.5, 7.5); const hid = await s.G(() => getComputedStyle(document.getElementById('mbKeys')).visibility); await s.page.click(sel); await s.wait(150);
+      const l = await s.G(() => ({ tool: document.getElementById('mbTool').textContent, keys: getComputedStyle(document.getElementById('mbKeys')).visibility, save: getComputedStyle(document.getElementById('stSave')).visibility }));
+      if (l.tool === name) check(name + ' while the note shows: its keys are not hidden with it', hid === 'hidden' && l.keys === 'visible' && l.save === 'visible', [hid, l]); else E2E.skip('the keys of ' + name + ' while the note shows', 'this browser cannot open it');
+      if (await s.page.locator('#btnView2d').isVisible()) await s.page.click('#btnView2d'); await s.wait(600);
+    }
     check('no console errors', errors.length === 0, errors);
   } finally { await browser.close(); }
   console.log(failed ? failed + ' failed' : 'all passed');
