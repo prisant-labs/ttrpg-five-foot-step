@@ -118,6 +118,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- Walk reads which settings always have the sea from the setting's own row (`ambience: ["sea"]`), not from a list of ids in `raycaster.ts`, so a new coast-like setting needs no change there. Coast and Pirate cove carry the field, and what you hear is the same (#184).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
 - In Bird's-eye, `buildLevel` and its helpers mark the geometries and materials that they make for one level with `levelOwn()`, and `releaseLevels()` lets go of those alone (`src/birdseye/release.ts`). A new geometry or material made for each level needs the mark, or it stays in graphics memory; a shared one must not have it. The player photo uses the same function (#184).
 - The light map of a level keeps its pixel array and no canvas. `lightGrid()` and `castLight()` are in `src/birdseye/light.ts`, and a level with more than 4,000 light sources is painted 4,000 a frame by `stepBakes()`. The photo finishes the light first (#184).
