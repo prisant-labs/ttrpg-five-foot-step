@@ -372,6 +372,16 @@ const IO: IOSelf = (() => {
       for (const e of CATALOG) if (e.placement !== "edge" && !(e.sprite3d.kind === "floor" || e.sprite3d.kind === "none" || (e.sprite3d.kind === "billboard" && Raycaster.hasSprite(e.typeId)))) missing.push(e.typeId + " (no first-person form)");
       return missing.length ? "missing: " + missing.join(", ") : true;
     });
+    check("Every object draws", () => {
+      const bad: string[] = [];
+      for (const e of CATALOG) {
+        if (e.placement === "edge" || e.creature) continue; // doors are drawn with the walls; creatures have the next check
+        const [w, h] = e.footprint, z = 96 / Math.max(w, h), cv = document.createElement("canvas"); cv.width = cv.height = 96;
+        const c = cv.getContext("2d")!; c.scale(z, z);
+        try { Render2D.ICONS[e.icon2d](c, w, h); } catch (x) { bad.push(e.typeId + ": " + (x as Error).message); }
+      }
+      return bad.length ? bad.slice(0, 4).join("; ") : true;
+    });
     check("Every creature names a real shape and feature, and draws", () => {
       // A bad row must fail here, not draw as a blank token: figure is the unguarded drawing, and the guard's own count is read too.
       const K = Render2D.kit, bad = [], before = K.figFails();

@@ -138,8 +138,8 @@ const only = process.argv[2] || 'all';
   const checks = await G(() => Gridwalk.IO.selfCheck());
   log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
   for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
-  // 13 entries was the count recorded at the start line of the modernization run on 2026-12-18. A new self-check entry must update this number, so that an entry that silently disappears is noticed.
-  verdict('selfcheck-count', checks.length, checks.length === 13);
+  // 13 entries at the start line of the modernization run on 2026-12-18, and 14 since "Every object draws" (#347). A new self-check entry must update this number, so that an entry that silently disappears is noticed.
+  verdict('selfcheck-count', checks.length, checks.length === 14);
 
   // ---------- samples: screenshots in both styles, JSON files out
   for (const id of ['dungeon', 'ship', 'village']) {
