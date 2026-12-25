@@ -344,7 +344,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
 .stylemenu[hidden] { display: none; }
-.mb-choice .seg .short, #btnFly3d .short { display: none; }
+.mb-choice .seg .short, .mb-area .short, #btnFly3d .short { display: none; }
+.mb-area { display: inline-flex; align-items: center; gap: 8px; }
+.mb-choice .mb-area b { max-width: none; }
 @container (max-width: 1150px) {
   #btnFly3d .short { display: inline; }
   #btnFly3d .full { display: none; }
@@ -358,7 +360,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
    and under 480 px the tool's name goes too (its rail item is lit). fitMapKeys then drops whole key pairs from the end. */
 @container (max-width: 600px) {
   .mb-choice .lbl, .mb-choice .seg .full { display: none; }
-  .mb-choice .seg .short { display: inline; }
+  .mb-choice .seg .short, .mb-area .short { display: inline; }
+  .mb-area .full { display: none; }
   .mb-keys { gap: 8px; }
 }
 @container (max-width: 480px) {
@@ -422,6 +425,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setrow canvas { width: 74px; height: 37px; border-radius: 4px; display: block; }
 .setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
 .setrow small { color: var(--muted); font-size: 11.5px; }
+/* Save as prebuilt, and Rename prebuilt */
+.modal.naming { width: min(480px, 100%); }
+.pb-pic { display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 10px 0 12px; }
+.pb-pic canvas { max-width: 100%; max-height: 200px; }
+.naming select { padding: 7px 8px; }
+.naming .pb-left, .naming .pb-why, .pb-trouble { color: var(--brass); }
+.naming .pb-why:empty { display: none; }
+.pb-trouble { margin: 0 0 8px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 /* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
 .modal.share { width: min(620px, 100%); }

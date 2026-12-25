@@ -1,4 +1,4 @@
-import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { History } from "../core/history";
@@ -12,10 +12,13 @@ import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
+import { MyPrebuilts } from "./my-prebuilts";
+import { askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, shelfTrouble } from "./prebuilts-dialog";
+import type { PrebuiltsKit } from "./prebuilts-dialog";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
-import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Prebuilt, PrebuiltDef, SampleMap, Setting } from "../core/types";
-import type { CellPos, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
+import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, SampleMap, Setting } from "../core/types";
+import type { AnyPrebuilt, CellPos, CellRect, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
 // The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
 interface UISelf extends UIApi {
@@ -353,6 +356,15 @@ const UI: UISelf = (() => {
   const hasBelow = () => !!levelBelow(S().map, Editor.level());
   /** Below only means something when the map has a second level, so with one level the bar does not offer it at all. */
   const multiLevel = () => S().map.levels.length > 1;
+  const SELECT_CHOICES: [boolean, string, string][] = [
+    [false, "Objects", "A drag on the map selects the objects in it"],
+    [true, "Area", "A drag on the map marks an area of squares: floor, walls, doors and objects together"],
+  ];
+  /** "6 x 4 squares, 30 x 20 ft". */
+  const areaSize = (a: CellRect, feet: number) => { const w = a.x1 - a.x0 + 1, d = a.y1 - a.y0 + 1; return w + " x " + d + " squares, " + w * feet + " x " + d * feet + " ft"; };
+  /** The Select tool's line while a drag marks an area. */
+  const AREA_HINT = "Drag to mark an area. Drag inside it to move it, R turns it, and Esc clears it. Shift+drag marks a new one.";
+  const AREA_KEYS: [string, string][] = [["Drag", "mark an area"], ["Drag inside", "move it"], ["R", "turn"], ["Esc", "clear"]];
   /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
   function toolChoice(st: EditorState): ToolChoice | null {
     const t = st.tool, thumb = (e: ThumbEntry) => { const cv = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }); Render2D.thumb(cv, e, st.map.settingId); return cv; };
@@ -366,7 +378,17 @@ const UI: UISelf = (() => {
         icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: st.wallType, variant: wv || null } })) }; }
     if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
     if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
-    if (t === "prefab") { const d = Library.BY_ID[st.prefabId]; return d ? { key: "p:" + d.id, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
+    if (t === "prefab") { const d = MyPrebuilts.find(st.prefabId); return d ? { key: "p:" + d.id + ":" + d.name, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
+    if (t === "select") { // what a drag selects. With an area marked: its size, and Save as prebuilt
+      const a = Editor.area.current(), marking = st.drag?.type === "mark", long = a && areaSize(a, st.map.gridFeetPerCell);
+      return { key: "s:" + st.selectArea + ":" + long + ":" + marking, node: () => {
+        const g = seg(SELECT_CHOICES.map(([v, label, title]) => [v, label, title]), st.selectArea, (v) => Editor.setSelectArea(v));
+        g.setAttribute("aria-label", "A drag selects"); g.id = "mbSelect";
+        [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b) => b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"));
+        return h("span", { class: "mb-area" }, g, a ? h("b", { id: "mbSize", text: long }) : null,
+          a && !marking ? h("button", { class: "btn", type: "button", id: "mbSaveArea", title: "Save this area as your own prebuilt, to stamp on any map", onclick: saveArea }, h("span", { class: "full", text: "Save as prebuilt…" }), h("span", { class: "short", text: "Save…" })) : null);
+      } };
+    }
     if (t === "erase") return { key: "e:" + st.eraseMode, node: () => { // no label word: the choices say it, and their tooltips say the rest
       const g = seg(ERASE_CHOICES.map(([v, , bar, narrow, title]) => [v, [h("span", { class: "full", text: bar }), h("span", { class: "short", text: narrow })], "A drag removes: " + title]), st.eraseMode, (v) => Editor.setOption("eraseMode", v));
       g.setAttribute("aria-label", "A drag removes"); g.id = "mbErase";
@@ -475,11 +497,14 @@ const UI: UISelf = (() => {
     const tool = TOOLS.find((t) => t.id === st.tool)!;
     $("mbTool").innerHTML = toolSvg(tool.id);
     $("mbTool").append(h("span", { text: tool.name }));
-    $("mbTool").title = tool.name + " (" + tool.key + "): " + tool.hint;
-    $("mbKeys").replaceChildren(...tool.keys.map(keyChip));
-    $("mbKeys").title = tool.hint;
+    const marks = tool.id === "select" && st.selectArea, hint = marks ? AREA_HINT : tool.hint;
+    $("mbTool").title = tool.name + " (" + tool.key + "): " + hint;
+    $("mbKeys").replaceChildren(...(marks ? AREA_KEYS : tool.keys).map(keyChip));
+    $("mbKeys").title = hint;
+    const byKey = $("mbChoice").querySelector(".seg button:focus-visible"); // the row is built again: a choice made by key keeps the keyboard
     $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
       : [h("span", { class: "lbl", text: choice.label }), choice.icon ? choice.icon() : null, h("b", { text: choice.name })].filter(Boolean) as Node[]));
+    if (byKey) $("mbChoice").querySelector<HTMLElement>(".seg button.on")?.focus();
     $("mbChoice").title = choice && !choice.node ? choice.label + ": " + choice.name : "";
     paintShowAndStyle();
     fitMapKeys(); // last, once the choice, Show and Style have their widths
@@ -814,7 +839,7 @@ const UI: UISelf = (() => {
       const q = TOOLS.find((t) => t.id === st.tool)!;
       $("nowTitle").innerHTML = toolSvg(q.id);
       $("nowTitle").append(h("span", { text: q.name }), h("small", { text: "in use" }));
-      $("nowHow").textContent = TOOL_HOW[q.id] || q.hint;
+      $("nowHow").textContent = st.tool === "select" && st.selectArea ? "Drag on the map to mark an area. Then drag it to a new place, turn it, copy it, or save it as your own prebuilt." : TOOL_HOW[q.id] || q.hint;
       const now: HTMLElement[] = [];
       if (st.tool === "erase") {
         now.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: "A drag removes" })));
@@ -878,8 +903,9 @@ const UI: UISelf = (() => {
       const e = CATALOG_BY_ID[st.objectTypeId];
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
-      const pf = Library.get(st.prefabId, st.prefabRot, "stone");
+      const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + pf.w + " x " + pf.h + " cells" : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
+      if (pf?.piece) kids.push(h("div", { class: "btn-row", id: "myPrebuiltActs" }, h("button", { class: "btn small", type: "button", text: "Rename…", onclick: () => openRenamePrebuilt(prebuiltsKit, pf.id) }), h("button", { class: "btn small danger", type: "button", text: "Remove…", onclick: () => askRemovePrebuilt(prebuiltsKit, pf.id) })));
     }
     // The keys show in the line along the bottom (renderMapBar); the line above says the one thing to do first.
     // The Objects and Prebuilts lists are the library below (renderCatalog).
@@ -901,12 +927,29 @@ const UI: UISelf = (() => {
     b.dataset.typeId = e.typeId;
     return b;
   }
-  function prefabItem(def: PrebuiltDef, map: GridMap) {
-    const pf = Library.get(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = Library.toLevel(pf), px = Math.max(10, Math.min(30, Math.floor(260 / Math.max(pf.w, pf.h * 1.1))));
+  function prefabItem(def: { id: string; name: string; w: number; h: number }, map: GridMap) {
+    const pf = MyPrebuilts.find(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = MyPrebuilts.levelOf(pf), px = Math.max(pf.piece ? 3 : 10, Math.min(30, Math.floor(260 / Math.max(lv.width, lv.height * 1.1))));
     const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
     const b = h("button", { type: "button", class: "cat-item pre", title: def.name + " (" + def.w + " x " + def.h + " cells). Click, then click the map to stamp it.", onclick: () => Editor.pickPrefab(def.id) }, img, h("span", { text: def.name }), h("small", { text: def.w + " x " + def.h }));
     b.dataset.prefabId = def.id;
     return b;
+  }
+  const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast,
+    picture(pf: AnyPrebuilt, w: number, d: number) {
+      const st = S(), lv = MyPrebuilts.levelOf(pf), m = Render2D.STYLES[st.styleId]?.sketch ? 2 : 0; // Parchment draws a margin of a square
+      return Render2D.renderToCanvas({ settingId: st.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, clamp(Math.floor(Math.min(w / (lv.width + m), d / (lv.height + m))), 2, 64), { styleId: st.styleId, labels: false, showLight: false });
+    } };
+  const MINE = "pre:mine";
+  /** Save the marked area as a prebuilt: the name and the group are asked for in a window. */
+  function saveArea() {
+    const got = Editor.area.toSave();
+    if (got) openSavePrebuilt(prebuiltsKit, got, () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); shelfChanged(); });
+  }
+  /** The library changed, here or in another tab. The chosen prebuilt may be gone. */
+  function shelfChanged() {
+    const st = S();
+    if (st.map && !MyPrebuilts.find(st.prefabId)) { st.prefabRot = 0; Editor.setOption("prefabId", Library.PREFABS[0].id); }
+    if (st.map) { renderTopbar(); renderToolOptions(); renderCatalog(); }
   }
   /** A fold builds the list again, so a press of Enter or Space (detail 0) gives the keyboard to the new heading. A mouse click leaves it to the map. */
   function refold(ev: MouseEvent, heading: string) {
@@ -979,7 +1022,7 @@ const UI: UISelf = (() => {
     if (!kind) return;
     if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
     const q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(",")].join("|");
+    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(","), kind === "prefabs" ? MyPrebuilts.version() : 0].join("|");
     $("catalogSection").querySelector<HTMLElement>(".lib-all")!.hidden = !!q;
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
@@ -990,14 +1033,24 @@ const UI: UISelf = (() => {
     if (kind === "prefabs") {
       // By name or group, or by the start of a word in a setting it is made for.
       const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
+      const mine = myPrebuiltGroups((name, group) => !q || name.toLowerCase().includes(q) || group.toLowerCase().includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
+      if (!q) kids.push(...shelfTrouble(prebuiltsKit));
+      if (own.length) {
+        const open = !!q || libOpen.has(MINE);
+        kids.push(subRow(MINE, "My prebuilts", String(own.length), open, "picks", own.map((p) => p.id)));
+        if (open) for (const g of mine) {
+          if (g.group) kids.push(h("h3", { text: g.group }));
+          kids.push(h("div", { class: "cat-grid pre", "data-sub": MINE }, g.prebuilts.map((p) => prefabItem(p, st.map))));
+        }
+      }
       for (const gname of Library.GROUPS) {
         const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
         if (!items.length) continue;
         kids.push(subRow(id, gname, String(items.length), open, gname, items.map((d) => d.id)));
         if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
-      if (!found.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
-      $("catalogCount").textContent = q ? found.length + " of " + Library.PREFABS.length : String(Library.PREFABS.length);
+      if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      $("catalogCount").textContent = q ? found.length + own.length + " of " + all : String(all);
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
@@ -1109,6 +1162,7 @@ const UI: UISelf = (() => {
       return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
     }
     if (s.kind === "edge") { const e = getEdge(L, s.x, s.y, s.side); return "edge:" + edgeKey(s.x, s.y, s.side) + ":" + (e ? e.type : ""); }
+    if (s.kind === "area") return "area:" + [s.x0, s.y0, s.x1, s.y1, st.drag?.type === "mark", History.sizes().undo, History.sizes().redo].join();
     return "cell:" + s.x + "," + s.y + ":" + (getCell(L, s.x, s.y) ? 1 : 0);
   }
   /** Link controls for a connector: pick the other level, then a connector there (or make a new one). */
@@ -1187,6 +1241,14 @@ const UI: UISelf = (() => {
           fArea("prop-note", "DM note", () => (get() || ({} as Partial<Cell>)).note, (v) => up((c) => { c.note = v.trim(); })),
           h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this cell"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
         ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
+    }
+    else if (s && s.kind === "area" && st.drag?.type !== "mark") {
+      const n = L.objects.filter((o) => { const [w, d] = effSize(o); return o.x <= s.x1 && o.x + w > s.x0 && o.y <= s.y1 && o.y + d > s.y0; }).length;
+      body = h("section", {},
+        h("h2", {}, "Area"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: areaSize(s, feet).split(", ")[0] }), h("small", { text: areaSize(s, feet).split(", ")[1] + ", " + n + (n === 1 ? " object" : " objects") + ". Drag it to move it. Ctrl+C copies, and Ctrl+V pastes at the\u00a0pointer." }))),
+        h("div", { class: "btn-row" }, btn("Turn (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")),
+        h("div", { class: "btn-row" }, btn("Save as prebuilt…", saveArea, "primary")));
     }
     $("selSection").hidden = !body;
     $("props").replaceChildren(...(body ? [body] : []));
@@ -1594,7 +1656,7 @@ const UI: UISelf = (() => {
   }
   const SHORTCUTS: [string, string][] = [
     ["Select", "V"], ["Measure a distance (Shift+drag for a radius)", "T"], ["Erase: click one thing, drag an area", "X"], ["Brush (paint floor)", "B"], ["Room (floor + walls)", "M"], ["Wall", "W"], ["Door", "D"], ["Object", "O"], ["Prebuilt room or scene", "P"],
-    ["Rotate", "R"], ["Delete selection", "Delete"], ["Copy, cut, paste objects", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects", "Ctrl+A"], ["Add to selection", "Shift+click"],
+    ["Rotate", "R"], ["Delete selection", "Delete"], ["Mark an area (Select, then Area in the line along the bottom)", "Drag"], ["Copy, cut, paste objects or an area", "Ctrl+C, X, V"], ["Duplicate", "Ctrl+D"], ["Select all objects, or the whole level with Area", "Ctrl+A"], ["Add to selection", "Shift+click"],
     ["Nudge selection / pan", "Arrow keys"], ["Undo, also while walking", "Ctrl+Z"], ["Redo, also while walking", "Ctrl+Y"], ["Save JSON, also while walking", "Ctrl+S"], ["Open a map file, also while walking", "Ctrl+O"],
     ["Erase with any tool", "Alt+drag"], ["Fill rectangle (Brush)", "Shift+drag"], ["Erase floor only (was the Erase brush)", "X, then Floor only"], ["Brush size", "[ and ]"],
     ["Pan", "Space+drag, right drag"], ["Zoom", "Wheel, + and -"], ["Fit map to window", "0"], ["Grid, light, level below", "G, L, H"],
@@ -2057,10 +2119,18 @@ const UI: UISelf = (() => {
   }
   /** Whether typing changes what this holds. A tick box or a button does not, and neither does a box that can only be read. */
   const takesText = (t: HTMLInputElement) => t.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(t.tagName) && !t.readOnly && !/^(checkbox|radio|range|button|color|file)$/.test(t.type));
+  /** Put copied text on the system clipboard. It begins inside the key press or the click, or Safari refuses it. */
+  function putOut(text: string) { copyRefused = false; try { platform.clipboard.writeText(text).catch(() => { copyRefused = true; }); } catch (e) { copyRefused = true; /* the in-app clipboard still works */ } }
+  function copyArea(cut: boolean) {
+    const out = (did: string) => ({ text, say }: { text: string; say: string }) => { putOut(text); toast(did + say + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); };
+    if (cut) { Editor.area.cut(out("Cut ")); return; }
+    const copied = Editor.area.copy();
+    if (copied) out("Copied ")(copied);
+  }
   /** A drag that changes the map is under way. It records its step when the button goes up, or has an open one, so a key that records a step now would save the half-done state.
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
-  const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize"].includes(d.type); };
+  const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
@@ -2077,9 +2147,10 @@ const UI: UISelf = (() => {
       if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
       if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
+      else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); copyRefused = false; try { platform.clipboard.writeText(json).catch(() => { copyRefused = true; }); } catch (e) { copyRefused = true; /* the in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
+        if (json) { ev.preventDefault(); putOut(json); const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
@@ -2121,18 +2192,20 @@ const UI: UISelf = (() => {
     if (ev.key === " ") { st.spaceDown = false; Editor.updateCursor(); }
     if (ev.key === "Alt") { st.altDown = false; Editor.invalidate(); ev.preventDefault(); }
   }
-  /** Paste: objects copied in any tab, or a whole map as JSON, which asks first. Other text pastes the objects copied here. */
+  /** Paste: objects or an area copied in any tab, or a whole map as JSON, which asks first. Other text pastes the objects copied here. */
   function onPaste(ev: ClipboardEvent) {
     const t = ev.target as HTMLElement | null, st = S();
     if (st.mode === "fp" || modalOpen() || midDrag() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
-    let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    let data: (Partial<ClipboardPayload> & { kind?: unknown; prebuilts?: unknown; levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
     const isMap = !!data && !data.gridwalkClipboard && (Array.isArray(data.levels) || !!data.level);
+    const isArea = !!data && !data.gridwalkClipboard && typeof data.kind === "string" && Array.isArray(data.prebuilts); // Editor.area.paste checks it properly
     // The objects copied here are never cleared, so a pasted map goes first. After a refused copy the pasted text is older than they are.
-    const own = !!st.clipboard && (!isMap || copyRefused);
-    if (view3d && (own || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
+    const own = !!(st.clipboard || st.areaClip) && (!isMap || copyRefused);
+    if (view3d && (own || isArea || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
+    else if (isArea) { ev.preventDefault(); if (Editor.area.paste(text)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
@@ -2213,14 +2286,16 @@ const UI: UISelf = (() => {
       refreshAll(); focusMap(); compareNumbers();
     });
     Bus.on("change", () => { retirePlayerCopy(); compareNumbers(); renderTopbar(); renderCatalog(); renderProps(); renderStatus(); });
-    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); compareNumbers(); }); // a change of level is a selection
+    Bus.on("selection", () => { linkLevelChoice = null; renderProps(); renderMapBar(); compareNumbers(); }); // a change of level is a selection
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {
       const t = S().tool;
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps();
     });
-    Bus.on("hover", renderStatus); Bus.on("view", () => { renderStatus(); if (leaving && location.origin !== "null") leaving.postMessage({ type: "gridwalk:leave", view: S().view } satisfies Msg3d, location.origin); }); // so the departing 3D view ends on the map as it is now
+    Bus.on("hover", () => { renderStatus(); if (S().tool === "select" && S().selectArea) { renderMapBar(); renderProps(); } }); // the size follows a drag
+    MyPrebuilts.onChangedElsewhere(shelfChanged);
+    Bus.on("view", () => { renderStatus(); if (leaving && location.origin !== "null") leaving.postMessage({ type: "gridwalk:leave", view: S().view } satisfies Msg3d, location.origin); }); // so the departing 3D view ends on the map as it is now
     Bus.on("mode", () => { $("app").classList.toggle("walking", S().mode === "fp"); renderTopbar(); if (S().mode !== "fp") focusMap(); });
     // Which way the keyboard last reached the map: only Tab shows the map's ring (see focusMap).
     window.addEventListener("keydown", (ev) => { tabNav = ev.key === "Tab"; if (tabNav) mouseBtn = null; else if (ev.key === " " && ev.target === mouseBtn) ev.preventDefault(); }, true); // Space after a mouse click on a button pans; it does not press the button again
