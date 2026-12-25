@@ -105,6 +105,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **A barred door and a curtain look like themselves in Bird's-eye.** Both were drawn as a solid door. The barred door is now an iron grille you can see through, and light from a torch passes it, as on the map. The curtain is red cloth on a brass rod that stops light and slides aside when it opens. Neither lets you walk through while it is closed. Secret doors still look like plain wall (#179).
 - In Bird's-eye, a chandelier now hangs by four chains from a plate at the ceiling's height. Before, one over a table looked like a ring lying on it, because the table covered its shadow (#179).
 - In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
+- **Walls in Bird's-eye hold still while you zoom.** Where two pieces of wall met, their stones or timbers flickered with every small turn of the wheel, and showed ragged edges when you stopped. Each joint is now one clean piece, also in Walk inside Bird's-eye (#179).
+- Zoomed far out in Bird's-eye, pits, hatches, water and the discs under creatures no longer flicker or fade into the floor (#179).
+- When you look at an upper floor in Bird's-eye, the head of a giant or the wings of a roc on the floor below no longer come up through it (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).

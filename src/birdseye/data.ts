@@ -52,12 +52,12 @@ export const NAMES: Dict = { stairs_up: "Stairs up", stairs_down: "Stairs down",
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
    Before it existed each model picked its own, and one pair (a web and a deep-water top) flickered against each other in the batch M4 review. Two flat surfaces in the same cell
    draw in the order of their heights, so a part a DM expects on top goes higher. A new flat part takes a free value at least 0.002 from every other entry. That gap holds at every zoom
-   because the overview of a map that holds any of the stacking pieces moves the camera's near plane out (see fitNear and STACKING): a depth-buffer step is about distance squared over (near times 2^24), which is 0.006 at distance 70 with a near
-   plane of 0.05 but about 0.00001 with the near plane of 14 to 32 that such an overview uses there. A map with none of them keeps the near plane of 0.05, so it draws as it always did. Without that, a 0.002 gap held only up to a distance of about 34 and decals stacked on each other lost pixels
+   because the overview moves the camera's near plane out (see fitNear): a depth-buffer step is about distance squared over (near times 2^24), which is 0.006 at distance 70 with a near
+   plane of 0.05 but about 0.00001 with the near plane of 14 to 32 that such an overview uses there. Without that, a 0.002 gap held only up to a distance of about 34 and decals stacked on each other lost pixels
    at the default zoom of a large map. The walk camera keeps its near plane of 0.05 and is never more than a few cells from what it looks at. The older values (everything that is not marked
    M5) are what the models drew at before the table existed: do not change them, or every map that holds one draws differently. Several names share a value because their parts belong to
    different objects, and one object's own parts never overlap. The soft shadow decals and the chandelier's ring use a polygon offset instead of a height. The offset is scaled with the near
-   plane (see offsetMat), so it reaches exactly as far in depth as on a map without stacking pieces; it does not promise to beat every flat part at every zoom. Checked in batch M5's
+   plane (see offsetMat), so it reaches as far in depth as it does with the near plane at 0.05; it does not promise to beat every flat part at every zoom. Checked in batch M5's
    escalation round: the ring shows on a rug and on a round rug at distances 8, 23, 70 and 120. */
 export const LAYER = {
   rug: 0.002,         // M5 rug (2 by 3): red border, gold line, red field and gold diamond share this height, because their outlines never overlap. Lowest, so everything stacks on it
