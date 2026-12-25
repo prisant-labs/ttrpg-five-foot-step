@@ -11,6 +11,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. Handouts, prints and the mat sheet show fences, and the mat sheet draws them as broken lines with their names in the key. Dress a room stops at a fence (#55).
 - Maps with fences also open in versions 0.7.1 and 0.8.0. Those versions draw a fence as a window, and they keep it when they save. The Fence and Hedge objects are still in the library, and no map you have changes (#55).
 
+### Changed
+
+- With the Wall tool, the line under the map now says what a click adds: a wall, a window, a fence or a secret door. Before, it always said "add a wall" (#55).
+
 ### For developers
 
 - A fence is an edge of type `window` with the variant `fence`, `railing` or `hedge`, so the schema stays at version 2 (#55). `src/core/fences.ts` holds the names and the boxes that both 3D views draw. In Bird's-eye, `nav.bn` and `nav.bw` hold 2 for a fence or a railing and 3 for a hedge, so the pins and the lean of the standees know a low edge from a wall (`src/birdseye/data.ts`). `tests/fences.test.ts` and `e2e/editor-fences.cjs` cover it.
