@@ -159,6 +159,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 - The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
 - Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. In the 16 fixed pictures of `npm run b3d-ab`, drawn in software, at most 203 pixels differ, each by 1 step of 255. On a graphics card a few thousand pixels can differ, by up to about 13 steps, which nobody can see (#341).
+- On GitHub, every browser install in `e2e.yml` now has a time limit: 9 minutes for Chromium, beside the 10 minutes for Firefox and WebKit. Each install step first removes every apt source except Ubuntu's own, so a third-party source that is down no longer fails a job (#299).
+- Bird's-eye draws more calls than it did on three.js r128 mainly because the map that holds one of every object grew. Going from 146 to 186 objects added 109 calls, and the upgrade itself added 3. The limit stays at 783, and `docs/TESTING.md` ("The draw-call limit") holds the table (#304).
 
 ## [0.7.1] - 2026-12-22
 

@@ -2029,9 +2029,6 @@ const UI: UISelf = (() => {
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize"].includes(d.type); };
-  /** The same for a wall or an erasing that is being drawn. It changes the map only when the button goes up, so a key may record a step before that. A pasted map may not come
-      in between: the wall would land under its question, after the save of the map that it replaces. */
-  const pasteWaits = () => midDrag() || S().drag?.type === "wall" || S().drag?.type === "erase";
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
@@ -2045,7 +2042,7 @@ const UI: UISelf = (() => {
     if (ev.ctrlKey || ev.metaKey) {
       if (typing) return; // leave native undo and copy alone inside fields
       if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
-      if (lk === "v" ? pasteWaits() : midDrag() && (lk === "d" || lk === "x")) { ev.preventDefault(); return; }
+      if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
       if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
@@ -2093,7 +2090,7 @@ const UI: UISelf = (() => {
   /** Paste: objects copied in any tab, or a whole map as JSON, which asks first. Other text pastes the objects copied here. */
   function onPaste(ev: ClipboardEvent) {
     const t = ev.target as HTMLElement | null, st = S();
-    if (st.mode === "fp" || modalOpen() || pasteWaits() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
+    if (st.mode === "fp" || modalOpen() || midDrag() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
@@ -2103,7 +2100,9 @@ const UI: UISelf = (() => {
     if (view3d && (own || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
-    else if (data && isMap) { ev.preventDefault(); const load = () => { IO.flushAutosave(); IO.loadText(text, "the pasted JSON", "pasted"); }; // the map may have changed under the question
+    else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
+      // Not while a wall is drawn or something is erased. It lands when the button goes up, and under the question it would be missing from the kept copy of the old map.
+      if (st.drag?.type === "wall" || st.drag?.type === "erase") return;
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }
