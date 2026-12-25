@@ -2384,7 +2384,9 @@ const UI: UISelf = (() => {
     Bus.on("tool", () => {
       const t = S().tool;
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
+      const left = $("left"), top = () => $("catalogSection").getBoundingClientRect().top - left.getBoundingClientRect().top, was = top();
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps(); renderStatus();
+      if (was < 0) left.scrollTop += top() - was; // far down the list, the cards for a colour or material come and go above it, and the list stays where it is
     });
     Bus.on("hover", () => { renderStatus(); if (S().tool === "select" && S().selectArea) { renderMapBar(); renderProps(); } }); // the size follows a drag
     MyPrebuilts.onChangedElsewhere(shelfChanged);

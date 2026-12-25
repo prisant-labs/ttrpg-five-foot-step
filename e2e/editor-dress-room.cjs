@@ -180,8 +180,9 @@ const faults = (page) => page.evaluate(() => {
     while (await p.undos()) await p.press('Control+z');
     await p.mode(2); await page.setViewportSize({ width: 1366, height: 480 }); await p.wait(200); await stays('Undergrowth by mouse', '[data-look="plants"]', press);
     await p.mode(0); await page.click('#libOpenAll'); const low = '#catalog .cat-item[data-type-id="wardrobe"]';
-    await page.locator(low).last().scrollIntoViewIfNeeded(); await p.wait(200); const deep = await place(low); await press(deep); await p.wait(200); const still = await place(low);
-    check('the panel keeps its place: an object far down the list', deep.top > 300 && Math.abs(still.top - deep.top) < 130, [deep.top, still.top]); await page.click('#libCloseAll');
+    await page.locator(low).last().scrollIntoViewIfNeeded(); await p.wait(200); const spot = () => page.locator(low).last().evaluate((b) => { const q = b.getBoundingClientRect(); return { top: Math.round(document.getElementById('left').scrollTop), x: q.left + q.width / 2, y: Math.round(q.top + q.height / 2) }; }), deep = await spot(); await press(deep); await p.wait(200); const still = await spot();
+    check('the panel keeps its place: an object far down the list', deep.top > 300 && Math.abs(still.y - deep.y) < 160, [deep, still]); // where it is on the screen: the cards for the table's wood (#47) go away above the list, and the Recent row comes in
+    await page.click('#libCloseAll');
     await page.setViewportSize({ width: 1440, height: 900 }); await p.mode(1); await page.locator('#left').evaluate((l) => { l.scrollTop = 0; }); await G(() => { Gridwalk.Editor.setOption('scatterKindId', 'bones'); }); await p.wait(200);
 
     // A temple, whose altar has one place, is set out anew as clearly as any other room.
