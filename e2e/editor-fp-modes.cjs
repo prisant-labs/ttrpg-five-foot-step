@@ -186,6 +186,23 @@ const E2E = require('./browser.cjs');
     check(id + ' picks ' + bed, b[bed] >= min && b.drip === 0, b);
     await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
   }
+  // The signal fire (#46) is a fire in Walk: it crackles, and two clock times draw two frames. A lantern in its place holds steady.
+  for (const [id, lit] of [['signal_fire', true], ['lantern', false]]) {
+    await G((t) => {
+      const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'castle', width: 9, height: 9 }), L = m.levels[0];
+      for (let y = 1; y < 8; y++) for (let x = 1; x < 8; x++) L.cells[y][x] = Model.makeCell('stone');
+      L.objects.push(Model.makeObject(t, 4, 2, 0)); Editor.setMap(m);
+    }, id);
+    await page.keyboard.press('Tab'); await until(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, 15000);
+    const f = await G(() => {
+      const R = Gridwalk.Raycaster, at = (t) => { R.pinClock(t); R.renderOnce(); return document.getElementById('fp').toDataURL(); };
+      R.poke({ x: 4.5, y: 4.5, a: -Math.PI / 2, vx: 0, vy: 0 });
+      const frames = [0, 137, 411, 977].map(at), again = at(0); R.pinClock(null);
+      return { fire: R.debug().ambience.beds.fire, frames: new Set(frames).size, repeats: again === frames[0] };
+    });
+    check(id + (lit ? ' crackles and flickers' : ' neither crackles nor flickers'), f.repeats && (lit ? f.fire > 0.5 && f.frames > 1 : f.fire === 0 && f.frames === 1), f);
+    await page.keyboard.press('Escape'); await until(() => !Gridwalk.Raycaster.isActive());
+  }
   check('still no AudioContext after walking three samples', (await G(() => window.__acCount)) === 0, null);
   // Which settings always have the sea is setting data (#184). Walk one closed, dry room, where no water can bring the sea, and try every setting on it.
   await G(() => { const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }); for (let y = 1; y < 7; y++) for (let x = 1; x < 7; x++) m.levels[0].cells[y][x] = Model.makeCell('stone'); Editor.setMap(m); });

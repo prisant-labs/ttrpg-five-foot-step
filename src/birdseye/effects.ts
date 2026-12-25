@@ -133,6 +133,8 @@ function dotTexture() {
 }
 export const EMBERS: Dict = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8], bonfire: [0.6, 24] }; // typeId: [flame height, ember count]
 export const SMOKE: Dict = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire: 18 }; // typeId: wisps of smoke (a subset of EMBERS: the smoke leaves from the same point as the embers)
+// #46 lane B (objects for existing settings)
+Object.assign(EMBERS, { signal_fire: [1.04, 22] }); Object.assign(SMOKE, { signal_fire: 18 }); // it burns to be seen far off, so it smokes as much as a bonfire
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
 function smokeMaterial(ceil?: Loose) {
   const m = new THREE.PointsMaterial({ size: 0.4, map: dotTexture(), transparent: true, depthWrite: false }); m.color.setHex(TUNE.smoke, THREE.LinearSRGBColorSpace); // r128 took this number as it stands and encoded it on output, so it drew lighter than the hex says; the same number as a linear colour draws the same now

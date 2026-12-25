@@ -459,6 +459,68 @@ const SPRITES: Record<string, TexFn> = {
     kPg(c, K.gold, [2, 40, 50, 40, 42, 58, 34, 64, 18, 64, 10, 58], 2); for (const x of [14, 26, 38]) kOrb(c, x, 39, 6, "#ffe07a");
     c.restore(); kGround(c);
   },
+  battlement(c) { // the parapet runs edge to edge, so a row of them reads as one wall with gaps to shoot through
+    kBox(c, 0, 30, 64, 34, K.stone); ln(c, K.stoneD, 1, [0, 46, 64, 46]); for (const [x, y] of [[16, 30], [44, 30], [6, 46], [30, 46], [54, 46]]) ln(c, K.stoneD, 1, [x, y, x, y + 16]);
+    for (const x of [5, 37]) { kBox(c, x, 8, 22, 23, K.stone); kBox(c, x - 2, 4, 26, 6, K.sand); c.fillStyle = "#22242b"; c.fillRect(x + 9, 14, 4, 13); }
+    kGround(c);
+  },
+  battlement_corner(c) { // a stouter pier where two parapets meet
+    for (const x of [0, 50]) kBox(c, x, 30, 14, 34, K.stone);
+    kBox(c, 12, 8, 40, 56, K.stone); for (const y of [24, 42]) ln(c, K.stoneD, 1, [12, y, 52, y]); for (const [x, y] of [[32, 8], [22, 24], [42, 24], [32, 42]]) ln(c, K.stoneD, 1, [x, y, x, y + 17]);
+    kBox(c, 9, 3, 46, 7, K.sand); c.fillStyle = "#22242b"; c.fillRect(29, 17, 6, 20); kGround(c);
+  },
+  banquet_table(c) { // squeezed by height over width (0.825 / 3.5), so that the wide billboard gives the round dishes back
+    c.save(); c.translate(T / 2, 0); c.scale(0.2357, 1);
+    for (const x of [-124, -46, 36, 114]) kBox(c, x, 40, 10, 24, K.woodD);
+    kBox(c, -132, 34, 264, 9, K.wood);
+    kPg(c, K.red, [-100, 34, 100, 34, 96, 53, -96, 53]); kBox(c, -96, 50, 192, 3, K.gold);
+    for (const x of [-84, 84]) { kBox(c, x - 11, 31, 22, 3, K.gold); kCyl(c, x - 4, 17, 8, 14, K.gold); kBox(c, x - 4, 9, 8, 8, K.cloth); fire(c, x, 9, 4.2); }
+    for (const x of [-52, 52]) { kPg(c, K.clay, [x - 11, 34, x - 13, 25, x - 5, 18, x + 5, 18, x + 13, 25, x + 11, 34], 2); kBox(c, x - 5, 14, 10, 5, K.clay); }
+    kBox(c, -28, 31, 56, 3, K.ironL); kOrb(c, 0, 25, 12, "#a9522a"); ln(c, "#ece5d3", 4, [8, 19, 18, 13]);
+    for (const x of [-116, -68, -30, 30, 68, 116]) { kPg(c, K.gold, [x - 6, 24, x + 6, 24, x + 2, 30, x - 2, 30]); kBox(c, x - 5, 31, 10, 3, K.gold); }
+    c.restore(); kGround(c);
+  },
+  gate_winch(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.5625, 1);
+    for (let i = 0; i < 4; i++) for (const [k, lw] of [["#17181c", 4.5], [K.ironL, 2]] as [string, number][]) { c.strokeStyle = k; c.lineWidth = lw; c.beginPath(); c.ellipse(0, 45 + i * 5.6, i % 2 ? 1.6 : 7, 3.8, 0, 0, 7); c.stroke(); }
+    kBox(c, -40, 20, 80, 21, K.wood, 2);
+    for (let x = -18; x <= 14; x += 7) ln(c, K.iron, 4, [x, 20, x + 4, 41]);
+    for (const x of [-42, 42]) {
+      kBox(c, x - 7, 14, 14, 50, K.woodD); kBox(c, x - 12, 58, 24, 6, K.woodD);
+      for (const [dx, dy] of [[12, 22], [-12, 22], [15, -3], [-15, -3]]) { ln(c, K.wood, 4, [x - dx, 30 - dy, x + dx, 30 + dy]); }
+      kOrb(c, x, 30, 7, K.iron);
+    }
+    c.restore(); kGround(c);
+  },
+  arrow_barrel(c) {
+    for (const [x, tx, ty, red] of [[24, 9, 12, 1], [27, 19, 5, 0], [31, 29, 2, 1], [34, 40, 4, 0], [38, 49, 9, 1], [41, 56, 18, 0], [22, 14, 24, 0]]) {
+      ln(c, K.woodL, 2.5, [x, 36, tx, ty]);
+      const dx = x - tx, dy = 36 - ty, n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n, px = -uy, py = ux;
+      pg(c, red ? "#d8404a" : "#f4efe2", [tx, ty, tx + ux * 4 + px * 4.5, ty + uy * 4 + py * 4.5, tx + ux * 12 + px * 4.5, ty + uy * 12 + py * 4.5, tx + ux * 9, ty + uy * 9, tx + ux * 12 - px * 4.5, ty + uy * 12 - py * 4.5, tx + ux * 4 - px * 4.5, ty + uy * 4 - py * 4.5]);
+    }
+    kCyl(c, 14, 32, 36, 32, K.wood); c.fillStyle = "rgba(40,24,10,.4)"; for (let x = 22; x < 46; x += 8) c.fillRect(x, 32, 1, 32);
+    kCyl(c, 13, 36, 38, 4, K.iron); kCyl(c, 13, 54, 38, 4, K.iron); kBox(c, 13, 30, 38, 4, K.woodD); kGround(c);
+  },
+  catapult(c) { // in profile: two wheels, the frame, the padded stop and the arm laid back with its stone
+    c.save(); c.translate(T / 2, 0); c.scale(0.652, 1);
+    kBox(c, -46, 39, 92, 11, K.wood);
+    kPg(c, K.woodD, [-27, 40, -19, 8, -11, 8, -11, 40], 2); kBox(c, -26, 5, 22, 8, K.red); ln(c, K.wood, 5, [-44, 40, -18, 20]);
+    ln(c, K.woodD, 8, [-6, 42, 34, 17]); kPg(c, K.woodL, [24, 14, 46, 14, 40, 25, 31, 25]); kOrb(c, 35, 10, 9, K.stone);
+    kOrb(c, -6, 41, 7, "#d4b85a"); ln(c, "#7d621c", 2, [-9, 36, -2, 46]);
+    for (const x of [-31, 31]) {
+      kOrb(c, x, 50, 14, K.woodD, 0); c.strokeStyle = K.iron; c.lineWidth = 2; c.beginPath(); c.arc(x, 50, 13, 0, 7); c.stroke();
+      for (let i = 0; i < 4; i++) ln(c, K.wood, 2.5, [x - Math.cos(i * 0.785) * 11, 50 - Math.sin(i * 0.785) * 11, x + Math.cos(i * 0.785) * 11, 50 + Math.sin(i * 0.785) * 11]);
+      kOrb(c, x, 50, 4, K.ironL);
+    }
+    c.restore(); kGround(c);
+  },
+  signal_fire(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(1.55, 1);
+    kBox(c, -15, 50, 30, 14, K.stone); kBox(c, -17, 47, 34, 4, K.stoneD); kCyl(c, -4, 34, 8, 14, K.iron);
+    fire(c, -9, 25, 4.8); fire(c, 9, 25, 5.6); fire(c, 0, 25, 8.8);
+    kPg(c, K.iron, [-15, 25, 15, 25, 9, 36, -9, 36], 2); for (const x of [-9, 0, 9]) ln(c, K.ironL, 1.5, [x * 1.5, 25, x, 36]); kBox(c, -16, 23, 32, 3, K.ironL);
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

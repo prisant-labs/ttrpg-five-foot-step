@@ -2047,7 +2047,7 @@ const UI: UISelf = (() => {
     const lk = ev.key.toLowerCase();
     if (!(ev.ctrlKey || ev.metaKey) || (lk !== "s" && lk !== "o")) return false;
     ev.preventDefault();
-    runFileKey(lk);
+    if (!ev.repeat) runFileKey(lk); // a key that is held down saves one file
     return true;
   }
   function runFileKey(key: "s" | "o") {
@@ -2135,6 +2135,8 @@ const UI: UISelf = (() => {
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
     else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
     else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
+      // Not while a wall is drawn or something is erased. It lands when the button goes up, and under the question it would be missing from the kept copy of the old map.
+      if (st.drag?.type === "wall" || st.drag?.type === "erase") return;
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }
