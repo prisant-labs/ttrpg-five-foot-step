@@ -289,7 +289,7 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as the baseline does, and a step change does not alter the pitch.
 
-What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
+What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. For High detail, run `node scripts/fp-ab.cjs --detail high`. It makes the same comparison at 300, 460, 640 and 720 rows and fails on a difference. Run it after a change that must not change High. CI does not run it. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
 
 ## Checklist for a new detail feature
 
