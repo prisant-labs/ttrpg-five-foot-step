@@ -47,7 +47,7 @@ const map = (levels) => JSON.stringify({ schemaVersion: 2, id: 'm', name: 'Stead
     const load = async (page, name, buffer) => { const old = await page.evaluateHandle(() => Spike.world); await page.setInputFiles('#file', { name: name + '.json', mimeType: 'application/json', buffer }); await page.waitForFunction((o) => Spike.world !== o, old, { polling: 50 }); await page.evaluate(() => window.__step(4)); };
 
     let page = await open();
-    // 1. Counted on 2026-12-24 in software: Millbrook Market 13,444 before the walls were cut at their joints and 466 after, Greywatch Keep 5,101 and 851. What is left is not at the walls.
+    // 1. Counted on 2026-12-24 in software: Millbrook Market 13,444 before the walls were cut at their joints and 466 after, Greywatch Keep 5,101 and 851. Most of what is left is on objects and along edges.
     for (const [name, dist, most] of [['millbrook-market', 0.6, 1200], ['greywatch-keep', 0.6, 1600]]) {
       await load(page, name, fs.readFileSync(path.join(mapsDir, name + '.json')));
       const got = await page.evaluate((k) => { const L = Spike.world.levels[Spike.state.level].L; return window.__flicker({ level: Spike.state.level, pitch: 0.5, dist: Math.max(L.width, L.height) * k }); }, dist);
