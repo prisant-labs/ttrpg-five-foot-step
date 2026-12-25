@@ -288,7 +288,7 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(unreleased)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 

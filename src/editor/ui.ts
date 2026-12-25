@@ -940,6 +940,16 @@ const UI: UISelf = (() => {
     b.dataset.ids = ids.join(" ");
     return b;
   }
+  // A prebuilt is made for a setting when one of its pieces belongs to that setting alone, as the Sluice wheel does to Sewers.
+  const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names in lower case, each led by a space
+  function settingNamesOf(id: string) {
+    let names = madeFor.get(id);
+    if (names === undefined) {
+      const tags = Library.get(id)!.objects.map((o) => CATALOG_BY_ID[o.typeId].settings).filter((s) => s.length === 1 && s[0] !== "*").map((s) => s[0]);
+      madeFor.set(id, (names = [...new Set(tags)].map((tag) => " " + SETTING_BY_ID[tag].name.toLowerCase()).join("")));
+    }
+    return names;
+  }
   /** Objects in CATEGORIES order, each kind a folding row; kinds the list does not hold are left out. */
   function byKind(items: CatalogEntry[], settingId: string, gid: string, q: string) {
     const out: HTMLElement[] = [], known = new Set(CATEGORIES.map((c) => c.id));
@@ -978,7 +988,8 @@ const UI: UISelf = (() => {
     $("catalogSearch").setAttribute("aria-label", $("catalogSearch").placeholder);
     const kids: HTMLElement[] = [];
     if (kind === "prefabs") {
-      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q));
+      // By name or group, or by the start of a word in a setting it is made for.
+      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
       for (const gname of Library.GROUPS) {
         const items = found.filter((d) => d.group === gname), id = "pre:" + gname, open = !!q || libOpen.has(id);
         if (!items.length) continue;

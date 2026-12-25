@@ -96,7 +96,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check(tag('no console errors'), errors.length === 0, errors);
     await page.context().close();
   }
-  // ---- keyboard folding keeps the keyboard on the heading (issue 176) ----
+  // ---- keyboard folding keeps the keyboard on the heading, and the prebuilt search knows a room's setting (issue 176, issue 46) ----
   {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
     const errors = [];
@@ -125,7 +125,18 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     // A mouse click is as before: the list is built again and the map takes the keyboard.
     await page.locator('#catalog .sub-head[data-sub="pre:Dungeon"]').click(); await page.waitForTimeout(100);
     check('a mouse click on a heading still hands the keyboard to the map', await G(() => document.activeElement === document.getElementById('cv')), await G(() => document.activeElement.tagName + ' ' + document.activeElement.className));
-    check('no console errors (keyboard)', errors.length === 0, errors);
+    const search = async (q) => { await page.locator('#catalogSearch').fill(q); await page.waitForTimeout(200); return G(() => [...document.querySelectorAll('#catalog .cat-item.pre')].map((b) => b.dataset.prefabId).sort()); };
+    const sewer = await search('sewer');
+    check('a search for "sewer" finds the Sewer junction and the pump house made for Sewers', JSON.stringify(sewer) === JSON.stringify(['pump_house', 'sewer_junction']), sewer);
+    check('the count says how many', (await page.locator('#catalogCount').textContent()) === '2 of ' + (await G(() => Gridwalk.Library.PREFABS.length)), await page.locator('#catalogCount').textContent());
+    const crypt = await search('crypt');
+    check('a search for "crypt" still finds every crypt room', ['crypt_chamber', 'crypt_chapel', 'robbed_crypt', 'sealed_crypt'].every((id) => crypt.includes(id)), crypt);
+    const manor = await search('manor');
+    check('a search for "manor" finds the Haunted manor rooms, none of which says manor', ['manor_foyer', 'manor_gallery', 'manor_parlour'].every((id) => manor.includes(id)) && manor.length === 3, manor);
+    // A setting's name counts from the start of a word only, so two letters from the middle of one do not fill the list.
+    const mid = await search('ewer');
+    check('letters from the middle of a setting name add nothing', JSON.stringify(mid) === JSON.stringify(['sewer_junction']), mid);
+    check('no console errors (keyboard and search)', errors.length === 0, errors);
     await page.context().close();
   }
   await browser.close();
