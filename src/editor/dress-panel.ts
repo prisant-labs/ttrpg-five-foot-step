@@ -77,7 +77,7 @@ function dressPanel(kit: DressPanelKit, st: EditorState): HTMLElement[] {
   else out.push(row("Brush size", press(kit.seg([1, 2, 3].map((n) => [n, n * feet + " ft", "A " + n * feet + " ft square. [ and ] change it"]), st.scatterSize, (v) => set("scatterSize", v)), "size")));
   out.push(h("div", { class: "cat-grid looks" + (dress ? " pre" : ""), role: "group", "aria-label": dress ? "Theme" : "What to scatter" }, (dress ? DRESS_THEMES : SCATTER_KINDS).map((t) =>
     h("button", { type: "button", class: "cat-item" + (dress ? " pre" : "") + (st[key] === t.id ? " on" : ""), "data-look": t.id, "data-keep": t.id, "aria-pressed": st[key] === t.id ? "true" : "false", title: dress ? t.name + ". Pick it, then click a room on the map" : t.name + ". Pick it, then drag over the floor", onclick: () => set(key, t.id) },
-      h("span", { class: "pic" }, picture(t.id, st.map.settingId)), h("span", { text: t.name })))));
+      h("i", { class: "pic" }, picture(t.id, st.map.settingId)), h("span", { text: t.name })))));
   return out;
 }
 
