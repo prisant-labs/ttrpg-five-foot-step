@@ -69,8 +69,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const spot = { x: box.x + badge.x, y: box.y + badge.y };
     const turned = () => G(() => ({ rotation: Gridwalk.Editor.level().objects.map((o) => o.rotation), undo: Gridwalk.History.sizes().undo }));
     const before = await turned();
+    // The editor's own frame, with an empty page in it. The 3D picture needs WebGL, which Firefox on GitHub does not have, and what counts here is what lies over the badge.
+    await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
     await page.click('#btnView3d');
-    // The editor's own frame for the 3D page. Its picture needs WebGL, which this check does not: what counts is what lies over the badge.
     await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'); return !!(f && f.contentDocument && f.contentDocument.URL !== 'about:blank' && f.contentDocument.readyState === 'complete'); }, null, { timeout: 30000 });
     // The badge fades after eight seconds and a slow machine may take longer to load, so it is set again: the editor still counts it as showing.
     const live = await G(() => { const { Editor } = Gridwalk, L = Editor.level(); Editor.state.justPlaced = { id: L.objects[L.objects.length - 1].id, levelId: L.id, t: Date.now() }; Editor.invalidate(); return Editor.badge() !== null; });
