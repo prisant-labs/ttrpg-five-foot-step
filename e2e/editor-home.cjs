@@ -502,6 +502,122 @@ function switches(start) {
       report('20. A sample still opens', (await openName(page)) === 'The Gilded Gull', await openName(page));
     });
 
+    add('21. A double click on a dialog button does not draw on the map under it', async () => {
+      const page = await fresh();
+      const drawnOn = () => ev(page, () => [Gridwalk.History.sizes().undo, Gridwalk.Editor.level().cells.flat().filter(Boolean).length].join());
+      await page.click('#new-blank'); const [x, y] = await twice(page, '#new-create'); await closed(page); await pause(300);
+      report('21. A double click on Create blank map leaves the new map empty', (await drawnOn()) === '0,0', await drawnOn());
+      await pause(600); await page.mouse.click(x, y);
+      report('21. A click at that place a moment later draws', await until(async () => (await drawnOn()) === '1,1', 2000), await drawnOn());
+      // Only the second press on the button is dropped. A press on the map is meant, and so is the next one beside it.
+      await ev(page, () => { window.__presses = 0; document.getElementById('cv').addEventListener('pointerdown', () => window.__presses++); });
+      await page.click('#btnHelp'); await page.click('#modalRoot .foot button:has-text("Close")'); await closed(page);
+      await page.mouse.click(x - 200, y); await page.mouse.click(x - 200, y);
+      report('21. Two quick presses on the map right after a window closed both arrive', (await ev(page, () => window.__presses)) === 2, await ev(page, () => window.__presses));
+    });
+
+    /** Enter held down: the press, then the repeats once what the press opened has the keyboard. */
+    async function holdEnter(page, opened) {
+      await page.keyboard.down('Enter'); await opened();
+      for (let i = 0; i < 4; i++) { await page.keyboard.down('Enter'); await pause(60); }
+      await page.keyboard.up('Enter'); await pause(400);
+    }
+
+    add('22. Enter held on a button of a window acts once', async () => {
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await home(page);
+      const was = await openName(page), onCard = () => until(async () => /kept-open/.test(await focus(page)));
+      await page.focus(card('The Gilded Flagon') + ' .kept-remove'); await page.keyboard.press('Enter'); await titled(page, 'Remove “The Gilded Flagon”?');
+      await page.focus('#modalRoot .foot button:has-text("Remove")'); await holdEnter(page, onCard);
+      report('22. Enter held on Remove removes that map and opens no other', (await title(page)) === 'Home' && (await openName(page)) === was && (await stored(page)).length === 2, [await title(page), await openName(page), (await stored(page)).length]);
+      await E2E.reloadEditor(page); await page.focus('#new-earlier'); await holdEnter(page, onCard);
+      report('22. Enter held on Earlier maps… opens Home and no map', (await title(page)) === 'Home' && (await openName(page)) === was, [await title(page), await openName(page)]);
+      await onCard(); await page.keyboard.press('Enter');
+      report('22. A new press of Enter opens the map the keyboard is on', await until(async () => (await title(page)) === '' && (await openName(page)) !== was, 3000), [await title(page), await openName(page)]);
+    });
+
+    add('23. Earlier maps… and Back keep what the picker held', async () => {
+      const page = await fresh();
+      await create(page, 'Before'); await recorded(page);
+      const held = () => ev(page, () => ({ ...Object.fromEntries(['name', 'width', 'height', 'seed', 'density', 'hazards', 'setting'].map((k) => [k, document.getElementById('new-' + k).value])), style: document.querySelector('#new-style span').firstChild.textContent, chosen: [...document.querySelectorAll('.setting-card.on')].map((c) => c.dataset.setting || c.id).join() }));
+      const fill = async (blank) => {
+        await page.click('.picker-settings .setting-card[data-setting="tavern"]');
+        await page.fill('#new-name', 'Sunken Keep'); await page.fill('#new-width', '44'); await page.fill('#new-height', '21');
+        await page.fill('#new-seed', 'tide'); await page.selectOption('#new-density', 'busy'); await page.selectOption('#new-hazards', 'many');
+        await page.click('#new-style'); await page.click('.sdd-list .style-row[data-style="parchment"]');
+        if (blank) { await page.click('#new-blank'); await page.selectOption('#new-setting', 'ship'); }
+        return held();
+      };
+      const through = async (leave) => { await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await leave(); await titled(page, 'Pick a setting'); };
+      await page.click('#btnFile'); await page.click('#btnNew'); await titled(page, 'Pick a setting');
+      let was = await fill(false);
+      await through(() => answer(page, 'Back'));
+      report('23. From File, New map: Back keeps the name, size, seed, setting, style, objects and hazards', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await E2E.reloadEditor(page);
+      was = await fill(true);
+      await through(() => page.keyboard.press('Escape'));
+      report('23. From the start window: Esc keeps them, with Blank canvas chosen', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await through(() => page.click('#home-new'));
+      report('23. New map in that Home goes back to the same choices', JSON.stringify(await held()) === JSON.stringify(was), await held());
+      await page.click('#new-create'); await closed(page);
+      const made = await ev(page, () => { const { map, styleId } = Gridwalk.Editor.state; return [map.name, map.settingId, map.levels[0].width, map.levels[0].height, styleId].join(); });
+      report('23. The map is made with them', made === 'Sunken Keep,ship,44,21,parchment', made);
+    });
+
+    add('24. Backspace never reaches the browser, and still edits', async () => {
+      const page = await fresh();
+      await page.addInitScript(() => { window.__back = []; window.addEventListener('keydown', (e) => { if (e.key === 'Backspace') window.__back.push(e); }, true); }); // the events: what the editor did with each is read afterwards
+      await plant(page, 1); await E2E.reloadEditor(page);
+      const at = page.url(), wrong = [];
+      /** Press Backspace where the keyboard is. held: whether the editor should hold it back from the browser. */
+      const press = async (where, held) => { await page.keyboard.press('Backspace'); await pause(80); const got = await ev(page, () => window.__back && window.__back.pop()?.defaultPrevented); if (got !== held || page.url() !== at) wrong.push([where, got, page.url()]); };
+      await page.focus('#new-create'); await press('the start window', true);
+      await page.fill('#new-name', 'Abc'); await press('a name field', false);
+      await page.fill('#new-width', '44'); await press('a number field', false);
+      const typed = await ev(page, () => [document.getElementById('new-name').value, document.getElementById('new-width').value].join());
+      await ev(page, () => { const d = document.createElement('div'); d.id = 'e2e-editable'; d.contentEditable = 'true'; d.textContent = 'xy'; document.querySelector('#modalRoot .modal').prepend(d); });
+      await page.click('#e2e-editable'); await page.keyboard.press('End'); await press('an editable element', false);
+      report('24. In a text field, a number field and an editable element Backspace still deletes a letter', typed === 'Ab,4' && (await ev(page, () => document.getElementById('e2e-editable').textContent)) === 'x', typed);
+      await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await press('Home', true);
+      await page.keyboard.press('Escape'); await titled(page, 'Pick a setting'); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Generators.sample('dungeon')); E.setTool('select'); E.select({ kind: 'object', ids: [E.level().objects[0].id] }); Gridwalk.UI.focusMap(); });
+      const count = () => ev(page, () => Gridwalk.Editor.level().objects.length), n = await count();
+      await press('the map', true);
+      report('24. On the map Backspace still deletes the selected object', (await count()) === n - 1, [n, await count()]);
+      await page.focus('#btnHelp'); await press('a button in the top bar', true);
+      await page.click('#btnHelp'); await page.waitForSelector('#modalRoot .modal'); await press('the shortcut list', true); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => Gridwalk.UI.openShare()); await page.focus('#share-link'); await press('a box that can only be read', true); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+      await ev(page, () => Gridwalk.UI.goFirstPerson()); await press('Walk', true);
+      report('24. Anywhere else it is held back from the browser', !wrong.length, wrong);
+    });
+
+    add('25. Esc held down closes one thing', async () => {
+      const page = await fresh();
+      await plant(page, 3); await E2E.reloadEditor(page);
+      const holdEsc = async () => { await page.keyboard.down('Escape'); await pause(150); for (let i = 0; i < 4; i++) { await page.keyboard.down('Escape'); await pause(60); } await page.keyboard.up('Escape'); await pause(200); };
+      const typed = () => ev(page, () => document.getElementById('new-name')?.value);
+      await page.fill('#new-name', 'Typed'); await page.click('#new-earlier'); await page.waitForSelector('.kept-card'); await holdEsc();
+      report('25. From Home opened in Pick a setting, it goes back to the filled window and no further', (await title(page)) === 'Pick a setting' && (await typed()) === 'Typed', [await title(page), await typed()]);
+      if (!(await title(page))) { await page.click('#btnFile'); await page.click('#btnNew'); }
+      await page.click('#new-style'); await page.waitForSelector('.sdd-list .style-row.on'); await holdEsc();
+      report('25. On the Style list there, it closes the list and keeps the window', (await title(page)) === 'Pick a setting' && (await ev(page, () => document.querySelector('.sdd-list')?.hidden)) === true, await title(page));
+      await page.keyboard.press('Escape');
+      report('25. The next press of Esc closes the window', (await title(page)) === '', await title(page));
+      // Walk: a held key does one thing there too.
+      const hold = async (key) => { await page.keyboard.down(key); await pause(400); for (let i = 0; i < 5; i++) { await page.keyboard.down(key); await pause(100); } await page.keyboard.up(key); await pause(200); };
+      const walking = () => ev(page, () => Gridwalk.Raycaster.isActive());
+      await ev(page, () => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); Gridwalk.UI.focusMap(); });
+      await hold('Tab');
+      report('25. Tab held down on the map starts Walk and stays there', await walking(), await walking());
+      if (!(await walking())) { await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Tab'); await pause(300); }
+      await page.keyboard.press('?'); await page.waitForSelector('#modalRoot .modal'); await holdEsc();
+      report('25. In Walk, Esc held down closes the shortcut list and stays in Walk', (await title(page)) === '' && (await walking()), [await title(page), await walking()]);
+      if (!(await walking())) { await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Tab'); await pause(300); }
+      await hold('Tab');
+      report('25. Tab held down in Walk goes back to the map and stays there', !(await walking()), await walking());
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

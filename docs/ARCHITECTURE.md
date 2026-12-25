@@ -650,7 +650,7 @@ The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Befo
 
 **Home** (`src/editor/home-dialog.ts`) is where the DM sees these maps, with New map, Open a file and the sample maps. It draws one picture at a time, only for cards in view, and stops when it closes. The kept maps come first in that queue. A sample is generated only when its picture is drawn. `pictureCard()` makes both kinds of card, so another kind can join them. A choice made in Home that has to wait for a save is called off when Home closes: `ui.ts` hands `whenSafe()` and `openEarlier()` a `wanted` test for that.
 
-**Double clicks.** For 0.7 seconds after Home opens or closes, or a question that protects a map (`confirmBox()` with `loses`), `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once, and so does the keyboard. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
+**Double clicks.** For 0.7 seconds after any dialog closes, or after Home or a question that protects a map (`confirmBox()` with `loses`) opens, `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once and ends the wait, so presses close together on the map all count, and so does the keyboard. A held Enter presses a button in a dialog once: its repeats are dropped. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
 
 Stage R2.1 of the accounts plan (proposed) would take this store over.
 
@@ -715,10 +715,11 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
+| Viewer to editor | `ffs-file-key` | Ctrl+S or Ctrl+O (`key`: `s` or `o`) with the keyboard in the 3D picture. The editor takes it only from the open view's own frame, and then does what the key does on the map. A page in its own tab sends nothing. |
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
-The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view.
+The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view. The 3D code may arrive later than that. Until it does, the editor listens in the frame itself for Ctrl+S, Ctrl+O and Backspace, so the browser does not answer them. This does not cover a click on the picture while a Refresh is still loading.
 
 The viewer does not see edits. It shows the map as it was at the last Refresh.
 

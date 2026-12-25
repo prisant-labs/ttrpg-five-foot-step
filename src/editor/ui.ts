@@ -1236,26 +1236,31 @@ const UI: UISelf = (() => {
 
   /* ---------------- modals ---------------- */
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
-     pointer: it may not answer, close or draw anything. So for a moment after Home, or a question that protects a map, opens or closes, a press at the
-     place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. */
+     pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
+     at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. So does a press
+     anywhere else: that one is meant, and so are the presses after it. */
   const TWICE_MS = 700, TWICE_PX = 24;
   let press = { x: -99, y: -99 }, swappedAt = -TWICE_MS, ignored = false;
   window.addEventListener("keydown", () => { press.x = -99; }, true);
   for (const type of ["pointerdown", "click", "dblclick"] as const) window.addEventListener(type, (ev) => {
     if (type === "pointerdown") {
       ignored = performance.now() - swappedAt < TWICE_MS && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < TWICE_PX;
+      if (!ignored) swappedAt = -TWICE_MS;
       press = { x: ev.clientX, y: ev.clientY };
     }
     if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard
   }, true);
-  const guardTwice = () => { if ($("modalRoot").querySelector(".home, .loses")) swappedAt = performance.now(); };
+  const guardTwice = () => { swappedAt = performance.now(); };
+  /** On opening, only the windows where a stray press loses work: in the others a second click at once is meant. A window opened from another window is
+      guarded too, whatever it is, because the first one closes (closeModal). */
+  const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
   /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
   function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
     if (modalOpen() && !closeModal()) return;
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
-    root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardTwice(); // inert: Tab stays out of the page behind the window
+    root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
     root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
@@ -1363,7 +1368,7 @@ const UI: UISelf = (() => {
     const n = names.slice(0, 4).map((x) => { x = x.toLowerCase(); return /(water|gas|ice|fire|lava|quicksand|brambles|rocks)$/.test(x) ? x : x + "s"; });
     return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1];
   }
-  /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen. replaceAnyway: the DM has already agreed to go on without the open map. */
+  /** Home (home-dialog.ts). back: the picker it was opened from, which its Back and New map buttons reopen, filled as it was. replaceAnyway: the DM has already agreed to go on without the open map. */
   function openHomeScreen(back?: () => void, replaceAnyway?: boolean) {
     IO.flushAutosave(); // an edit may still wait for its autosave, and a map with no save yet would be missing from the list. A refused save says so itself, and Home opens all the same
     const map = S().map, again = back && (() => { if (!modalOpen() && S().map === map) back(); }); // not over another dialog, or over a map just opened from Home
@@ -1390,18 +1395,21 @@ const UI: UISelf = (() => {
     const fate = IO.openMapFate();
     return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not\u00a0changed." : ". Save it first if you want to keep\u00a0it.");
   }
-  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean) {
+  /** What the New map window holds, so that coming back from Home finds it as it was left. */
+  interface Picked { chosen: string; blank: boolean; name: string; width: string; height: string; seed: string; density: string; hazards: string; previewStyle: string; styleTouched: boolean }
+  function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean, kept?: Picked) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
-    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true)), false, whileOpen()); return; }
-    let chosen = firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
+    if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true, kept), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true, false, kept)), false, whileOpen()); return; }
+    let chosen = kept ? kept.chosen : firstRun ? "dungeon" : getSetting(S().map.settingId).settingId; // the picker offers known settings only
     const name = h("input", { id: "new-name", type: "text", value: "", placeholder: "Untitled map", autocomplete: "off" });
     const width = h("input", { id: "new-width", type: "number", min: 5, max: 100, value: DEFAULT_SIZE }), height = h("input", { id: "new-height", type: "number", min: 5, max: 100, value: DEFAULT_SIZE });
     const seed = h("input", { id: "new-seed", type: "text", placeholder: "Seed (optional)", autocomplete: "off" });
     const density = h("select", { id: "new-density" }, [["sparse", "Sparse"], ["normal", "Normal objects"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazards = h("select", { id: "new-hazards" }, [["none", "No hazards"], ["normal", "Some hazards"], ["many", "Many hazards"]].map(([v, t]) => h("option", { value: v, text: t })));
-    density.value = "normal"; hazards.value = "normal";
+    density.value = kept ? kept.density : "normal"; hazards.value = kept ? kept.hazards : "normal";
+    if (kept) [name.value, width.value, height.value, seed.value] = [kept.name, kept.width, kept.height, kept.seed];
     // A setting card makes a starter layout; the Blank canvas card makes an empty grid. The last choice is remembered
     // (gridwalk.newMapStarter: false means blank), so a DM who starts blank finds the Blank canvas card chosen.
-    let blank = store.get("newMapStarter") === false;
+    let blank = kept ? kept.blank : store.get("newMapStarter") === false;
     const settingSel = h("select", { id: "new-setting" }, SETTING_GROUPS.map((g) => h("optgroup", { label: g }, SETTINGS.filter((s) => s.group === g).map((s) => h("option", { value: s.settingId, text: s.name })))));
     settingSel.value = chosen;
     settingSel.onchange = () => { chosen = settingSel.value; syncSide(); };
@@ -1445,7 +1453,7 @@ const UI: UISelf = (() => {
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
     // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
     // new map then opens in that style; a map made without touching it keeps the current style.
-    let previewStyle = "tactical", styleTouched = false, styleDd: { el: HTMLElement; paint: () => void } | null = null;
+    let previewStyle = kept ? kept.previewStyle : "tactical", styleTouched = !!kept && kept.styleTouched, styleDd: { el: HTMLElement; paint: () => void } | null = null;
     const choose = (id: string | null) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
     const cards = SETTINGS.map((s) => {
       const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
@@ -1542,7 +1550,7 @@ const UI: UISelf = (() => {
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
-              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => openHomeScreen(() => openNewMap(firstRun, replaceAnyway), replaceAnyway) })),
+              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => { const left: Picked = { chosen, blank, name: name.value, width: width.value, height: height.value, seed: seed.value, density: density.value, hazards: hazards.value, previewStyle, styleTouched }; openHomeScreen(() => openNewMap(firstRun, replaceAnyway, false, left), replaceAnyway); } })),
             sample,
             h("button", { class: "btn", type: "button", id: "new-load", text: "Load a file", onclick: () => { closeModal(); IO.pickFile(replaceAnyway); } })))),
     ], null, "picker");
@@ -1566,7 +1574,7 @@ const UI: UISelf = (() => {
     const results = h("ul", { class: "checks" });
     openModal([
       h("h1", { text: "Keyboard shortcuts" }),
-      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. While the 3D picture has the keyboard, Ctrl+S and Ctrl+O do not work: click outside it\u00a0first." }),
+      h("p", { text: "Shortcuts work while the pointer is on the map. They pause while you type in a field. In Bird's-eye, no shortcut changes the map, but the panel still works. Ctrl+S and Ctrl+O save and open there\u00a0too." }),
       h("p", { text: "Walk shows the DM's own view, with traps and\u00a0creatures." }),
       h("dl", { class: "keys" }, SHORTCUTS.map(([what, keys]) => h("div", {}, h("dt", { text: what }), h("dd", { text: keys })))),
       h("p", { class: "hint", style: "margin-top:12px", text: "First-person detail, smooth scaling, speed readings and reduce motion are under Preferences, the gear button in the top bar." }),
@@ -1684,6 +1692,7 @@ const UI: UISelf = (() => {
       h("option", { value: "letter", text: "Letter (8.5 × 11 in)" }), h("option", { value: "a4", text: "A4" }));
     const player = h("input", { type: "checkbox", id: "mat-player" });
     const total = h("p", { id: "mat-total", "aria-live": "polite" });
+    const copy = h("p", { id: "mat-copy", class: "copy-line", "aria-live": "polite" });
     const inputs = map.levels.map(() => h("input", { type: "checkbox", checked: true }));
     const counts = inputs.map(() => h("small"));
     const rows = map.levels.map((l, i) => h("label", { class: "mat-level" }, inputs[i],
@@ -1706,6 +1715,9 @@ const UI: UISelf = (() => {
         ? ". Print handles up to 24 pages. Save the pages as PNG to print from another program, or tick fewer levels."
         : n >= 12 ? ". This is a large packet. Tick fewer levels for a shorter print run." : " selected.");
       print.disabled = !n || n > 24; png.disabled = !n;
+      // Only a lone wall needs saying: the hint above already says what a Player copy leaves off.
+      const lone = player.checked ? selected().reduce((a, i) => a + loneSecrets(map.levels[i]), 0) : 0;
+      copy.hidden = !lone; if (lone) showCopy(copy, true, true, lone); else copy.textContent = "";
     };
     const go = async (download: boolean) => {
       const dialog = total.closest(".mat-dialog");
@@ -1762,7 +1774,7 @@ const UI: UISelf = (() => {
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
       h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
-      h("div", { class: "foot" }, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
+      h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
@@ -1770,7 +1782,7 @@ const UI: UISelf = (() => {
     openModal([
       h("h1", { text: title }), h("p", { text: message }), area,
       h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); copyRefused = false; toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
@@ -1790,7 +1802,7 @@ const UI: UISelf = (() => {
   function openShare() {
     const sc = shareCase(), base = platform.share.base(), link = sc.hash ? base.url + "#" + sc.hash : "";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
-    const copy = async () => { try { await platform.clipboard.writeText(link); toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const copy = async () => { try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
     const lines: string[] = [];
     if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send\u00a0it.");
     else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact\u00a0map.");
@@ -1933,10 +1945,18 @@ const UI: UISelf = (() => {
     const start = document.activeElement, hand = () => {
       if (!view3d || view3d.frame !== frame) return;
       const page = frame.contentDocument, at = document.activeElement;
-      if (!page || page.URL === "about:blank") setTimeout(hand, 50);
-      else if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
+      if (!page || page.URL === "about:blank") { setTimeout(hand, 50); return; }
+      holdEarlyKeys(frame.contentWindow!);
+      if (at === start || at === document.body || at === $("cv")) try { frame.focus(); } catch (e) { /* optional */ }
     };
     setTimeout(hand, 50);
+  }
+  /** Until the 3D code runs in the frame, nothing there holds Ctrl+S, Ctrl+O and Backspace back from the browser, so the editor does. Then src/birdseye/input.ts does. */
+  function holdEarlyKeys(win: Window) {
+    win.addEventListener("keydown", (ev) => {
+      if (win.early?.message === null) return; // the 3D code has taken over (takeMessages in src/birdseye/page.ts)
+      if (ev.key === "Backspace") ev.preventDefault(); else fileKey(ev);
+    }, true);
   }
   /** Back to the map at once. Unless `now` or Reduce motion, the viewer plays its rise backwards for about half a second in a
       frame that ignores the mouse; the first press or key removes it. */
@@ -1961,7 +1981,12 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
-  window.addEventListener("message", (ev) => { if (ev.origin === location.origin && ev.data && ev.data.type === "ffs-close-3d") close3d(); });
+  window.addEventListener("message", (ev) => {
+    if (ev.origin !== location.origin || !ev.data) return;
+    if (ev.data.type === "ffs-close-3d") close3d();
+    // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
+    else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
+  });
   /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
       A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
   let tabNav = false, mapSilent = false, mouseBtn: HTMLElement | null = null;
@@ -1990,15 +2015,22 @@ const UI: UISelf = (() => {
     const lk = ev.key.toLowerCase();
     if (!(ev.ctrlKey || ev.metaKey) || (lk !== "s" && lk !== "o")) return false;
     ev.preventDefault();
-    if (modalOpen()) { if (lk === "o") document.getElementById("new-load")?.click(); return true; }
-    Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
-    if (lk === "s") void IO.save(); else IO.pickFile();
+    runFileKey(lk);
     return true;
   }
+  function runFileKey(key: "s" | "o") {
+    if (modalOpen()) { if (key === "o") document.getElementById("new-load")?.click(); return; }
+    Raycaster.releaseMouse(); // the browser may show a window of its own. If that took a captured mouse away, Walk would close, as after Esc
+    if (key === "s") void IO.save(); else IO.pickFile();
+  }
+  /** Whether typing changes what this holds. A tick box or a button does not, and neither does a box that can only be read. */
+  const takesText = (t: HTMLInputElement) => t.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(t.tagName) && !t.readOnly && !/^(checkbox|radio|range|button|color|file)$/.test(t.type));
   /** A drag that changes the map is under way. It records its step when the button goes up, or has an open one, so a key that records a step now would save the half-done state.
       These keys, and Ctrl with D, X or V, wait until then. Undo, Redo and Esc call the drag off, and so does a tool key. */
   const DRAG_HELD = new Set(["r", "Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize"].includes(d.type); };
+  /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
+  let copyRefused = false;
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -2015,7 +2047,7 @@ const UI: UISelf = (() => {
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if (lk === "c" || lk === "x") {
         const json = Editor.copySelection();
-        if (json) { ev.preventDefault(); try { platform.clipboard.writeText(json).catch(() => {}); } catch (e) { /* in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
+        if (json) { ev.preventDefault(); copyRefused = false; try { platform.clipboard.writeText(json).catch(() => { copyRefused = true; }); } catch (e) { copyRefused = true; /* the in-app clipboard still works */ } const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
     }
@@ -2030,8 +2062,8 @@ const UI: UISelf = (() => {
     switch (lk) {
       case "r": Editor.rotate(); break;
       case "Delete": case "Backspace": Editor.deleteSelection(); break;
-      case "Escape": if (view3d) close3d(); else Editor.escape(); break;
-      case "Tab": if (t !== $("cv") || ev.shiftKey) return; goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk
+      case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
+      case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
       case " ": st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;
@@ -2055,17 +2087,20 @@ const UI: UISelf = (() => {
     if (ev.key === " ") { st.spaceDown = false; Editor.updateCursor(); }
     if (ev.key === "Alt") { st.altDown = false; Editor.invalidate(); ev.preventDefault(); }
   }
-  /** Paste: objects copied here (or in another tab), else a whole map as JSON, which asks first. */
+  /** Paste: objects copied in any tab, or a whole map as JSON, which asks first. Other text pastes the objects copied here. */
   function onPaste(ev: ClipboardEvent) {
     const t = ev.target as HTMLElement | null, st = S();
     if (st.mode === "fp" || modalOpen() || midDrag() || (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) return;
     clearTimeout(pasteTimer!);
     const text = ev.clipboardData ? ev.clipboardData.getData("text") : "";
     let data: (Partial<ClipboardPayload> & { levels?: unknown; level?: unknown; name?: unknown }) | null = null; if (text && text.trim().startsWith("{")) { try { data = JSON.parse(text); } catch (e) { data = null; } }
-    if (view3d && (st.clipboard || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
+    const isMap = !!data && !data.gridwalkClipboard && (Array.isArray(data.levels) || !!data.level);
+    // The objects copied here are never cleared, so a pasted map goes first. After a refused copy the pasted text is older than they are.
+    const own = !!st.clipboard && (!isMap || copyRefused);
+    if (view3d && (own || (data && data.gridwalkClipboard))) { toast("Nothing was pasted. Go back to the map to paste."); return; } // objects would land on a map out of sight; a whole map still asks first
     if (data && data.gridwalkClipboard) { ev.preventDefault(); if (Editor.paste(data as ClipboardPayload)) toast("Pasted."); }
-    else if (st.clipboard) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
-    else if (data && (Array.isArray(data.levels) || data.level)) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
+    else if (own) { ev.preventDefault(); if (Editor.paste()) toast("Pasted."); }
+    else if (data && isMap) { ev.preventDefault(); const load = () => { IO.loadText(text, "the pasted JSON", "pasted"); };
       IO.whenSafe(() => confirmBox("Load the pasted map?", "The clipboard holds a map called “" + String(data.name || "Untitled") + "”. Loading it replaces the map you have open" + ({ kept: ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home.", unchanged: ", which you have not changed.", lost: "." })[IO.openMapFate()], "Load it", load), () => askToReplace("The pasted map", "Load it anyway", load));
     }
   }
@@ -2163,8 +2198,14 @@ const UI: UISelf = (() => {
     // raycaster's own (which it adds on entering first person), so it runs first: Esc closes the menu or dialog instead of
     // leaving Walk, and while a dialog is open its fields get the keys instead of the walker.
     window.addEventListener("keydown", (ev) => {
+      // Outside a text field, Backspace has nothing for the browser to do, and in WebKit on Windows it leaves the page. The editor still reads the key.
+      if (ev.key === "Backspace" && !takesText(ev.target as HTMLInputElement)) ev.preventDefault();
       if (tvKeys && tvKeys(ev)) { ev.stopImmediatePropagation(); return; }
       if (fileKey(ev)) return;
+      // A held Esc has done its one thing. Its repeats would close the window that came back, or the window behind a list.
+      if (ev.key === "Escape" && ev.repeat && (closePopup || menuEl || modalOpen())) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      // A held Enter would also press the button that the first press brought up: after Remove, the next map in Home. One press, one button.
+      if (ev.key === "Enter" && ev.repeat && modalOpen() && (ev.target as Element).tagName === "BUTTON") ev.preventDefault();
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button
@@ -2182,6 +2223,12 @@ const UI: UISelf = (() => {
     document.addEventListener("input", noteTyping, true); document.addEventListener("change", noteTyping, true);
     window.addEventListener("pointerdown", pressDropped, true); document.addEventListener("pointerup", pressDropped);
     window.addEventListener("keydown", onKeyDown); window.addEventListener("keyup", onKeyUp); window.addEventListener("paste", onPaste);
+    // A copy or cut that the editor leaves to the browser, as in a field, makes the system clipboard newer than the objects. With nothing selected it copies nothing.
+    for (const type of ["copy", "cut"]) window.addEventListener(type, () => {
+      const a = document.activeElement as HTMLInputElement | null; // a field keeps its selection to itself in Firefox
+      if (type === "cut" && !(a && takesText(a))) return; // a cut in a box that can only be read copies nothing
+      if (String(window.getSelection()) || (a && a.selectionStart !== a.selectionEnd)) copyRefused = false;
+    });
     // Blur also covers a click into the Bird's-eye frame, which the page's own pointerdown listener never sees.
     window.addEventListener("blur", () => { const st = S(); st.spaceDown = false; st.altDown = false; closeMenu(); });
     // A click on a button leaves focus there (so Tab and Shift+Tab move on from it, issue 75); single-key shortcuts still work, and Space pans (see mouseBtn).

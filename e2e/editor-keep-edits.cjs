@@ -905,6 +905,21 @@ function stopWrites() {
       report('25. Ctrl+Z while carrying a creature puts it back and keeps the step before', (await state(page)) === before && before === '5 floor [goblin 3,8 1x1 r0] undo 1 redo 0', [before, await state(page)]);
       await hold(page, 3, 8, 3, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
       report('25. Ctrl+Z on a press that has moved nothing undoes the step before, as always', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
+      // A rectangle drag shows a preview. The press only calls it off, and neither the step before nor the step to redo is touched.
+      const wrong = [];
+      for (const [what, id, shift] of [['Room', 'room'], ['Wall', 'wall'], ['Erase', 'erase'], ['Brush rectangle', 'brush', true]]) {
+        for (const key of ['Control+z', 'Control+y']) {
+          await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await stroke(page, 2, 3, 6, 3); await page.keyboard.press('Control+z'); // one step done, one to redo
+          await tool(page, id); const was = await state(page);
+          if (shift) await page.keyboard.down('Shift');
+          await hold(page, 2, 2, 6, 5); if (shift) await page.keyboard.up('Shift'); // Shift with Ctrl+Z is Redo
+          await page.keyboard.press(key); await page.mouse.up();
+          if ((await state(page)) !== was || was !== '5 floor [goblin 3,8 1x1 r0] undo 1 redo 1') wrong.push([what, key, was, await state(page)]);
+        }
+      }
+      report('25. Ctrl+Z and Ctrl+Y in a Room, Wall, Erase or Brush rectangle only call the drag off', !wrong.length, wrong);
+      await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await tool(page, 'select'); await hold(page, 10, 10, 12, 12); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. In a box-select drag Ctrl+Z still undoes the step before', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
     });
 
     add('26. A press on a handle', async () => {
@@ -960,6 +975,55 @@ function stopWrites() {
       await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="dup"]'); const copied = await chosenSquare(), copy = await state(page);
       await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Delete');
       report('28. Duplicate level too: Delete right after it takes nothing off the copy', copied === 'null' && (await state(page)) === copy, [copied, copy, await state(page)]);
+    });
+
+    add('29. A whole map on the clipboard, after objects were copied', async () => {
+      const page = await tab(await context()); await page.click('#new-create'); await closed(page);
+      await selectGoblin(page);
+      const map = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Generators.sample('ship')));
+      // The paste is made here, so that every browser hands the page the same text. take: whether the browser takes the next Ctrl+C.
+      const paste = (text) => ev(page, (text) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); }, text);
+      const copy = async (take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); Gridwalk.UI.focusMap(); }, take); await page.keyboard.press('Control+c'); };
+      const title = () => ev(page, () => { const r = document.getElementById('modalRoot'); return r.hidden ? '' : r.querySelector('h1').textContent.replace(/\u00a0/g, ' '); });
+      /** Paste the map. Resolves to true when the editor asked about it and pasted no object. */
+      const asks = async () => { const n = await goblins(page); await paste(map); await until(async () => (await title()) !== '', 1500); const got = [await title(), (await goblins(page)) - n]; if (got[0]) { await page.keyboard.press('Escape'); await closed(page); } return got.join() === 'Load the pasted map?,0' || got; };
+      let got;
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Control+d');
+      report('29. After a Duplicate, a pasted map is offered', (got = await asks()) === true, got);
+      await copy(true);
+      report('29. After a Ctrl+C, a pasted map is offered', (got = await asks()) === true, got);
+      let n = await goblins(page); await paste('some words');
+      report('29. Other text still pastes the objects copied here', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(false); n = await goblins(page); await paste(map);
+      report('29. When the browser refused the Ctrl+C, the objects copied here are pasted, as before', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(true);
+      report('29. After the next Ctrl+C that it takes, a pasted map is offered again', (got = await asks()) === true, got);
+      // An empty page in the frame: the paste is the editor's, and Firefox on CI has no WebGL, so the real 3D page would log errors there.
+      await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+      await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
+      report('29. In Bird\'s-eye too', (got = await asks()) === true, got);
+      await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' }); await page.unroute(/\/birdseye\//);
+      // A refused Ctrl+C no longer counts once something else has been copied in the page.
+      const refused = async () => { await selectGoblin(page); await copy(false); };
+      const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
+      const link = () => Gridwalk.UI.openShare(), dump = () => Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{}');
+      await refused(); await button(link, 'Copy link', false); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C and a refused Copy link, the objects are still pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await refused(); await ev(page, () => { Gridwalk.Editor.select(null); Gridwalk.UI.focusMap(); }); await page.keyboard.press('Control+c'); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C, a Ctrl+C with nothing selected leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
+      await refused(); await ev(page, link); await page.focus('#share-link'); await page.press('#share-link', 'Control+a'); await page.press('#share-link', 'Control+x'); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C, a Ctrl+X in a box that can only be read leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
+      for (const [open, label] of [[link, 'Copy link'], [dump, 'Copy JSON']]) {
+        await refused(); await button(open, label, true);
+        report('29. After a refused Ctrl+C, a ' + label + ' that works makes a pasted map offered again', (got = await asks()) === true, got);
+      }
+      for (const key of ['Control+c', 'Control+x']) {
+        await refused(); await page.click('#btnFile'); await page.click('#btnNew'); await page.fill('#new-name', 'Copied by hand');
+        await page.press('#new-name', 'Control+a'); await page.press('#new-name', key); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page);
+        report('29. After a refused Ctrl+C, ' + key + ' in a field makes a pasted map offered again', (got = await asks()) === true, got);
+      }
     });
 
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;

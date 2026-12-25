@@ -220,6 +220,8 @@ While the mouse button is down in a Brush stroke or rectangle, in a Room rectang
 
 Copy and cut also write to the system clipboard, so objects can be pasted into another browser tab. Only objects are copied. Walls, doors and floor are not.
 
+Ctrl+V with the text of a whole map asks whether to load it, also after you have copied objects. If the browser refused your copy or cut of objects, Ctrl+V pastes those objects instead, until you copy something else on the editor's page: with a Copy button, or with Ctrl+C or Ctrl+X in a field. The editor cannot see a copy made in another tab or program.
+
 Pasting the text of a whole saved map offers to load it instead.
 
 ### The properties panel
@@ -239,7 +241,7 @@ An archway has no state, because it is always open.
 
 Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
-Pressed while the mouse button is still down, in a drag that has already changed the map (a stroke, or a move, turn or resize), Undo and Redo only call that drag off. No step is undone or redone.
+Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
 Opening a door while walking is also an edit, so Undo closes it again.
 
@@ -588,7 +590,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 | Esc, or the Map button | Back to the Map view. While you walk with the keyboard in the 3D picture, Esc does not go back: press Tab first. |
 | The level button | Picks the level the cutaway shows. |
 
-No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, except while the 3D picture has the keyboard: click outside the picture first. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you have copied no objects and paste the text of a whole map, the editor asks first, as it does on the map.
+No shortcut key changes the map while Bird's-eye covers it. Delete, R, the arrow keys, Undo, Redo, Cut, Paste, Duplicate and Select all do nothing until you go back to the map. The keys for zoom, brush size, Grid and Below do nothing either. Tab does not start Walk there: it moves the keyboard to another control. A tool key, such as B for Brush, goes back to the map first. Ctrl+S and Ctrl+O still work, also while the 3D picture has the keyboard. A held key then asks once. The buttons in the top bar still work, and so do the buttons, lists and boxes in the panel, with the mouse and with the keyboard. For example, an arrow key moves the selected object while the keyboard is in the X box. The panel shows the change at once, and Refresh shows it in the 3D picture. Ctrl+C still copies objects, and Ctrl+V then says that nothing was pasted. In a narrow window, such as 1000 pixels wide, there is no room for that message. If you paste the text of a whole map, the editor asks first, as it does on the map.
 
 You can press L, O, P or Tab once the view has begun to load, and Esc at any time. If the browser cannot draw 3D, a card says so and takes you back to the map.
 
@@ -616,7 +618,7 @@ A map that was just created or opened is not autosaved until you edit it.
 
 If the browser's storage is full or blocked, autosave cannot work. The editor shows a banner once, and the status bar says "Unsaved changes, autosave is not working" until it works again. Save the map to a file to keep your changes.
 
-When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up.
+When the browser cannot keep your map, the editor asks before anything replaces unsaved changes: New map, Open, an earlier map, a dropped file, a pasted map or a shared link. Cancel keeps your map. When storage works, New map, Open, an earlier map and a dropped file go ahead without asking, because the old map is in Home. A sample map opened from Home follows the same rule. A pasted map and a shared link always ask. A double click never answers a question that it brought up. A double click on a button that closes a window does not draw on the map under it.
 
 ### Home
 
@@ -692,7 +694,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
@@ -776,9 +778,9 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | `0` | Fit the map to the window. |
 | G, L, H | Grid, Light and Below, on and off. H does nothing on a map with one level. |
 | Alt, held | Preview and perform erasing with the current tool. |
-| Tab, while the map has the keyboard | Start Walk. |
+| Tab, while the map has the keyboard and Bird's-eye is closed | Start Walk. |
 | Tab and Shift+Tab, on a button or field | Move to the next or previous control **(new in v0.6.0)**. |
-| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. |
+| Esc | Close a menu or dialog. Otherwise clear the measurement, cancel a drag, or clear the selection. Holding the key down closes one menu, list or dialog, and does not go on to clear the selection. |
 | `?` | Open the shortcut list. |
 
 On a Mac, Cmd works in place of Ctrl. While you type in a field, only Ctrl+S, Ctrl+O and Esc act. Ctrl+S saves what you have typed so far, except a level's width or height and a field you have emptied. Those count when you leave the field. While a window such as Pick a setting is open, Ctrl+S does nothing. Ctrl+O works in Pick a setting only.

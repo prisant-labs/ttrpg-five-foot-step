@@ -882,14 +882,14 @@ let viewer3d = STUB_3D;
   await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(100);
 
-  // ---- 3h. The bar fits on one row at 1200, 1280 and 1440 px, for every tool, with the longest names it can show.
+  // ---- 3h. The bar fits on one row at 1200, 1280, 1360 and 1440 px, for every tool, with the longest names it can show.
   // slack: the width left at the bar's right end, before the readouts. On Linux (CI, where the references come from) 8 px spare is
   // enough. On Windows the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
   // hidden: key pairs the bar dropped to fit. None may drop at these widths.
   await G(() => { const s = Gridwalk.Editor.state; s.terrainId = 'cobblestone'; s.doorTypeId = 'door_double'; s.objectTypeId = 'collapsing_floor'; s.placeRotation = 270; s.wallType = 'secret'; s.eraseMode = 'walls'; });
   const barFit = () => G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), ends = [...row.children].filter((c) => c.offsetParent !== null).map((c) => c.getBoundingClientRect().right); return { slack: Math.round(b.right - Math.max(...ends)), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, height: Math.round(document.getElementById('status').getBoundingClientRect().height) }; });
   const SPARE = process.platform === 'linux' ? 8 : 70;
-  for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
+  for (const [w, hgt] of [[1200, 760], [1280, 800], [1360, 768], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
     const worst = { slack: 1e9 };
     for (const id of ['select', 'brush', 'room', 'wall', 'door', 'object', 'prefab', 'measure', 'erase']) {

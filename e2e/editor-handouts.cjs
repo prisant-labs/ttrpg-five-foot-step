@@ -369,6 +369,8 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     await press('c'); check('C asks for the card again', (await tv()).card && Math.abs((await size()).w - kept.card) < 0.1); await press('Enter');
     await press('Escape'); await tvClosed();
     check('Escape goes back to the editor as it was: map, view, selection, tool and level', (await stateOf()) === before && (await G(() => document.activeElement.id)) === 'cv');
+    await openTv(); await press('Escape', 'Escape'); await tvClosed();
+    check('a doubled Escape out of TV mode keeps the selection', (await stateOf()) === before, await stateOf());
 
     // the same level without its secrets gives the same picture
     for (const [clean, creatures, was] of [['without creatures', false, 'secret'], ['with creatures', true, 'secret, creatures']]) {

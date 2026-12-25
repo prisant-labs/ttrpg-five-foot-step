@@ -54,6 +54,10 @@ const check = (name, ok, detail) => {
     await popup.waitForLoadState('commit');
     check("'New tab' opens the page in its own tab: the address path ends with /birdseye/index.html", new URL(popup.url()).pathname.endsWith('/birdseye/index.html') && new URL(popup.url()).searchParams.get('from') === 'editor', popup.url());
     check("the own tab did not go through the old redirect page", !requests.some((p) => p.includes('/prototypes/spike3d/')), requests.filter((p) => p.includes('spike3d')));
+    if (webgl) {
+      await popup.waitForFunction(() => window.early && window.early.message === null, null, { timeout: 30000 });
+      check('in a tab of its own, Ctrl+S is left to the browser', await popup.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))));
+    }
     await popup.close();
 
     // No shortcut key may change the map while the 3D view covers it, whichever button has the keyboard. The panel's own boxes still work. Refresh keeps the keyboard after a click.
@@ -88,6 +92,76 @@ const check = (name, ok, detail) => {
     check('a tool key still goes back to the map with that tool', (await page.evaluate(() => Gridwalk.Editor.state.tool)) === 'brush' && (await page.locator('.view3d').count()) === 0);
     await page.keyboard.press('Control+z');
     check('back on the map, Ctrl+Z works again', (await count()) === n, [n, await count()]);
+
+    // A closed window leaves the keyboard on the map that Bird's-eye covers. Tab there must move the keyboard, not start Walk.
+    const mode = () => page.evaluate(() => Gridwalk.Editor.state.mode), views = () => page.locator('.view3d iframe').count();
+    const closed = () => page.waitForFunction(() => document.getElementById('modalRoot').hidden);
+    const openBird = async () => { if ((await mode()) === 'fp') await page.evaluate(() => Gridwalk.Raycaster.exit()); if (!(await views())) await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe'); };
+    await openBird();
+    for (const [button, what] of [['#btnHelp', 'the shortcut window'], ['#btnPrefs', 'Preferences']]) {
+      await openBird(); await page.click(button); await page.waitForSelector('#modalRoot .modal'); await page.keyboard.press('Escape'); await closed();
+      await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+      check("after " + what + " in Bird's-eye, Tab does not start Walk", (await mode()) === '2d' && (await views()) === 1, [await mode(), await views()]);
+    }
+    await openBird(); await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+
+    // A held Esc does its one thing, and the repeats do not go on to drop the selection.
+    const choose = () => page.evaluate(() => { const E = Gridwalk.Editor; E.setTool('select'); E.select({ kind: 'object', ids: [E.level().objects[0].id] }); Gridwalk.UI.focusMap(); });
+    const chosen = () => page.evaluate(() => (Gridwalk.Editor.state.selection ? Gridwalk.Editor.state.selection.ids.length : 0));
+    const holdEsc = async () => { await page.keyboard.down('Escape'); await page.waitForTimeout(150); for (let i = 0; i < 4; i++) { await page.keyboard.down('Escape'); await page.waitForTimeout(60); } await page.keyboard.up('Escape'); };
+    await choose(); await openBird(); await page.locator('#btnRefresh3d').focus(); await holdEsc();
+    check("Esc held in Bird's-eye closes the view and keeps the selection", (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
+    if (webgl) {
+      await choose(); await openBird(); await frame().waitForFunction(() => window.Spike && window.Spike.world && window.Spike.world.map, null, { timeout: 30000 });
+      await frame().evaluate(() => window.focus()); await page.locator('.view3d iframe').focus(); await holdEsc();
+      await page.waitForFunction(() => !document.querySelector('.view3d iframe'), null, { timeout: 5000 }).catch(() => {});
+      check('the same from the 3D picture', (await views()) === 0 && (await chosen()) === 1, [await views(), await chosen()]);
+    } else E2E.skip('Esc held in the 3D picture', 'the browser has no WebGL context');
+    await choose(); await page.click('#btnHelp'); await page.waitForSelector('#modalRoot .modal'); await holdEsc(); await closed();
+    check('Esc held over a window closes it and keeps the selection', (await chosen()) === 1, await chosen());
+    await page.keyboard.press('Escape');
+    check('the next press of Esc drops the selection', (await chosen()) === 0, await chosen());
+
+    // Save, open and Backspace with the keyboard in the 3D picture (src/birdseye/input.ts): the browser must not answer them.
+    let downloads = 0; page.on('download', () => downloads++);
+    const asks = async (event, key) => (await Promise.all([page.waitForEvent(event, { timeout: 4000 }).catch(() => null), page.keyboard.press(key)]))[0];
+    const held = async () => { const n = downloads; await page.keyboard.down('Control'); for (let i = 0; i < 4; i++) { await page.keyboard.down('s'); await page.waitForTimeout(60); } await page.keyboard.up('s'); await page.keyboard.up('Control'); await page.waitForTimeout(500); return downloads - n; };
+    const picture = async () => (await page.$('.view3d iframe')).contentFrame();
+    const onMap = await held();
+    await openBird();
+    if (webgl) {
+      const f = await picture(); await f.waitForFunction(() => window.Spike && window.Spike.world && window.early.message === null, null, { timeout: 30000 });
+      const box = await page.locator('.view3d iframe').boundingBox(); await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      const chooser = await asks('filechooser', 'Control+o');
+      check('Ctrl+O with the keyboard in the 3D picture asks for a map file', !!chooser);
+      if (chooser) await chooser.setFiles([]);
+      check('Ctrl+S there saves the map, and the view stays open', !!(await asks('download', 'Control+s')) && (await views()) === 1, await views());
+      await f.evaluate(() => { window.__kept = []; window.addEventListener('keydown', (e) => window.__kept.push(e.key + ':' + e.defaultPrevented)); });
+      await page.keyboard.press('Backspace'); await page.waitForTimeout(300);
+      const kept = await f.evaluate(() => window.__kept.join()).catch(() => 'the page is gone');
+      check('Backspace there is held back from the browser', kept === 'Backspace:true' && (await views()) === 1, kept);
+      const inPicture = await held();
+      check('a held Ctrl+S there saves once, which is no more often than on the map', inPicture === 1 && onMap >= 1, { inPicture, onMap });
+      const at = () => f.evaluate(() => { const i = window.Spike.info(); return i.x.toFixed(2) + ',' + i.z.toFixed(2); });
+      await f.evaluate(() => window.Spike.setMode('walk')); await page.waitForTimeout(300);
+      await f.evaluate(() => { const s = window.Spike.state, p = s.P; for (let a = 0; a < 6.3; a += Math.PI / 2) if (window.Spike.canStand(p.x + Math.sin(a), p.z - Math.cos(a))) { p.a = a + Math.PI; break; } }); // open floor behind the walker
+      const was = await at(); await page.keyboard.down('Control'); await page.keyboard.down('s'); await page.waitForTimeout(500); await page.keyboard.up('s'); await page.keyboard.up('Control'); await page.waitForTimeout(200);
+      check('Ctrl+S while walking in the picture does not also step backwards', (await at()) === was, [was, await at()]);
+      await f.evaluate(() => window.Spike.setMode('over'));
+    } else E2E.skip('Ctrl+S, Ctrl+O and Backspace in the loaded 3D picture', 'the browser has no WebGL context');
+    const n0 = downloads; await page.evaluate(() => window.postMessage({ type: 'ffs-file-key', key: 's' }, location.origin)); await page.waitForTimeout(400);
+    check('the same message from anywhere but the view does nothing', downloads === n0, downloads - n0);
+    await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+
+    // The same keys while the 3D code is still on its way, with the keyboard already in the frame.
+    let arrive; const gate = new Promise((r) => { arrive = r; });
+    await ctx.route('**/assets/birdseye-*.js', async (route) => { await gate; await route.continue().catch(() => {}); }); // the browser may be closing by then
+    await page.click('#btnView3d'); await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'IFRAME');
+    check('while the 3D code loads, Ctrl+S in the frame saves the map', !!(await asks('download', 'Control+s')));
+    const early = await asks('filechooser', 'Control+o');
+    check('and Ctrl+O asks for a map file', !!early);
+    if (early) await early.setFiles([]);
+    arrive();
   } finally {
     await browser.close();
   }
