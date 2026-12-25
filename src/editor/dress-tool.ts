@@ -46,7 +46,9 @@ function createDressTool(kit: DressKit): DressTool {
   const last = (): Dressed | null => { const d = newest(); return d && d.levelId === state.levelId ? d : null; };
   /** The dressing that the note along the bottom is about. The note goes away as soon as R would do something else, or a message says that nothing was added. */
   let noted: Dressed | null = null;
-  const refuse = (message: string) => { noted = null; kit.toast(message, "warn"); };
+  /** A banner, which is about the map as it is now: it goes away with the next step. */
+  const warn = (message: string) => { const op = History.newest(); kit.toast(message, "warn", () => History.newest() === op); };
+  const refuse = (message: string) => { noted = null; warn(message); };
   const theme = () => DRESS_THEMES.find((t) => t.id === state.dressThemeId) || DRESS_THEMES[0];
   const kind = () => SCATTER_KINDS.find((k) => k.id === state.scatterKindId) || SCATTER_KINDS[0];
   const takeSeed = () => { const s = state.dressSeed || newSeed(); state.dressSeed = ""; return s; };
@@ -98,7 +100,7 @@ function createDressTool(kit: DressKit): DressTool {
     if (!objects.length) { refuse(whyNothing(room) + (same ? TRY : "")); return; }
     commit("Dress a room", [], objects, at);
     say(objects.length);
-    if (cutOff) kit.toast("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.", "warn");
+    if (cutOff) warn("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.");
   }
   /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. When a room was clicked more
    *  than once, the pieces of all of those clicks go. On open ground, those of the patch around the last click go, and the rest stays. */
@@ -143,8 +145,8 @@ function createDressTool(kit: DressKit): DressTool {
     if (on.length) { commit("Scatter " + name, [], on); return; }
     const floor = cells.filter((c) => { const q = getCell(L, c.x, c.y); return q && canHold(q); });
     if (!cells.length) return;
-    kit.toast(!floor.length ? "Nothing was scattered. There is no floor here that can hold\u00a0it." : same.length ? "These squares already have their share of\u00a0" + name + "."
-      : floor.every((c) => L.objects.some((o) => covers(o, c))) ? "Nothing was scattered. Something stands on every one of these\u00a0squares." : k.walls ? k.name + " hang on walls. Drag along a\u00a0wall." : "Nothing was scattered. There is no room for " + name + "\u00a0here.", "warn");
+    warn(!floor.length ? "Nothing was scattered. There is no floor here that can hold\u00a0it." : same.length ? "These squares already have their share of\u00a0" + name + "."
+      : floor.every((c) => L.objects.some((o) => covers(o, c))) ? "Nothing was scattered. Something stands on every one of these\u00a0squares." : k.walls ? k.name + " hang on walls. Drag along a\u00a0wall." : "Nothing was scattered. There is no room for " + name + "\u00a0here.");
   }
 
   return {

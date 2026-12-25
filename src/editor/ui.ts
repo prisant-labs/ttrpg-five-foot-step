@@ -103,7 +103,7 @@ const UI: UISelf = (() => {
   /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
   let lastGen: { map: GridMap; params: LinkParams } | null = null;
   function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
-  let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
+  let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
   const libOpen = new Set<string>();
@@ -1314,6 +1314,7 @@ const UI: UISelf = (() => {
     else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
     $("stHover").textContent = text;
     if (flash && flashHolds && !flashHolds()) flash = null;
+    if (bannerHolds && !bannerHolds()) { bannerHolds = undefined; $("toasts").replaceChildren(); }
     $("stTool").textContent = flash || ""; $("stTool").title = flash || ""; $("stTool").classList.toggle("flash", !!flash);
     $("stZoom").textContent = Math.round(st.view.zoom) + " px/cell";
     const hs = History.sizes();
@@ -1343,7 +1344,7 @@ const UI: UISelf = (() => {
   function toast(message: string, kind?: "error" | "warn", holds?: () => boolean) {
     if (kind === "error" || kind === "warn") { // a banner that stays until dismissed or nine seconds pass
       const el = h("button", { class: "toast " + kind, type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
-      $("toasts").replaceChildren(el); setTimeout(() => el.remove(), 9000); renderStatus(); return;
+      $("toasts").replaceChildren(el); bannerHolds = holds; setTimeout(() => el.remove(), 9000); renderStatus(); return;
     }
     flash = message; flashHolds = holds; clearTimeout(flashTimer!); flashTimer = setTimeout(() => { flash = null; renderStatus(); }, 4200); renderStatus();
   }

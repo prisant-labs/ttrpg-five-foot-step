@@ -8,9 +8,9 @@ import type { EditorState, Hover, Overlay } from "../src/editor/types";
 /** The editor as far as the tool sees it. said: every message, a banner's with its kind. */
 function editor(map: GridMap) {
   const state = { map, levelIndex: 0, levelId: map.levels[0].id, mode: "2d", tool: "object", objectMode: "dress", dressThemeId: "crypt", scatterKindId: "bones", dressDensity: "normal", scatterSize: 1, dressSeed: "" } as unknown as EditorState;
-  const said: { text: string; kind?: string }[] = [], notes: { text: string; holds?: () => boolean }[] = [];
+  const said: { text: string; kind?: string }[] = [], notes: { text: string; holds?: () => boolean }[] = [], banners: typeof notes = [];
   const level = (): Level => state.map.levels.find((l) => l.id === state.levelId)!;
-  const tool = createDressTool({ state, level, changed: () => {}, toast: (text, kind, holds) => { said.push({ text, kind }); if (!kind) notes.push({ text, holds }); } });
+  const tool = createDressTool({ state, level, changed: () => {}, toast: (text, kind, holds) => { said.push({ text, kind }); (kind ? banners : notes).push({ text, holds }); } });
   History.clear();
   let clock = 0;
   vi.spyOn(performance, "now").mockImplementation(() => clock);
@@ -18,6 +18,7 @@ function editor(map: GridMap) {
     state, tool, level, text: () => JSON.stringify(canonical(state.map)), steps: () => History.sizes().undo, last: () => said[said.length - 1],
     /** The passing note at the bottom, as long as it holds. */
     note: () => { const n = notes[notes.length - 1]; return n && (!n.holds || n.holds()) ? n.text : ""; },
+    banner: () => { const n = banners[banners.length - 1]; return n && (!n.holds || n.holds()) ? n.text : ""; },
     said, undo: () => History.undo(state.map), redo: () => History.redo(state.map),
     /** A click, long enough after the one before not to be a double click. */
     click: (x: number, y: number, later = 5000) => { clock += later; tool.fill(at(x, y)); },
@@ -197,7 +198,8 @@ describe("the passing note, R tries another arrangement", () => {
   it("a click that adds nothing to the room just dressed offers R, and one on another room does not", () => {
     const e = dressed(); for (let i = 0; i < 6; i++) e.click(1, 1);
     expect(e.last()).toMatchObject({ kind: "warn" }); expect(e.last().text).toMatch(/nothing was\u00a0added\. R\u00a0tries another\u00a0arrangement\.$/);
-    const n = e.steps(); e.tool.again(); expect(e.steps()).toBe(n + 1);
+    const n = e.steps(); expect(e.banner()).not.toBe(""); e.tool.again(); expect(e.steps()).toBe(n + 1);
+    expect(e.banner(), "the banner goes away once R did it").toBe(""); expect(e.note()).not.toBe("");
     for (const x of [1, 9]) for (let i = 0; i < 6; i++) e.click(x, 1);
     e.click(1, 1);
     expect(e.last().text).toMatch(/nothing was\u00a0added\.$/);

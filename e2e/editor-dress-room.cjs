@@ -117,6 +117,10 @@ const faults = (page) => page.evaluate(() => {
     check('and R then re-arranges the whole room', (await p.undos()) === 3 && kept.join() === 'own', kept);
     await p.press('Control+z'); const back2 = await p.text(); await p.press('Control+z'); check('Undo goes back one click at a time', back2 === click2 && (await p.text()) === click1);
     await p.press('Control+z'); check('and to the empty room', (await p.text()) === start);
+    await page.click('[data-look="bedroom"]'); await p.click(3.5, 7.5); await p.wait(800); await p.click(3.5, 7.5); const banner = await page.locator('#toasts .toast').innerText().catch(() => ''), bed = await p.text();
+    check('a second click that adds nothing says so, offers R, and has one message only', /share of bedroom things.*R.tries another.arrangement\.$/.test(banner) && (await p.note()) === '', [banner, await p.note()]);
+    await p.press('r'); check('R does it, and the banner makes room for the new note', (await p.text()) !== bed && (await page.locator('#toasts .toast').count()) === 0 && /^Bedroom: \d+ things added/.test(await p.note()), await p.note());
+    while (await p.undos()) await p.press('Control+z');
 
     // The note about R goes away as soon as R would do something else, or a message says that nothing was added.
     const ends = [
