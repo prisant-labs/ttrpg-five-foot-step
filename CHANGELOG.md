@@ -27,6 +27,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- The touch check, `e2e/editor-touch.cjs`, also runs on a tablet held upright, and covers a second finger that lands during a stroke, a held finger, marking and moving an area, TV mode, and closing the panel (#301). It found that a third finger on the map can make the view jump, which is not repaired. `docs/TESTING.md` lists what touch cannot do.
 - A fence is an edge of type `window` with the variant `fence`, `railing` or `hedge`, so the schema stays at version 2 (#55). `src/core/fences.ts` holds the names and the boxes that both 3D views draw. In Bird's-eye, `nav.bn` and `nav.bw` hold 2 for a fence or a railing and 3 for a hedge, so the pins and the lean of the standees know a low edge from a wall (`src/birdseye/data.ts`). `tests/fences.test.ts` and `e2e/editor-fences.cjs` cover it.
 - `joinLibraries()` now adds what fits and counts the rest in `left`. Before, it refused a whole library that did not fit. `readLibraryFile()` reads a file from outside. A file can hold 1,000 prebuilts, and the library can grow to as many. `migrate()` refuses anything that carries the mark of a prebuilts library, also when it has levels (#44).
 - `platform.files.watchArrivals()` hands over all `.json` files of one drop together, in the new second argument of `arrive()`, and the new `closed()` lets a page refuse files while a dialog is open. Dragged text is no longer taken for a file, so a text field still accepts it (#44).
