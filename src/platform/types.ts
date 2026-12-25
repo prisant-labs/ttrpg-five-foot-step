@@ -151,7 +151,7 @@ export interface FileArrivals {
   dropZone: string;
   /** True while the page takes no file, as when a dialog of the editor is open. The pointer then shows it, and neither the page nor the browser opens the file. */
   closed?(): boolean;
-  /** Called synchronously when a drag enters the zone (true) and when it leaves or drops (false), for the highlight. */
+  /** Called synchronously, once for each change: true when a file is over the zone and would be taken, false when it is not or no longer. For the highlight. */
   hover?(over: boolean): void;
   /** One call per arrival. others: the rest of the .json files, when several files were dropped at once. */
   arrive(file: OpenedFile, others?: OpenedFile[]): void;
