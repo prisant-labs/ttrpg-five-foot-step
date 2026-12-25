@@ -138,6 +138,28 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   });
   check('an export of a creature that fits at full size leaves one copy of it in the cache (four styles)', one.every((r) => r.live.entries === 2 && r.exported.entries === 2 && r.exported.built === r.live.built), one);
 
+  // 1g. Two looks in one warm cache (issue #185). Check 1 clears the cache for every object, so two objects that shared one entry would pass it.
+  // A chair and a chest on the same square, so nothing but the object tells their entries apart: each must come out as it does alone, with no cache.
+  const two = await page.evaluate(() => {
+    const { Model, Render2D } = Gridwalk, cache = Render2D.kit.cache, bad = [], alike = [];
+    const same = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    const draw = (style, px, id) => {
+      const map = Model.makeMap({ settingId: 'town', width: 9, height: 9 }), L = map.levels[0];
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = Model.makeCell('stone');
+      L.objects.push(Model.makeObject(id, 3, 3, 0)); L.lighting.ambient = 0.9;
+      const cv = Render2D.renderToCanvas(map, L, px, { styleId: style, showLight: false, labels: false });
+      return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    };
+    for (const style of ['tactical', 'parchment', 'painted', 'print']) for (const px of [34, 13.5]) {
+      cache.clear(); cache.off(true); const alone = { chair: draw(style, px, 'chair'), chest: draw(style, px, 'chest') }; cache.off(false);
+      if (same(alone.chair, alone.chest)) alike.push(style + '@' + px);
+      cache.clear(); // one cache for the four draws that follow
+      ['chair', 'chest', 'chair', 'chest'].forEach((id, k) => { if (!same(draw(style, px, id), alone[id])) bad.push(style + '@' + px + ' ' + id + ' draw ' + (k + 1)); });
+    }
+    return { bad, alike };
+  });
+  check('a chair and a chest drawn into one warm cache each look as they do with no cache (4 styles, 2 zooms)', two.bad.length === 0 && two.alike.length === 0, two);
+
   // 2. Whole sample maps: drawn three times in a row on one page, the pixels repeat.
   const m = await page.evaluate(() => {
     const { Generators, Render2D } = Gridwalk, bad = [];
