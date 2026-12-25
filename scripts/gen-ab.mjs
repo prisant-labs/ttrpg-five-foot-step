@@ -2,7 +2,7 @@
 //
 // Usage, from the repository root:
 //   npm run gen-ab                 compare this checkout's core with origin/main's
-//   node scripts/gen-ab.mjs <ref>  the same, with another branch, tag or commit as the baseline
+//   node scripts/gen-ab.mjs <ref>  the same, with another branch, tag or commit as the baseline ("main" means origin/main when there is one)
 // It prints "gen-ab: N identical, M different" and, on a difference, the first few differing maps. It exits 1 when M is above 0.
 //
 // What it proves. It loads two copies of the core, each built with the bundler (rolldown) from the core's entry: the one at the ref (its
@@ -24,10 +24,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rolldown } from "rolldown";
+import { resolveBaseline } from "./lib/baseline-ref.cjs";
 import { sweepCases } from "../tests/sweep/matrix.mjs";
 
 const ROOT = new URL("..", import.meta.url);
-const ref = process.argv[2] || "origin/main";
+const asked = process.argv[2] || "origin/main";
 const SHOW = 5;
 
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, maxBuffer: 64 << 20 });
@@ -50,7 +51,7 @@ async function loadCore(label, entryFile, outFile) {
   }
   return core;
 }
-const sha = git("rev-parse", "--verify", ref + "^{commit}").toString().trim();
+const { name: ref, sha } = resolveBaseline((a) => git(...a).toString(), asked);
 const tmp = mkdtempSync(join(tmpdir(), "gen-ab-"));
 let code = 0;
 try {

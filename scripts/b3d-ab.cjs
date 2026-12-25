@@ -2,6 +2,7 @@
 //
 // Usage, from the repository root:
 //   npm run b3d-ab                          the page as it is in the git ref named in scripts/b3d-ab.baseline ("main" or a commit id) against this checkout's page
+//                                           "main" means origin/main, or the local main in a repository that has no origin/main (scripts/lib/baseline-ref.cjs)
 //   node scripts/b3d-ab.cjs --ref <ref>     the same, with another branch, tag or commit as the baseline (wins over the file)
 //   node scripts/b3d-ab.cjs --self          this checkout's built page against itself, drawn in two separate browsers: the repeatability proof ("the page with itself")
 //   node scripts/b3d-ab.cjs --baseline-dir <folder> --candidate-dir <folder> [--baseline-entry <file>] [--candidate-entry <file>]
@@ -47,6 +48,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), crypto = r
 const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
 require('../e2e/birdseye-lib/progress.cjs').heartbeat('b3d-ab'); // a line every 30 s of silence, so a stall shows in the CI log
+const { resolveBaseline } = require('./lib/baseline-ref.cjs');
 const OUT = path.join(ROOT, 'e2e', 'out', 'b3d-ab');
 const BASELINE_FILE = path.join(__dirname, 'b3d-ab.baseline');
 const temps = [], worktrees = [];
@@ -150,11 +152,9 @@ function buildViteAtRef(ref, sha) {
   return path.join(wt, 'dist');
 }
 /** The page at a git ref. A ref with src/birdseye/ is built with Vite (see above; its entry is birdseye/index.html). An older ref: prototypes/spike3d/{index.html,vendor,maps} taken out with git archive into a temporary folder. Returns { dir, entry }. */
-function buildAtRef(ref) {
+function buildAtRef(asked) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 256 << 20 });
-  let sha;
-  try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
-  catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); }
+  const { name: ref, sha } = resolveBaseline((a) => git(...a).toString(), asked); // ref: what was really read, for the lines below
   if (execFileSync('git', ['ls-tree', '--name-only', sha, '--', 'src/birdseye'], { cwd: ROOT }).toString().trim()) {
     // A ref between the Vite lift (BE1) and the three.js upgrade (#245) imports the r128 alias, which BE4 removed from this checkout's node_modules. Say so instead of letting vite fail with a stack trace.
     let uses = '';
