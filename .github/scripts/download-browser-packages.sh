@@ -8,7 +8,7 @@
 # Why: WebKit needs 140 MB of packages, and two WebKit installs hit the step's limit on 2026-12-24 (jobs 159778516847 of #354 and 159795655870
 # of #358). The download never stood still, so apt's own timeout did not help. In the installs read that day, only GitHub's machines in the
 # region westcentralus were slow: 10 of 13 finished downloads there ran at 21 to 599 kB a second, and every other region got at least 2,000.
-# Machines in other regions use the same server name. Why that region is slow is not known. docs/TESTING.md has the figures.
+# Machines in the other Azure regions use the same server name. Why that region is slow is not known. docs/TESTING.md has the figures.
 #
 # How:
 # - Only the download has a time limit here. Nothing is unpacked, so stopping apt cannot leave a half-installed package, and apt keeps what it has.
