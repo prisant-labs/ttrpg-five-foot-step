@@ -271,19 +271,27 @@ const faults = (page) => page.evaluate(() => {
       return { parts: out, keys: [...document.querySelectorAll('#mbKeys > :not([hidden])')].map((k) => k.textContent).join(), note: shown ? { text: n.textContent, title: n.title, left: r.left, right: r.right, whole: n.scrollWidth <= n.clientWidth } : null };
     });
     const WIDTHS = [310, 330, 360, 400, 440, 480, 520, 560, 600, 640, 700, 760, 820, 860, 900, 960, 1000, 1100, 1200, 1300, 1440], texts = {};
-    for (const theme of ['storeroom', 'laboratory']) for (const w of WIDTHS) {
+    const noteAt = async (theme, w, when = '') => {
       await s.page.setViewportSize({ width: w, height: 700 }); await s.wait(60); await s.rooms(); await s.page.keyboard.press('o');
       await s.G((id) => { const E = Gridwalk.Editor; E.setOption('dressThemeId', id); E.setObjectMode('dress'); Object.assign(E.state.view, { zoom: 20, ox: 60, oy: 60 }); E.invalidate(); }, theme);
-      await s.click(5.5, 7.5); const during = await line(), n = during.note, at2 = theme + ', ' + w + ' px: ';
+      await s.click(5.5, 7.5); const during = await line(), n = during.note, at2 = theme + ', ' + w + ' px' + when + ': ';
       check(at2 + 'the note says what was added, whole', !!n && n.whole && /^(Storeroom|Laboratory): \d+ things added\.( R.tries another.arrangement\.)?$/.test(n.text) && /R.tries another.arrangement\.$/.test(n.title), during);
       const under = Object.entries(during.parts).filter(([, p]) => n && p[2] && p[0] < n.right && p[1] > n.left).map(([id]) => id);
       check(at2 + 'it covers nothing that shows, and stays in the window', under.length === 0 && (!n || (n.left >= 0 && n.right <= w)), [under, during]);
-      if ([310, 700, 820, 1200].includes(w)) await s.page.screenshot({ path: 'e2e/out/dress-9-note-' + theme + '-' + w + '.png', clip: { x: 0, y: 600, width: w, height: 100 } });
+      if ([310, 600, 700, 820, 1200].includes(w)) await s.page.screenshot({ path: 'e2e/out/dress-9-note-' + theme + '-' + w + (when && '-refused') + '.png', clip: { x: 0, y: 600, width: w, height: 100 } });
       await s.G(() => window.__noteOver()); await s.wait(40); const after = await line(), where = (l) => JSON.stringify(Object.entries(l.parts).map(([id, p]) => [id, p[0], p[1]]));
       check(at2 + 'when it goes, everything is back, and nothing has moved', !after.note && where(after) === where(during) && after.keys === during.keys && Object.values(after.parts).every((p) => p[2]), [during.parts, after.parts]);
-      texts[theme + w] = n && n.text;
-    }
+      return n && n.text;
+    };
+    for (const theme of ['storeroom', 'laboratory']) for (const w of WIDTHS) texts[theme + w] = await noteAt(theme, w);
     check('a wide window shows the whole sentence', [1200, 1300, 1440].every((w) => /arrangement\.$/.test(texts['storeroom' + w])), texts); console.log('note: the text at each width: ' + JSON.stringify(texts));
+    // The save state is a longer text while the browser refuses the autosave.
+    await s.G(() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; Gridwalk.IO.flushAutosave(); }); await s.wait(); await s.hush();
+    for (const w of [440, 560, 600, 605, 612, 620, 640, 700, 820, 1000]) {
+      await noteAt('laboratory', w, ', the autosave refused'); const reads = await s.G(() => document.getElementById('stSave').textContent);
+      check(w + ' px: the save state says that the autosave is not working', /autosave is not working/.test(reads), reads);
+    }
+    await s.G(() => { Storage.prototype.setItem = window.__setItem; Gridwalk.IO.flushAutosave(); }); await s.wait(); await s.hush();
     // Another view takes the line over while the note shows: its own keys are there at once.
     for (const [name, sel] of [['Walk', '#btnViewFp'], ["Bird's-eye", '#btnView3d']]) {
       await s.page.setViewportSize({ width: 820, height: 700 }); await s.rooms(); await s.page.keyboard.press('o'); await s.wait(); await s.click(5.5, 7.5); const hid = await s.G(() => getComputedStyle(document.getElementById('mbKeys')).visibility); await s.page.click(sel); await s.wait(150);

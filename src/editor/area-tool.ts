@@ -35,9 +35,11 @@ interface AreaKit {
   toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void;
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
 }
-/** The steps made with one floating area. ops: what they changed all together. under: what the area lies on that the DM would miss (missed). make: the ops for another place, asked for while the map is as it was before them.
+/** An area in one place. ops: what brings it there. under: what it lies on that the DM would miss (missed). news: the message that names them, what was left out and which creatures got another number, or "". */
+interface Laid { ops: Op[]; under: MapObject[]; leftOut: Stamped["leftOut"]; news: string }
+/** The steps made with one floating area. ops: what they changed all together. make: the same for another place, asked for while the map is as it was before them.
     want: where the DM put it, which a turn at the map's edge may not reach. Each step makes a new Run and leaves the old one as it is, because Undo goes back to it. */
-interface Run { sel: AreaSelection; applied: number; ops: Op[]; under: MapObject[]; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; make(at: CellPos, turns: number): Stamped }
+interface Run extends Laid { sel: AreaSelection; applied: number; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; make(at: CellPos, turns: number): Laid }
 /** The marked area on one side of a step. run: null when it was not floating. */
 interface Side { sel: AreaSelection | null; run: Run | null }
 interface AreaStep { levelId: string; undo: Side; redo: Side }
@@ -86,10 +88,18 @@ function missed({ removed, ops }: Stamped, own: MapObject[] = []): MapObject[] {
   });
 }
 const idsOf = (objects: MapObject[]) => objects.map((o) => o.id).join();
+/** Whether the message about one place is true of the other as well. */
+const sameNews = (a: Laid, b: Laid) => a.news === b.news && idsOf(a.under) === idsOf(b.under);
 /** "Goblin 1 is now Goblin 4, because the old number is taken." copy: the one with the old number is not gone. */
 function renamedSay(renamed: [string, string][], copy: boolean): string {
   const more = renamed.length - 3;
   return (copy ? "In the copy, " : "") + andList(renamed.slice(0, 3).map(([was, is]) => was + " is now " + is), more > 0 ? more + " more have new numbers" : "") + ", because the old " + (renamed.length > 1 ? "ones are" : "number is") + "\u00a0taken.";
+}
+/** own: the area's own stairs. numbers: the sentence about new numbers, or "". One message for it all: a second one would take the first one's place. */
+function laidBy(made: Stamped, own: MapObject[], numbers: string): Laid {
+  const { ops, leftOut } = made, under = missed(made, own);
+  const news = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", under.length ? "Removed where the area landed: " + missedNames(under) + ". Undo brings " + (under.length === 1 ? "it" : "them") + "\u00a0back." : "", numbers];
+  return { ops, under, leftOut, news: news.filter(Boolean).join(" ") };
 }
 
 /** How far the objects of a piece stick out past it, on each side. */
@@ -139,22 +149,23 @@ function createAreaTool(kit: AreaKit): AreaTool {
 
   const current = (): AreaSelection | null => (state.selection?.kind === "area" ? state.selection : null);
   const rectAt = (at: CellPos, p: Piece): AreaSelection => ({ kind: "area", x0: at.x, y0: at.y, x1: at.x + p.w - 1, y1: at.y + p.h - 1 });
-  /** The area that is afloat after the newest step, by the one thing that all of its runs share. */
-  const afloat = () => { const op = History.newest(); return op && steps.get(op)?.redo.run?.make; };
-  /** A banner about the map as it is now: it goes away with the next step. under: it only names what the area lies on, so it stays while the area moves on over
-      them, and goes when one of them is back. With an arrow key held down, the DM would not see it otherwise. */
-  function warn(message: string, under?: MapObject[]) {
-    const op = History.newest(), area = afloat();
-    kit.toast(message, "warn", () => History.newest() === op || (!!under && !!area && afloat() === area && !level().objects.some((o) => under.some((u) => u.id === o.id))));
+  /** The area that is afloat after the newest step. */
+  const afloat = () => { const op = History.newest(); return op && steps.get(op)?.redo.run; };
+  /** A banner about the map as it is now: it goes away with the next step. about: it is the news of this area, so it stays while the area moves on and the news is
+      the same (make tells one area from another: all of its runs share it). With an arrow key held down, the DM would not see it otherwise. */
+  function warn(message: string, about?: Run) {
+    const op = History.newest();
+    kit.toast(message, "warn", () => { if (History.newest() === op) return true; const now = about && afloat(); return !!now && now.make === about.make && sameNews(now, about); });
   }
-  const landed = (under: MapObject[]) => (under.length ? "Removed where the area landed: " + missedNames(under) + ". Undo brings " + (under.length === 1 ? "it" : "them") + "\u00a0back." : "");
+  /** A message, not a question: it would come up in the middle of a drag or a held arrow key. */
+  const tellNews = (r: Run | null) => { if (r?.news) warn(r.news, r); };
   /** The run of the selected area, or null when something else has changed the map or the selection since. */
   const floating = (): Run | null => (run && run.sel === current() && run.applied === kit.applied() ? run : null);
   function runOf(sel: AreaSelection): Run {
     const now = floating();
     if (now) return now;
     const { piece, leftOut } = cutArea(level(), sel)!;
-    return (run = { sel, applied: kit.applied(), ops: [], under: [], turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => moveArea(state.map, level(), sel, at, turns) });
+    return (run = { sel, applied: kit.applied(), ops: [], under: [], leftOut: [], news: "", turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => laidBy(moveArea(state.map, level(), sel, at, turns), leftOut, "") });
   }
   /** The run's piece after so many quarter turns. */
   function turned(r: Run, turns: number): Piece {
@@ -192,15 +203,15 @@ function createAreaTool(kit: AreaKit): AreaTool {
       askStairs(own, label === "Turn area" ? "Turn the area without its\u00a0stairs?" : "Move the area without its\u00a0stairs?", label === "Turn area" ? "Turn it" : "Move it", () => { if (run === r && current() === sel) shift(label, to, true); });
       return;
     }
-    let made: Stamped;
+    let made: Laid;
     if (r.ops.length) { // back to the map before the run, to work out the ops for the new place, and forth again
       History.begin(label);
       for (let i = r.ops.length - 1; i >= 0; i--) History.exec(state.map, inverse(r.ops[i]));
       try { made = r.make(at, turns); } finally { History.cancel(state.map); }
     } else made = r.make(at, turns);
-    const under = missed(made, r.stairs);
-    commit(label, follow(r.ops, made.ops), r, Object.assign({}, r, { sel: rectAt(at, piece), ops: made.ops, under, turns, want: label === "Turn area" ? r.want : at }));
-    if (under.length && idsOf(under) !== idsOf(r.under)) warn(landed(under), under); // a message, not a question: it would come up in the middle of a drag or a held arrow key
+    const next: Run = Object.assign({}, r, made, { sel: rectAt(at, piece), turns, want: label === "Turn area" ? r.want : at });
+    commit(label, follow(r.ops, made.ops), r, next);
+    if (!sameNews(next, r)) tellNews(next);
   }
   /** Stairs and ladders lead to another level, so an area leaves them behind. Never without a word. */
   function askStairs(stairs: MapObject[], title: string, yes: string, go: () => void) {
@@ -255,13 +266,13 @@ function createAreaTool(kit: AreaKit): AreaTool {
   function lay(label: string, piece: Piece, want: CellPos, origin?: Origin, tell?: boolean): boolean {
     const L = level();
     if (piece.w > L.width || piece.h > L.height) { warn("Nothing was pasted. The copied area is " + piece.w + " by " + piece.h + " squares, and this level is " + L.width + " by\u00a0" + L.height + "."); return false; }
-    const at = roomFor(L, piece, want) || { x: clamp(want.x, 0, L.width - piece.w), y: clamp(want.y, 0, L.height - piece.h) }, made = stampArea(state.map, L, piece, at, origin), { ops, leftOut, renamed } = made, under = missed(made);
-    const r: Run = { sel: rectAt(at, piece), applied: 0, ops, under, turns: 0, want: at, pieces: [piece], stairs: [], make: (to, turns) => stampArea(state.map, level(), turned(r, turns), to, origin) };
+    const at = roomFor(L, piece, want) || { x: clamp(want.x, 0, L.width - piece.w), y: clamp(want.y, 0, L.height - piece.h) };
+    const put = (p: Piece, to: CellPos) => { const made = stampArea(state.map, level(), p, to, origin); return laidBy(made, [], tell && made.renamed.length ? renamedSay(made.renamed, !origin) : ""); };
+    const r: Run = Object.assign(put(piece, at), { sel: rectAt(at, piece), applied: 0, turns: 0, want: at, pieces: [piece], stairs: [], make: (to: CellPos, turns: number) => put(turned(r, turns), to) });
     kit.showArea();
-    commit(label, ops, floating(), r);
-    const other = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", tell && renamed.length ? renamedSay(renamed, !origin) : ""], said = [other[0], landed(under), other[1]].filter(Boolean);
-    if (said.length) warn(said.join(" "), other.some(Boolean) ? undefined : under); // one message: a second warning would take the first one's place
-    return !leftOut.length;
+    commit(label, r.ops, floating(), r);
+    tellNews(r);
+    return !r.leftOut.length;
   }
   function paste(text?: string): boolean {
     const own = state.areaClip, h = state.hover;
@@ -317,7 +328,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     noteOp: (op) => { met = steps.get(op) || met; },
     afterHistory: (dir) => {
       const s = met; met = null;
-      if (s && s.levelId === state.levelId && state.tool === "select" && state.selectArea) show(s[dir]);
+      if (s && s.levelId === state.levelId && state.tool === "select" && state.selectArea) { show(s[dir]); tellNews(s[dir].run); } // each time: whoever presses Undo wants to know whether it is back
     },
   };
 }

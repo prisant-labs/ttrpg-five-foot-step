@@ -257,6 +257,8 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await p.press('Control+z'); check('Undo brings them back and takes the message away', (await p.text()) === crowd && (await banner()) === '', await banner());
     await p.press('Control+y'); await p.press('Control+z'); await p.drag([3.5, 3.5], [11.5, 4.5]); const told = await banner(); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown'); await p.wait();
     check('so does the next step, when the area has moved on and they are back', /^Removed/.test(told) && (await banner()) === '' && (await goblins()).includes('Grik the Sly') && same(await p.area(), [10, 12, 14, 15]), [told, await banner(), await p.area()]);
+    for (let i = 0; i < 7; i++) await page.keyboard.press('Control+z'); await p.wait(); const back = [await p.area(), await banner()]; await p.press('Control+z'); back.push(await p.area(), await banner());
+    check('an Undo that puts the area back on some of them names those, and the next one all that are gone then', same(back[0], [10, 5, 14, 8]) && /^Removed where the area landed: Hoard, 3 goblins and Ogre\. /.test(back[1]) && same(back[2], [10, 4, 14, 7]) && /: Grik the Sly, Hoard, 3 goblins and 2 more\. /.test(back[3]), back);
 
     // A letter typed into a name field, and a save in between, change nothing for an area that lies on something.
     await p.room(); await p.press('Escape'); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.drag([3.5, 3.5], [11.5, 4.5]);
@@ -278,6 +280,11 @@ const runts = (page, sel) => page.evaluate((sel) => {
     check('that message has no one-word last line (2)', same(await runts(page, '#toasts .toast'), []), await runts(page, '#toasts .toast'));
     await p.wait(250); await page.screenshot({ path: 'e2e/out/area-13-renamed.png' });
     await p.press('Control+z'); check('Undo takes the copy and the message away', (await p.text()) === once && (await banner()) === '', await banner());
+    // It lands on another Goblin 1 first. Only when it moves on are there two of them, and the message comes then.
+    await p.press('Escape'); await p.room(); await p.drag([2.5, 2.5], [6.5, 5.5]); await p.press('Control+x'); await put(['goblin', 'Goblin 1', 12, 12]);
+    await p.move(10.5, 10.5); await page.keyboard.press('Control+v'); await p.wait(200); const onIt = [await goblins(), await banner()]; for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight'); await p.wait();
+    check('a label that changes when the pasted area moves on is named then', same(onIt, [['Goblin 1'], '']) && same(await goblins(), ['Goblin 1', 'Goblin 2']) && /^Goblin 1 is now Goblin 2, because the old number is\s+taken\.$/.test(await banner()), [onIt, await goblins(), await banner()]);
+    await p.wait(250); await page.screenshot({ path: 'e2e/out/area-17-renamed-later.png' });
 
     // One square is "1 square", in the bar, the panel and the window.
     await p.press('Escape'); await p.drag([12.2, 3.2], [12.8, 3.8]);

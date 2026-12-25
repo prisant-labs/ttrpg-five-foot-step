@@ -1328,7 +1328,8 @@ const UI: UISelf = (() => {
       When the gap is too small to read (Bird's-eye's buttons on a narrow window), the message is hidden, which also keeps
       it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast().
       With Dress a room and Scatter the keys stand last (.mb-dress), so there a message that needs more room takes their place, then goes without the
-      words about R, and in a window under 600 px wide takes the place of the save state too. The style sheet hides what data-over names, only while the message shows. */
+      words about R, and last takes the place of the save state too, which is a long text while the autosave is not working. The style sheet hides what data-over
+      names, only while the message shows. */
   function fitFlash() {
     const m = $("stTool"), bar = $("mapBar"), line = $("status").getBoundingClientRect(), save = $("stSave").getBoundingClientRect(), clip = bar.getBoundingClientRect().right;
     const end = (kids: Element[]) => Math.max(line.left, ...kids.map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => r.right));
@@ -1343,7 +1344,7 @@ const UI: UISelf = (() => {
     const kids = [...bar.children], short = flash!.replace(/ R\u00a0tries .*/, "");
     if (put(flash!, "", end(kids), save.left - 18) || !bar.querySelector(".mb-dress")) return;
     const from = Math.min(clip, end(kids.filter((el) => el !== $("mbKeys"))));
-    if (!put(flash!, "keys", from, save.left - 18) && !put(short, "keys", from, save.left - 18) && line.width < 600) put(short, "keys save", from, line.right - 10);
+    if (!put(flash!, "keys", from, save.left - 18) && !put(short, "keys", from, save.left - 18)) put(short, "keys save", from, line.right - 10);
   }
   /** IO calls this each time its unsaved-changes flag changes, after setting the flag, so the Save dot reads IO's own flag. */
   function setSaveStatus(text: string, warn?: boolean) {
