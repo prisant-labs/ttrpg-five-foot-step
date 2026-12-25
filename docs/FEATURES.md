@@ -455,7 +455,7 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. If stairs or another connector are among them, the other end loses its link **(new in v0.8.0)**. |
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
-| Fill empty cells | Fills every empty square with the setting's default floor. |
+| Fill empty squares | Fills every empty square with the setting's default floor. |
 
 Add level and Duplicate open the new level with nothing selected.
 

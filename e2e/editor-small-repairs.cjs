@@ -430,7 +430,7 @@ const runts = (sel) => {
     await page.click('#btnViewFp'); await page.waitForFunction(() => Gridwalk.Editor.state.mode === 'fp'); await page.waitForTimeout(150);
     await page.keyboard.press(key); await page.waitForFunction(() => Gridwalk.Editor.state.mode === '2d'); await settle();
     const z = await G(() => { const v = Gridwalk.Editor.state.view, c = document.getElementById('cv'); return { says: document.getElementById('stZoom').textContent, zoom: Math.round(v.zoom), mid: [Math.floor((c.clientWidth / 2 - v.ox) / v.zoom), Math.floor((c.clientHeight / 2 - v.oy) / v.zoom)].join() }; });
-    check(w + ' px, back from Walk with ' + key + ': the zoom reading is true', z.says === z.zoom + ' px/cell' && z.zoom === (zoom < 20 ? 28 : zoom), z);
+    check(w + ' px, back from Walk with ' + key + ': the zoom reading is true', z.says === z.zoom + ' px/square' && z.zoom === (zoom < 20 ? 28 : zoom), z);
     check('and the map still shows the place where the DM stood', z.mid === '9,8', z.mid);
   }
 
@@ -499,6 +499,32 @@ const runts = (sel) => {
   const goal = await page.locator('#mbSaveArea').boundingBox(); await page.mouse.move(goal.x + goal.width / 2, goal.y + goal.height / 2); await page.mouse.down(); await page.mouse.up(); await settle();
   check('a quick click from the map on Save as prebuilt opens its window', (await page.locator('#pb-name').count()) === 1); await page.keyboard.press('Escape'); await stage('v');
   await page.screenshot({ path: 'e2e/out/small-line.png' });
+
+  // ---- 13. A square of the map is called a square everywhere, and never a cell: in every panel, in what can be selected, in the tips, and in the windows for a new map and
+  // for a picture. (A cell of a prison is a cell: the Cell block, the Solitary cells, and the texts of the settings that have them.)
+  await page.setViewportSize({ width: 1200, height: 900 }); await floor();
+  const words = () => G(() => {
+    const out = new Set(), prison = /Cell block|Solitary cells|Stone halls, cells and crypts|cloister and cells|one-door cell/g, root = document.getElementById('modalRoot').hidden ? document.body : document.getElementById('modalRoot');
+    for (const el of root.querySelectorAll('*')) { if (/^(SCRIPT|STYLE)$/.test(el.tagName)) continue; for (const t of [el.title, el.getAttribute('aria-label'), ...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data)]) if (t && /\bcells?\b/i.test(t.replace(prison, ''))) out.add(t.slice(0, 90)); }
+    return [...out];
+  });
+  const cells = {}, read = async (what) => { const w = await words(); if (w.length) cells[what] = w; };
+  for (const key of ['b', 'm', 'w', 'd', 'o', 'p', 'v', 'x', 'l']) { await stage(key); await page.mouse.move(520, 320); await settle(); await read('key ' + key); }
+  await G(() => { const { Editor, Model } = Gridwalk, L = Editor.level(); L.objects.push(Model.makeObject('banquet_table', 2, 2), Model.makeObject('barrel', 2, 4)); Model.setEdge(L, 3, 3, 'n', { type: 'door', variant: 'wood', state: 'closed' }); L.cells[0][0] = null; Editor.setTool('select'); });
+  for (const [what, sel] of [['a square', { kind: 'cell', x: 2, y: 5 }], ['an empty square', { kind: 'cell', x: 0, y: 0 }], ['a door', { kind: 'edge', x: 3, y: 3, side: 'n' }], ['a table', 0], ['a barrel', 1]]) {
+    await G((s) => { const E = Gridwalk.Editor, o = E.level().objects; E.select(typeof s === 'number' ? { kind: 'object', ids: [o[o.length - 2 + s].id] } : s); }, sel); await settle(); await read(what);
+  }
+  await G(() => Gridwalk.Editor.select(null));
+  const fits = [];
+  for (const wide of [false, true]) {
+    const style = wide ? await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans" !important; }' }) : null;
+    for (const p of ['levels', 'map']) { await page.click('#rail-' + p); if (!(await page.locator('#' + (p === 'map' ? 'mapProps' : 'levelProps')).isVisible())) await page.click('#rail-' + p); await settle(); await read(p); const bad = await G(runts, '#left'); if (bad.length) fits.push([p, wide, bad]); await page.locator('#left').screenshot({ path: 'e2e/out/repairs-squares-' + p + (wide ? '-wide' : '') + '.png' }); }
+    const line = await G(() => ({ over: document.getElementById('status') ? document.getElementById('status').scrollWidth - document.getElementById('status').clientWidth : 0, zoom: document.getElementById('stZoom').scrollWidth - document.getElementById('stZoom').clientWidth })); if (line.over > 1 || line.zoom > 1) fits.push(['line', wide, line]);
+    await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForSelector('#exp-ppc'); await read('picture'); { const bad = await G(runts, '#modalRoot'); if (bad.length) fits.push(['picture', wide, bad]); } await page.screenshot({ path: 'e2e/out/repairs-squares-picture' + (wide ? '-wide' : '') + '.png' }); await page.keyboard.press('Escape');
+    if (style) await style.evaluate((s) => s.remove());
+  }
+  check('a square of the map is called a square in every panel, tip and window, and never a cell', Object.keys(cells).length === 0, cells);
+  check('those texts fit, with no last line of one word, also in wide letters', fits.length === 0, fits);
 
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));

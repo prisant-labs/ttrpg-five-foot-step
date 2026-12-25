@@ -68,7 +68,7 @@ const TOOLS: Tool[] = [
     keys: [["Drag", "a rectangle"]] },
   { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag\u00a0erases.",
     keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
-  { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
+  { id: "door", name: "Door", key: "D", hint: "Click the line between two squares to place the door. Alt+click removes it.",
     keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
   { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing, and the turn arrow beside the object you just placed turns it (Shift+click turns it the other way). Alt+click\u00a0removes.",
     keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
@@ -521,7 +521,7 @@ const Editor: EditorSelf = (() => {
   function fillEmptyCells() {
     const L = level(), terrainId = getSetting(state.map.settingId).defaultTerrain;
     edit(() => {
-      History.begin("Fill empty cells");
+      History.begin("Fill empty squares");
       for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (!L.cells[y][x]) History.exec(state.map, { t: "cell", L: L.id, x, y, a: null, b: makeCell(terrainId) });
       History.commit();
     });

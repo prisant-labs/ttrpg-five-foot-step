@@ -19,6 +19,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - With the Wall tool, the line under the map now says what a click adds: a wall, a window, a fence or a secret door. Before, it always said "add a wall" (#55).
 - A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own. While a window is open, a dropped file is refused, and the browser no longer opens it (#44).
 - The warhorse no longer looks like the riding horse. It wears a long red cloth with a cross and a high saddle, on the map, on standees, in Walk and in Bird's-eye (#177).
+- A square of the map is now called a square everywhere. Before, some panels, tips and windows called it a cell: the size of a built-in prebuilt, the size of a level, the zoom reading and the picture export, for example.
 
 ### Fixed
 
