@@ -1,7 +1,7 @@
 // Fences, railings and hedges (#55): window edges with a variant of their own (src/core/fences.ts).
 import { describe, expect, it } from "vitest";
 import {
-  addPersonal, DOOR_VARIANTS, FENCES, Generators, Library, SETTINGS, WINDOW_VARIANTS, buildNav, canStand, castRay, createHistory, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, emptyLibrary, fenceBoxes, getEdge, isFence,
+  addPersonal, DOOR_VARIANTS, DRESS_THEMES, FENCES, Generators, Library, SETTINGS, WINDOW_VARIANTS, buildNav, canStand, castRay, createHistory, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, emptyLibrary, fenceBoxes, getEdge, isFence,
   loneSecrets, makeCell, makeEdge, makeMap, makePersonal, migrate, moveArea, playerView, readLibrary, roomAt, scatterDecor, serialize, setEdge, turnPiece, writeLibrary, type Edge, type GridMap, type Level,
 } from "../src/core";
 import { seesThrough } from "../src/birdseye/light";
@@ -14,11 +14,11 @@ const open = (w = 10, h = 10): { map: GridMap; L: Level } => {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) L.cells[y][x] = makeCell("grass");
   return { map, L };
 };
-/** A yard from (2,2) to (5,4) with a fence all round. */
-const yard = (kind = "fence") => {
+/** A yard of w by h squares, from (2,2), with a fence all round. */
+const yard = (kind = "fence", w = 4, h = 3) => {
   const m = open();
-  for (let x = 2; x <= 5; x++) { setEdge(m.L, x, 2, "n", fence(x, 2, "n", kind)); setEdge(m.L, x, 5, "n", fence(x, 5, "n", kind)); }
-  for (let y = 2; y <= 4; y++) { setEdge(m.L, 2, y, "w", fence(2, y, "w", kind)); setEdge(m.L, 6, y, "w", fence(6, y, "w", kind)); }
+  for (let x = 2; x < 2 + w; x++) for (const y of [2, 2 + h]) setEdge(m.L, x, y, "n", fence(x, y, "n", kind));
+  for (let y = 2; y < 2 + h; y++) for (const x of [2, 2 + w]) setEdge(m.L, x, y, "w", fence(x, y, "w", kind));
   return m;
 };
 
@@ -87,13 +87,21 @@ describe("a fence in the tools", () => {
     const { map, L } = yard(), room = roomAt(L, 3, 3);
     expect(room.cutOff).toBe(false); expect(room.cells).toHaveLength(12);
     const inside = (o: { x: number; y: number }) => o.x >= 2 && o.x <= 5 && o.y >= 2 && o.y <= 4;
-    let found = 0;
-    for (let seed = 0; seed < 20; seed++) for (const theme of ["storeroom", "tavern"]) {
-      const { objects } = dressRoom(map, L.id, 3, 3, theme, seed); found += objects.length;
-      expect(objects.every(inside)).toBe(true);
-      expect(objects.some((o) => ["cobweb", "bookshelf", "fireplace", "cupboard"].includes(o.typeId))).toBe(false);
-    }
-    expect(found).toBeGreaterThan(0);
+    // Every theme: Crypt and Abandoned are the ones that hang cobwebs. The yard is so small that every wall piece stands at a side of it.
+    const wantsWall = ["cobweb", "bookshelf", "cupboard", "wardrobe", "fireplace", "bunk_bed", "statue", "burial_niches", "ossuary_wall"], placed = (at: Level) => {
+      const ids = new Set<string>();
+      for (const { id } of DRESS_THEMES) for (let seed = 0; seed < 20; seed++) for (const o of dressRoom(map, at.id, 3, 3, id, seed).objects) { expect(inside(o)).toBe(true); ids.add(o.typeId); }
+      return ids;
+    };
+    const atFence = placed(L);
+    expect(wantsWall.filter((id) => atFence.has(id))).toEqual([]);
+    for (const id of ["barrel", "weapon_rack"]) expect(atFence).toContain(id); // docs/FEATURES.md says that these, and the armor stand below, may stand at a fence
+    const big = yard("fence", 6, 5);
+    expect(dressRoom(big.map, big.L.id, 3, 3, "barracks", 1).objects.some((o) => o.typeId === "armor_stand" && [2, 7].includes(o.x) && [2, 6].includes(o.y))).toBe(true);
+    const sides = L.edges.map((e) => ({ ...e }));
+    for (const e of sides) setEdge(L, e.x, e.y, e.side, { type: "wall" });
+    expect(wantsWall.filter((id) => !placed(L).has(id)), "the same yard with walls holds them all").toEqual([]);
+    for (const e of sides) setEdge(L, e.x, e.y, e.side, e);
     expect(scatterDecor(map, L.id, room.cells, "cobwebs", 1)).toHaveLength(0);
     setEdge(L, 2, 2, "n", { type: "wall" }); setEdge(L, 2, 2, "w", { type: "wall" }); // a corner of walls holds one
     expect(scatterDecor(map, L.id, room.cells, "cobwebs", 1)).not.toHaveLength(0);

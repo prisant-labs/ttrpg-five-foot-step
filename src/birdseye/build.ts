@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { fenceBoxes, isFence } from "../core/fences.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
-import { BLOCKS, C, CONNECTORS, FT, HAZARDS, HAZ_TINT, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
+import { BLOCKS, C, CONNECTORS, FENCE_EDGE, FT, HAZARDS, HAZ_TINT, HEDGE_EDGE, LIGHTS, SETTINGS, T, TALL, TERRAIN, WALL_H } from "./data.js";
 import { scene } from "./renderer.js";
 import { GEO } from "./geometry.js";
 import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
@@ -40,9 +40,9 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   };
   const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
   for (const e of edges.values()) {
-    const blockIdx = () => { if (e.side === "n") nav.bn[e.y * w + e.x] = 1; else nav.bw[e.y * (w + 1) + e.x] = 1; };
+    const blockIdx = (kind = 1) => { if (e.side === "n") nav.bn[e.y * w + e.x] = kind; else nav.bw[e.y * (w + 1) + e.x] = kind; };
     if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }
-    else if (isFence(e)) blockIdx(); // drawn below, with the props
+    else if (isFence(e)) blockIdx(e.variant === "hedge" ? HEDGE_EDGE : FENCE_EDGE); // drawn below, with the props
     else if (e.type === "window") { piece(e, -T / 2, 1 + T / 2, 0, 0.75); piece(e, -T / 2, 1 + T / 2, 1.4, WALL_H); piece(e, -T / 2, 0.12, 0.75, 1.4); piece(e, 0.88, 1 + T / 2, 0.75, 1.4); piece(e, 0.12, 0.88, 0.75, 1.4, glass); blockIdx(); }
     else if (e.type === "door") {
       const DH = 1.5; piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H);

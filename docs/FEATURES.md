@@ -195,7 +195,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Select.** A switch in the line along the bottom of the map: Objects, which is the start, or Area **(new in v0.8.0)**.
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
-- **Wall.** Five cards: Wall, Window, Fence **(unreleased)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden fence, Iron railing and Hedge.
+- **Wall.** Five cards: Wall, Window, Fence **(unreleased)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden, Railing and Hedge. The line under the map names your choice in full, and says what a click adds.
 - **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are new in v0.6.0.
 - **Object.** The library, described in section 6. A Rotate button turns the object before you place it. A row at the top chooses what a click does: One by one, which is the start, Dress a room, or Scatter **(new in v0.8.0)**.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
@@ -309,7 +309,7 @@ Every object has a size in squares, and flags for blocking movement and blocking
 
 **Dress a room** fills the room that you click with things that suit a theme. There are twelve themes: Storeroom, Crypt, Barracks, Abandoned, Kitchen, Library, Tavern, Temple, Armory, Bedroom, Smithy and Laboratory.
 
-- The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Low things such as barrels may stand against a fence. Tall ones and cobwebs do not.
+- The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Most things may stand beside a fence, such as barrels, weapon racks and armor stands. Bookcases, cupboards, wardrobes, fireplaces, bunk beds and statues want a real wall behind them, and so do cobwebs.
 - It fills only empty floor. It never moves or removes anything.
 - Doors, stairs and the ways between them stay free. So does the floor in front of them.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
@@ -342,7 +342,7 @@ Walls, doors, windows and fences sit on the lines between squares, not in square
 
 A portcullis and a barred door let sight and light through when shut. A curtain blocks both. An archway is always open.
 
-**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, leave one side open: there is no gate. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. The library also has a Fence and a Hedge as objects, which fill squares.
+**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, leave one side open: there is no gate. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
@@ -644,7 +644,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
 - A green sign with an arrow where the party begins. It is not in Walk or in a Photo.
-- A pin above the wall for a marker that a wall, or something tall such as a pillar, hides from the overview. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
+- A pin above the wall for a marker that a wall, or something tall such as a pillar, hides from the overview. A hedge between two squares **(unreleased)** raises one only while it hides the marker. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
 - A rise out of the 2D map when the view opens, and the reverse when it closes **(new in v0.6.0)**.
 - With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(new in v0.6.0)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
 
@@ -769,7 +769,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls, and thin broken lines mark fences **(unreleased)**. A key explains doors, windows, fences, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls, and thin broken lines mark fences **(unreleased)**. A key explains doors, windows, fences, floors and objects. When a hedge and the Hedge object are on one sheet, the key calls the first one "Hedge between squares". A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 

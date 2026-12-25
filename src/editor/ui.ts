@@ -335,6 +335,9 @@ const UI: UISelf = (() => {
   const WINDOW_LABELS: Record<string, string> = { "": "Plain window", slit: "Arrow slit", stained: "Stained glass" }; // the window types; the key is the edge's variant ("" is null)
   const WINDOW_NOTES: Record<string, string> = { "": "A pane of glass in the wall.", slit: "A narrow slit in a thick wall, for arrows.", stained: "Coloured panes held by lead." };
   const FENCE_NOTES: Record<string, string> = { fence: "Posts and rails, about waist high.", railing: "Thin iron bars with a rail on top, for a balcony, a bridge or a grave.", hedge: "A low row of bushes, for a garden or a field." };
+  const FENCE_CARDS: Record<string, string> = { fence: "Wooden", railing: "Railing", hedge: "Hedge" }; // one word each on the small cards, so that no wide letters break a name in two; everything else says the names of FENCES
+  /** What a click on an edge does, by the Wall tool's card. */
+  const WALL_CLICKS: Record<WallType, string> = { wall: "add a wall", window: "add a window", fence: "add a fence", secret: "add a secret door", erase: "take it away" };
   const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", fence: "Fence", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
   // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
   const WALL_HINTS: Record<WallType, string> = {
@@ -358,6 +361,8 @@ const UI: UISelf = (() => {
   const toolSvg = (id: ToolId) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
   /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */
   const keyCaps = (keys: string, plus: () => unknown) => keys.split("+").map((k, i) => [i ? plus() : null, h("kbd", { text: k })]);
+  /** A tool's keys. The Wall tool's first one follows its card. */
+  const toolKeys = (tool: Tool): Tool["keys"] => tool.id === "wall" ? [[tool.keys[0][0], WALL_CLICKS[S().wallType]], ...tool.keys.slice(1)] : tool.keys;
   const keyChip = ([keys, what]: [string, string]) => h("span", {}, keyCaps(keys, () => "+"), what);
   const hasBelow = () => !!levelBelow(S().map, Editor.level());
   /** Below only means something when the map has a second level, so with one level the bar does not offer it at all. */
@@ -516,7 +521,7 @@ const UI: UISelf = (() => {
     $("mbTool").append(h("span", { text: tool.name }));
     const marks = tool.id === "select" && st.selectArea, dress = tool.id === "object" && st.objectMode !== "one" ? DRESS_HOW[st.objectMode] : null, hint = marks ? AREA_HINT : dress ? dress.hint : tool.hint;
     $("mbTool").title = tool.name + " (" + tool.key + "): " + hint;
-    $("mbKeys").replaceChildren(...(marks ? AREA_KEYS : dress ? dress.keys : tool.keys).map(keyChip));
+    $("mbKeys").replaceChildren(...(marks ? AREA_KEYS : dress ? dress.keys : toolKeys(tool)).map(keyChip));
     $("mbKeys").title = hint;
     const byKey = $("mbChoice").querySelector(".seg button:focus-visible"), againKey = $("mbChoice").querySelector("#mbAgain:focus-visible"); // the row is built again: a choice made by key keeps the keyboard
     $("mbChoice").replaceChildren(...(!choice ? [] : choice.node ? [choice.node()]
@@ -701,7 +706,7 @@ const UI: UISelf = (() => {
       el.replaceChildren(
         h("div", { class: "hc-head" }, h("span", { class: "hc-icon", innerHTML: railIcon(TOOL_ICONS[id]) }), h("b", { text: t.name }), h("kbd", { text: t.key })),
         h("p", { text: t.hint }),
-        h("ul", {}, t.keys.map(([keys, what]) => h("li", {}, h("span", { class: "k" }, keyCaps(keys, () => h("span", { class: "hc-plus", text: "+" }))), h("span", { text: what })))));
+        h("ul", {}, toolKeys(t).map(([keys, what]) => h("li", {}, h("span", { class: "k" }, keyCaps(keys, () => h("span", { class: "hc-plus", text: "+" }))), h("span", { text: what })))));
       el.hidden = false;
       untie();
       btn.setAttribute("aria-describedby", "hcard");
@@ -904,11 +909,11 @@ const UI: UISelf = (() => {
       })));
       kids.push(h("p", { class: "tool-note", id: "wallHint", text: WALL_HINTS[st.wallType] || "" }));
       if (st.wallType === "window" || st.wallType === "fence") { // the kind of window ("Plain window" first) or fence; it is stored in the edge's variant
-        const fence = st.wallType === "fence", names = fence ? FENCES : WINDOW_LABELS;
+        const fence = st.wallType === "fence", names = fence ? FENCE_CARDS : WINDOW_LABELS;
         kids.push(h("div", { class: "cat-grid edge-cards", role: "group", "aria-label": fence ? "Fence type" : "Window type" }, Object.keys(names).map((v) => {
           const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }); Render2D.thumb(pic, { placement: "edge", edge: { type: "window", variant: v || null } }, st.map.settingId);
           const on = (fence ? st.fenceVariant : st.windowVariant || "") === v;
-          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), [fence ? "data-fence" : "data-window"]: v, "aria-pressed": on ? "true" : "false", title: (fence ? FENCE_NOTES : WINDOW_NOTES)[v], onclick: () => (fence ? choose("fenceVariant", v) : choose("windowVariant", v || null)) }, pic, h("span", { text: names[v] }));
+          return h("button", { type: "button", class: "cat-item" + (on ? " on" : ""), [fence ? "data-fence" : "data-window"]: v, "aria-pressed": on ? "true" : "false", "aria-label": fence ? FENCES[v] : null, title: (fence ? FENCE_NOTES : WINDOW_NOTES)[v], onclick: () => (fence ? choose("fenceVariant", v) : choose("windowVariant", v || null)) }, pic, h("span", { text: names[v] }));
         })));
       }
     } else if (pt === "door") {

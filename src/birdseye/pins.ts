@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/).
 import * as THREE from "three";
 import { S } from "./context.js";
-import { LAYER, WALL_H } from "./data.js";
+import { HEDGE_EDGE, LAYER, LOW_TOP, WALL_H } from "./data.js";
 import { GEO } from "./geometry.js";
 import { mat } from "./materials.js";
 import { camera } from "./renderer.js";
@@ -55,7 +55,7 @@ export function buildPins(lv?: Loose) {
   heads.setColorAt(0, at[0].col); // makes the colour buffer now, so the first frame that shows a pin does not change the shader
   return { at, heads, stems, shown: [] as Loose[] };
 }
-/** True when a wall, a window, a closed door or a tall prop of the level stands between the point (x, z) at height y and the camera at (cx, cy, cz), all in the level's own cells. Allocates nothing. */
+/** True when a wall, a window, a closed door, a hedge or a tall prop of the level stands between the point (x, z) at height y and the camera at (cx, cy, cz), all in the level's own cells. Allocates nothing. */
 function hidden(nav?: Loose, x?: Loose, y?: Loose, z?: Loose, cx?: Loose, cy?: Loose, cz?: Loose) {
   const w = nav.w, h = nav.h, len = Math.hypot(cx - x, cz - z), rise = cy - y;
   if (len < 1e-6 || rise <= 0) return false; // straight overhead
@@ -66,7 +66,8 @@ function hidden(nav?: Loose, x?: Loose, y?: Loose, z?: Loose, cx?: Loose, cy?: L
   for (let i = 0; i < 400; i++) {
     const vert = tx < tz, t = vert ? tx : tz;
     if (t >= reach || ix < 0 || iz < 0 || ix >= w || iz >= h) return false;
-    if (vert ? nav.bw[iz * (w + 1) + (sx > 0 ? ix + 1 : ix)] : nav.bn[(sz > 0 ? iz + 1 : iz) * w + ix]) return true;
+    const edge = vert ? nav.bw[iz * (w + 1) + (sx > 0 ? ix + 1 : ix)] : nav.bn[(sz > 0 ? iz + 1 : iz) * w + ix];
+    if (edge === 1 || (edge === HEDGE_EDGE && y + t * slope < LOW_TOP[edge])) return true; // the line of sight passes over a hedge higher than its top, and through a fence or a railing anywhere
     if (vert) { ix += sx; tx += tdx; } else { iz += sz; tz += tdz; }
     if (ix < 0 || iz < 0 || ix >= w || iz >= h) return false;
     const top = nav.hides[iz * w + ix];

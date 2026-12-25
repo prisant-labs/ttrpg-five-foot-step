@@ -750,6 +750,8 @@ const IO: IOSelf = (() => {
       if (o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
       if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
     }
+    const hedge = symbols.get(FENCES.hedge); // the library has a Hedge too, which fills squares: with both on one sheet the key says which is which
+    if (hedge && symbols.has("object-hedge")) symbols.set(FENCES.hedge, { ...hedge, name: "Hedge between squares" });
     for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
     const legend: MatSymbol[] = [];
     for (const [tint, names] of swatches) {

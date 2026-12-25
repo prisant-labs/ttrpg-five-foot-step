@@ -2,6 +2,10 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 
 export const WALL_H = 1.8, T = 0.12, EYE = 1.12, RADIUS = 0.22, FT = 1 / 5, TAU = Math.PI * 2;
+/** What the edge tables of a level (nav.bn and nav.bw) hold: 0 for nothing, 1 for a wall, a window or a closed door, and one of these for a fence (#55). All but 0 stop a walker. Only the hedge hides what is behind it: one looks through rails and bars. */
+export const FENCE_EDGE = 2, HEDGE_EDGE = 3;
+/** By those numbers: how high the top of a fence stands, and half its thickness, in cells. The sizes are those of fenceBoxes (src/core/fences.ts), and the hedge's top is where most of its leaves end. */
+export const LOW_TOP = [0, 0, 0.86, 0.86], LOW_HALF = [0, 0, 0.05, 0.15];
 export const SETTINGS: Dict = { // the look each setting brings; ids match the editor's setting packs
   dungeon: { wall: ["#6d7078", "#3d3f46"], door: "#9a6a35", sky: null, fog: "#07080b", dens: 0.09, amb: 0.32 },
   ship: { wall: ["#7a5530", "#4b3119"], door: "#7d5226", sky: null, fog: "#8fb2c9", dens: 0.02, amb: 0.7 },
