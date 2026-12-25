@@ -469,15 +469,15 @@ const SPRITES: Record<string, TexFn> = {
     kBox(c, 12, 8, 40, 56, K.stone); for (const y of [24, 42]) ln(c, K.stoneD, 1, [12, y, 52, y]); for (const [x, y] of [[32, 8], [22, 24], [42, 24], [32, 42]]) ln(c, K.stoneD, 1, [x, y, x, y + 17]);
     kBox(c, 9, 3, 46, 7, K.sand); c.fillStyle = "#22242b"; c.fillRect(29, 17, 6, 20); kGround(c);
   },
-  banquet_table(c) {
-    c.save(); c.translate(T / 2, 0); c.scale(0.344, 1);
-    for (const x of [-84, -30, 22, 76]) kBox(c, x, 40, 8, 24, K.woodD);
-    kBox(c, -90, 34, 180, 9, K.wood);
-    kPg(c, K.red, [-64, 34, 64, 34, 60, 53, -60, 53]); kBox(c, -60, 50, 120, 3, K.gold);
-    for (const x of [-68, 68]) { kBox(c, x - 9, 31, 18, 3, K.gold); kCyl(c, x - 3, 17, 6, 14, K.gold); kBox(c, x - 3, 9, 6, 8, K.cloth); fire(c, x, 9, 3.4); }
-    for (const x of [-38, 38]) { kPg(c, K.clay, [x - 9, 34, x - 11, 25, x - 4, 18, x + 4, 18, x + 11, 25, x + 9, 34], 2); kBox(c, x - 4, 14, 8, 5, K.clay); }
-    kBox(c, -24, 31, 48, 3, K.ironL); kOrb(c, 0, 25, 11, "#a9522a"); ln(c, "#ece5d3", 3, [7, 19, 16, 13]);
-    for (const x of [-52, -22, 22, 52]) { kPg(c, K.gold, [x - 5, 24, x + 5, 24, x + 1.5, 30, x - 1.5, 30]); kBox(c, x - 4, 31, 8, 3, K.gold); }
+  banquet_table(c) { // squeezed by height over width (0.825 / 3.5), so that the wide billboard gives the round dishes back
+    c.save(); c.translate(T / 2, 0); c.scale(0.2357, 1);
+    for (const x of [-124, -46, 36, 114]) kBox(c, x, 40, 10, 24, K.woodD);
+    kBox(c, -132, 34, 264, 9, K.wood);
+    kPg(c, K.red, [-100, 34, 100, 34, 96, 53, -96, 53]); kBox(c, -96, 50, 192, 3, K.gold);
+    for (const x of [-84, 84]) { kBox(c, x - 11, 31, 22, 3, K.gold); kCyl(c, x - 4, 17, 8, 14, K.gold); kBox(c, x - 4, 9, 8, 8, K.cloth); fire(c, x, 9, 4.2); }
+    for (const x of [-52, 52]) { kPg(c, K.clay, [x - 11, 34, x - 13, 25, x - 5, 18, x + 5, 18, x + 13, 25, x + 11, 34], 2); kBox(c, x - 5, 14, 10, 5, K.clay); }
+    kBox(c, -28, 31, 56, 3, K.ironL); kOrb(c, 0, 25, 12, "#a9522a"); ln(c, "#ece5d3", 4, [8, 19, 18, 13]);
+    for (const x of [-116, -68, -30, 30, 68, 116]) { kPg(c, K.gold, [x - 6, 24, x + 6, 24, x + 2, 30, x - 2, 30]); kBox(c, x - 5, 31, 10, 3, K.gold); }
     c.restore(); kGround(c);
   },
   gate_winch(c) {

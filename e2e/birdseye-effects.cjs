@@ -74,7 +74,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // (the first run of this script printed "now 627" and "now 628, 627 with Tactical"; Spike.info().calls, software rendering). The numbers above were measured on r128 (517 last), so 627 is 21 percent more:
   // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in this pull request changed the page; the cause of the rise is not examined here.
   // The limit is floor(measured x 1.25), as BE4 asks: floor(627 x 1.25) = 783. BATCHED_CALLS is the Tactical measurement, as before.
+  // The eight Castle keep models of #46 (2026-12-24) brought the count to 719 (720 with Parchment); without them this map draws 667. BATCHED_CALLS stays 627 on purpose, so the limit is not raised:
+  // 64 calls of room are left, and the next pack has to share materials between its parts, or trim an older model.
   const BATCHED_CALLS = 627, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
+  { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
+    for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
+    await page.setInputFiles('#file', { name: 'signal-fire.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(m)) }); await page.waitForTimeout(1500);
+    const n = await page.evaluate(() => Spike.world.levels.flatMap((l) => (l.parts ? l.parts.group.children : [])).map((c) => c.geometry.attributes.position.count)); // embers, dust, smoke
+    check('a signal fire throws embers and smoke (particles: ' + JSON.stringify(n) + ')', !!at && n.length === 3 && n[0] > 0 && n[2] > 0); await page.context().close(); }
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);

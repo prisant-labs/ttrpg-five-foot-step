@@ -243,7 +243,7 @@ All four beds come from one noise buffer, made once with a small local seeded ge
 | drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky |
 | wind | Low-passed noise with a slow swell | The level has open sky (`lv.sky`, from `lighting.openSky` or the setting) |
 | sea | Slow swells of filtered noise | Open sky or a Coast or Pirate cove setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a Coast or Pirate cove setting never goes below 0.5 |
-| fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire and lava |
+| fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire, lava, the giant's hearth and the signal fire |
 
 `Raycaster.debug().ambience` is `{ on, state, beds: { drip, wind, sea, fire } }`. `state` is the `AudioContext` state, or `"none"` when none was made. `beds` holds the target gains from 0 to 1 and is computed even with sound off, so tests can check the choice without audio. Sound never touches a drawn frame: `npm run fp-ab` still prints 60 identical. The check is in `e2e/editor-fp-modes.cjs`, which wraps `AudioContext` to count constructions.
 

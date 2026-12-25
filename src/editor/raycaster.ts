@@ -793,8 +793,9 @@ const Raycaster: RaycasterSelf = (() => {
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
-  Object.assign(FULLBRIGHT, {});
+  Object.assign(FULLBRIGHT, { signal_fire: 1 });
   Object.assign(FLOAT, {});
+  Object.assign(FLICKER, { signal_fire: FIRE });
   const spriteTex = new Map<string, Tex>(); // keyed by type and pixel size
   function spriteFor(typeId: string, size?: number): Tex {
     const S = size || T, key = typeId + "@" + S;
@@ -1224,6 +1225,7 @@ const Raycaster: RaycasterSelf = (() => {
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
   AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
+  AMB_FIRE.add("signal_fire"); // #46 lane B
   const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }

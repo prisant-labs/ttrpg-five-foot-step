@@ -272,7 +272,7 @@ const CATALOG: CatalogEntry[] = [
   // Castle keep. All but the murder hole stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
   entry("battlement", "structure", "Battlement", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
   entry("battlement_corner", "structure", "Battlement corner", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
-  entry("banquet_table", "furniture", "Banquet table", 4, 1, true, false, { ...bb(0.55), w: 2.4 }, ["castle"]),
+  entry("banquet_table", "furniture", "Banquet table", 4, 1, true, false, { ...bb(0.55), w: 3.5 }, ["castle"]),
   entry("gate_winch", "structure", "Gate winch", 2, 1, true, false, { ...bb(0.6), w: 1.6 }, ["castle"]),
   entry("murder_hole", "structure", "Murder hole", 1, 1, false, false, flat(), ["castle"]),
   entry("arrow_barrel", "furniture", "Barrel of arrows", 1, 1, true, false, bb(0.65), ["castle"]),
