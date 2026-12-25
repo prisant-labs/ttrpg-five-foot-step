@@ -55,6 +55,7 @@ All of these are data entries; none changes the save format.
 |---|---|---|
 | A floor type | `TERRAINS` in `src/core/tables/terrains.ts` | A pattern name in `PATTERNS` and a line in `PSPEC` or `TEXNAME` (`src/editor/render2d.ts`); a line in `FLOOR_OF` (`src/editor/raycaster.ts`) |
 | An object | `CATALOG` in `src/core/tables/catalog.ts` | An icon in `ICONS` (`src/editor/render2d.ts`); a sprite in `SPRITES` (`src/editor/sprites.ts`) unless it lies flat |
+| A choice of colour or material for an object | One row in `VARIANTS` in `src/core/variants.ts`: the object's id, the heading and the list of looks | No other table, if the object's icon, sprite and Bird's-eye model are drawn with the named colours that the row changes (`MAT`, `K` and `C`). Look at all three. `tests/variants.test.ts` pins which objects have a choice |
 | A prebuilt | `PREFABS` in `src/core/library.ts` | No other table. The self-check validates it |
 | A wilderness setting | `add(...)` with `wild({...})` in `src/core/tables/settings.ts` | No other table. Pick ground, patches, water, sites, flora, scatter, hazards |
 | A built or cave setting | `add(...)` with `bsp_rooms` or `cellular_caves` | Room themes from `ROOMS`, or a dressing from `CAVE_DECOR`, in `src/core/generators.ts` |
@@ -96,7 +97,7 @@ Stage R1.6 (TypeScript) is done: every module of `src/core/` and `src/editor/` i
 
 ## Ideas held back from this pass
 
-- **Object variants** (colour and material choices per object). Needs a `props.variant` field: small schema change, large art cost. Now [issue #47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) in the [backlog](BACKLOG.md).
+- **Object variants** (colour and material choices per object). Built for tables, banners and statues, and not released yet, in [issue #47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47). The choices are other colours in the same drawing, so they cost no new art, and the format stays at version 2. No other object has a choice yet.
 - **Biome blends** (forest into swamp on one map). The wilderness generator takes one parameter set per map today.
 
 ## Decisions
