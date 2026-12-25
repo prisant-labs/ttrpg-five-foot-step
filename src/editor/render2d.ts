@@ -1106,6 +1106,59 @@ const Render2D: Render2DSelf = (() => {
       kRing(c, 0.5, 0.5, 0.27, 0.07, MAT.iron);
       fireDisc(c, 0.5, 0.5, 0.21); flame(c, 0.5, 0.53, 0.15);
     },
+    orrery(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      kDisc(c, cx, cy, 0.34, MAT.woodDk, 0);
+      kRing(c, cx, cy, 0.86, 0.06, MAT.gold); kRing(c, cx, cy, 0.55, 0.045, MAT.gold);
+      for (const [a, r, s, k] of [[-0.6, 0.86, 0.17, "#3f6fa8"], [2.5, 0.86, 0.13, "#a8424a"], [1.15, 0.55, 0.12, "#e8dfc8"], [3.9, 0.55, 0.1, "#3f8f4d"]] as [number, number, number, string][]) { const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; kBar(c, cx, cy, x, y, 0.05, MAT.gold); kDisc(c, x, y, s, [0, k], 9); }
+      kDisc(c, cx, cy, 0.2, [0, "#ffd75e"], 9);
+    },
+    star_map(c, w, h) {
+      c.save(); c.scale(w / 4, h / 4);
+      const oct = (r: number) => Array.from({ length: 16 }, (_, i) => { const a = Math.PI / 8 + (i >> 1) * Math.PI / 4; return 2 + (i % 2 ? Math.sin(a) : Math.cos(a)) * r; });
+      poly(c, oct(2.1), "#1d2a52", INK); thin(c, 1.6, () => { poly(c, oct(1.95), null, MAT.gold[1]); });
+      thin(c, 1, () => { for (const l of STAR_LINES) line(c, l, "#b9a24f"); });
+      for (const l of STAR_LINES) for (let i = 0; i < l.length; i += 2) circ(c, l[i], l[i + 1], i % 4 ? 0.055 : 0.085, "#fff6d8");
+      c.restore();
+    },
+    crystal_ball(c) {
+      kBlock(c, 0.08, 0.08, 0.84, 0.84, [0, "#7b45b5"], 0.03);
+      for (const x of [0.17, 0.83]) for (const y of [0.17, 0.83]) circ(c, x, y, 0.055, MAT.gold[1], INK);
+      kDisc(c, 0.5, 0.5, 0.25, [0, "#d5e4ff"], 9); circ(c, 0.42, 0.42, 0.06, "#ffffff");
+    },
+    magic_mirror(c) {
+      kBar(c, 0.24, 0.9, 0.76, 0.9, 0.09, MAT.woodDk);
+      c.save(); c.translate(0.5, 0.46); c.scale(0.68, 1); kDisc(c, 0, 0, 0.43, MAT.gold, 0); kDisc(c, 0, 0, 0.32, [0, "#a9c9dd"], 0); c.restore();
+      line(c, [0.4, 0.5, 0.56, 0.28], "#ffffff"); line(c, [0.45, 0.62, 0.62, 0.4], "#ffffff");
+    },
+    scroll_rack(c, w) { // rolls on gold rods, tied in red and blue
+      kBlock(c, 0.05, 0.14, w - 0.1, 0.72, MAT.wood, 0.03);
+      const s = (w - 0.2) / 3;
+      for (const y of [0.19, 0.52]) {
+        rect(c, 0.1, y, w - 0.2, 0.29, "#2a1a0c");
+        for (let i = 0; i < 3; i++) { const x = 0.1 + i * s, m = y + 0.15; kBar(c, x + 0.05, m, x + s - 0.05, m, 0.07, MAT.gold); kBlock(c, x + 0.08, m - 0.105, s - 0.16, 0.21, MAT.cloth, 0.04, 2); rect(c, x + s / 2 - 0.05, m - 0.1, 0.1, 0.2, i % 2 ? "#3f6fa8" : "#a8424a"); }
+      }
+    },
+    specimen_tank(c) {
+      kBlock(c, 0.1, 0.1, 0.8, 0.8, MAT.gold, 0.12); kDisc(c, 0.5, 0.5, 0.33, [0, "#3fc4ab"], 5 | 32);
+      const lw = c.lineWidth; c.lineCap = "round"; c.lineWidth = 0.075; for (const a of [0.5, 1.4, 2.3]) line(c, [0.5, 0.48, 0.5 + Math.cos(a) * 0.24, 0.48 + Math.sin(a) * 0.24], "#5a2347"); c.lineWidth = lw;
+      circ(c, 0.5, 0.4, 0.13, "#5a2347"); circ(c, 0.38, 0.33, 0.045, "#e9fff8");
+    },
+    book_stacks(c) {
+      for (const [x, y, a, k] of [[0.3, 0.32, 0.3, "#3f6fa8"], [0.68, 0.38, -0.25, "#a8424a"], [0.42, 0.72, -0.5, "#2f7a3d"]] as [number, number, number, string][]) {
+        c.save(); c.translate(x, y); c.rotate(a); kBlock(c, -0.2, -0.16, 0.42, 0.34, MAT.cloth, 0, 8); kBlock(c, -0.23, -0.19, 0.42, 0.33, [0, k], 0.02); if (DETAIL) rect(c, -0.13, -0.1, 0.22, 0.05, MAT.gold[1]); c.restore();
+      }
+    },
+    unfinished_golem(c, w) {
+      const k: KitMat = [0, "#b08a68"];
+      kBlock(c, 0.1, 0.1, w - 0.2, 1.8, MAT.wood, 0.04);
+      if (DETAIL) thin(c, 0.5, () => { for (const x of [0.55, 1, 1.45]) line(c, [x, 0.12, x, 1.88], MAT.wood[2]); });
+      kBlock(c, 0.67, 1.05, 0.28, 0.76, k, 0.12, 9); kBlock(c, 1.05, 1.05, 0.28, 0.76, k, 0.12, 9);
+      kBlock(c, 0.3, 0.52, 0.25, 0.72, k, 0.12, 9); kBlock(c, 0.52, 0.46, 0.96, 0.72, k, 0.2, 9); kDisc(c, 1, 0.33, 0.2, k, 9);
+      c.save(); c.translate(1.66, 1.35); c.rotate(0.25); kBlock(c, -0.13, -0.36, 0.26, 0.72, k, 0.12, 9); c.restore();
+      circ(c, 1.44, 0.62, 0.08, "#4a3420", INK); circ(c, 0.93, 0.32, 0.035, "#7df0d8"); circ(c, 1.07, 0.32, 0.035, "#7df0d8");
+      poly(c, [1, 0.62, 1.12, 0.8, 1, 0.98, 0.88, 0.8], "#7df0d8", INK);
+    },
     // ---- end #46
   };
 
@@ -1749,12 +1802,14 @@ const Render2D: Render2DSelf = (() => {
     c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
     c.restore();
   }
+  // #46 star map: the constellations, x and y by turns, in cells of the 4 by 4 icon. src/birdseye/geometry.ts has the same list, because Bird's-eye imports nothing from the editor; tests/pack-wizards-tower.test.ts holds the two equal.
+  const STAR_LINES = [[0.75, 1.5, 1.15, 0.95, 1.75, 1.1, 2.2, 0.7], [2.75, 0.85, 3.2, 1.35, 3.0, 1.95], [0.65, 2.2, 1.2, 2.7, 0.95, 3.2, 1.7, 3.3], [2.4, 3.35, 2.75, 2.8, 3.35, 2.6]];
   // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
   const SHADOWS: Record<string, number | [number, number]> = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
-  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09] });
+  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08] });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -2022,7 +2077,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million

@@ -803,7 +803,7 @@ const Raycaster: RaycasterSelf = (() => {
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
-  Object.assign(FULLBRIGHT, { signal_fire: 1 });
+  Object.assign(FULLBRIGHT, { signal_fire: 1, crystal_ball: 1, specimen_tank: 1 });
   Object.assign(FLOAT, {});
   Object.assign(FLICKER, { signal_fire: FIRE });
   const spriteTex = new Map<string, Tex>(); // keyed by type and pixel size
