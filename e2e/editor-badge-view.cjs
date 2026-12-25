@@ -1,5 +1,5 @@
 // Browser check of two things about the rotate badge that editor-rotate-badge.cjs does not see (issue #185): the placement ghost under the badge,
-// read from the map canvas and not from a state flag, and the badge after Bird's-eye opens from the top bar. Run `npm run build` first (npm run e2e does).
+// read from the map canvas and not from a state flag, and the badge while Bird's-eye is open from the top bar and straight after it. Run `npm run build` first (npm run e2e does).
 // Prints PASS/FAIL lines, writes screenshots to e2e/out/, exits non-zero on any failure.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -65,7 +65,14 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
     // ---- 2. Bird's-eye opened from the top bar: the badge cannot be seen or clicked, and nothing is turned
     await G(() => Gridwalk.Editor.undo()); // take the first object back, so the badge below is a fresh one
+    // The badge goes after eight seconds, and a slow machine may take longer over the visit. So from here on its timer is held back, and its time is set an hour ahead.
+    await G(() => { const real = window.setTimeout; window.__held = 0; window.setTimeout = (f, ms, ...a) => (ms === 8000 ? (window.__held++, 0) : real(f, ms, ...a)); });
     badge = await placeObject();
+    const held = await G(() => { Gridwalk.Editor.state.justPlaced.t += 3600000; return window.__held; });
+    check('setup: the badge is there, and its timer is held back', badge !== null && held === 1, { badge, held });
+    const shown = () => G(() => ({ badge: Gridwalk.Editor.badge(), placed: Gridwalk.Editor.state.justPlaced, lit: Gridwalk.Editor.state.badgeHover }));
+    await keep('before', { x: 3, y: 3 });
+    const shownBefore = await shown();
     const spot = { x: box.x + badge.x, y: box.y + badge.y };
     const turned = () => G(() => ({ rotation: Gridwalk.Editor.level().objects.map((o) => o.rotation), undo: Gridwalk.History.sizes().undo }));
     const before = await turned();
@@ -73,8 +80,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
     await page.click('#btnView3d');
     await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'); return !!(f && f.contentDocument && f.contentDocument.URL !== 'about:blank' && f.contentDocument.readyState === 'complete'); }, null, { timeout: 30000 });
-    // The badge fades after eight seconds and a slow machine may take longer to load, so it is set again: the editor still counts it as showing.
-    const live = await G(() => { const { Editor } = Gridwalk, L = Editor.level(); Editor.state.justPlaced = { id: L.objects[L.objects.length - 1].id, levelId: L.id, t: Date.now() }; Editor.invalidate(); return Editor.badge() !== null; });
+    const live = await G(() => Gridwalk.Editor.badge() !== null);
     const top = await G(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? e.tagName + '.' + e.className : null; }, spot);
     check('in Bird\'s-eye the 3D view lies over the badge\'s place on the map', live && top === 'IFRAME.view3d-frame', { live, top });
     await page.screenshot({ path: 'e2e/out/x-badge-birdseye.png' });
@@ -84,6 +90,18 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.click('#btnView2d');
     await page.waitForFunction(() => !document.querySelector('.view3d, .view3d-out'));
     check('back on the map the object is as it was placed', JSON.stringify(await turned()) === JSON.stringify(before), { before, after: await turned() });
+    // And the badge that was showing is right after the visit. It is read first, before anything touches the map: the same badge, for the same object, with the
+    // time it had, in the same place, and not lit. Then the map's own pixels say the same, and a click on it turns that object a quarter turn, as one step.
+    const back = await shown();
+    check('straight after the visit the badge that was showing is as it was: not lost, not moved, not given more time, and not lit', JSON.stringify(back) === JSON.stringify(shownBefore), { before: shownBefore, after: back });
+    await G(() => Gridwalk.Editor.invalidate()); // drawn anew: closing the view does not redraw the map, and an old picture would hide a wrong state
+    await keep('after', { x: 3, y: 3 });
+    const px = await G(() => { const A = window.__kept.before, B = window.__kept.after; let differ = 0; for (let i = 0; i < A.data.length; i++) if (A.data[i] !== B.data[i]) differ++; return { differ, looked: A.data.length, same: A.width === B.width && A.height === B.height }; });
+    check('and the map is drawn as before the visit, pixel for pixel', px.same && px.looked > 0 && px.differ === 0, px);
+    await page.mouse.click(spot.x, spot.y);
+    await frames();
+    const after = await turned();
+    check('a click on that badge turns the object a quarter turn as one step', after.undo === before.undo + 1 && after.rotation.join() === before.rotation.map((r) => (r + 90) % 360).join(), { before, after });
 
     check('no page errors', errors.length === 0, errors);
   } finally {

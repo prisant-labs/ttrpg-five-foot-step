@@ -377,7 +377,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 **Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
 
-**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the second square from the north is free in all three, for spiral stairs that you add with the Object tool. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
+**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 ### Settings
 
@@ -936,7 +936,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `src/editor/editor.ts` (was `legacy/03-editor.js`), `src/editor/ui.ts` (was `legacy/07-ui.js`), `src/editor/io.ts` (was `legacy/08-io.js`) and `src/editor/raycaster.ts` (was `legacy/05-raycaster.js`).
 - The content totals, the generator names and their level choices, and the sample maps. They were counted by loading the core (then entered through `src/core/gridwalk-core.js`, now `src/core/index.ts`). The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
-- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
+- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry had one except doors, which are wall edges, the creatures, and the four Sewers pump house objects. Those four have models since the wizard's tower pack.
 
 **Taken from a read of the code by a helper agent, with spot checks (medium confidence):**
 

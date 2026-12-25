@@ -121,14 +121,17 @@ describe("Wizard's tower pack (#46)", () => {
     expect(reached).toEqual(free);
   });
 
-  it.each(turned)("keeps the second square from the north on the east side of %s free for spiral stairs, also when all three rooms are turned (%i quarter turns)", (id, turns) => {
+  // One staircase leads to one other level, so a middle level needs two squares: one for the stairs down, one for the stairs up.
+  it.each(turned)("keeps the two northern squares on the east side of %s free for spiral stairs, also when all three rooms are turned (%i quarter turns)", (id, turns) => {
     const east = Library.get(id)!.cells.flatMap((row, y) => (row[7] ? [y] : []));
-    let x = 7, y = east[1];
-    expect([x, y]).toEqual([7, 3]);
-    for (let i = 0; i < turns; i++) [x, y] = [7 - y, x];
-    const on = Library.get(id, turns)!.objects.filter((o) => { const [w, h] = Model.effSize(o); return o.x <= x && o.x + w > x && o.y <= y && o.y + h > y; });
-    expect(on.map((o) => o.typeId)).toEqual([]);
-    expect(walk(id, turns).reached).toContain(x + 1 + "," + (y + 1)); // the room stands one square in from the map's corner
+    expect(east.slice(0, 2)).toEqual([2, 3]);
+    for (const row of east.slice(0, 2)) {
+      let x = 7, y = row;
+      for (let i = 0; i < turns; i++) [x, y] = [7 - y, x];
+      const on = Library.get(id, turns)!.objects.filter((o) => { const [w, h] = Model.effSize(o); return o.x <= x && o.x + w > x && o.y <= y && o.y + h > y; });
+      expect(on.map((o) => o.typeId)).toEqual([]);
+      expect(walk(id, turns).reached).toContain(x + 1 + "," + (y + 1)); // the room stands one square in from the map's corner
+    }
   });
 
   it("draws the same constellations on the map and in Bird's-eye, and lays the star map under every other flat part", () => {
