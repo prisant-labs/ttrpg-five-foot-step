@@ -4,20 +4,37 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+This release brings your maps to the table: print them at one inch a square, or show them on a TV that lies flat. The browser now keeps every map you work on, and your edits are much harder to lose.
+
+**Highlights**
+
+- **Print at one inch a square**, on Letter or A4 pages that you tape together for miniatures.
+- **TV mode** shows a level full screen at one square to one inch, always as the Player copy.
+- **Home** shows all your maps as pictures. The browser keeps every map you work on, not only the last one.
+- **Select an area** and move, turn, copy or delete it as one thing, or keep it as your own prebuilt.
+- **Dress a room** with one click in twelve themes, and scatter bones, cobwebs or coins with a brush.
+- **A Player copy** now hides the NPC, Objective and Treasure markers too, and numbers in creature labels no longer give anything away.
+- **New pieces and rooms** for crypts and castle keeps.
+- Some generated maps with two or more levels come out differently, because the party can now reach levels that were cut off. Maps you have saved do not change.
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
+
 ### Added
 
 - **Dress a room.** Choose Objects, then **Dress a room**, pick a theme such as Storeroom, Crypt or Tavern, and click a room. It fills with furniture and clutter that suits the theme. The doors, the stairs and the ways between them stay free, and what you placed stays where it is. Each theme has a picture, and the room under the pointer shows its outline before you click. Choose Sparse, Normal or Crowded. One Undo empties the room again (#40).
 - **Another arrangement.** Not quite right? Press R, or the button in the panel, and the room you clicked last gets a new arrangement, also when you clicked it more than once. Undo brings the old one back. This works as long as you changed nothing else in between. If a small room has no other arrangement, the message does not offer R (#40).
 - **Scatter.** Also under Objects: drag over the floor to sprinkle bones, cobwebs, flowers, bloodstains, mushrooms, footprints, coins or undergrowth. One stroke is one Undo. Going over the same squares again does not pile things up, and Alt+drag takes them away (#40).
-- In an open cave, a street or a forest, Dress a room fills only the part within 50 feet of your click, and tells you so. If a click can add nothing, a message says why (#40).
+- In a large open cave, street or forest, Dress a room fills only the part within 50 feet of your click, and says so. If a click can add nothing, a message says why (#40).
 - **Work on a part of the map as one thing.** Choose Select, then **Area** in the line along the bottom of the map, and drag over some squares. Now drag that part to a new place, turn it with R, copy, cut and paste it, or delete it, with its floor, walls, doors and objects together. You can paste it on another level or in another tab. Each of these is one Undo (#43).
-- While an area stays marked, you can move it again and again. What it passes over comes back, also after Undo and Redo. Only the place where it ends is changed. This holds until you reload the page or open the map again: what the area lies on then is gone (#43).
+- While an area stays marked, you can move it again and again. What it passes over comes back, also after Undo and Redo. Only the place where it ends is changed. This holds until you change something else, reload the page or open the map again: what the area lies on then is gone (#43).
 - Stairs and ladders lead to another level, so they cannot go along with an area. Before a move, a turn or a cut removes the ones inside the area, the editor asks. Delete removes them and says so. Copy and Duplicate leave them where they are and say so (#43).
 - When a moved, turned, pasted or duplicated area lands on something, it takes its place. The editor does not ask, but a message names the stairs, creatures and labelled objects that are gone. Undo brings them back (#43).
-- **My prebuilts.** Mark an area, choose **Save as prebuilt…**, and give it a name. It appears first in the Prebuilts list, with a picture, and you can stamp it on any map. You can rename it and remove it. This browser keeps your prebuilts. If it cannot keep one, the window stays with the name and the group you typed, and says why (#43).
-- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them, and so are pages that only repeat the edge of the page beside them: untick **Leave out empty or repeated pages** to print them too. The window starts on the Player copy, without secrets. Untick **Player copy** to print your own copy. You can also save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
+- **My prebuilts.** Mark an area, choose **Save as prebuilt…**, and give it a name. It appears under **My prebuilts**, at the top of the Prebuilts list, with a picture, and you can stamp it on any map. You can rename it and remove it. This browser keeps your prebuilts. If it cannot keep one, the window stays with the name and the group you typed, and says why (#43).
+- **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out, and so are pages that only repeat the edge of the page beside them. To print them too, untick the box that starts with **Leave out**. The window starts on the Player copy, without secrets. Untick **Player copy** to print your own copy. You can also save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).
 - **TV mode.** Lay a TV or monitor flat on the table and put your miniatures on it. File, then TV mode, shows the level you are looking at full screen, with black around it and no editor. The first time, you hold a real bank card to the screen and make an outline the same size. The editor then draws one square to one inch by that card, and the browser remembers it. If your browser zoom or display scaling changes, TV mode asks for the card again and says why. Nobody has checked the size on a real screen with a ruler yet (#39).
-- TV mode always shows the Player copy, so secret doors, hidden traps, DM markers, labels and notes stay hidden. A secret door with no wall beside it would still show as a lone wall. If any level has one, the editor tells you before TV mode opens. It tells you once, and again when your secret doors change. A **Creatures** switch, off each time you open it, shows creatures by the same rules as the picture export. The screen never names your map or a level.
+- TV mode always shows the Player copy, so secret doors, hidden traps, DM markers, labels and notes stay hidden. A secret door between two pieces of floor, with no wall drawn beside it, would still show as a lone wall. If any level has one, the editor tells you before TV mode opens. It tells you once, and again when your secret doors change. A **Creatures** switch, off each time you open it, shows creatures by the same rules as the picture export. The screen never names your map or a level.
 - In TV mode, drag the map or use the arrow keys to move it. Page Up and Page Down change the level, C matches the card again, and Escape goes back to the editor as you left it. The editor's own shortcuts are off, so no key changes your map. The buttons go away after about 3 seconds without movement. A line marks the four edges at the start, because some TVs cut the edge of the picture off (#39).
 - **Home.** Choose **File**, then **Home…**, to see all your maps as pictures, newest first, with their settings and when you last changed them. **New map**, **Open a file** and pictures of the sample maps are beside them. Click a picture to open that map.
 - **Your maps are kept.** The browser now keeps every map you work on, not only the last one, and Home shows them. The map you had open is kept too. **Earlier maps…**, when you pick a setting, also opens Home. If you open a file that holds the same version as a map in Home, you go on with that map, and Home normally does not get a second one.
@@ -25,7 +42,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Two browser tabs no longer write over each other's maps. If you change the same map in two tabs, you get both versions in the list. If another tab has changed the map on your screen and you then open something else, the version on your screen is kept as well. If the browser's storage is full or blocked, only one version may be kept, and a message asks you to save the map to a file.
 - Undo and Redo now work by key while you walk: Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z.
 - **Zoom buttons.** Zoom out, Fit and Zoom in now sit at the lower right of the map. They do what the -, 0 and + keys do.
-- **Creatures you named.** A new choice beside Creatures, in the picture export, the print window and the standee window: **Show a number** (the default) or **Show nothing**. It is for a creature whose label you wrote yourself, and the browser remembers it (#175).
+- **Creatures you named.** A new choice in the picture export, the print window and the standee window: **Show a number** (the default) or **Show nothing**. It is for a creature whose label you wrote yourself, and the browser remembers it (#175).
 - **Show speed readings.** A new switch in Preferences shows drawing figures, such as frames each second, in Walk and in Bird's-eye. It is off unless you turn it on, and the browser remembers it.
 
 - **Players see.** Select a creature, and its panel now says what the players see for it, such as "Goblin 6". The standee window lists every creature you named with that label.
@@ -40,18 +57,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
-- **A Player copy now hides the NPC, Objective and Treasure markers.** Before, it showed them beside the words "without secrets". Boss, Note pin and Monster spawn markers were hidden already. This goes for the picture export, the print window, the mat sheet, TV mode and the Bird's-eye photo. The Player start stays where it showed before. Chests, treasure piles and scattered coins are objects, not markers, so they still show. Your own copy of the map looks as before. A Bird's-eye tab that was open before the update, and is loaded again, leaves the three markers out of its photo too.
+- **A Player copy now hides the NPC, Objective and Treasure markers.** Before, it showed them, although the app said that a Player copy hides DM markers. Boss, Note pin and Monster spawn markers were hidden already. This goes for the picture export, the print window, the mat sheet, TV mode and the Bird's-eye photo. The Player start stays where it showed before. Chests, treasure piles and scattered coins are objects, not markers, so they still show. Your own copy of the map looks as before. A Bird's-eye tab that was open before the update, and is loaded again, leaves the three markers out of its photo too.
 - Creatures that looked alike now have shapes of their own, on the map, on standees and in Walk (#177):
   - The knight carries a long shield with a cross, on the side away from the number badge.
-  - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck, a big black nose and black claws.
+  - The winter wolf has a spiky ruff and shards of ice down its back. The polar bear has a long neck and a big black nose.
   - Both nagas have the head and hood of a cobra.
   - The ochre jelly rears up in two thick arms. The gray ooze is a low, wide pool with one swell in it.
   - The stirge is drawn from the side, with a long needle. The bat has wide wings and tall ears. The imp is a horned little devil on two legs. In Parchment and Print the stirge's needle, the bat's wings and the imp's horns are drawn dark, so they do not fade into the paper. All three are still very small on the map. They are easiest to tell apart from about 40 pixels a square in Tactical and Painted, and from about 64 in Parchment and Print.
-  - The adult black dragon holds its long, toothed mouth open. The adult green dragon has a tall sail down its neck. The adult gold dragon has antlers and whiskers. The adult red and silver dragons look as before.
+  - The adult black dragon holds its long, toothed mouth open. The adult green dragon has a tall sail down its neck. The adult gold dragon has antlers and whiskers. On the map and in Walk, the adult red and silver dragons look as before.
 - Walk and Bird's-eye no longer show speed and drawing figures over the view. Preferences, then Show speed readings, brings them back.
 - In the setting picker, Blank canvas is now one small row above Underground, so every group lines up down the left side.
 - A label you wrote on a creature no longer puts its closing digits on a Player copy. The creature shows its kind and a new number, such as "Goblin 4", or nothing, as you choose. Each kind counts on its own, and placing more creatures never changes that number, so it does not point at the creature you named. An automatic label such as "Goblin 3" stays (#175).
-- When you name one goblin, the goblins without a label get a number on the Player copy too. Before, the one you named was the only one with a number.
+- When you name one goblin, the goblins without a label get a number on the Player copy too. Before, a goblin without a label showed no number.
 - On a Player copy, a label counts as automatic when it is the creature's name and a number from 1 to 99. "Goblin 100" and above get a new number there. On your own map the numbers still go on: after "Goblin 100" comes "Goblin 101" (#175).
 - A new creature no longer counts on from a number in a name you wrote. After a goblin you called "Locker 41", the next goblin was "Goblin 42", and the players could read that. Now it is "Goblin 2", because the players see your named goblin as Goblin 1 (#175).
 - On a narrow or upright window, the setting picker shows **Continue**, **Load a file** and the sample maps above the settings. **Create map** stays in view at the bottom. Before, all of them were below 42 settings.
@@ -95,10 +112,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The picture window no longer says "Hides secret doors" while it is about to export them. The sentence now says that Player copy does that.
 - In the Share, standee and mat sheet windows, no line ends in one leftover word at any width.
 - A creature label such as "Vault combination 4729" no longer shows 4729 to the players, on a Player copy or on a standee. "Goblin 0" and "Vault 07" now show the same number on the map and on the standee (#175).
-- In an exported picture, a large creature on an outer square keeps its whole ring, and labels along the outer squares stay inside the picture. Other exports are exactly as before (#175).
+- In an exported picture, a large creature on an outer square keeps its whole ring, and labels along the outer squares stay inside the picture (#175).
 - Dragon standees no longer have black claw marks on the fold line (#175).
 - A Player copy now leaves out any object the editor does not know, such as one from a newer version (#175).
-- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider, also at 125 percent zoom. On narrower windows the name "Five Foot Step" and the small picture beside the map's name make room, and then Map, Bird's-eye and Walk show their pictures without the words.
+- On a narrow window, the setting's name no longer prints over the map's name at the top. The names stay apart, a long one ends in "…", and resting the pointer on it shows all of it. Every button stays on screen on a window 1000 pixels wide or wider, also at 125 percent zoom. Under 1360 pixels the name "Five Foot Step" makes room, and under 1080 the small picture beside the map's name. Under 1000, Map, Bird's-eye and Walk show their pictures without the words.
 - On a small window, the category buttons in the setting picker now move the list and light the right category. They stay at the top while you scroll.
 - A few notes in the shortcut list and the Style list no longer end in a line of one word.
 - The brush sizes now read 5 ft, 10 ft and 15 ft. Before, they read as areas, which was wrong: a 5-foot square is 25 square feet.
@@ -118,14 +135,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Starting a second map no longer loses the first. Before, the browser had room for one map: after you started a new map and made one change to it, the earlier map was gone.
 - If the browser cannot keep your map, because its storage is full or blocked, a banner says so and what to do. The editor then asks before it opens another map, as it already did when autosave stopped. When storage works, no new question appears.
 - The questions about a pasted map and a share link, and the note where you pick a setting, now say that your open map stays in the browser only when it does.
-- A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now moves ordinary furniture out of the way, or adds stairs or a ladder, and on a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
+- A generated map with two or more levels now gives the party a way from the start to every level. Before, some maps had a floor nobody could walk to, mostly small maps. The generator now removes ordinary furniture that is in the way, or adds stairs or a ladder. On a very small map it may carve a little more floor. It never removes traps, markers, creatures, loot or set pieces, and it leaves a map whose stairs are behind a secret door as it was. A few very small or crowded maps still have a level the party cannot reach (#174).
 - Going back to the map while Bird's-eye is still opening no longer makes the 3D view appear over your map (#178).
 - On a slow computer, the way back from Bird's-eye now fades into the map instead of cutting to it (#178).
 - **A Bird's-eye photo never shows an older map.** Bird's-eye keeps the map as it was when you opened it. If a door had become secret since then, a photo for your players still showed the door, both from a tab of its own and inside the editor. Now, once the map has changed or you have opened another one, Photo saves nothing. It asks you to press Refresh, or New tab for a view in its own tab.
 - Keys you press while the 3D view is loading or refreshing now work: L, O, P, Tab and Esc. Esc works from the very first moment. The others can still be missed before the view has begun to load (#178).
 - In Bird's-eye, O and P now always switch the soft shadows and the particles. Before, after a click on Refresh or on the level list, they closed the view and picked the Objects or Prebuilts tool. Shift+L and Alt+L do nothing there (#178).
-- With the keyboard in the 3D picture of Bird's-eye, **Ctrl+S** now saves your map and **Ctrl+O** asks for a map file. Before, they opened the browser's own Save and Open windows.
-- In Bird's-eye, a shortcut key no longer changes your map. Before, after a click on Refresh, the arrow keys, R and Delete moved, turned or deleted the creature you had selected, and the 3D picture did not show it. Undo, Redo, Cut, Paste and Duplicate by key also do nothing until you go back to the map. The buttons still work, and so do the lists and boxes in the panel, with the mouse and with the keyboard.
+- With the keyboard in the 3D picture of Bird's-eye inside the editor, **Ctrl+S** now saves your map and **Ctrl+O** asks for a map file. Before, they opened the browser's own Save and Open windows.
+- In Bird's-eye, a shortcut key no longer changes your map. Before, after a click on Refresh, the arrow keys, R and Delete moved, turned or deleted the creature you had selected, and the 3D picture did not show it. Undo, Redo, Cut and Duplicate by key also do nothing until you go back to the map, and Ctrl+V pastes no objects or areas. The buttons still work, and so do the lists and boxes in the panel, with the mouse and with the keyboard.
 - If you turn the wheel while Bird's-eye is closing, the 3D picture now moves along with the map under it (#178).
 - A level you choose while Bird's-eye is loading is now the level it opens on (#178).
 - Switching on Reduce motion while Bird's-eye is rising settles it at once. In Walk inside Bird's-eye, doors and stairs now respect Reduce motion too (#178).
@@ -137,7 +154,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you look at an upper floor in Bird's-eye, the head of a giant or the wings of a roc on the floor below no longer come up through it. A creature too tall for the space is drawn smaller there, under the upper floor and right beside it (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
-- If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
+- If your browser cannot draw 3D, Bird's-eye now says so and tells you how to go back to your map (#178).
 - If a creature's drawing fails once, the creature now comes back whole as soon as you move the map or change something on it. Before, it stayed blank at that zoom (#183).
 - On a map with more than one level, Undo and Redo now show you the level they change. Undo goes back to the level you were on, and brings a deleted level back on screen. A short note, such as "Undo took you to Level 1.", says when the view moves. A narrow window has no room for the note, but the level list still shows where you are. Before, Undo could change a level you were not looking at and say nothing, or leave you on another level. In Walk you stay on the level you are walking, and no note appears.
 - When you change a wall or a door and choose Undo, the corner where it meets another one looks as it did before. Before, a few dots there could change (#182).
@@ -150,7 +167,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Pressing Ctrl+Z with the mouse button still down, in the middle of a brush stroke or a Room, Wall, Erase or rectangle drag, or while you move, turn or resize an object, now only calls off that drag. Before, it also undid the step you had finished before it. Ctrl+Y at such a moment also only calls the drag off.
 - A twitch of the mouse on a resize or turn handle no longer changes the object. Before, one pixel of movement made a creature one square wider and taller, or turned a turned table back. A drag from a handle now starts after 4 pixels.
 - While the mouse button is down in a brush stroke or a rectangle, or while you carry, turn or resize an object, the keys R, Delete, Backspace, the arrows, Ctrl+D, Ctrl+X and Ctrl+V now do nothing. Before, Undo could leave a carried object on a square it had only passed, and Ctrl+V in the middle of a stroke split the stroke into many Undo steps.
-- After **Add level** or **Duplicate level**, no square is selected on the new level. Before, a square you had selected stayed selected there, so Delete could erase that square from the copy.
+- After **+ Add level**, or **Duplicate** for a level, no square is selected on the new level. Before, a square you had selected stayed selected there, so Delete could erase that square from the copy.
 - A double click on a button that closes a window, such as **Create blank map** or **Cancel**, no longer draws on the map that comes up under it. Before, a new blank map could open with one square of floor already painted.
 - **Ctrl+V** with a whole map on the clipboard now asks whether to load it, also after you have copied or duplicated an object. Before, it pasted the old objects again, and the question did not come back until you reloaded the page.
 - In Bird's-eye, **Tab** no longer starts Walk after you close a window such as Preferences. It moves the keyboard on, as Tab does elsewhere.
@@ -178,7 +195,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `usableView()` in `src/birdseye/view.ts` refuses a lift from a view that no finite camera can show, such as a zoom of 1e-307 in the address (#184).
 - An undo step remembers the level on screen before and after it, in memory only. `HistoryApi` has three new members for it: `onScreen`, `shown()` and `leadsTo()` (`src/core/history.ts`).
 - The WebKit run in CI is split into three jobs, because one of the two needed more than its 20 minutes. The step that installs Firefox or WebKit gives up after 10 minutes, because a stalled download once used up the whole job.
-- The size limits of the editor's script (`assets/index-*.js`) are a new measurement plus 15 percent: 680825 bytes raw, 236155 gzip and 199559 brotli. TV mode and the redrawn creatures together went over the limits set in R1.3 F3. The other limits are unchanged (#39, #177).
+- The size limits of the editor's script (`assets/index-*.js`) are a new measurement plus 15 percent: 782044 bytes raw, 271842 gzip and 228710 brotli. TV mode and the redrawn creatures, and later Dress a room and Scatter, went over the limits set before. The limits of `index.html` and of the total gzip and brotli sizes went up too (#39, #40, #177).
 - The new creature features are `polar`, `frost`, `arms`, `puddle`, `flit`, `imp`, `maw`, `sail` and `antlers` in `FEATS` (`src/editor/render2d.ts`), and `shield`, `naga` and `nose` were redrawn. `FEAT_CROP` lets a feature choose its own part of the drawing for the map token. No creature that the issue does not name changed a pixel (#177).
 - The label placement in `drawOverlay` never counted a label placed earlier, because it compared two missing ids. It now does, and covering another creature costs as much as touching a label, or more when the name's middle would lie on that creature. Labels off the screen are placed too, so a label keeps its place while the map is panned (#177).
 - `Painter` has a new optional member, `ink`: the pen's colour, set only on a Parchment or Print map, where every other colour is made pale (#177).
@@ -768,7 +785,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.5.1...v0.6.0
