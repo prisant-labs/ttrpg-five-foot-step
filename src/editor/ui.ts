@@ -1016,12 +1016,13 @@ const UI: UISelf = (() => {
     return b;
   }
   // A prebuilt is made for a setting when one of its pieces belongs to that setting alone, as the Sluice wheel does to Sewers.
+  /** The name of the one setting a piece is made for, in lower case and led by a space; nothing for a piece of several settings. */
+  const homeOf = (e: CatalogEntry) => (e.settings.length === 1 && e.settings[0] !== "*" ? " " + SETTING_BY_ID[e.settings[0]].name.toLowerCase() : "");
   const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names in lower case, each led by a space
   function settingNamesOf(id: string) {
     let names = madeFor.get(id);
     if (names === undefined) {
-      const tags = Library.get(id)!.objects.map((o) => CATALOG_BY_ID[o.typeId].settings).filter((s) => s.length === 1 && s[0] !== "*").map((s) => s[0]);
-      madeFor.set(id, (names = [...new Set(tags)].map((tag) => " " + SETTING_BY_ID[tag].name.toLowerCase()).join("")));
+      madeFor.set(id, (names = [...new Set(Library.get(id)!.objects.map((o) => homeOf(CATALOG_BY_ID[o.typeId])))].join("")));
     }
     return names;
   }
@@ -1088,7 +1089,7 @@ const UI: UISelf = (() => {
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
-      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q);
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || !!e.hint?.toLowerCase().includes(q);
       const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
       const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
       const groups: [string, string, CatalogEntry[], boolean][] = [
