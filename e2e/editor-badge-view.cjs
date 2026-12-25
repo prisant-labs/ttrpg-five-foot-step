@@ -84,6 +84,14 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.click('#btnView2d');
     await page.waitForFunction(() => !document.querySelector('.view3d, .view3d-out'));
     check('back on the map the object is as it was placed', JSON.stringify(await turned()) === JSON.stringify(before), { before, after: await turned() });
+    // And the badge is right after the visit: where it was, and a click on it turns that object a quarter turn, as one step.
+    const again = await G(() => { const { Editor } = Gridwalk, L = Editor.level(); Editor.state.justPlaced = { id: L.objects[L.objects.length - 1].id, levelId: L.id, t: Date.now() }; Editor.invalidate(); return Editor.badge(); });
+    await frames();
+    await page.mouse.click(spot.x, spot.y);
+    await frames();
+    const after = await turned();
+    check('after the visit the badge is where it was, and a click on it turns the object a quarter turn as one step', !!again && again.x === badge.x && again.y === badge.y
+      && after.undo === before.undo + 1 && after.rotation.join() === before.rotation.map((r) => (r + 90) % 360).join(), { badge, again, before, after });
 
     check('no page errors', errors.length === 0, errors);
   } finally {

@@ -2,6 +2,7 @@
 // Checks, in the editor opened over the shared server (e2e/serve.cjs): the embedded 3D view's address ends with /birdseye/index.html and
 // carries from=editor and embed=1; no request goes to the old redirect page /prototypes/spike3d/; the map arrives in the page; Esc inside the
 // frame closes the view; and "New tab" opens its own tab at the same page. Runs in Chromium, Firefox and WebKit (E2E_BROWSER).
+// Last, in Chromium only: twenty returns to the map keep no more old 3D views in memory than one return does (#184).
 // The map and Esc checks need the page to start, which needs WebGL; a browser without it skips those two checks, as editor-menu.cjs does.
 const E2E = require('./browser.cjs');
 
@@ -162,6 +163,35 @@ const check = (name, ok, detail) => {
     check('and Ctrl+O asks for a map file', !!early);
     if (early) await early.setFiles([]);
     arrive();
+
+    // Twenty returns to the map with the mouse keep no more old views in memory than one return does (#184, repaired by #338). This counts the old
+    // frames that a garbage collection cannot free. It reads no memory size and no time, and only Chromium lets a script ask for the collection.
+    if (!E2E.isChromium) E2E.skip('the count of old 3D views kept after twenty returns to the map', 'only Chromium lets a script ask for a garbage collection');
+    else {
+      // Motion on, because with Reduce motion the view is removed at once and never had this fault.
+      const c2 = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference' }), p2 = await c2.newPage();
+      p2.setDefaultTimeout(20000);
+      // An empty page stands in for Bird's-eye: what counts is what the editor keeps, and twenty loads of the real page would take minutes.
+      await p2.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+      await E2E.openEditor(p2); await p2.click('#new-create');
+      const cdp = await c2.newCDPSession(p2);
+      await p2.evaluate(() => { window.__views = []; });
+      const visit = async () => {
+        await p2.click('#btnView3d');
+        await p2.waitForFunction(() => { const f = document.querySelector('.view3d-frame'); return !!(f && f.contentDocument && f.contentDocument.URL !== 'about:blank' && f.contentDocument.readyState === 'complete'); });
+        await p2.evaluate(() => window.__views.push(new WeakRef(document.querySelector('.view3d-frame'))));
+        await p2.click('#btnView2d');
+        await p2.waitForFunction(() => !document.querySelector('.view3d, .view3d-out'));
+      };
+      const kept = async () => { await cdp.send('HeapProfiler.collectGarbage'); return p2.evaluate(() => ({ visits: window.__views.length, kept: window.__views.filter((w) => w.deref()).length })); };
+      await visit();
+      const one = await kept();
+      for (let i = 1; i < 20; i++) await visit();
+      const twenty = await kept();
+      check('after twenty returns to the map with the mouse, no more old 3D views stay in memory than after one (' + one.kept + ' after one, ' + twenty.kept + ' after twenty)',
+        one.visits === 1 && twenty.visits === 20 && twenty.kept <= one.kept, { one, twenty });
+      await c2.close();
+    }
   } finally {
     await browser.close();
   }
