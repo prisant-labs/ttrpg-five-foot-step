@@ -2382,9 +2382,10 @@ const UI: UISelf = (() => {
     Bus.on("selection", () => { linkLevelChoice = null; renderProps(); renderMapBar(); renderStatus(); compareNumbers(); }); // a change of level is a selection
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {
-      const t = S().tool;
+      const t = S().tool, left = $("left"), top = () => $("catalogSection").getBoundingClientRect().top, was = t === lastTool ? top() : Infinity;
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps(); renderStatus();
+      if (was < left.getBoundingClientRect().top) left.scrollTop += top() - was; // a pick far down the list: the cards for a colour come and go above it, and WebKit does not always keep the list in place
     });
     Bus.on("hover", () => { renderStatus(); if (S().tool === "select" && S().selectArea) { renderMapBar(); renderProps(); } }); // the size follows a drag
     MyPrebuilts.onChangedElsewhere(shelfChanged);
