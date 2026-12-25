@@ -26,7 +26,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In the prebuilts **Keep great hall** and **Throne room**, the thrones now look into the room, and the great hall's fireplace opens towards it. Before, they faced the wall, on the map and in Bird's-eye. Only rooms that you stamp from now on change. In a room you already have, select the piece and turn it with R (#46).
 - With Sound in Walk on, the floors of the lighthouse tower sound like the coast. Before, every floor above the ground played the dripping of a cave (#96).
 - In Parchment a portcullis now looks like a gate: five pointed bars across the opening when it is closed or locked, and a gap in the wall with only the bars at its sides when it is open. Before, it looked like a piece of wall, open or closed. The other looks have not changed (#191).
-- A name, a note or a number that you are still typing stays with the map you typed it for, when you drop or open another file at that moment. Before, the other map got it. A half-typed width could even cut the other map (#44).
+- A name, a note or a number that you are still typing stays with the map you typed it for, when you drop or open another file at that moment. Before, the other map got it. A half-typed width could even cut the other map.
+- A creature that you cut and paste keeps its number: "Goblin 2" stays "Goblin 2", also on another level. It gets a new one only when another goblin there has that number by now. A copy still gets the next number.
 
 ### For developers
 

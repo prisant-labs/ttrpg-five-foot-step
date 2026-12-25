@@ -695,11 +695,20 @@ const Editor: EditorSelf = (() => {
       else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: Object.assign({}, cur), b: null }); }
     });
   }
-  function copySelection() {
+  /** The objects that were cut last, and the level they stood on. */
+  let cutFrom: { clip: ClipboardPayload; levelId: string } | null = null;
+  function copySelection(cut?: boolean) {
     const L = level(), objs = selIds().map((id) => findObject(L, id)).filter(Boolean) as MapObject[];
     if (!objs.length) return null;
     state.clipboard = { gridwalkClipboard: 1, x0: Math.min(...objs.map((o) => o.x)), y0: Math.min(...objs.map((o) => o.y)), objects: clone(objs) }; state.areaClip = null;
+    cutFrom = cut ? { clip: state.clipboard, levelId: L.id } : null;
     return JSON.stringify(state.clipboard);
+  }
+  /** Whether a paste brings back what was cut here, and not a copy: the same rule as for an area (area-tool.ts, originOf). While none of it is on the map, it comes back as itself. */
+  function bringsBack(src: ClipboardPayload): boolean {
+    if (!cutFrom || (src !== cutFrom.clip && JSON.stringify(src) !== JSON.stringify(cutFrom.clip))) return false;
+    const { levels } = state.map, ids = new Set(src.objects.map((o) => o.id)), { levelId } = cutFrom;
+    return levels.some((l) => l.id === levelId) && !levels.some((l) => l.objects.some((o) => ids.has(o.id)));
   }
   /** Paste objects at the hovered cell, or one cell down-right of where they were copied. With no payload, an area that was copied last goes first. */
   function paste(payload?: ClipboardPayload | null, nudge1?: boolean) {
@@ -707,13 +716,16 @@ const Editor: EditorSelf = (() => {
     const src = payload || state.clipboard, L = level(), h = state.hover;
     if (!src || !Array.isArray(src.objects) || !src.objects.length) return false;
     const ax = !nudge1 && h && h.inside ? h.cx : src.x0 + 1, ay = !nudge1 && h && h.inside ? h.cy : src.y0 + 1, ids: string[] = [];
+    // A creature that was cut keeps its number, unless another one has that label by now.
+    const back = bringsBack(src), free = (o: MapObject) => !L.objects.some((q) => q.typeId === o.typeId && q.props.label === o.props.label), kept = back ? src.objects.filter((o) => isAutoLabel(o.typeId, o.props.label) && free(o)) : [];
     History.begin("Paste");
     for (const o of src.objects) {
       if (typeof o.typeId !== "string") continue;
       const n = makeObject(o.typeId, 0, 0, o.rotation);
       n.w = o.w || n.w; n.h = o.h || n.h; n.x = (o.x - src.x0) + ax; n.y = (o.y - src.y0) + ay;
       n.props = Object.assign(n.props, clone(o.props || {})); clearLink(n);
-      if (isAutoLabel(n.typeId, n.props.label)) n.props.label = creatureLabel(L, n.typeId); // "Goblin 3" copied is "Goblin 4": never two with one number. A label the DM wrote is copied as it is.
+      if (back) { n.id = o.id; pushed.delete(n.id); }
+      if (isAutoLabel(n.typeId, n.props.label) && !(kept.includes(o) && free(o))) n.props.label = creatureLabel(L, n.typeId, kept); // "Goblin 3" copied is "Goblin 4": never two with one number. A label the DM wrote is copied as it is.
       ids.push(addObjectTo(L, n));
     }
     History.commit();

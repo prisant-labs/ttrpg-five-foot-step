@@ -144,6 +144,31 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await q.pasteText(JSON.stringify(sneaky)); await q.wait(200); check('a name that looks like HTML stays text', (await q.G(() => document.querySelectorAll('img[src="x"]').length)) === 0);
     await q.pasteText('{"gridwalkClipboard":1,"objects":[]}'); // an empty object payload changes nothing
 
+    // ---- 3b. One creature that is cut and pasted keeps its automatic number, as in an area. A copy gets the next one.
+    {
+      const goblins = (o = p) => o.G(() => Gridwalk.Editor.level().objects.filter((o) => o.typeId === 'goblin').map((o) => o.props.label + ' ' + o.x + ',' + o.y).sort());
+      const start = async () => { await p.room(); await G(() => { const { Editor: E, Model: M } = Gridwalk; for (const [n, x, y] of [[2, 4, 3], [3, 4, 4]]) { const o = M.makeObject('goblin', x, y); o.props.label = 'Goblin ' + n; E.level().objects.push(o); } E.invalidate(); }); await p.areaMode(false); };
+      const cut = async (x, y) => { await p.move(x + 0.5, y + 0.5); await page.mouse.down(); await page.mouse.up(); await p.press('Control+x'); }, paste = async (x, y) => { await p.move(x + 0.5, y + 0.5); await page.keyboard.press('Control+v'); await p.wait(200); };
+      const others = ['Goblin 1 3,3', 'Goblin 3 4,4'];
+      await start(); const whole = await p.text(); await cut(4, 3); check('Ctrl+X takes one goblin away', same(await goblins(), others), await goblins());
+      await paste(12, 5); check('the goblin that was cut comes back as Goblin 2', same(await goblins(), [...others, 'Goblin 2 12,5'].sort()), await goblins()); const moved = await p.text();
+      await paste(13, 5); check('a second paste of the same cut is a copy, with the next number', same(await goblins(), [...others, 'Goblin 2 12,5', 'Goblin 4 13,5'].sort()), await goblins());
+      await p.press('Control+z'); check('Undo of the second paste leaves Goblin 2', (await p.text()) === moved);
+      await p.press('Control+z'); await p.press('Control+z'); check('two more steps of Undo, and the map is as it was before the cut', (await p.text()) === whole);
+      await p.press('Control+y'); await p.press('Control+y'); check('Redo brings the cut and the paste again', (await p.text()) === moved);
+      await p.press('Control+z'); await paste(14, 5); check('after an Undo of the paste, the next one brings Goblin 2 again', same(await goblins(), [...others, 'Goblin 2 14,5'].sort()), await goblins());
+      await p.press('Control+z'); await p.press('Control+z'); await paste(12, 5); check('after an Undo of the cut, a paste is a copy', same(await goblins(), [...others, 'Goblin 2 4,3', 'Goblin 4 12,5'].sort()), await goblins());
+      await start(); await cut(4, 3); await G(() => { const E = Gridwalk.Editor, o = Gridwalk.Model.makeObject('goblin', 11, 2); o.props.label = 'Goblin 2'; E.addObject(o); E.changed(); });
+      await paste(12, 5); check('a number that another goblin has by now is not given twice', same(await goblins(), [...others, 'Goblin 2 11,2', 'Goblin 4 12,5'].sort()), await goblins());
+      await start(); await cut(4, 3); await G(() => Gridwalk.Editor.setLevel(1)); await paste(5, 5); check('on another level it keeps its number too', same(await goblins(), ['Goblin 2 5,5']), await goblins());
+      await start(); await p.move(3.5, 3.5); await page.mouse.down(); await page.mouse.up(); await page.keyboard.down('Shift'); for (const [x, y] of [[4.5, 3.5], [4.5, 4.5]]) { await p.move(x, y); await page.mouse.down(); await page.mouse.up(); } await page.keyboard.up('Shift'); await p.press('Control+x');
+      await paste(12, 4); check('three goblins that are cut together keep their numbers', same(await goblins(), ['Goblin 1 12,4', 'Goblin 2 13,4', 'Goblin 3 13,5']), await goblins());
+      await start(); await p.move(4.5, 3.5); await page.mouse.down(); await page.mouse.up(); await p.press('Control+c'); await p.press('Delete'); await paste(12, 5); check('a goblin that is copied and then deleted is pasted as a copy, with the next number', same(await goblins(), [...others, 'Goblin 4 12,5']), await goblins());
+      await start(); await p.move(4.5, 3.5); await page.mouse.down(); await page.mouse.up(); await p.press('Control+c'); await paste(12, 5); check('a copy still gets the next number', same(await goblins(), [...others, 'Goblin 2 4,3', 'Goblin 4 12,5'].sort()), await goblins());
+      await start(); await cut(3, 3); const payload = await G(() => JSON.stringify(Gridwalk.Editor.state.clipboard)); await q.room(); await q.areaMode(false); await q.move(12.5, 5.5); await q.pasteText(payload); check('in another tab it is a copy', same(await goblins(q), ['Goblin 1 3,3', 'Goblin 2 12,5']), await goblins(q));
+      await G((doc) => Gridwalk.IO.loadText(doc), whole); await paste(12, 5); check('on another map it is a copy too', (await goblins()).includes('Goblin 4 12,5'), await goblins());
+    }
+
     // ---- 4. Stairs: never without a word.
     await p.room(true); await p.areaMode(); const withStairs = await p.text();
     // An area that lands on the ladder removes it with a message, not a question: a question would come up in the middle of a drag.
