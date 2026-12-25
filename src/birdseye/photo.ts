@@ -11,6 +11,7 @@ import { layout, state } from "./walk.js";
 import { endLift, lifting } from "./lift.js";
 import { flight, fly, flyFrame, limit, notice, orbitReason, stopFlight } from "./fly.js";
 import { platform } from "../platform/index.js";
+import { dropOldMarkers } from "./old-copy.js";
 
 export let playerMap: Loose = null, photoWorld: Loose = null, dmWorld: Loose = null, shot: Loose = null, coverPending = false;
 export let photoReason = "", buildMs = 0, lookMs = 0, captureCalls = 0;
@@ -39,6 +40,7 @@ export function readPlayer(hand?: Loose, map?: Loose) {
   try {
     const copy = JSON.parse(hand.player);
     if (copy.levels.length !== map.levels.length || !copy.levels.every((lv?: Loose, i?: Loose) => typeof lv.id === "string" && lv.id === map.levels[i].id)) return;
+    dropOldMarkers(copy);
     playerMap = copy; sourceReason = "";
   } catch (e) { /* the DM can still use the overview */ }
 }

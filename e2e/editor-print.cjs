@@ -44,12 +44,14 @@ const sized = (page, n) => page.evaluate((n) => {
 }, n);
 
 const open = async (page) => { await page.click('#btnFile'); await page.click('#btnPrintMap'); await page.waitForSelector('#print-preview'); };
+/** The window starts on the Player copy, so a check of the DM's own pages unticks it. */
+const openDM = async (page) => { await open(page); await page.uncheck('#print-player'); };
 const state = (page) => page.evaluate(() => {
   const $ = (id) => document.getElementById(id), cv = $('print-preview');
   return {
     paper: $('print-paper').value, orient: $('print-orient').value, margin: $('print-margin').value, overlap: $('print-overlap').value,
     style: document.querySelector('.print-looks .on')?.dataset.style, grid: $('print-grid').checked, player: $('print-player').checked,
-    creatures: $('print-creatures').checked, creaturesOff: $('print-creatures').disabled, skip: $('print-skip').checked, skipText: $('print-skip').parentElement.textContent,
+    creatures: $('print-creatures').checked, creaturesOff: $('print-creatures').disabled, skip: $('print-skip').checked, skipText: $('print-skip').parentElement.textContent.replace(/\u00a0/g, ' '), copy: $('print-copy').textContent.replace(/\u00a0/g, ' '),
     total: $('print-total').textContent, pages: cv.dataset.pages.split(' ').filter(Boolean), out: cv.dataset.out.split(' ').filter(Boolean),
     printOff: $('print-go').disabled, pngOff: $('print-png').disabled,
   };
@@ -223,9 +225,20 @@ async function main() {
     await fixture(page);
     await open(page);
     let s = await state(page);
-    check('starts on Letter, 0.4 inch margin, 0.5 overlap, the Print look, the DM copy, the empty pages left out', s.paper === 'letter' && s.margin === '0.4' && s.overlap === '0.5' && s.style === 'print'
-      && !s.player && !s.creatures && s.creaturesOff && s.skip && s.out.length === 8, s);
+    check('starts on Letter, 0.4 inch margin, 0.5 overlap, the Print look, the Player copy, the empty pages left out', s.paper === 'letter' && s.margin === '0.4' && s.overlap === '0.5' && s.style === 'print'
+      && s.player && !s.creatures && !s.creaturesOff && s.skip && s.out.join() === 'A3,A4,A5,B1,B2,B5,C1,C2,C3,C5' && s.skipText === 'Leave out 10 empty or repeated pages', s);
+    check('the line beside Print is right from the first moment: this map\u2019s secret door has no wall beside it', s.copy === 'This is the Player copy, but a secret door shows as a lone wall. Draw walls beside it to hide it.', s.copy);
     check('Print has the keyboard when the dialog opens', await focused() === 'print-go');
+    await page.screenshot({ path: out + 'x-print-player-start.png' });
+    const atStart = await hash(page);
+    await page.uncheck('#print-player');
+    const asDM = await hash(page);
+    await page.check('#print-player');
+    check('the first preview is the Player copy\u2019s, not the DM copy\u2019s', atStart === await hash(page) && atStart !== asDM);
+    await page.uncheck('#print-player');
+    await page.keyboard.press('Escape'); await open(page);
+    check('a choice of the DM copy is not remembered', (await state(page)).player);
+    await page.uncheck('#print-player'); // the checks below are of the DM's own pages
     await page.uncheck('#print-skip'); // the counts below are of every page
     s = await state(page);
     check('starts upright, the way that needs fewer pages for this map (15 against 16)', s.orient === 'portrait' && s.total === '15 pages: 5 across and 3 down.', s);
@@ -267,7 +280,7 @@ async function main() {
 
     // ---- leaving out empty pages ----
     s = await state(page);
-    check('the DM copy offers to leave out its 6 empty pages and the 2 that only repeat a strip', s.skipText === 'Leave out 8 empty pages' && !s.out.length, s);
+    check('the DM copy offers to leave out its 6 empty pages and the 2 that only repeat a strip', s.skipText === 'Leave out 8 empty or repeated pages' && !s.out.length, s);
     await page.check('#print-skip');
     s = await state(page);
     check('left out: the count and the names', s.out.join() === 'A3,A4,A5,B5,C1,C2,C3,C5' && s.total === '7 pages to print, of 15: 5 across and 3 down.', s);
@@ -280,11 +293,25 @@ async function main() {
     await page.screenshot({ path: out + 'x-print-left-out.png' });
     await page.click('#print-player');
     s = await state(page);
-    check('a Player copy also leaves out the sheets that hold only what it hides', s.out.join() === 'A3,A4,A5,B1,B2,B5,C1,C2,C3,C5' && !s.creaturesOff && s.skipText === 'Leave out 10 empty pages', s);
+    check('a Player copy also leaves out the sheets that hold only what it hides', s.out.join() === 'A3,A4,A5,B1,B2,B5,C1,C2,C3,C5' && !s.creaturesOff && s.skipText === 'Leave out 10 empty or repeated pages', s);
     await page.click('#print-creatures');
     s = await state(page);
     check('with Creatures ticked the goblin’s sheet prints', s.out.join() === 'A3,A4,A5,B1,B5,C1,C2,C3,C5', s);
     await page.click('#print-creatures'); await page.click('#print-player');
+
+    // ---- the box with no page and with one page to leave out ----
+    await room(page); await page.keyboard.press('Escape'); await open(page);
+    s = await state(page);
+    check('with every page in use the box says there are none here', s.skipText === 'Leave out empty or repeated pages (none here)' && !s.skip, s);
+    await page.evaluate(() => {
+      const { Model: M, Editor } = window.Gridwalk, map = M.makeMap({ name: 'One spare', width: 14, height: 6 }), L = map.levels[0];
+      for (let y = 1; y < 5; y++) for (let x = 1; x < 6; x++) L.cells[y][x] = M.makeCell('stone');
+      Editor.setMap(map);
+    });
+    await page.keyboard.press('Escape'); await open(page);
+    s = await state(page);
+    check('with one page to leave out the box counts it', s.skipText === 'Leave out 1 empty or repeated page' && s.out.join() === 'A2', s);
+    await fixture(page);
 
     // ---- smaller window ----
     await page.setViewportSize({ width: 1100, height: 750 });
@@ -345,7 +372,7 @@ async function main() {
       }
     }
     // ---- nine sheets that tape together ----
-    await nineSheets(page); await open(page);
+    await nineSheets(page); await openDM(page);
     await page.selectOption('#print-orient', 'portrait');
     check('18 by 22 squares are nine upright Letter sheets', (await state(page)).total === '9 pages: 3 across and 3 down.', (await state(page)).total);
     await printNow(page);
@@ -370,7 +397,7 @@ async function main() {
         for (const [x, y, label] of [[1, 5, 'Goblin 1'], [5, 2, 'Goblin chief Hargulka'], [0, 0, 'Goblin chief Hrolf'], [3, 3, 'Goblin 2']]) { const o = M.makeObject('goblin', x, y); o.props.label = label; L.objects.push(o); }
         Editor.setMap(map);
       });
-      await open(page); await page.click('.print-looks [data-style="' + look + '"]');
+      await openDM(page); await page.click('.print-looks [data-style="' + look + '"]');
       await page.evaluate(() => { window.places = []; });
       await printNow(page);
       const names = (await page.evaluate(() => window.places)).filter((v) => /^Goblin/.test(v.text)), band = look === 'parchment' ? 255 : 45; // Letter leaves 0.85 of Parchment's frame beside 6 squares
@@ -385,8 +412,7 @@ async function main() {
 
     // ---- the Player copy: the same bytes as a map that never had the secrets ----
     const playerPages = async (clean, extra) => {
-      await fixture(page, clean); await open(page);
-      await page.click('#print-player');
+      await fixture(page, clean); await open(page); // no click: the window starts on the Player copy
       if (extra) await extra();
       await page.evaluate(() => { window.words = []; });
       return { sheets: await printNow(page), words: await page.evaluate(() => window.words) };
@@ -396,7 +422,7 @@ async function main() {
     check('no word on a Player page names the map, the level or a secret', secret.words.length > 0 && !secret.words.some((w) => /Hidden|Vault|Ambush|crown|false bottom/i.test(w)), secret.words);
     const seen = await playerPages(false, () => page.click('#print-creatures'));
     check('with Creatures ticked, Player pages still name no secret and no trap', seen.sheets.length === 6 && !seen.words.some((w) => /Hidden|Vault|Ambush|crown|false bottom|DC/i.test(w)), seen.words);
-    await fixture(page); await open(page);
+    await fixture(page); await openDM(page);
     await page.evaluate(() => { window.words = []; });
     const dm = await printNow(page), dmWords = await page.evaluate(() => window.words);
     check('with pages left out, the footers count only the sheets that print', dmWords.filter((w) => /Page \d+ of/.test(w)).map((w) => /^(\w+) .*Page (\d+ of \d+)/.exec(w).slice(1).join(' ')).join()
@@ -412,11 +438,11 @@ async function main() {
       return Promise.all(downloads.map(async (d) => { const b = fs.readFileSync(await d.path()); return { name: d.suggestedFilename(), w: b.readUInt32BE(16), h: b.readUInt32BE(20), dpi: b.toString('ascii', 37, 41) === 'pHYs' && b.readUInt32BE(41) === 11811 }; }));
     };
     const before = await editorState();
-    await open(page);
+    await openDM(page);
     let files = await saved();
     check('DM files: the map and level names, numbered as the page footers are, at 300 dpi', files.map((f) => f.name).join() === [1, 2, 3, 4, 5, 6, 7].map((n) => 'hidden-vault-ambush-print-' + n + '.png').join()
       && files.every((f) => f.w === 2550 && f.h === 3300 && f.dpi), files);
-    await open(page); await page.click('#print-player'); await page.selectOption('#print-orient', 'landscape');
+    await open(page); await page.selectOption('#print-orient', 'landscape');
     files = await saved();
     check('Player files carry no name, and a landscape file stays landscape', files.length > 1 && files.every((f) => /^handout-level-1-player-print-\d+\.png$/.test(f.name) && f.w === 3300 && f.h === 2550 && f.dpi), files);
     check('printing and saving leave the map, its history and the unsaved flag alone', (await editorState()) === before, { before: before.slice(-120), after: (await editorState()).slice(-120) });
@@ -432,7 +458,7 @@ async function main() {
       return page.evaluate(() => ({ said: document.querySelector('#toasts .toast').textContent, open: !!document.getElementById('print-total'), off: [...document.querySelectorAll('.print-dialog :is(button, input, select):disabled')].map((e) => e.id).join(),
         total: document.getElementById('print-total').textContent, held: document.getElementById('printRoot').childElementCount, printing: document.body.classList.contains('printing-sheets'), focus: document.activeElement.id }));
     };
-    const usable = (v, focus) => v.open && v.off === 'print-creatures,print-named,print-skip' && /page/.test(v.total) && !v.held && !v.printing && v.focus === focus;
+    const usable = (v, focus) => v.open && v.off === 'print-named,print-skip' && /page/.test(v.total) && !v.held && !v.printing && v.focus === focus;
     await page.evaluate(() => { window.failSheet = 1; });
     let bad = await after('#print-go');
     check('a sheet the browser cannot encode', /could not encode a page/i.test(bad.said) && usable(bad, 'print-go'), bad);
