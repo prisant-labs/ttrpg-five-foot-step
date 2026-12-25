@@ -288,7 +288,7 @@ These two modules are the data half of [#43 (select an area, and save it as your
 |---|---|
 | `cutArea(level, rect)` | `{ piece, leftOut }`: a copy of the area, its right and bottom border too, and the stairs and ladders that are not in it. Null off the level. |
 | `stampArea(map, level, piece, at)` | `{ ops, ids, removed, leftOut }`: the ops that lay a **copy** of the piece down, the ids of its objects on the level, what stood in the way, and what would stick out past the level. |
-| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. `removed` also lists the stairs that the move takes away, and `leftOut` holds the objects as they are on the level. |
+| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. A rectangle that sticks out past the level is clipped first, and `at` is the new place of the clipped area's top-left square. `removed` also lists the stairs that the move takes away, and `leftOut` holds the objects as they are on the level. |
 | `eraseArea(map, level, rect)` | The ops that empty the area. It takes stairs too, and frees the other end of each. |
 | `turnPiece(piece)`, `pieceIsEmpty(piece)` | The piece a quarter turn clockwise, and whether it holds anything. |
 
@@ -298,10 +298,11 @@ These two modules are the data half of [#43 (select an area, and save it as your
 | The DM | Call | Creatures |
 |---|---|---|
 | Moves or turns an area on its level | `moveArea`, once, when the DM lets go | Each keeps its label, its id and its place in the level's list. |
+| Takes an area to another level | `eraseArea` on the old level and `stampArea` on the new one, in one transaction | As a copy: the other level has creatures of its own, so one that arrives can get a new number. |
 | Stamps, pastes or duplicates | `stampArea` | A copy gets a new number when the level already has its label, or shows players that number for a creature the DM named. |
 | Deletes or cuts | `eraseArea` | They are gone. |
 
-- **Never move an area with `eraseArea` and then `stampArea`.** That is a cut and a paste. If "Goblin 1" is in the area and "Grik" stands outside it, players see Grik as Goblin 1 as soon as the area is erased. The stamp then calls the other one "Goblin 2", so the two trade numbers. Labels alone do not prevent this, because the number of a named creature also depends on the order of the level's list (`publicNumbers`). `moveArea` keeps both.
+- **Never move an area on its own level with `eraseArea` and then `stampArea`.** That is a cut and a paste. If "Goblin 1" is in the area and "Grik" stands outside it, players see Grik as Goblin 1 as soon as the area is erased. The stamp then calls the other one "Goblin 2", so the two trade numbers. Labels alone do not prevent this, because the number of a named creature also depends on the order of the level's list (`publicNumbers`). `moveArea` keeps both.
 - **A creature that is gone still frees its number.** When a move deletes a creature that stood in the way, or one that would stick out past the level, a named creature can get another number. The same happens when the DM deletes a creature by hand. `removed` and `leftOut` say which creatures went.
 - **An object belongs to an area when it covers one of its squares**, for all three functions. The Erase tool uses the object's top-left square instead. An object can therefore stick out past its piece.
 - **An object that is larger than its level** counts as inside it when the loader of maps would leave it where it is (`clampObject`), so it survives a move in place.

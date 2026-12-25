@@ -52,6 +52,9 @@ const within = (level: Level, r: Rect): MapObject[] => level.objects.filter((o) 
 function fits(level: Level, o: MapObject): boolean { const c = clampObject(level, Object.assign({}, o)); return c.x === o.x && c.y === o.y; }
 /** The same kind of object in the same place. */
 const twins = (a: MapObject, b: MapObject): boolean => a.typeId === b.typeId && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation;
+/** Two objects are twins exactly when these are equal. A stamp looks thousands of objects up by it. */
+const twinKey = (o: MapObject): string => [o.typeId, o.x, o.y, o.w, o.h, o.rotation].join("|");
+const labelKey = (o: MapObject): string => typeof o.props.label + "|" + o.props.label;
 /** Every edge position of a w by h area, its right and bottom border too. */
 function eachEdge(w: number, h: number, fn: (x: number, y: number, side: EdgeSide) => void) {
   for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) { if (x < w) fn(x, y, "n"); if (y < h) fn(x, y, "w"); }
@@ -168,15 +171,18 @@ function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y:
     if (fits(level, o)) coming.push(o); else leftOut.push(clone(q));
   }
   const stays = new Map<MapObject, MapObject>(), fresh = new Set(coming); // an object on the level, and the one of the piece that it is
-  const pair = (among: MapObject[], alike: (o: MapObject, c: MapObject) => boolean) => {
-    for (const c of fresh) { const o = among.find((q) => !stays.has(q) && !leads(q) && q.props.label === c.props.label && alike(q, c)); if (o) { stays.set(o, c); fresh.delete(c); } }
+  const pair = (among: MapObject[], keyOf: (o: MapObject) => string) => { // each object of the piece takes the first one on the level with its key that is still free
+    const free = new Map<string, MapObject[]>();
+    for (const o of among) if (!stays.has(o) && !leads(o)) { const k = keyOf(o), same = free.get(k); if (same) same.push(o); else free.set(k, [o]); }
+    for (const same of free.values()) same.reverse(); // pop() then takes the first
+    for (const c of fresh) { const o = free.get(keyOf(c))?.pop(); if (o) { stays.set(o, c); fresh.delete(c); } }
   };
-  pair(level.objects, twins);
+  pair(level.objects, (o) => twinKey(o) + "|" + labelKey(o));
   // The same object in the same place goes too. It may stand over empty space, where no new floor covers it, and a second stamp would double it.
-  const inTheWay = level.objects.filter((o) => !stays.has(o) && (covers(o, laid) || coming.some((c) => twins(o, c))));
+  const places = new Set(coming.map(twinKey)), inTheWay = level.objects.filter((o) => !stays.has(o) && (places.has(twinKey(o)) || covers(o, laid)));
   // A creature that the piece brings back to another square, unless a creature that stays has its number as well: then it is a copy (renumber).
   const going = new Set(inTheWay), held = new Set(level.objects.flatMap((o) => (!going.has(o) && isAutoLabel(o.typeId, o.props.label) ? [o.typeId + "|" + o.props.label] : [])));
-  pair(inTheWay, (o, c) => o.typeId === c.typeId && !!CATALOG_BY_ID[o.typeId]?.creature && !held.has(o.typeId + "|" + o.props.label));
+  pair(inTheWay.filter((o) => !!CATALOG_BY_ID[o.typeId]?.creature && !held.has(o.typeId + "|" + o.props.label)), (o) => o.typeId + "|" + labelKey(o));
   const remove = remover(map, ops), removed = inTheWay.filter((o) => !stays.has(o)).map((o) => clone(o));
   for (const o of removed) remove(level, o.id);
   ops.push(...layFloor(level, piece, at));
