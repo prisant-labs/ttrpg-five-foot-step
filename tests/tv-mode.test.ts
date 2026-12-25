@@ -20,8 +20,8 @@ describe("a card's width gives the pixels of one square", () => {
     expect(squareSize({ card: 200, dpr: 1.5 })).toBeCloseTo(300 * 25.4 / 85.6, 10);
     expect(squareSize({ card: 173, dpr: 1 }) % 1).toBeGreaterThan(0.01);
   });
-  it("the same card at another browser zoom gives the same square", () => {
-    holds(fc.record({ card: fc.double({ min: CARD_MIN, max: CARD_MAX, noNaN: true }), a: ratio, b: ratio }), ({ card, a, b }) => {
+  it("the same card at another browser zoom gives the same square", async () => {
+    await holds(fc.record({ card: fc.double({ min: CARD_MIN, max: CARD_MAX, noNaN: true }), a: ratio, b: ratio }), ({ card, a, b }) => {
       expect(squareSize({ card: card / a, dpr: a })).toBeCloseTo(squareSize({ card: card / b, dpr: b }), 6);
     });
   });
@@ -32,8 +32,8 @@ describe("a card's width gives the pixels of one square", () => {
 });
 
 describe("the limits", () => {
-  it("hold in device pixels at every ratio", () => {
-    holds(fc.record({ card: fc.double({ min: -100, max: 1e5, noNaN: true }), dpr: ratio }), ({ card, dpr }) => {
+  it("hold in device pixels at every ratio", async () => {
+    await holds(fc.record({ card: fc.double({ min: -100, max: 1e5, noNaN: true }), dpr: ratio }), ({ card, dpr }) => {
       const c = clampCard(card, dpr) * dpr;
       expect(c).toBeGreaterThanOrEqual(CARD_MIN - 1e-9); expect(c).toBeLessThanOrEqual(CARD_MAX + 1e-9);
     });
@@ -44,8 +44,8 @@ describe("the limits", () => {
 });
 
 describe("what the browser kept", () => {
-  it("reads back every scale that a match can store", () => {
-    holds(fc.record({ px: fc.double({ min: 0, max: 5000, noNaN: true }), dpr: ratio }), ({ px, dpr }) => {
+  it("reads back every scale that a match can store", async () => {
+    await holds(fc.record({ px: fc.double({ min: 0, max: 5000, noNaN: true }), dpr: ratio }), ({ px, dpr }) => {
       const s = { card: clampCard(px, dpr), dpr };
       expect(readScale(JSON.parse(JSON.stringify(s)))).toEqual(s);
     });
@@ -74,8 +74,8 @@ describe("which part of the level is in view", () => {
     expect(openingCentre(2, 200, 40)).toBe(20);
     expect(openingCentre(900, 200, 40)).toBe(180);
   });
-  it("the middle of the screen never leaves the level, so every corner square can come to the middle", () => {
-    holds(fc.record({ at: fc.double({ min: -500, max: 500, noNaN: true }), n: fc.integer({ min: 1, max: 200 }) }), ({ at, n }) => {
+  it("the middle of the screen never leaves the level, so every corner square can come to the middle", async () => {
+    await holds(fc.record({ at: fc.double({ min: -500, max: 500, noNaN: true }), n: fc.integer({ min: 1, max: 200 }) }), ({ at, n }) => {
       const c = clampCentre(at, n);
       expect(c).toBeGreaterThanOrEqual(0); expect(c).toBeLessThanOrEqual(n);
     });
@@ -85,15 +85,15 @@ describe("which part of the level is in view", () => {
     expect(moveCentre(10, 1, 60)).toBe(11); expect(moveCentre(59.5, 1, 60)).toBe(60); expect(moveCentre(3, -20, 60)).toBe(0);
   });
   it("on a smaller level a move starts from where that level is drawn", () => { expect(moveCentre(40, -1, 24)).toBe(23); });
-  it("a visit to a smaller level, with presses that go nowhere there, leaves the place of the larger level alone", () => {
+  it("a visit to a smaller level, with presses that go nowhere there, leaves the place of the larger level alone", async () => {
     expect(moveCentre(40, 0, 24)).toBe(40); expect(moveCentre(40, 1, 24)).toBe(40);
-    holds(fc.record({ at: fc.double({ min: 0, max: 200, noNaN: true }), by: fc.double({ min: 0, max: 50, noNaN: true }), n: fc.integer({ min: 1, max: 200 }) }), ({ at, by, n }) => {
+    await holds(fc.record({ at: fc.double({ min: 0, max: 200, noNaN: true }), by: fc.double({ min: 0, max: 50, noNaN: true }), n: fc.integer({ min: 1, max: 200 }) }), ({ at, by, n }) => {
       if (at >= n) expect(moveCentre(at, by, n)).toBe(at);
       expect(moveCentre(at, 0, n)).toBe(at);
     });
   });
-  it("the level starts on a whole device pixel", () => {
-    holds(fc.record({ c: fc.double({ min: 0, max: 200, noNaN: true }), W: fc.integer({ min: 300, max: 7680 }), z: fc.double({ min: 17, max: 480, noNaN: true }) }), ({ c, W, z }) => { expect(Number.isInteger(originOf(c, W, z))).toBe(true); });
+  it("the level starts on a whole device pixel", async () => {
+    await holds(fc.record({ c: fc.double({ min: 0, max: 200, noNaN: true }), W: fc.integer({ min: 300, max: 7680 }), z: fc.double({ min: 17, max: 480, noNaN: true }) }), ({ c, W, z }) => { expect(Number.isInteger(originOf(c, W, z))).toBe(true); });
   });
   it("draws only the part of the screen that the level covers, in whole pixels", () => {
     const screen = { x: 0, y: 0, w: 1920, h: 1080 };
@@ -105,8 +105,8 @@ describe("which part of the level is in view", () => {
 });
 
 describe("moving the map", () => {
-  it("the kept picture and the new strips cover every pixel of the screen", () => {
-    holds(fc.record({ W: fc.integer({ min: 1, max: 24 }), H: fc.integer({ min: 1, max: 24 }), dx: fc.integer({ min: -30, max: 30 }), dy: fc.integer({ min: -30, max: 30 }) }), ({ W, H, dx, dy }) => {
+  it("the kept picture and the new strips cover every pixel of the screen", async () => {
+    await holds(fc.record({ W: fc.integer({ min: 1, max: 24 }), H: fc.integer({ min: 1, max: 24 }), dx: fc.integer({ min: -30, max: 30 }), dy: fc.integer({ min: -30, max: 30 }) }), ({ W, H, dx, dy }) => {
       const strips = newStrips(dx, dy, W, H);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const kept = x - dx >= 0 && x - dx < W && y - dy >= 0 && y - dy < H, fresh = strips.some((s) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
