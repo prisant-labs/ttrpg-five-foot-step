@@ -232,6 +232,9 @@ const faults = (page) => page.evaluate(() => {
     await t.page.screenshot({ path: 'e2e/out/dress-7-small.png' });
     check('310 x 480: the choices and the first themes are in the window', await t.page.$$eval('#objectModes button, #dressAgain', (els) => els.every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.bottom <= innerHeight; })) && (await t.page.$eval('[data-look]', (b) => b.getBoundingClientRect().top)) < 480);
     for (const m of [0, 2, 1]) { await t.mode(m); const wide = await t.page.$$eval('#optHow, #optSection button', (els) => els.filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent)); check('310 x 480: nothing is cut off and no line of one word, choice ' + (m + 1), wide.length === 0 && (await faults(t.page)).length === 0, [wide, await faults(t.page)]); }
+    const last = await t.G(() => { const l = document.getElementById('left'); l.scrollTop = 9999; const r = document.querySelector('[data-look="smithy"]').getBoundingClientRect(); return { top: l.scrollTop, x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.page.mouse.click(last.x, last.y); await t.wait(200); const after = await t.G(() => [document.getElementById('left').scrollTop, Gridwalk.Editor.state.dressThemeId]);
+    check('310 x 480: the panel keeps its place after a pick far down', last.top > 200 && after[0] === last.top && after[1] === 'smithy', [last, after]);
     await t.G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 20; v.ox = -20; v.oy = 100; }); await t.page.click('[data-look="crypt"]'); await t.page.click('#btnLeft'); await t.wait();
     await t.click(6.5, 7.5); check('310 x 480: with the panel closed a click fills the room', (await t.undos()) === 1);
     await t.page.screenshot({ path: 'e2e/out/dress-8-small-map.png' });

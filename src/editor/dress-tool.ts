@@ -90,7 +90,7 @@ function createDressTool(kit: DressKit): DressTool {
   /** The words that offer R, when the room has another arrangement. */
   function offer(seed: string): string {
     const d = last()!;
-    d.next = other(d, tries(seed + "/next"))?.seed;
+    d.next = other(d, tries(seed + "/next"), 0)?.seed;
     return d.next ? " R\u00a0tries another\u00a0arrangement." : "";
   }
   function say(n: number, seed: string) {
@@ -109,19 +109,19 @@ function createDressTool(kit: DressKit): DressTool {
     if (cutOff) warn("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.");
   }
   const tries = (seed: string) => Array.from({ length: 12 }, (_, k) => seed + "/" + k);
-  /** Another arrangement for a dressing: what goes, and what comes. It is the first try that looks clearly different, or else the one that differs most.
+  /** Another arrangement for a dressing: what goes, and what comes. It is the first try in which enough of the things moved, or else the one that differs most.
    *  When a room was clicked more than once, the pieces of all of those clicks go. On open ground, those of the patch around the last click go, and the rest stays. */
-  function other(old: Dressed, seeds: string[]): { seed: string; off: MapObject[]; on: MapObject[] } | null {
+  function other(old: Dressed, seeds: string[], enough = 0.25): { seed: string; off: MapObject[]; on: MapObject[] } | null {
     const L = level(), has = new Set(roomAt(L, old.at.x, old.at.y).cells.map((c) => c.x + "," + c.y));
     const inside = (o: MapObject) => { const [w, h] = effSize(o); for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (!has.has(x + "," + y)) return false; return true; };
     const off = L.objects.filter((o) => old.ids.get(o.id) === old.themeId && inside(o)), was = new Set(off.map(look));
     const without = { ...state.map, levels: state.map.levels.map((l) => (l === L ? { ...L, objects: L.objects.filter((o) => !off.includes(o)) } : l)) };
     let best: { seed: string; off: MapObject[]; on: MapObject[] } | null = null, most = 0;
-    for (const seed of seeds) {
+    for (const seed of seeds.slice(0, Math.max(3, Math.ceil(2400 / has.size)))) { // a large hall takes longer for each try
       const on = dressRoom(without, L.id, old.at.x, old.at.y, theme().id, seed, { density: state.dressDensity }).objects;
       const stay = on.filter((o) => was.has(look(o))).length, size = Math.max(on.length, off.length), moved = (size - stay) / size;
       if (on.length && moved > most) { best = { seed, off, on }; most = moved; }
-      if (most >= 0.25) break;
+      if (most && most >= enough) break;
     }
     return best;
   }
