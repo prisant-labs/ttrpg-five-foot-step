@@ -144,6 +144,7 @@ The golden file holds these lines. None of them crosses one of the import cycles
 | `01-model -> core/tables/catalog: CATALOG, CATALOG.map` | `model.ts` builds its object index from the catalog rows while it loads. |
 | `01-model -> core/tables/settings: SETTINGS, SETTINGS.map` | `model.ts` builds its setting index while it loads. |
 | `01-model -> core/tables/terrains: TERRAINS, TERRAINS.map` | `model.ts` builds its floor index while it loads. |
+| `03-editor -> editor/area-tool: createAreaTool` | The editor builds its area tool while it loads. The area tool imports no editor module and gets what it needs as arguments, so it has always run first. |
 | `05-raycaster -> editor/fp-shared: FIRE, FLICKER, RES` | First person starts with the default ladder of row counts, and adds the newer lit objects to the flicker table. |
 | `editor/fp-render -> editor/fp-shared: T` | The drawing module sizes one scratch column from the design grid while it loads. |
 | `editor/sprites -> 04-render2d: Render2D.kit` | The sprites take the 2D drawing kit while they load. |
