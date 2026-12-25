@@ -18,7 +18,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const page = await ctx.newPage();
     page.setDefaultTimeout(20000);
     const errors = [];
-    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); }); // Firefox on GitHub has no WebGL, and Bird's-eye says so to the user
     await E2E.openEditor(page);
     const G = (fn, arg) => page.evaluate(fn, arg);
     const frames = () => G(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
