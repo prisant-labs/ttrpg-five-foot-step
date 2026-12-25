@@ -399,9 +399,17 @@ The browser workflow does not run on a push to `main`. The pull request run is t
 | Firefox | 10 minutes | 45 and 20 | 44 minutes |
 | WebKit | 10 minutes | 45 and 20 | 40 minutes |
 
-The figures come from 200 runs of the workflow, 1,536 installs in all. Half of the installs took under half a minute, and 14 took more than 10 minutes. The slow ones that were read spent their time downloading system packages from Ubuntu's mirror, which kept sending, only very slowly. The 20-second timeout on a stalled download does not help with that. The case the limits answer is the WebKit install of [#278](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/278) (run 50919627669), which was still downloading after 21 minutes when it was cancelled.
+The figures come from 200 runs of the workflow, 1,536 installs in all. Half of the installs took under half a minute, and 14 took more than 10 minutes. The slow ones that were read spent their time downloading system packages from Ubuntu's mirror, which kept sending, only very slowly. The 20-second timeout on a stalled download does not help with that, and the second try below is for it. The case the limits answer is the WebKit install of [#278](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/278) (run 50919627669), which was still downloading after 21 minutes when it was cancelled.
 
 A limit can also cut an install that would have finished. In those runs, the limits above would have cut one Chromium shard install, two Bird's-eye installs and four WebKit installs in jobs that then passed. Run the failed job again when this happens.
+
+**A slow download gets a second try.** On 2026-12-24 the 10-minute limit stopped two WebKit installs, although nothing was wrong with either change. The browser came from the cache in seconds. The time went to 140 MB of system packages, which arrived at about 30 to 240 kB a second. In the same minute another job got the same packages from the same mirror in 24 seconds. So each install step first runs [.github/scripts/download-browser-packages.sh](../.github/scripts/download-browser-packages.sh), which only downloads the packages:
+
+1. The first try gets 3 minutes. Most installs need less than one.
+2. If the time runs out, the job shows a warning, and a second try gets 5 minutes. It skips the first mirror in the machine's own list and uses Ubuntu's main server. apt keeps the packages that already arrived.
+3. If that runs out too, the step fails after about 8 minutes with "Browser install gave up". The test steps do not run. Run the failed job again.
+
+Only a try that runs out of time gets another one. An error, such as a package that does not exist, fails the step at once with "Browser install failed". After the download, the same `npx playwright install --with-deps` as before installs everything, so it still reports every error of its own.
 
 The install limits do not follow the Bird's-eye rule of more than twice the longest time seen and never under 15 minutes (see [Bird's-eye browser checks](#birds-eye-browser-checks-and-reference-pictures)). That rule is for check steps. Twice the longest install is more than some whole job limits, so each install limit is chosen to leave the check step its own limit inside the job limit.
 

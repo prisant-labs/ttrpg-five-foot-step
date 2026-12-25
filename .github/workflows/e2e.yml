@@ -57,15 +57,17 @@ jobs:
         # so a slow or stuck install fails here, by name, and the job can be run again. The case that asked for a limit was a WebKit install on #278
         # (run 50919627669), still downloading after 21 minutes when it was cancelled.
         timeout-minutes: 9
-        # Two workarounds for apt, which --with-deps runs as `apt-get update && apt-get install`:
+        # The workarounds for apt, which --with-deps runs as `apt-get update && apt-get install`:
         # - The mirror sometimes stalls for minutes: give up on a stalled download after 20 seconds and try again. This does not help a mirror that is
-        #   only slow, which is what the limit above is for.
+        #   only slow. For that, .github/scripts/download-browser-packages.sh fetches the packages first, for at most 3 minutes, and then once more
+        #   from another mirror, for at most 5. Its top says why. It fails with a message of its own before the limit above is reached.
         # - One source that answers with an error fails the update, so nothing gets installed (packages.microsoft.com returned 403 on #258). The
         #   packages Playwright needs are all Ubuntu's, so every other source file is removed first (the runner is thrown away after the job). No
         #   error is ignored: a package that cannot be installed, or a wrong Playwright version, still fails the step.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
+          bash .github/scripts/download-browser-packages.sh chromium
           npx playwright install --with-deps --no-shell chromium
       - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/3)
         timeout-minutes: 20
@@ -132,11 +134,13 @@ jobs:
         # Normally under a minute. A stalled mirror once took 40 of the job's 45 minutes, so the step gives up and the job can be run again.
         # A WebKit install on #278 (run 50919627669) was still downloading after 21 minutes when it was cancelled. WebKit needs 140 MB of system
         # packages, so on a slow mirror an install can also pass 10 minutes and still finish: 4 of 392 did, in jobs that then passed (issue #299).
+        # Since two WebKit installs hit this limit on 2026-12-24, a slow download gets a second try from another mirror inside it.
         timeout-minutes: 10
-        # The two apt workarounds, as in the Chromium job: retry a stalled download, and remove every source but Ubuntu's.
+        # The apt workarounds, as in the Chromium job: retry a stalled or slow download, and remove every source but Ubuntu's.
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
+          bash .github/scripts/download-browser-packages.sh ${{ matrix.browser }}
           npx playwright install --with-deps ${{ matrix.browser }}
       - name: Phase 1 editor (${{ matrix.browser }}, behaviour checks only)
         # Every browser's phase 1 step gets 20 minutes: Firefox and WebKit are slower on the first-person drawing.
@@ -307,11 +311,12 @@ jobs:
       # fp-ab launches Playwright's full Chromium (channel "chromium"), as the browser tests do.
       - if: steps.baseline.outputs.run == 'true'
         name: Install Chromium
-        # The limit and the two apt workarounds, as in the Chromium job. 9 minutes leaves the comparison its 10 inside the job's 20.
+        # The limit and the apt workarounds, as in the Chromium job. 9 minutes leaves the comparison its 10 inside the job's 20.
         timeout-minutes: 9
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
+          bash .github/scripts/download-browser-packages.sh chromium
           npx playwright install --with-deps --no-shell chromium
       - if: steps.baseline.outputs.run == 'true'
         name: Compare first person with the frozen commit
@@ -377,11 +382,12 @@ jobs:
           key: playwright-${{ runner.os }}-chromium-and-shell-${{ steps.playwright.outputs.version }}
       # Both builds: the Bird's-eye scripts launch the headless shell (Playwright's default) and the editor script launches full Chromium (channel "chromium").
       - name: Install Chromium
-        # The limit and the two apt workarounds, as in the Chromium job. 9 minutes leaves each part its step limit inside its job limit (15 in 25, 30 in 40).
+        # The limit and the apt workarounds, as in the Chromium job. 9 minutes leaves each part its step limit inside its job limit (15 in 25, 30 in 40).
         timeout-minutes: 9
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror > /dev/null
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
+          bash .github/scripts/download-browser-packages.sh chromium
           npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
