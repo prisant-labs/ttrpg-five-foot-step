@@ -998,9 +998,11 @@ function stopWrites() {
       report('29. When the browser refused the Ctrl+C, the objects copied here are pasted, as before', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
       await copy(true);
       report('29. After the next Ctrl+C that it takes, a pasted map is offered again', (got = await asks()) === true, got);
+      // An empty page in the frame: the paste is the editor's, and Firefox on CI has no WebGL, so the real 3D page would log errors there.
+      await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
       await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
       report('29. In Bird\'s-eye too', (got = await asks()) === true, got);
-      await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
+      await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' }); await page.unroute(/\/birdseye\//);
       // A refused Ctrl+C no longer counts once something else has been copied in the page.
       const refused = async () => { await selectGoblin(page); await copy(false); };
       const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
