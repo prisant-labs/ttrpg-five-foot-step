@@ -1,4 +1,9 @@
 core -> application sections, at any time: none
 load-time references between application sections or inside the core, outside 08-io:
-  none
+  01-model -> core/tables/catalog: CATALOG, CATALOG.map
+  01-model -> core/tables/settings: SETTINGS, SETTINGS.map
+  01-model -> core/tables/terrains: TERRAINS, TERRAINS.map
+  05-raycaster -> editor/fp-shared: FIRE, FLICKER, RES
+  editor/fp-render -> editor/fp-shared: T
+  editor/sprites -> 04-render2d: Render2D.kit
 08-io bootstrap: 1 top-level statement line(s) name another section; functions run at load: start()

@@ -13,6 +13,22 @@ const BODY: Record<Role, string> = {
   Raycaster: "const Raycaster = { kit: Render2D.kit, go: 1 };\n",
   UI: "const UI = { init() { Editor.init(); } };\n",
   IO: "const IO = { init() { UI.init(); } };\n",
+  // The later modules name nothing of each other, so they add no line to the clean gate. A planted case adds one.
+  CoreIndex: "const coreIndex = 1;\n",
+  CoreTypes: "const coreTypes = 1;\n",
+  Nav: "const buildNav = () => 1;\n",
+  Catalog: "const catalogRows = [1];\n",
+  Settings: "const settingRows = [1];\n",
+  Terrains: "const terrainRows = [1];\n",
+  FpRender: "const drawFrame = () => 1;\n",
+  FpShared: "const TILE = 64;\n",
+  Sprites: "const SPRITES = {};\n",
+  PrintMap: "const planPages = () => 1;\n",
+  PrintDialog: "const openPrintDialog = () => 1;\n",
+  TvMode: "const openTvMode = () => 1;\n",
+  EarlierMaps: "const Keeper = {};\n",
+  HomeDialog: "const openHome = () => 1;\n",
+  EditorTypes: "const editorTypes = 1;\n",
 };
 // The bootstrap has two halves. start() lives with IO, in src/editor/io.js. The last lines build window.Gridwalk and call it, and live in src/editor/main.js.
 const START_FN = "function start() { Editor.init(); IO.init(); }\n";
@@ -20,7 +36,12 @@ const BOOTSTRAP_TAIL = "window.Gridwalk = { Editor, IO };\nstart();\n";
 const EXPORTS: Record<Role, string[]> = {
   Model: ["CATALOG", "migrate"], Library: ["PREFABS", "prefab"], History: ["History"], Generators: ["makeMap"],
   Editor: ["Editor"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO", "start"],
+  CoreIndex: ["coreIndex"], CoreTypes: ["coreTypes"], Nav: ["buildNav"], Catalog: ["catalogRows"], Settings: ["settingRows"], Terrains: ["terrainRows"],
+  FpRender: ["drawFrame"], FpShared: ["TILE"], Sprites: ["SPRITES"], PrintMap: ["planPages"], PrintDialog: ["openPrintDialog"], TvMode: ["openTvMode"],
+  EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], EditorTypes: ["editorTypes"],
 };
+/** The four core modules that the stand-in re-export file of viaCore covers. */
+const VIA_CORE: Role[] = ["Model", "Library", "History", "Generators"];
 
 export interface Options {
   /** Code appended to a section's body (or to the bootstrap), for a planted case. */
@@ -52,7 +73,7 @@ export function buildLayout(opts: Options = {}): Record<string, string> {
       const used = EXPORTS[other.role].filter((n) => new RegExp("\\b" + n + "\\b").test(body));
       if (!used.length) continue;
       let target = pathOf(other.role);
-      if (opts.viaCore && other.core && here.startsWith("src/editor/")) target = "src/core/gridwalk-core.js";
+      if (opts.viaCore && VIA_CORE.includes(other.role) && here.startsWith("src/editor/")) target = "src/core/gridwalk-core.js";
       let rel = posix.relative(posix.dirname(here), target.replace(/\.js$/, ""));
       if (!rel.startsWith(".")) rel = "./" + rel;
       lines.push(`import { ${used.join(", ")} } from "${rel}";`);

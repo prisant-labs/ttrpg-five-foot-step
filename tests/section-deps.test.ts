@@ -1,27 +1,38 @@
 // The load-order measurement as a test. See "The load-order measurement" in docs/plans/2026-12-13-modernization-run.md.
+// The plan measured the editor's ten sections. Since issue #302 the audit reads every module of src/core/ and src/editor/.
 //
 // The conversion to modules rests on one fact: almost nothing in the editor runs at load time across section
-// boundaries. This test computes the four gate lines and compares them with golden.txt, which is the plan's
-// loadtime-audit.golden.txt. "A new load-time reference" means any difference from it.
+// boundaries. This test computes the gate lines and compares them with golden.txt, which began as the plan's
+// loadtime-audit.golden.txt. "A new load-time reference" means any difference from it. Each line of the golden file is
+// explained in docs/TESTING.md, "The section-dependency audit".
 // It reads files only. It starts no browser and needs no build.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { audit, fsSource, memorySource } from "./section-deps/audit";
+import { ROLES, audit, fsSource, memorySource } from "./section-deps/audit";
 import { buildLayout } from "./section-deps/fixtures";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lines = (text: string): string[] => text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+// Every role in the order of ROLES, then the bootstrap: what the audit's layout must list.
+const EVERY_ROLE = [...ROLES.map((r) => r.role), "Main"];
+/** Every module under one folder of src/, as a repository path. Declaration files have no code to run. */
+const modulesUnder = (dir: string): string[] => (readdirSync(join(REPO, dir), { recursive: true }) as string[])
+  .map((f) => dir + "/" + f.replace(/\\/g, "/")).filter((f) => /\.(js|ts)$/.test(f) && !f.endsWith(".d.ts"));
 
 describe("the repository", () => {
   const a = audit(fsSource(REPO));
   it("holds every section, and the bootstrap, as a module (no section is joined; legacy/ is gone since R1.5 S6)", () => {
-    expect(Object.keys(a.layout)).toEqual(["Model", "Library", "History", "Editor", "Render2D", "Raycaster", "Generators", "UI", "IO", "Main"]);
+    expect(Object.keys(a.layout)).toEqual(EVERY_ROLE);
     // A module is a .js file until stage R1.6 renames it to .ts, so the checks below accept either extension.
-    expect(Object.values(a.layout).every((v) => /^src\/(core|editor)\/[a-z0-9]+\.(js|ts)$/.test(v.file))).toBe(true);
+    expect(Object.values(a.layout).every((v) => /^src\/(core|editor)\/([a-z0-9-]+\/)?[a-z0-9-]+\.(js|ts)$/.test(v.file))).toBe(true);
     expect(a.layout.Editor.file).toMatch(/^src\/editor\/editor\.(js|ts)$/);
     expect(a.layout.Main.file).toMatch(/^src\/editor\/main\.(js|ts)$/);
+  });
+  it("reads every module of src/core/ and src/editor/: a new one needs a role in section-deps/audit.ts", () => {
+    const onDisk = [...modulesUnder("src/core"), ...modulesUnder("src/editor")].sort();
+    expect(Object.values(a.layout).map((v) => v.file).sort()).toEqual(onDisk);
   });
   it("has the gate lines of the golden file, line for line", () => {
     expect(a.gate).toEqual(lines(readFileSync(join(REPO, "tests/section-deps/golden.txt"), "utf8")));
@@ -40,7 +51,7 @@ const gateOf = (files: Record<string, string>): string[] => audit(memorySource(f
 describe("the modular layout", () => {
   it("reads the layout it was built in", () => {
     const a = audit(memorySource(buildLayout()));
-    expect(Object.keys(a.layout)).toEqual(["Model", "Library", "History", "Editor", "Render2D", "Raycaster", "Generators", "UI", "IO", "Main"]);
+    expect(Object.keys(a.layout)).toEqual(EVERY_ROLE);
   });
   it("gives the clean gate for the clean fixture", () => {
     expect(gateOf(buildLayout())).toEqual(CLEAN_GATE);
@@ -64,6 +75,19 @@ describe("the modular layout", () => {
   it("differs when the core names an application section", () => {
     const gate = gateOf(buildLayout({ plant: { Model: "function leak() { return Editor.state; }\n" } }));
     expect(gate[0]).toBe("core -> application sections, at any time: 01-model -> Editor.state");
+  });
+  // The modules that came after the ten sections (issue #302). Each case is one wrong import.
+  it("differs when a later editor module reads Editor at load", () => {
+    const gate = gateOf(buildLayout({ plant: { Sprites: "const planted = Editor.state;\n" } }));
+    expect(gate).toContain("  editor/sprites -> 03-editor: Editor.state");
+  });
+  it("differs when a section reads a later module at load", () => {
+    const gate = gateOf(buildLayout({ plant: { Raycaster: "const planted = SPRITES.goblin;\n" } }));
+    expect(gate).toContain("  05-raycaster -> editor/sprites: SPRITES.goblin");
+  });
+  it("differs when a core table names an application section", () => {
+    const gate = gateOf(buildLayout({ plant: { Catalog: "function leak() { return Editor.state; }\n" } }));
+    expect(gate[0]).toBe("core -> application sections, at any time: core/tables/catalog -> Editor.state");
   });
   it("differs when the bootstrap reads another section at a second line", () => {
     const gate = gateOf(buildLayout({ plant: { Bootstrap: "window.Other = Render2D;\n" } }));
