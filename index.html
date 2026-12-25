@@ -147,6 +147,8 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 #hcard { position: fixed; z-index: 90; box-sizing: border-box; background: var(--raised); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 12px 11px; box-shadow: 0 8px 22px rgba(0,0,0,.55); color: var(--text); pointer-events: none; font: 12px/1.4 var(--font-body); }
 #hcard[hidden] { display: none; }
 #hcard::before { content: ""; position: absolute; left: -6px; top: var(--arrow, 16px); width: 10px; height: 10px; background: var(--raised); border-left: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(45deg); }
+#hcard.from-right::before { left: auto; right: -6px; border: 0 solid var(--muted); border-width: 1px 1px 0 0; }
+#hcard.no-arrow::before { display: none; }
 #hcard .hc-head { display: flex; align-items: center; gap: 8px; }
 #hcard .hc-icon { display: flex; flex: none; }
 #hcard .hc-icon svg { width: 16px; height: 16px; color: var(--brass); }

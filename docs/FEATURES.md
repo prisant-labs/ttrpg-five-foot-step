@@ -136,7 +136,7 @@ The rail runs down the left edge. It holds Brush, Room, Wall, Door, Objects and 
 - **Levels** opens the levels list and the current level's fields.
 - **Setting** opens the setting picker.
 - **Map** holds the map's name and the starter layout generator.
-- Resting the pointer on a tool shows a card with its name, key and modifier keys **(new in v0.6.0)**.
+- Resting the pointer on a tool, or reaching it with Tab, shows a card with its name, key and modifier keys **(new in v0.6.0)**. Select, Measure and Erase on the map have the same card **(unreleased)**.
 
 The panel shows, from the top: the selection's properties, the tool's options, and the library for Objects and Prebuilts. On a window 860 px wide or narrower, the panel floats over the map and starts closed.
 
@@ -200,7 +200,8 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
-- **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow.
+- **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(unreleased)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
+- **Turning at the edge of the map (unreleased).** A turn can push an object inwards so that it stays on the map. Turn it back with the turn arrow, R, the round handle or the Rotation list, and it returns to where it was, unless you have moved or resized it since.
 
 ## 5. Selecting and editing
 
@@ -285,13 +286,17 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Crypt pieces (unreleased).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
 
+**Castle keep pieces (unreleased).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
+
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(unreleased)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
+
+**Castle keep rooms (unreleased).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
 
 ### Settings
 
@@ -694,7 +699,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. A trapped chest or web prints without its DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls. A key explains doors, windows, floors and objects. A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(unreleased)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 

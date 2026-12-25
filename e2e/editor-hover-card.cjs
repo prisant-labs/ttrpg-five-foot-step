@@ -41,14 +41,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       keys: [...e.querySelectorAll('li')].map((li) => [[...li.querySelectorAll('.k kbd')].map((k) => k.textContent).join('+'), li.lastElementChild.textContent]) };
   });
   /** Words that end a paragraph or a key row alone on their last line. A one-word last line is a runt. */
-  const runts = () => G(() => {
+  const runts = (pg = page) => pg.evaluate(() => {
     const out = [];
     for (const e of document.querySelectorAll('#hcard p, #hcard li > span:last-child')) {
       const tn = e.firstChild, lines = {};
       if (!tn || tn.nodeType !== 3) continue;
       for (const m of tn.textContent.matchAll(/\S+/g)) {
         const r = document.createRange(); r.setStart(tn, m.index); r.setEnd(tn, m.index + m[0].length);
-        const rects = r.getClientRects(), top = Math.round(rects[rects.length - 1].top);
+        const rects = r.getClientRects();
+        if (!rects.length) continue; // a card that is not shown has no lines; the check beside this one says so
+        const top = Math.round(rects[rects.length - 1].top);
         (lines[top] = lines[top] || []).push(m[0]);
       }
       const tops = Object.keys(lines).map(Number).sort((a, b) => a - b), last = lines[tops[tops.length - 1]];
@@ -68,8 +70,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- the native tooltip is gone from the rail's tools, and only from them ----
   const titles = await G(() => [...document.querySelectorAll('#rail .ri[data-tool]')].map((b) => b.hasAttribute('title')));
   check('no rail tool has a title while the panel is open (' + titles.length + ' tools)', titles.length === RAIL.length && titles.every((t) => !t), titles);
-  const others = await G(() => ['#rail-levels', '#rail-setting', '#rail-map', '#quickTools [data-tool="select"]', '#quickTools [data-tool="measure"]', '#quickTools [data-tool="erase"]', '#mbTool'].map((s) => !!document.querySelector(s).title));
-  check('every other control keeps its title (Levels, Setting, Map, the map\'s three tools, the bar)', others.every(Boolean), others);
+  const others = await G(() => ['#rail-levels', '#rail-setting', '#rail-map', '#mbTool'].map((s) => !!document.querySelector(s).title));
+  check('every other control keeps its title (Levels, Setting, Map, the bar)', others.every(Boolean), others);
+  const quickTitles = () => G(() => [...document.querySelectorAll('#quickTools button')].map((b) => b.getAttribute('title')));
+  check('the map\'s three tools have no title either while the panel is open', (await quickTitles()).every((t) => !t), await quickTitles());
 
   // ---- a hover shows the card after a delay, with the tool's name, key and hint from TOOLS ----
   const before = await shown();
@@ -236,6 +240,91 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     await leave();
   }
+
+  // ---- the gap between two tools (issue 176) ----
+  await page.setViewportSize({ width: 1200, height: 800 }); await sleep(400);
+  const under = async (id) => { const b = await page.locator(toolSel(id)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height + 1 }; };
+  const toGap = async (id) => { const g = await under(id); await page.mouse.move(g.x, g.y); await sleep(40); };
+  await leave(); await hoverShown('brush');
+  await toGap('brush'); await sleep(600);
+  check('the gap under Brush keeps the open card, as the v0.6.0 notes say', (await cardTitle()) === 'Brush', await cardTitle());
+  await hover('brush'); await sleep(40); await page.keyboard.press('Escape'); await sleep(40);
+  await toGap('brush'); await hover('brush');
+  check('after Escape, the gap and back shows the same tool\'s card again', await waitShown(2000));
+  await leave(); await hoverShown('wall');
+  await page.mouse.down(); await page.mouse.up(); await sleep(80); // a press closes it
+  await toGap('wall'); await hover('wall');
+  check('after a press, the gap and back shows the same tool\'s card again', await waitShown(2000));
+  await leave(); await hoverShown('door'); await toGap('door'); await page.keyboard.press('Escape'); await sleep(40); await hover('door');
+  check('after Escape pressed in the gap, the card comes back on the tool', await waitShown(2000));
+  await leave();
+
+  // ---- Select, Measure and Erase have the same card (issue 176) ----
+  const QUICK = ['select', 'measure', 'erase'];
+  const quickSel = (id) => '#quickTools button[data-tool="' + id + '"]';
+  const inPanel = () => G(() => { const c = document.getElementById('hcard').getBoundingClientRect(), l = document.getElementById('left').getBoundingClientRect(), q = document.getElementById('quickTools').getBoundingClientRect(), s = document.getElementById('status').getBoundingClientRect();
+    return { ok: c.left >= l.left - 0.5 && c.right <= l.right + 0.5 && c.top >= l.top - 0.5 && c.bottom <= s.top + 0.5 && c.right <= q.left, card: [c.left, c.top, c.right, c.bottom], quick: [q.left, q.top] }; });
+  const isEntry = async (id) => { const t = TOOLS.find((x) => x.id === id), ct = await cardText(); return ct.name === t.name && ct.key === t.key && ct.hint === t.hint && JSON.stringify(ct.keys) === JSON.stringify(t.keys); };
+  for (const id of QUICK) {
+    await leave(); await sleep(30);
+    const c = await centre(quickSel(id)); await page.mouse.move(c.x, c.y);
+    const up = await waitShown(2000);
+    check('hover: ' + id + ' shows its card, with the TOOLS text', up && (await isEntry(id)));
+    check('hover: the ' + id + ' card is inside the panel, off the map and its tools', up && (await inPanel()).ok, up ? await inPanel() : 'no card');
+    check('hover: no one-word last line in the ' + id + ' card', up && (await runts()).length === 0, await runts());
+    check('hover: the ' + id + ' button is tied to its card', await G((s) => document.querySelector(s).getAttribute('aria-describedby') === 'hcard', quickSel(id)));
+    if (up && id === 'select') await page.screenshot({ path: 'e2e/out/x-hover-card-quick-select.png' });
+  }
+  await leave(); await G(() => document.activeElement && document.activeElement.blur());
+  await page.focus(quickSel('select')); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await sleep(80);
+  for (const id of QUICK) {
+    const on = await G(() => document.activeElement.dataset.tool || document.activeElement.id);
+    check('keyboard: Tab to ' + id + ' shows its card with no delay', on === id && (await shown()) && (await isEntry(id)), { on, card: await cardTitle() });
+    await page.keyboard.press('Tab'); await sleep(80);
+  }
+  await G(() => document.activeElement.blur());
+  await page.click(toolSel('object')); await sleep(100); await page.click(toolSel('object')); await sleep(150); // close the panel
+  const wantQuick = QUICK.map((id) => { const t = TOOLS.find((x) => x.id === id); return t.name + ' (' + t.key + '): ' + t.hint; });
+  check('with the panel closed, the map\'s three tools carry their titles again', JSON.stringify(await quickTitles()) === JSON.stringify(wantQuick), await quickTitles());
+  await page.click('#btnLeft'); await sleep(150);
+  check('and lose them when the panel opens again', (await quickTitles()).every((t) => !t), await quickTitles());
+
+  // ---- no card says the same thing twice (issue 176) ----
+  const twice = [];
+  for (const t of TOOLS) {
+    const sel = QUICK.includes(t.id) ? quickSel(t.id) : toolSel(t.id);
+    await leave(); await sleep(30); const c = await centre(sel); await page.mouse.move(c.x, c.y);
+    if (!(await waitShown(2000))) { twice.push([t.id, 'no card']); continue; }
+    const words = (await G(() => [...document.querySelectorAll('#hcard p, #hcard li > span:last-child')].map((e) => e.textContent).join(' | '))).toLowerCase().match(/[a-z]+|\|/g);
+    const seen = new Set();
+    for (let i = 0; i + 4 <= words.length; i++) { const run = words.slice(i, i + 4).join(' '); if (!run.includes('|') && seen.has(run)) { twice.push([t.id, run]); break; } seen.add(run); }
+  }
+  check('none of the nine cards repeats a run of four words', TOOLS.length === 9 && twice.length === 0, twice);
+  await leave();
+
+  // ---- a 310 by 480 window: every focused rail card is inside it (issue 176) ----
+  const tiny = await browser.newContext({ viewport: { width: 310, height: 480 } });
+  const tp = await tiny.newPage();
+  await E2E.openEditor(tp);
+  await tp.click('#new-blank'); await tp.click('#new-create'); await tp.waitForTimeout(300);
+  await tp.click('#btnLeft'); await sleep(200);
+  const onTool = () => tp.evaluate(() => { const a = document.activeElement; return a && a.matches('#rail .ri[data-tool]') ? a.dataset.tool : null; });
+  const fits = () => tp.evaluate(() => { const e = document.getElementById('hcard'); if (!e || e.hidden) return { ok: false, card: null }; const r = e.getBoundingClientRect(); return { ok: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, card: [r.left, r.top, r.right, r.bottom].map(Math.round), win: [window.innerWidth, window.innerHeight] }; });
+  for (const [dir, start, key, order] of [['forward', 'brush', 'Tab', RAIL], ['back', 'map', 'Shift+Tab', [...RAIL].reverse()]]) {
+    await tp.evaluate(() => document.activeElement && document.activeElement.blur());
+    // the pause lets the top bar's scroll, which closes a card, arrive before the next key, as it does for a person
+    if (dir === 'forward') { await tp.focus(toolSel(start)); await tp.keyboard.press('Shift+Tab'); await sleep(150); await tp.keyboard.press('Tab'); }
+    else { await tp.focus('#rail-map'); await tp.keyboard.press('Shift+Tab'); await tp.keyboard.press('Shift+Tab'); await tp.keyboard.press('Shift+Tab'); }
+    for (const id of order) {
+      await sleep(150);
+      const on = await onTool(), f = await fits();
+      check('310 x 480, Tab ' + dir + ': the ' + id + ' card shows, all of it in the window', on === id && f.ok, { on, ...f });
+      if (dir === 'forward') check('310 x 480: no one-word last line in the ' + id + ' card', f.ok && (await runts(tp)).length === 0, await runts(tp));
+      if (on === id) await tp.screenshot({ path: 'e2e/out/x-hover-card-310-' + id + '.png' });
+      await tp.keyboard.press(key);
+    }
+  }
+  await tiny.close();
 
   check('no console errors', errors.length === 0, errors);
   await browser.close();

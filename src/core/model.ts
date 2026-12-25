@@ -541,12 +541,13 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
 /** How many of the two squares beside an edge have floor. 1 is the outline of a floor, which counts as a wall whether one is drawn or not. */
 const floorSides = (L: Level, x: number, y: number, side: EdgeSide): number => Number(!!getCell(L, x, y)) + Number(!!(side === "n" ? getCell(L, x, y - 1) : getCell(L, x - 1, y)));
 /** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other.
-    counts, when given, says which walls count. */
-function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boolean): boolean {
+    counts, when given, says which walls count. gone holds the edges that are not in the picture: the look ends there. */
+function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boolean, gone?: Set<Edge>): boolean {
   for (let at: Edge | null = e; at;) {
     const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
     if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall" && (!counts || counts(o)); })) return true;
     at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
+    if (at && gone?.has(at)) return false;
   }
   return false;
 }
@@ -605,8 +606,12 @@ function bareSecrets(level: Level): Set<Edge> {
     return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
   }));
 }
-/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way. */
-const loneSecrets = (level: Level): number => level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wallAtEnd(level, e, 0) && !wallAtEnd(level, e, 1)).length;
+/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way.
+    A secret door beside it that the copy leaves out joins it to nothing. */
+function loneSecrets(level: Level): number {
+  const gone = bareSecrets(level), wall = (e: Edge, end: 0 | 1) => wallAtEnd(level, e, end, undefined, gone);
+  return level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wall(e, 0) && !wall(e, 1)).length;
+}
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
     drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM

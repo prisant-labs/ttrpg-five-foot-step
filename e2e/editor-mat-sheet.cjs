@@ -111,6 +111,43 @@ async function main() {
     for (const [k, name] of Object.entries({ direct: 'matLevel keeps DM details and filters both copies', privatePages: 'renamed clean control and secret-filled Player PNGs match byte for byte',
       distinct: 'DM pages differ from Player pages', same: 'both copies reproduce every page byte for byte', unchanged: 'serialized map unchanged after drawing every page twice' })) check(name, result[k]);
 
+    // A trapped chest or web is no concealed trap, yet the DM needs its DC and a player must not read it (#35).
+    // The words of every page come from the real Print button, so they are what goes on paper.
+    await page.evaluate(() => {
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'Snares', width: 12, height: 10 });
+      map.levels.push(M.makeLevel({ name: 'Below', width: 12, height: 10, elevation: -1 }));
+      const put = (level, typeId, x, y, dc) => { const o = M.makeObject(typeId, x, y); o.props.trapDC = dc; level.objects.push(o); };
+      for (const l of map.levels) for (let y = 1; y <= 8; y++) for (let x = 1; x <= 10; x++) l.cells[y][x] = M.makeCell('stone');
+      put(map.levels[0], 'chest', 2, 2, 12); put(map.levels[0], 'web', 4, 4, 13); put(map.levels[0], 'pit', 6, 6, 14);
+      put(map.levels[1], 'chest', 3, 3, 15); put(map.levels[1], 'web', 5, 5, 16);
+      Editor.setMap(map);
+    });
+    const printedWords = async (player) => {
+      await open(); if (player) await page.check('#mat-player');
+      await page.evaluate(() => {
+        const proto = CanvasRenderingContext2D.prototype, original = proto.fillText; window.words = [];
+        proto.fillText = function (v, ...args) { window.words.push(String(v)); return original.call(this, v, ...args); };
+        window.stopWords = () => { proto.fillText = original; };
+      });
+      const n = await page.evaluate(() => prints);
+      await page.click('#mat-print'); await page.waitForFunction((k) => prints === k + 1, n);
+      return page.evaluate(() => { window.stopWords(); return { words: window.words, pages: document.querySelectorAll('#printRoot img').length }; });
+    };
+    const dcLines = (words) => words.filter((w) => /\bDC\b/.test(w)).map((w) => w.replace(/^\d+\. [A-Z]+\d+\s+/, ''));
+    const dmWords = await printedWords(false), playerWords = await printedWords(true);
+    check('the DM copy prints the DC of a trapped chest and web on each level, as for a pit',
+      dmWords.pages === 2 && JSON.stringify(dcLines(dmWords.words).sort()) === JSON.stringify(['Chest DC 12', 'Chest DC 15', 'Pit DC 14', 'Spider web DC 13', 'Spider web DC 16']), dcLines(dmWords.words));
+    check('no printed Player page says DC, pit or any trap number', playerWords.pages === 2 && playerWords.words.length > 40
+      && !playerWords.words.some((w) => /\bDC\b|\bpit\b|trap/i.test(w)) && playerWords.words.filter((w) => w === 'Chest').length === 2, playerWords.words.filter((w) => /DC|pit|trap|Chest|1[2-6]/i.test(w)));
+    check('Player pages are byte for byte those of the same map without any DC', await page.evaluate(() => {
+      const { IO, Editor } = Gridwalk, map = Editor.state.map, clean = JSON.parse(JSON.stringify(map));
+      for (const l of clean.levels) for (const o of l.objects) o.props.trapDC = null;
+      return map.levels.every((_, i) => { const a = IO.matPages(map, i, true, 'letter'), b = IO.matPages(clean, i, true, 'letter');
+        return a.count === b.count && Array.from({ length: a.count }, (_, j) => j).every((j) => a.draw(j).toDataURL() === b.draw(j).toDataURL()); })
+        && map.levels[0].objects[0].props.trapDC === 12;
+    }));
+    await fixture();
+
     // Read the actual ink inside each grid square, independent of the layout's object list.
     const footprints = await page.evaluate(() => {
       const { IO, Model: M } = Gridwalk, map = M.makeMap({ width: 30, height: 6 });

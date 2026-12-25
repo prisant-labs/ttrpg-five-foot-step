@@ -27,6 +27,7 @@ interface EditorSelf extends EditorApi {
   stampPrefab(): boolean;
   badge(): { x: number; y: number; id: string } | null;
   rotateObject(id: string, dir: number): boolean;
+  turnObject(id: string, rotation: number): void;
   putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined): void;
   addObject(o: MapObject): string;
   removeObject(id: string): void;
@@ -56,12 +57,12 @@ const TOOLS: Tool[] = [
     keys: [["Click", "select"], ["Drag", "move"], ["Drag empty", "box-select"], ["Shift+click", "add"]] },
   { id: "measure", name: "Measure", key: "T", hint: "Drag to measure a distance. Shift+drag measures a radius. Esc clears.",
     keys: [["Drag", "a distance"], ["Shift+drag", "a radius"], ["Esc", "clear"]] },
-  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an area.",
+  { id: "erase", name: "Erase", key: "X", hint: "Click to remove one thing. Drag to erase an\u00a0area.",
     keys: [["Click", "one thing"], ["Drag", "an area"]] },
   { id: "brush", name: "Brush", key: "B", hint: "Drag to paint floor. Shift+drag fills a rectangle. Alt+drag erases.",
     keys: [["Drag", "paint"], ["Shift+drag", "rectangle"], ["Alt+drag", "erase"]] },
   { id: "room", name: "Room", key: "M", hint: "Drag a rectangle to get floor with walls around it.",
-    keys: [["Drag", "a rectangle: floor with walls around it"]] },
+    keys: [["Drag", "a rectangle"]] },
   { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag erases.",
     keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
   { id: "door", name: "Door", key: "D", hint: "Click a cell edge to place the door. Alt+click removes it.",
@@ -200,16 +201,42 @@ const Editor: EditorSelf = (() => {
     if (sx + ew * v.zoom < 0 || sx > cssW || sy + eh * v.zoom < 0 || sy > cssH) return null;
     // anchored to the longer side, so a turn (which swaps the sides) never moves the badge
     const side = Math.max(o.w, o.h);
-    const x = clamp(v.ox + (o.x + side) * v.zoom + 12, r, Math.max(r, cssW - r)), y = clamp(v.oy + o.y * v.zoom - 12, r, Math.max(r, cssH - r));
+    // 12 px from the corner is where the DM clicks to place on the next square. Up to 24 px a square the badge stands off that square, up to 44 off its middle; further in, 12 px is only its corner.
+    const out = v.zoom < 44 ? Math.min(v.zoom + 8, 32) : 12;
+    const x = clamp(v.ox + (o.x + side) * v.zoom + out, r, Math.max(r, cssW - r)), y = clamp(v.oy + o.y * v.zoom - out, r, Math.max(r, cssH - r));
     return { x, y: corner.w && x > cssW - corner.w - r && y > cssH - corner.h - r ? cssH - corner.h - r : y, id: o.id }; // never under the zoom buttons
   }
   // Alt+click removes, so the badge is out of the way while Alt is held
   const overBadge = (h: Hover, alt: boolean) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  /* ---- turning at the map's edge ----
+     A turn that would leave the map pushes the object inwards. Where it stood is kept, so that turning it back puts it there again.
+     Editor state only: never saved, never in History. */
+  const pushed = new Map<string, Map<string, { x: number; y: number; step: number }>>(); // by object, then by where a push left it, so that Undo finds it again
+  const spot = (o: MapObject) => o.x + "," + o.y + "," + o.rotation;
+  /** Where a turn of o starts from: where it stood before the push, while it is still where the push left it. */
+  const turnFrom = (o: MapObject) => { const p = pushed.get(o.id)?.get(spot(o)); return p && p.step <= History.sizes().undo ? p : { x: o.x, y: o.y }; }; // Undo to before the push: it has not happened
+  /** After a turn, inside its undo step. A turn that pushed nothing clears what an undone push left for the same spot. */
+  function keepFrom(o: MapObject, from: { x: number; y: number }) {
+    if (o.x === from.x && o.y === from.y) { pushed.get(o.id)?.delete(spot(o)); return; }
+    if (!pushed.has(o.id)) pushed.set(o.id, new Map());
+    pushed.get(o.id)!.set(spot(o), { x: from.x, y: from.y, step: History.sizes().undo });
+  }
+  /** Turn one object on the current level to a rotation. The caller opens the undo step. */
+  function turnTo(id: string, rotation: number) {
+    const L = level(), o = findObject(L, id);
+    if (!o || o.rotation === rotation) return;
+    const from = turnFrom(o);
+    if (execObjOn(L, id, (q: MapObject) => { q.rotation = rotation; q.x = from.x; q.y = from.y; })) keepFrom(findObject(L, id)!, from);
+  }
+  /** One quarter turn (dir 1 clockwise, -1 the other way). The caller opens the undo step. */
+  function quarterTurn(id: string, dir: number) { const o = findObject(level(), id); if (o) turnTo(id, (o.rotation + (dir < 0 ? 270 : 90)) % 360); }
+  /** Turn one object to a rotation as one undo step: the Rotation list. */
+  function turnObject(id: string, rotation: number) { edit(() => inTx("Rotate", () => turnTo(id, rotation))); }
   /** Turn one object a quarter turn (dir 1 clockwise, -1 the other way) as one undo step. */
   function rotateObject(id: string, dir: number) {
     const L = level();
     if (!findObject(L, id)) return false;
-    inTx("Rotate", () => execObjOn(L, id, (o: MapObject) => { o.rotation = (o.rotation + (dir < 0 ? 270 : 90)) % 360; }));
+    inTx("Rotate", () => quarterTurn(id, dir));
     changed();
     return true;
   }
@@ -322,6 +349,7 @@ const Editor: EditorSelf = (() => {
   function setMap(map: GridMap) {
     if (state.mode === "fp") Raycaster.exit();
     state.map = map; state.levelIndex = Math.max(0, map.levels.findIndex((l) => l.objects.some((o) => o.typeId === "player_start"))); state.levelId = map.levels[state.levelIndex].id; state.selection = null; state.drag = null; state.anchor = null; state.hover = null; state.hoverTarget = null; state.measure = null; clearJustPlaced();
+    pushed.clear(); // the same file opened again has the same ids
     History.clear(); dirtyAll();
     syncPaletteToSetting(true); // the chosen object stays, as on a setting change (owner, 2026-12-11)
     needsFit = true;
@@ -406,7 +434,13 @@ const Editor: EditorSelf = (() => {
     History.exec(state.map, { t: "obj", L: L.id, id, idx: null, a: clone(o), b });
     return true;
   }
-  function updateObject(id: string, mutate: (o: MapObject) => void) { if (execObjOn(level(), id, mutate)) changed(); }
+  function updateObject(id: string, mutate: (o: MapObject) => void) {
+    const L = level(), o = findObject(L, id), was = o && [o.x, o.y, o.w, o.h].join();
+    if (!execObjOn(L, id, mutate)) return;
+    const n = findObject(L, id)!;
+    if ([n.x, n.y, n.w, n.h].join() !== was) pushed.delete(id); // moved or resized by hand
+    changed();
+  }
   const clearLink = (x: MapObject) => { x.props.linkedLevelId = null; x.props.linkedObjectId = null; };
   /** Break a connector's link on both ends. Call inside a transaction. */
   function unlinkRaw(L: Level, o: MapObject) {
@@ -599,7 +633,7 @@ const Editor: EditorSelf = (() => {
   }
   function rotate() {
     const ids = selIds();
-    if (ids.length) { inTx("Rotate", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.rotation = (o.rotation + 90) % 360; }))); changed(); }
+    if (ids.length) { inTx("Rotate", () => ids.forEach((id) => quarterTurn(id, 1))); changed(); }
     else if (state.tool === "object") { state.placeRotation = (state.placeRotation + 90) % 360; invalidate(); Bus.emit("tool"); }
     else if (state.tool === "prefab") { state.prefabRot = (state.prefabRot + 1) % 4; invalidate(); Bus.emit("tool"); }
   }
@@ -646,6 +680,7 @@ const Editor: EditorSelf = (() => {
   }
   function nudge(dx: number, dy: number) {
     const ids = selIds();
+    ids.forEach((id) => pushed.delete(id)); // moved by hand: it turns about its new place
     if (ids.length) edit(() => inTx("Nudge", () => ids.forEach((id) => execObjOn(level(), id, (o) => { o.x += dx; o.y += dy; }))));
     else { state.view.ox -= dx * state.view.zoom * 2; state.view.oy -= dy * state.view.zoom * 2; invalidate(); }
   }
@@ -970,7 +1005,8 @@ const Editor: EditorSelf = (() => {
         if (liveEdit(d.ids, (o) => { const b = d.before.find((q) => q.id === o.id)!; o.x = b.x + dx; o.y = b.y + dy; })) { d.moved = true; Bus.emit("change"); }
       } else if (d.type === "rotate" && pulled(d as HandleDrag, h)) {
         const deg = Math.atan2(h.wx - d.cx, -(h.wy - d.cy)) * 180 / Math.PI, rot = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
-        if (liveEdit(d.ids, (o) => { o.rotation = rot; o.x = d.before[0].x; o.y = d.before[0].y; clampObject(L, o); })) Bus.emit("change");
+        const from = turnFrom(d.before[0]);
+        if (liveEdit(d.ids, (o) => { o.rotation = rot; o.x = from.x; o.y = from.y; clampObject(L, o); })) Bus.emit("change");
       } else if (d.type === "resize" && pulled(d as HandleDrag, h)) {
         if (liveEdit(d.ids, (o) => {
           const ew = clamp(h.cx - o.x + 1, 1, Math.min(20, L.width - o.x)), eh = clamp(h.cy - o.y + 1, 1, Math.min(20, L.height - o.y));
@@ -1008,7 +1044,13 @@ const Editor: EditorSelf = (() => {
     } else if (d.type === "move" || d.type === "rotate" || d.type === "resize") {
       const ops: Op[] = [];
       for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) ops.push({ t: "obj", L: L.id, id: o.id, idx: null, a: b, b: clone(o) }); }
-      if (ops.length) { History.begin(d.type === "move" ? "Move" : d.type === "rotate" ? "Rotate" : "Resize"); ops.forEach((op) => History.record(op)); History.commit(); changed(); }
+      if (ops.length) {
+        History.begin(d.type === "move" ? "Move" : d.type === "rotate" ? "Rotate" : "Resize"); ops.forEach((op) => History.record(op));
+        if (d.type === "rotate") { const o = findObject(L, d.before[0].id); if (o) keepFrom(o, turnFrom(d.before[0])); }
+        else d.ids.forEach((id) => pushed.delete(id));
+        History.commit();
+        changed();
+      }
     } else if (d.type === "marquee") {
       if (!d.moved) select(d.cell && d.cell.kind === "cell" ? d.cell : null);
       else {
@@ -1034,7 +1076,7 @@ const Editor: EditorSelf = (() => {
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointercancel", onUp);
-    canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; invalidate(); Bus.emit("hover"); } });
+    canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; state.badgeHover = false; updateCursor(); invalidate(); Bus.emit("hover"); } });
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
     // On Linux, letting go of the middle button also pastes the text selected last, wherever the keyboard is. On the map that button only moves the view, so that one paste is turned away. (No mouseup comes here: onDown cancels it.)
@@ -1049,7 +1091,7 @@ const Editor: EditorSelf = (() => {
   return {
     state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
-    badge, rotateObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
+    badge, rotateObject, turnObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
     enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };

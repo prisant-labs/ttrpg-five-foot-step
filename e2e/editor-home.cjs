@@ -618,6 +618,19 @@ function switches(start) {
       report('25. Tab held down in Walk goes back to the map and stays there', !(await walking()), await walking());
     });
 
+    add('26. Ctrl+S held down saves one file, and Ctrl+O asks once', async () => {
+      const page = await fresh(); const files = [], asked = [];
+      page.on('download', (d) => files.push(d.suggestedFilename())); page.on('filechooser', () => asked.push(1));
+      await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')); Gridwalk.UI.focusMap(); });
+      const hold = async (key) => { files.length = asked.length = 0; await page.keyboard.down('Control'); await page.keyboard.down(key); await pause(400); for (let i = 0; i < 5; i++) { await page.keyboard.down(key); await pause(100); } await page.keyboard.up(key); await page.keyboard.up('Control'); await pause(700); };
+      await hold('s'); report('26. On the map, Ctrl+S held down saves one file', files.length === 1, files);
+      await hold('s'); report('26. The next press saves again', files.length === 1, files);
+      await hold('o'); report('26. On the map, Ctrl+O held down asks for a file once', asked.length === 1, asked.length);
+      await ev(page, () => Gridwalk.UI.goFirstPerson()); await hold('s');
+      report('26. In Walk, Ctrl+S held down saves one file and Walk goes on', files.length === 1 && (await ev(page, () => Gridwalk.Raycaster.isActive())), files);
+    });
+
     const only = process.env.HOME_ONLY ? new RegExp(process.env.HOME_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }
