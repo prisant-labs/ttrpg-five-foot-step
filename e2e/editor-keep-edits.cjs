@@ -1026,6 +1026,32 @@ function stopWrites() {
       }
     });
 
+    add('30. A whole map pasted while a wall is drawn', async () => {
+      const page = await dragTab();
+      const map = await ev(page, () => { const m = Gridwalk.Generators.sample('ship'); m.name = 'Pasted'; return Gridwalk.IO.toJSON(m); });
+      // Ctrl+V as the page gets it: the key, and the browser's own paste with the text.
+      const paste = async () => { await page.keyboard.press('Control+v'); await ev(page, (text) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); }, map); };
+      const title = () => ev(page, () => { const r = document.getElementById('modalRoot'); return r.hidden ? '' : r.querySelector('h1').textContent.replace(/\u00a0/g, ' '); });
+      const edges = () => ev(page, () => Gridwalk.Editor.level().edges.length), wrong = [];
+      for (const [id, more] of [['wall', 1], ['erase', -1]]) {
+        await bare(page); await tool(page, 'wall'); await hold(page, 3, 3, 8, 3); await page.mouse.up(); // something for Erase to take
+        await tool(page, id); const n = await edges();
+        if (id === 'wall') await hold(page, 3, 6, 8, 6); else await hold(page, 2, 1, 10, 4);
+        await paste(); await pause(200); const asked = await title();
+        await page.mouse.up(); if (asked || Math.sign((await edges()) - n) !== more) wrong.push([id, asked, n, await edges()]);
+      }
+      report('30. The question waits until the button is let go, and the wall or the erasing goes on', !wrong.length, wrong);
+      await page.keyboard.press('Escape'); if (await title()) await closed(page);
+      await pause(1100); await paste(); await until(async () => (await title()) !== '', 1500);
+      const asked = await title();
+      // An edit that comes in under the question, and a second one right after it, which waits for its save.
+      const old = await ev(page, () => { const E = Gridwalk.Editor, { Model, IO } = Gridwalk; E.addObject(Model.makeObject('table', 1, 1)); E.addObject(Model.makeObject('chair', 5, 5)); return IO.toJSON(E.state.map); });
+      await page.click('#modalRoot .foot button:has-text("Load it")'); await closed(page);
+      const loaded = await until(() => ev(page, () => Gridwalk.Editor.state.map.name === 'Pasted'), 5000);
+      const kept = await until(async () => (await stored(page)).some((m) => m.name === 'Drags' && m.doc === old), 5000);
+      report('30. After Load it, Home keeps the old map as it was at that moment', asked === 'Load the pasted map?' && loaded && kept, [asked, loaded, kept, (await stored(page)).map((m) => [m.name, m.doc.length]), old.length]);
+    });
+
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;
     for (const c of checks.filter((x) => !only || only.test(x.name))) {
       try { await c.fn(); } catch (e) { report(c.name, false, 'threw: ' + String((e && e.message) || e).split('\n').slice(0, 3).join(' ')); }

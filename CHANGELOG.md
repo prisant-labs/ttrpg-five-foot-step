@@ -127,6 +127,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
 - **Esc** held down a moment to close the Style list in **Pick a setting** no longer closes that window too, so what you typed there stays.
 - **Tab** held down a moment no longer flips between the map and Walk. **Esc** held down to close a window in Walk no longer leaves Walk as well.
+- **Ctrl+S** held down a moment saves one file, not one for every moment you hold it. **Ctrl+O** held down asks for a file once.
 - The **Print mat sheet** window now says when a Player copy shows a secret door as a lone wall, as the picture window does. Before, it printed the lone wall without a word.
 - In Bird's-eye, pressing L for the first time no longer holds the picture still for a moment while the light goes off or on (#184).
 
