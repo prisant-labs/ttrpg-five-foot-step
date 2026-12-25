@@ -170,6 +170,35 @@ const E2E = require('./browser.cjs');
   await p3b.ctx.close();
   await p3.ctx.close();
 
+  // 3b. a small town with two levels, saved to a file and opened from it on a fresh page: the page knows none of the options (issue #81)
+  const p7 = await open();
+  await p7.click('.setting-card:has-text("Common town")'); await p7.fill('#new-width', '12'); await p7.fill('#new-height', '12');
+  await p7.click('#new-create'); await p7.waitForTimeout(400);
+  await p7.click('#rail-map'); await p7.waitForTimeout(100);
+  await p7.fill('#gen-seed', 'p0'); await p7.selectOption('#gen-levels', '2'); await p7.selectOption('#gen-density', 'sparse'); await p7.selectOption('#gen-hazards', 'none');
+  await p7.click('text=Generate starter layout'); await p7.waitForTimeout(500);
+  const [file7] = await Promise.all([p7.waitForEvent('download'), p7.keyboard.press('Control+s')]);
+  const saved7 = require('fs').readFileSync(await file7.path()), mapShape7 = await shapeIn(p7);
+  await p7.ctx.close();
+  const p7b = await open();
+  await p7b.keyboard.press('Escape'); await p7b.waitForTimeout(200);
+  const [chooser7] = await Promise.all([p7b.waitForEvent('filechooser'), p7b.keyboard.press('Control+o')]);
+  await chooser7.setFiles({ name: file7.suggestedFilename(), mimeType: 'application/json', buffer: saved7 });
+  await p7b.waitForFunction(() => Gridwalk.Editor.state.map.seed === 'p0', null, { timeout: 10000 });
+  check('small town: the opened file is the map that was saved, 12 by 12 with two levels', (await shapeIn(p7b)) === mapShape7 && JSON.stringify(await p7b.evaluate(() => { const m = Gridwalk.Editor.state.map; return [m.settingId, m.levels.length, m.levels[0].width, m.levels[0].height]; })) === JSON.stringify(['town', 2, 12, 12]));
+  const s7 = await openShare(p7b);
+  check('small town: share gives the exact case after the file is opened again', s7.kase === 'exact' && /^v=3&s=town&seed=p0&w=12&h=12&l=2&d=sparse&z=(none|normal)$/.test(hashOf(s7.link)), s7); // this town has no hazards to leave out, so both are true
+  await closeModal(p7b);
+  const p7c = await p7b.ctx.newPage(); // a new tab of the same browser
+  p7c.on('pageerror', (e) => errors.push('[q1] pageerror: ' + e.message));
+  if (s7.link) { await E2E.openEditor(p7c, { path: '/#' + hashOf(s7.link) }); check('small town: the link opens the same map in a new tab', (await shapeIn(p7c)) === mapShape7); }
+  else check('small town: the link opens the same map in a new tab', false, 'there is no link to open');
+  await p7c.close();
+  await p7b.evaluate(() => { const E = Gridwalk.Editor.state.map.levels[0], y = E.cells.findIndex((r) => r.some(Boolean)), x = E.cells[y].findIndex(Boolean); E.cells[y][x] = { ...E.cells[y][x], note: 'edited' }; });
+  const s7b = await openShare(p7b);
+  check('small town: no exact link once the opened map is edited', s7b.kase === 'edited' && s7b.hasLink === 'no', s7b);
+  await p7b.ctx.close();
+
   // 4. a hand-drawn map has no seed and no link
   const p4 = await open();
   await p4.click('.setting-card:has-text("Tavern")'); await p4.click('#new-blank'); await p4.click('#new-create'); await p4.waitForTimeout(300);

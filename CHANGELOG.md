@@ -19,6 +19,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - With the Wall tool, the line under the map now says what a click adds: a wall, a window, a fence or a secret door. Before, it always said "add a wall" (#55).
 - A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own. While a window is open, a dropped file is refused, and the browser no longer opens it (#44).
 
+### Fixed
+
+- **A small town keeps its share link.** A small generated town, village or city with two or three levels often lost its link once you saved it and opened it again: Share said that no link could reproduce the map. Now Share finds the link, also for a town you saved with 0.8.0. Once in a while the same happened to a prison, and that is repaired too. Your maps and the links you already sent do not change (#81).
+
 ### For developers
 
 - A fence is an edge of type `window` with the variant `fence`, `railing` or `hedge`, so the schema stays at version 2 (#55). `src/core/fences.ts` holds the names and the boxes that both 3D views draw. In Bird's-eye, `nav.bn` and `nav.bw` hold 2 for a fence or a railing and 3 for a hedge, so the pins and the lean of the standees know a low edge from a wall (`src/birdseye/data.ts`). `tests/fences.test.ts` and `e2e/editor-fences.cjs` cover it.
@@ -26,6 +30,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `platform.files.watchArrivals()` hands over all `.json` files of one drop together, in the new second argument of `arrive()`, and the new `closed()` lets a page refuse files while a dialog is open. Dragged text is no longer taken for a file, so a text field still accepts it (#44).
 - In `fp-ab`, `b3d-ab` and `gen-ab` the baseline word `main` now means `origin/main`. Before, `fp-ab` and `b3d-ab` read the local `main` first, and so did `gen-ab` when you passed it that word. A local branch that was behind put old code into the comparison without a word (#185).
 - Two more browser checks: after twenty returns from Bird's-eye to the map, no more old 3D views, and no more of their pages, stay in memory than after one (#184). The turn arrow that was showing before a visit to Bird's-eye is the same straight after it (#185).
+- `recoverLink()` compared the floor plan of a map with the plan at normal density and normal hazards, and gave up when they differed. In a settlement with no building to stack a level on, `repair()` adds a house where the fewest objects stand, so the plan does depend on the options. The same holds for which secret doors `clearLandings()` reveals. `build()` now says in `planVaries` whether the plan can differ (nothing, only such doors, or anything), and `recoverLink()` tries all nine pairs when it can. It reads the level count from the ids, so it builds no map at all when the ids show an edit. In a run over 44,145 small and medium maps, 1,470 had lost their link, and now none does. The other 42,675 give the same link as before (#81).
 
 ## [0.8.0] - 2026-12-25
 

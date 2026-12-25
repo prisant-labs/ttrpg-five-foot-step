@@ -1832,7 +1832,7 @@ const Generators: GeneratorsSelf = (() => {
   const planOf = (map: GridMap, looseDoors: boolean) => JSON.stringify(canonical(map).levels.map((L) => [L.width, L.height, L.cells,
     L.edges.map((e) => (looseDoors && (e.type === "secret" || (e.type === "door" && e.state !== "open" && (e.variant === "iron" || e.variant === "barred"))) ? [e.x, e.y, e.side] : e))]));
   /** True when every level and object id is one the generator makes for this setting, seed and level count. No other count makes the same ids,
-      and what a person adds in the editor gets an id of another kind, so this rules out most edited maps before one is built. */
+      and what a person adds in the editor gets an id of another kind, so a map with anything added is ruled out before one is built. */
   function idsFit(map: GridMap, levels: number): boolean {
     const tag = "_" + hashStr(streamKey(map.settingId, map.seed!, levels)).toString(36) + "_";
     return map.levels.every((L) => String(L.id).startsWith("lvl" + tag) && L.objects.every((o) => String(o.id).startsWith("obj" + tag)));
