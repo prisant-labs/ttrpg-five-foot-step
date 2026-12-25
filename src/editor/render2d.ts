@@ -1131,7 +1131,7 @@ const Render2D: Render2DSelf = (() => {
       c.save(); c.translate(0.5, 0.46); c.scale(0.68, 1); kDisc(c, 0, 0, 0.43, MAT.gold, 0); kDisc(c, 0, 0, 0.32, [0, "#a9c9dd"], 0); c.restore();
       line(c, [0.4, 0.5, 0.56, 0.28], "#ffffff"); line(c, [0.45, 0.62, 0.62, 0.4], "#ffffff");
     },
-    scroll_rack(c, w) { // rolls on wooden rods, tied in red and blue
+    scroll_rack(c, w) { // rolls on gold rods, tied in red and blue
       kBlock(c, 0.05, 0.14, w - 0.1, 0.72, MAT.wood, 0.03);
       const s = (w - 0.2) / 3;
       for (const y of [0.19, 0.52]) {
