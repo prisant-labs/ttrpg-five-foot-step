@@ -255,7 +255,10 @@ const runts = (page, sel) => page.evaluate((sel) => {
     check('that message has no one-word last line', same(await runts(page, '#toasts .toast'), []), await runts(page, '#toasts .toast'));
     await p.wait(250); await page.screenshot({ path: 'e2e/out/area-12-creatures.png' });
     await p.press('Control+z'); check('Undo brings them back and takes the message away', (await p.text()) === crowd && (await banner()) === '', await banner());
-    await p.press('Control+y'); await p.press('Control+z'); await p.drag([3.5, 3.5], [11.5, 4.5]); const told = await banner(); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown'); await p.wait();
+    // An error stays: here the one that autosave has stopped, while Undo leaves the area on the same creatures.
+    await p.press('Control+y'); await page.keyboard.press('ArrowDown'); await p.wait(); await G(() => Gridwalk.UI.toast('Autosave has stopped.', 'error')); await page.keyboard.press('Control+z'); await p.wait(); const error = await banner();
+    await dismiss(); await page.keyboard.press('Control+y'); await p.wait(); check('a message that comes again after Undo leaves an error on screen, and comes when the error is gone', error === 'Autosave has stopped.' && /^Removed where the area landed: /.test(await banner()), [error, await banner()]);
+    await page.keyboard.press('Control+z'); await p.press('Control+z'); await p.drag([3.5, 3.5], [11.5, 4.5]); const told = await banner(); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown'); await p.wait();
     check('so does the next step, when the area has moved on and they are back', /^Removed/.test(told) && (await banner()) === '' && (await goblins()).includes('Grik the Sly') && same(await p.area(), [10, 12, 14, 15]), [told, await banner(), await p.area()]);
     for (let i = 0; i < 7; i++) await page.keyboard.press('Control+z'); await p.wait(); const back = [await p.area(), await banner()]; await p.press('Control+z'); back.push(await p.area(), await banner());
     check('an Undo that puts the area back on some of them names those, and the next one all that are gone then', same(back[0], [10, 5, 14, 8]) && /^Removed where the area landed: Hoard, 3 goblins and Ogre\. /.test(back[1]) && same(back[2], [10, 4, 14, 7]) && /: Grik the Sly, Hoard, 3 goblins and 2 more\. /.test(back[3]), back);

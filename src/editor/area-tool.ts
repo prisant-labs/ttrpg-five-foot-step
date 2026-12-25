@@ -31,8 +31,8 @@ interface AreaKit {
   showArea(): void;
   /** The square in the middle of the window. */
   middle(): CellPos;
-  /** holds: false once a banner is no longer true, and then it goes away. */
-  toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void;
+  /** holds: false once a banner is no longer true, and then it goes away. again: told before, so an error that is still on screen stays. */
+  toast(message: string, kind?: "error" | "warn", holds?: () => boolean, again?: boolean): void;
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
 }
 /** An area in one place. ops: what brings it there. under: what it lies on that the DM would miss (missed). news: the message that names them, what was left out and which creatures got another number, or "". */
@@ -153,12 +153,12 @@ function createAreaTool(kit: AreaKit): AreaTool {
   const afloat = () => { const op = History.newest(); return op && steps.get(op)?.redo.run; };
   /** A banner about the map as it is now: it goes away with the next step. about: it is the news of this area, so it stays while the area moves on and the news is
       the same (make tells one area from another: all of its runs share it). With an arrow key held down, the DM would not see it otherwise. */
-  function warn(message: string, about?: Run) {
+  function warn(message: string, about?: Run, again?: boolean) {
     const op = History.newest();
-    kit.toast(message, "warn", () => { if (History.newest() === op) return true; const now = about && afloat(); return !!now && now.make === about.make && sameNews(now, about); });
+    kit.toast(message, "warn", () => { if (History.newest() === op) return true; const now = about && afloat(); return !!now && now.make === about.make && sameNews(now, about); }, again);
   }
   /** A message, not a question: it would come up in the middle of a drag or a held arrow key. */
-  const tellNews = (r: Run | null) => { if (r?.news) warn(r.news, r); };
+  const tellNews = (r: Run | null, again?: boolean) => { if (r?.news) warn(r.news, r, again); };
   /** The run of the selected area, or null when something else has changed the map or the selection since. */
   const floating = (): Run | null => (run && run.sel === current() && run.applied === kit.applied() ? run : null);
   function runOf(sel: AreaSelection): Run {
@@ -328,7 +328,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     noteOp: (op) => { met = steps.get(op) || met; },
     afterHistory: (dir) => {
       const s = met; met = null;
-      if (s && s.levelId === state.levelId && state.tool === "select" && state.selectArea) { show(s[dir]); tellNews(s[dir].run); } // each time: whoever presses Undo wants to know whether it is back
+      if (s && s.levelId === state.levelId && state.tool === "select" && state.selectArea) { show(s[dir]); tellNews(s[dir].run, true); } // each time: whoever presses Undo wants to know whether it is back
     },
   };
 }

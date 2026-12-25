@@ -1353,8 +1353,9 @@ const UI: UISelf = (() => {
     $("btnSave").classList.toggle("dirty", dirty);
     $("btnSave").title = "Save the map as a .battlemap.json file (Ctrl+S). " + (dirty ? "It has unsaved changes." : "No unsaved changes.");
   }
-  /** Short messages go to the status bar, off the map. Errors get one dismissible banner. */
-  function toast(message: string, kind?: "error" | "warn", holds?: () => boolean) {
+  /** Short messages go to the status bar, off the map. Errors get one dismissible banner. again: a banner the DM has seen before never takes the place of an error. */
+  function toast(message: string, kind?: "error" | "warn", holds?: () => boolean, again?: boolean) {
+    if (again && $("toasts").querySelector(".error")) return;
     if (kind === "error" || kind === "warn") { // a banner that stays until dismissed or nine seconds pass
       const el = h("button", { class: "toast " + kind, type: "button", title: "Dismiss", text: message, onclick: () => el.remove() });
       $("toasts").replaceChildren(el); bannerHolds = holds; setTimeout(() => el.remove(), 9000); renderStatus(); return;
