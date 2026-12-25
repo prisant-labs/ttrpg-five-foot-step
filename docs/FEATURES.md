@@ -314,9 +314,10 @@ Four objects come in more than one look. Each one starts with the first look in 
 | Banner | Red, Blue, Green, Yellow, Black, White |
 | Statue | Stone, Marble, Bronze, Obsidian |
 
-- **Before you place it.** Pick the object. A picture of each look shows above the list. The next ones you place get the look you choose, until you choose another or reload the page. The table and the round table share the choice, so that they match.
+- **Before you place it.** Pick the object. A picture of each look shows at the bottom of the panel, wherever you are in the list, and the list itself does not move. The next ones you place get the look you choose, until you choose another or reload the page. The table and the round table share the choice, so that they match.
 - **After you placed it.** Select the object. The same pictures are in its panel. Each change is one undo step.
 - **Several at once.** Select several tables, several banners or several statues, and one click changes them all. Round tables and tables count as one kind.
+- **A look from a later version.** This version draws the first look, marks no picture, and keeps the saved look until you choose another.
 - **Where it shows.** The map in every style, Walk and Bird's-eye. Copies, your own prebuilts and their file, the Player copy, TV mode, prints and handouts keep it. The mat sheet names the object only, without its look.
 - **In Print** the colours are pale, to save ink. A marble statue then looks almost the same as a stone one, and a red banner is close to a white one. On a black and white printer several other colours are close to each other too.
 - Dress a room, Scatter, the generated maps and the built-in prebuilts always use the first look.

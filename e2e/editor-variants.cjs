@@ -34,38 +34,74 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const pickTool = async () => { await G(() => document.activeElement.blur()); await page.keyboard.press('o'); await wait(); };
     const pickObject = async (name, id) => { await page.fill('#catalogSearch', name); await wait(200); await page.locator('#catalog .cat-item[data-type-id="' + id + '"]').first().click(); await wait(); };
 
-    // 1. before placing: the cards under the picked object
+    // 1. before placing: the cards at the bottom of the panel, over the end of the list
     await floor('Hall', 14, 10);
     await page.keyboard.press('o'); await pickObject('table', 'table');
-    let c = await cards('#toolOptions');
+    let c = await cards('#looks');
     check('the table offers four woods, Oak chosen, with the whole name in the hover text', same(c.map((x) => [x.name, x.full, x.on]), [['Oak', 'Oak table', true], ['Pine', 'Pine table', false], ['Cherry', 'Cherry table', false], ['Ebony', 'Ebony table', false]]), c);
-    const pics = await G(() => [...document.querySelectorAll('#toolOptions [data-variant] canvas')].map((cv) => [...cv.getContext('2d').getImageData(78, 60, 1, 1).data].join()));
+    const pics = await G(() => [...document.querySelectorAll('#looks [data-variant] canvas')].map((cv) => [...cv.getContext('2d').getImageData(78, 60, 1, 1).data].join()));
     check('every card has a picture of its own', new Set(pics).size === 4, pics);
+    const barIcon = () => G(() => document.querySelector('#mapBar canvas').toDataURL()); const oakIcon = await barIcon();
     await click(1.8, 1.5);
-    await page.locator('#toolOptions [data-variant="pine"]').click(); await wait();
-    check('the line under the map names the pine table', /Pine table/.test(await barName()) && (await on('#toolOptions')) === 'Pine', await barName());
+    await page.locator('#looks [data-variant="pine"]').click(); await wait();
+    check('the line under the map names the pine table', /Pine\stable/.test(await barName()) && (await on('#looks')) === 'Pine', await barName());
+    check('and its small picture there changes too', (await barIcon()) !== oakIcon);
     await page.mouse.move(...(await at(9, 4))); await wait(); await page.screenshot({ path: 'e2e/out/x-variants-panel.png' });
     await click(5, 1.5); await click(8, 1.5);
     check('the next tables are pine until that is changed, and the default writes nothing', same(await looks(), ['table', 'table:pine', 'table:pine']), await looks());
     await pickObject('round table', 'round_table');
-    check('the round table starts with the wood that was chosen for the table', (await on('#toolOptions')) === 'Pine', await cards('#toolOptions'));
-    await page.locator('#toolOptions [data-variant="ebony"]').click(); await wait(); await click(2, 4);
-    await page.locator('#toolOptions [data-variant=""]').click(); await wait(); await click(5, 4);
-    await pickObject('banner', 'banner'); c = await cards('#toolOptions');
+    check('the round table starts with the wood that was chosen for the table', (await on('#looks')) === 'Pine', await cards('#looks'));
+    await page.locator('#looks [data-variant="ebony"]').click(); await wait(); await click(2, 4);
+    await page.locator('#looks [data-variant=""]').click(); await wait(); await click(5, 4);
+    await pickObject('banner', 'banner'); c = await cards('#looks');
     check('the banner offers six colours', same(c.map((x) => x.name), ['Red', 'Blue', 'Green', 'Yellow', 'Black', 'White']) && c[0].on, c);
-    await page.locator('#toolOptions [data-variant="blue"]').click(); await wait(); await click(10.5, 1.5);
-    await pickObject('statue', 'statue'); await page.locator('#toolOptions [data-variant="marble"]').click(); await wait(); await click(10.5, 4.5);
+    await page.locator('#looks [data-variant="blue"]').click(); await wait(); await click(10.5, 1.5);
+    await pickObject('statue', 'statue'); await page.locator('#looks [data-variant="marble"]').click(); await wait(); await click(10.5, 4.5);
     const placed = ['table', 'table:pine', 'table:pine', 'round_table:ebony', 'round_table', 'banner:blue', 'statue:marble'];
-    await G(() => document.activeElement.blur()); const tops = []; for (const k of ['b', 'o', 'w', 'o']) { await page.keyboard.press(k); await wait(); tops.push(await G(() => document.getElementById('left').scrollTop)); }
-    check('from another tool back to Objects, the panel starts at the top, where the cards are', tops.every((t) => t === 0), tops);
     check('each object has the look it was placed with', same(await looks(), placed), await looks());
-    await pickObject('chest', 'chest'); check('an object with one look shows no cards', !(await cards('#toolOptions')).length, await cards('#toolOptions'));
+    await pickObject('chest', 'chest'); check('an object with one look shows no cards', !(await cards('#looks')).length, await cards('#looks'));
     await page.fill('#catalogSearch', ''); await G(() => document.activeElement.blur());
+
+    // 1b. the list stays where it is when the cards come and go, wherever it is scrolled, and the cards are in sight after every pick
+    const RECENT = ['table', 'barrel', 'chest', 'statue', 'torch', 'banner'], tile = (id) => page.locator('#catalog .cat-item[data-type-id="' + id + '"]');
+    await G((ids) => ids.forEach((t) => Gridwalk.Editor.pickCatalog(t)), RECENT); await wait();
+    /** Where the list is, how many cards are whole and on top in the panel, and what is under the pointer. */
+    const panel = (at) => G(([x, y]) => { const box = document.getElementById('left').getBoundingClientRect(), all = [...document.querySelectorAll('#looks [data-variant]')]; return { list: Math.round(document.getElementById('catalog').getBoundingClientRect().top), all: all.length,
+      seen: all.filter((b) => { const r = b.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom + 0.5 && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length, under: document.elementFromPoint(x, y)?.closest('.cat-item')?.dataset.typeId }; }, at);
+    const N = { table: 4, round_table: 4, banner: 6, statue: 4 }, moved = [], unseen = [];
+    const pickHere = async (id, where) => { // the list is scrolled by hand first, so that Playwright does not scroll it for the click
+      const b = await tile(id).last().boundingBox(), p = [b.x + 20, b.y + 20], was = await panel(p); await page.mouse.click(...p); await wait();
+      const now = await panel(p); if (now.list !== was.list) moved.push(where + ' ' + id + ': ' + (now.list - was.list)); if (now.all !== (N[id] || 0) || now.seen !== now.all) unseen.push([where, id, now]); return now; };
+    await G(() => { document.getElementById('left').scrollTop = 0; }); await wait();
+    for (const id of ['chest', 'table', 'torch', 'banner', 'barrel', 'statue']) { const b = await tile(id).first().boundingBox(), was = await panel([0, 0]); await page.mouse.click(b.x + 20, b.y + 20); await wait(); const now = await panel([0, 0]); if (now.list !== was.list) moved.push('top ' + id + ': ' + (now.list - was.list)); if (now.all !== (N[id] || 0) || now.seen !== now.all) unseen.push(['top', id, now]); }
+    await page.click('#libOpenAll'); await wait(200);
+    const centre = (id) => G((id) => { const left = document.getElementById('left'), r = [...document.querySelectorAll('#catalog .cat-item[data-type-id="' + id + '"]')].pop().getBoundingClientRect(); left.scrollTop += r.top - 330; }, id);
+    for (const [id, next] of [['statue', 'pillar'], ['table', 'round_table'], ['banner', 'statue'], ['round_table', 'chest']]) { await centre(id); await wait(); await pickHere(id, 'far down'); await centre(next); await wait(); await pickHere(next, 'far down'); }
+    await centre('statue'); await wait(); await pickHere('statue', 'far down'); await page.screenshot({ path: 'e2e/out/x-variants-panel-far.png' });
+    // at the very end of the list, where the browser would pull the list down if the panel became shorter
+    const last = await G(() => { document.getElementById('left').scrollTop = 1e6; const box = document.getElementById('left').getBoundingClientRect(); return [...document.querySelectorAll('#catalog .cat-item')].filter((b) => { const r = b.getBoundingClientRect(); return r.top > box.top + 120 && b.contains(document.elementFromPoint(r.left + 20, r.top + 20)); }).pop().dataset.typeId; }); await wait();
+    await pickHere(last, 'at the end');
+    check('a pick does not move the list, at its top, far down and at its end', !moved.length, moved);
+    check('after a pick all the cards are in sight at the bottom of the panel, and none for an object with one look', !unseen.length, unseen);
+    // a double click on a tile near the bottom, which the cards then cover
+    await G(() => { const left = document.getElementById('left'), r = [...document.querySelectorAll('#catalog .cat-item[data-type-id="statue"]')].pop().getBoundingClientRect(); left.scrollTop += r.top - (left.getBoundingClientRect().bottom - 70); }); await wait();
+    let b = await tile('statue').last().boundingBox(); await page.mouse.dblclick(b.x + 40, b.y + 40); await wait();
+    const twice = await panel([b.x + 40, b.y + 40]); check('the second click of a double click on a tile does not choose the card that came over it', (await G(() => Gridwalk.Editor.state.objectTypeId)) === 'statue' && (await on('#looks')) === 'Marble' && twice.seen === 4 && !twice.under, { twice, on: await on('#looks') });
+    // by key: a tile further down stops above the cards
+    await centre('pillar'); await page.locator('#catalog .cat-item[data-type-id="pillar"]').last().focus(); const under = [], reached = new Set();
+    for (let i = 0; i < 24; i++) { await page.keyboard.press('Tab'); const t = await G(() => { const el = document.activeElement; return el.closest('#catalog') && { name: el.textContent.trim(), over: Math.round(el.getBoundingClientRect().bottom - document.getElementById('looks').getBoundingClientRect().top) }; }); if (t) { reached.add(t.name); if (t.over > 0) under.push(t); } }
+    check('the cards do not cover a tile that the Tab key reaches', !under.length && reached.size > 15, { under, reached: reached.size });
+    await page.locator('#looks [data-variant="bronze"]').focus(); await page.keyboard.press('Enter'); await wait();
+    check('a choice made by key keeps the keyboard on its card here too', (await on('#looks')) === 'Bronze' && (await G(() => document.activeElement.dataset.variant)) === 'bronze', await cards('#looks'));
+    await page.click('#libCloseAll'); await G(() => { document.activeElement.blur(); document.getElementById('left').scrollTop = 0; });
 
     // 2. after placing: the cards in the panel of the selected object, one Undo step for each change
     await page.keyboard.press('v'); await click(5, 1.5);
-    const head = () => G(() => { const s = document.querySelector('#selSection strong'), cv = document.querySelector('#selSection .prop-head canvas'); return { name: s && s.textContent, pixel: cv && [...cv.getContext('2d').getImageData(72, 60, 1, 1).data].join() }; });
+    const head = () => G(() => { const s = document.querySelector('#selSection strong'), cv = document.querySelector('#selSection .prop-head canvas'); return { name: s && s.textContent.replace(/\s/g, ' '), pixel: cv && [...cv.getContext('2d').getImageData(72, 60, 1, 1).data].join() }; });
     const pine = await head(); check('the panel names the pine table and marks its card', pine.name === 'Pine table' && (await on('#props')) === 'Pine', pine);
+    await pickTool(); await pickObject('round table', 'round_table'); await page.fill('#catalogSearch', ''); await G(() => document.activeElement.blur()); await page.keyboard.press('v'); await click(5, 1.5);
+    const titles = await G(() => ['#props', '#looks'].map((w) => document.querySelector(w + ' .opt-label').textContent.replace(/\s/g, ' ')));
+    check('with a table selected, the cards for the next ones say that they are for the next ones', same(titles, ['Wood', 'Wood of the next round table']), titles);
     let before = await undos(); await page.locator('#props [data-variant="ebony"]').click(); await wait();
     const ebony = await head(); check('a click on Ebony changes the table, its name and its picture, as one step', (await looks())[1] === 'table:ebony' && ebony.name === 'Ebony table' && ebony.pixel !== pine.pixel && (await undos()) === before + 1, { ebony, looks: await looks() });
     await page.screenshot({ path: 'e2e/out/x-variants-panel-selected.png' });
@@ -106,6 +142,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const opened = (json) => G((json) => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Model.migrate(JSON.parse(json))); return { saved: JSON.stringify(Gridwalk.Model.serialize(E.state.map)), pics: ['tactical', 'parchment', 'painted', 'print'].map((styleId) => Gridwalk.Render2D.renderToCanvas(E.state.map, E.level(), 40, { styleId }).toDataURL()) }; }, json);
     const oddly = await opened(odd.odd), plainly = await opened(odd.plain);
     check('values that this version does not know are kept, and drawn as the default in every look', oddly.saved === odd.odd && same(oddly.pics, plainly.pics), oddly.saved.slice(0, 200));
+
+    await G(() => { const { Model: M, Editor: E } = Gridwalk, map = M.makeMap({ name: 'Later', settingId: 'castle', width: 8, height: 6 }), o = M.makeObject('statue', 2, 2); o.props.variant = 'jade'; map.levels[0].objects.push(o); E.setMap(map); E.setTool('select'); E.select({ kind: 'object', ids: [o.id] }); }); await wait();
+    const later = [await on('#props'), await undos()]; await page.locator('#props [data-variant=""]').click(); await wait(); later.push(await on('#props'), (await undos()) - later[1], (await looks()).join()); await page.keyboard.press('Control+z'); await wait(); later.push((await looks()).join(), await on('#props')); later.splice(1, 1);
+    check('no card is marked for a look of a later version; a click on Stone is then a choice, and Undo brings the look back', same(later, ['', 'Stone', 1, 'statue', 'statue:jade', '']), later);
 
     // 6. the looks. One square of the live map: one choice, another, and the first again; then the wheel out and back in, with the drawing cache warm.
     // near: the smallest mean difference between two choices, of 255 for each colour channel, over the pixels that differ at all; grey: the same after a black and white printer
@@ -150,6 +190,16 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const wheel = await G(() => { const v = Gridwalk.Editor.state.view, g = document.getElementById('cv').getContext('2d'), z = v.zoom, px = (x) => [...g.getImageData(Math.round(v.ox + (x + 0.35) * z), Math.round(v.oy + 2.5 * z), 1, 1).data].slice(0, 3); return [px(1), px(4)]; });
       check(style + ': after the wheel the blue banner is still blue and the green one green', wheel[0][2] > wheel[0][1] && wheel[1][1] > wheel[1][2] && wheel[1][1] > wheel[1][0], wheel);
     }
+    // Print fades the usual colours to save ink, and a chosen one less. That must not reach the objects drawn after a chosen one.
+    const ink = await G(() => { const { Model: M, Render2D: R } = Gridwalk, out = [], z = 40;
+      const shot = (type, v) => { const map = M.makeMap({ name: 'Ink', settingId: 'castle', width: 9, height: 4 }), L = map.levels[0]; for (let y = 0; y < 4; y++) for (let x = 0; x < 9; x++) L.cells[y][x] = M.makeCell('stone'); [[type, 1, v], ['table', 4], ['chest', 7]].forEach(([t, x, v], i) => { const o = M.makeObject(t, x, 1); o.id = 'ink' + i; if (v) o.props.variant = v; L.objects.push(o); });
+        R.kit.cache.clear(); const g = R.renderToCanvas(map, L, z, { styleId: 'print', labels: false }).getContext('2d'); return { own: g.getImageData(z, z, z * 2, z).data, after: g.getImageData(z * 3.5, 0, z * 5.5, z * 4).data.join() }; };
+      for (const [type, v] of [['table', 'pine'], ['banner', 'blue'], ['statue', 'obsidian']]) if (shot(type, v).after !== shot(type).after) out.push(type);
+      // how often each colour is in a banner's square; the commonest one that only the black banner has is its cloth
+      const field = (v) => { const d = shot('banner', v).own, seen = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; seen[k] = (seen[k] || 0) + 1; } return seen; };
+      const plain = field(), black = field('black'), fresh = Object.entries(black).filter(([k]) => !plain[k]).sort((a, b) => b[1] - a[1])[0]; return { out, fresh }; });
+    check('Print: the objects drawn after a chosen one are as pale as ever', !ink.out.length, ink.out);
+    check('Print: a black banner is a clear grey, not the pale tint of the usual colours', ink.fresh && +ink.fresh[0].split(',')[0] < 180, ink.fresh);
     // every choice in every look, to look at
     await G((SETS) => { const { Model: M, Editor: E } = Gridwalk, map = M.makeMap({ name: 'Every look', settingId: 'castle', width: 14, height: 10 }), L = map.levels[0]; for (let y = 0; y < 10; y++) for (let x = 0; x < 14; x++) L.cells[y][x] = M.makeCell('stone'); L.lighting.ambient = 0.9;
       Object.entries(SETS).forEach(([type, ids]) => ids.forEach((v, i) => { const o = M.makeObject(type, ...{ table: [1 + i * 3, 3], round_table: [1 + i * 3, 5], banner: [1 + i * 2, 0], statue: [2 + i * 3, 1] }[type]); if (v) o.props.variant = v; L.objects.push(o); })); L.objects.push(M.makeObject('player_start', 6, 8)); E.setOption('styleId', 'tactical'); E.setMap(map); }, SETS);
@@ -180,11 +230,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const style = wide ? await page.addStyleTag({ content: WIDE + ' * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' }) : null;
       for (const [name, id] of [['table', 'table'], ['round table', 'round_table'], ['banner', 'banner'], ['statue', 'statue']]) {
         const bad = [];
-        for (const where of ['#toolOptions', '#props']) {
-          if (where === '#props') { await G(() => document.activeElement.blur()); await page.keyboard.press('v'); await G((id) => { const E = Gridwalk.Editor; E.select({ kind: 'object', ids: [E.level().objects.filter((o) => o.typeId === id).pop().id] }); }, id); } else { await pickTool(); await pickObject(name, id); await page.locator('#toolOptions [data-variant]').last().click(); }
+        for (const where of ['#looks', '#props']) {
+          if (where === '#props') { await G(() => document.activeElement.blur()); await page.keyboard.press('v'); await G((id) => { const E = Gridwalk.Editor; E.select({ kind: 'object', ids: [E.level().objects.filter((o) => o.typeId === id).pop().id] }); }, id); } else { await pickTool(); await pickObject(name, id); await page.locator('#looks [data-variant]').last().click(); }
           await wait(150);
           bad.push(...await G((where) => { const out = [], panel = document.getElementById('left').getBoundingClientRect(); for (const b of document.querySelectorAll(where + ' [data-variant]')) { const n = b.lastChild.firstChild, q = document.createRange(), r = b.getBoundingClientRect(); q.selectNodeContents(n); if (r.right > panel.right + 0.5 || b.scrollWidth > b.clientWidth + 1) out.push('sticks out: ' + b.textContent); if (new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size !== 1) out.push('two lines: ' + b.textContent); }
-            const h = document.querySelector('#selSection strong'); if (where === '#props' && h.scrollWidth > h.clientWidth + 1) out.push('heading: ' + h.textContent); return out; }, where));
+            const label = document.querySelector(where + ' .opt-label'), q = document.createRange(); q.selectNodeContents(label); if (new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size !== 1) out.push('two lines: ' + label.textContent); return out; }, where));
+          // the heading of the selected object with each of its looks: inside the panel, and no last line of one word
+          if (where === '#props') for (const v of SETS[id]) { await page.locator('#props [data-variant="' + v + '"]').click(); await wait(40); bad.push(...await G(() => { const s = document.querySelector('#selSection strong'), text = s.firstChild, tops = [...text.data.matchAll(/\S+/g)].map((m) => { const q = document.createRange(); q.setStart(text, m.index); q.setEnd(text, m.index + m[0].length); return Math.round(q.getBoundingClientRect().top); }), out = [];
+            if (s.scrollWidth > s.clientWidth + 1 || s.getBoundingClientRect().right > document.getElementById('left').getBoundingClientRect().right) out.push('heading sticks out: ' + text.data); if (tops.length > 1 && tops.at(-1) !== tops.at(-2)) out.push('one word on the last line: ' + text.data); return out; })); }
           if (id === 'statue') await page.locator('#left').screenshot({ path: 'e2e/out/x-variants-' + (where === '#props' ? 'selected' : 'tool') + (wide ? '-wide' : '-only') + '.png' });
         }
         check('the cards of the ' + name + ' fit, each name on one line' + (wide ? ', in wide letters' : ''), !bad.length, bad);
@@ -210,11 +263,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
           for (let y = 1; y < 22; y += 3) for (let x = 1; x < 22; x += 3) { const type = Object.keys(SETS)[n % 4], ids = SETS[type], o = M.makeObject(type, x, y); if (kind === 'mixed' && ids[(n >> 2) % ids.length]) o.props.variant = ids[(n >> 2) % ids.length]; L.objects.push(o); n++; } E.setMap(map); }, [SETS, kind]);
         await page.click('#btnView3d'); await page.waitForFunction((n) => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w && w.Spike && w.Spike.world && w.Spike.world.map.name === n; }, kind, { timeout: 30000 }); await wait(1200);
         counts[kind] = await see({ dist: 30, pitch: 1.2, yaw: Math.PI / 2 });
-        counts[kind + 'Colours'] = await G(() => { const s = document.querySelector('.view3d iframe').contentWindow.Spike, seen = new Set(); s.world.levels[0].group.traverse((o) => { if (o.material && o.material.color) seen.add(o.material.color.getHexString()); }); return seen.size; });
         await page.screenshot({ path: 'e2e/out/x-variants-birdseye-' + kind + '.png' }); await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
       }
       console.log("INFO: Bird's-eye, 49 of these objects: " + JSON.stringify(counts));
-      check("Bird's-eye draws the choices in colours of their own, for less than two calls more for each object", counts.mixedColours >= counts.plainColours + 14 && counts.mixed - counts.plain < 98, counts);
+      check("Bird's-eye draws the choices for less than two calls more for each object", counts.mixed - counts.plain < 98, counts);
+      // one level for each look of each object, with that object alone on it: the colours of its own materials
+      const names = await G((SETS) => { const { Model: M, Editor: E } = Gridwalk, map = M.makeMap({ name: 'Alone', settingId: 'castle', width: 5, height: 5 }), names = []; map.levels.length = 0;
+        for (const [type, ids] of Object.entries(SETS)) for (const v of ids) { const L = M.makeLevel({ name: type + ' ' + v, elevation: map.levels.length * 10, width: 5, height: 5 }), o = M.makeObject(type, 2, 2); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) L.cells[y][x] = M.makeCell('stone'); if (v) o.props.variant = v; L.objects.push(o); map.levels.push(L); names.push([type, v]); }
+        E.setMap(map); return names; }, SETS);
+      await page.click('#btnView3d'); await page.waitForFunction(() => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w && w.Spike && w.Spike.world && w.Spike.world.map.name === 'Alone'; }, null, { timeout: 30000 }); await wait(1200);
+      const own = await G(() => document.querySelector('.view3d iframe').contentWindow.Spike.world.levels.map((l) => { const seen = new Set(); l.group.traverse((o) => { if (o.material && o.material.color) seen.add(o.material.color.getHexString()); }); return [...seen].sort().join(); }));
+      const alike = names.flatMap(([type, v], i) => names.slice(0, i).flatMap(([t, w], j) => (t === type && own[i] === own[j] ? [type + ': ' + (w || 'default') + ' = ' + v] : [])));
+      check("Bird's-eye: every look of every object has colours of its own", own.length === names.length && own.every(Boolean) && !alike.length, { alike, levels: own.length });
       check("no errors in Bird's-eye", !berrors.length, berrors);
     }
   } finally { await browser.close(); }

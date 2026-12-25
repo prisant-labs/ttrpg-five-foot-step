@@ -379,22 +379,41 @@ const UI: UISelf = (() => {
   const AREA_HINT = "Drag to mark an area. Drag inside it to move it, R turns it, and Esc clears it. Shift+drag marks a new one.";
   const AREA_KEYS: [string, string][] = [["Drag", "mark an area"], ["Drag inside", "move it"], ["R", "turn"], ["Esc", "clear"]];
   /** "Pine table": an object's name with the colour or material that was chosen for it, or its name alone for the default. */
-  const lookName = (e: CatalogEntry, variant?: string) => { const v = variantOf({ typeId: e.typeId, props: { variant } }); return v ? v.name + " " + e.name.toLowerCase() : e.name; };
+  const lookName = (e: CatalogEntry, variant?: string) => { const v = variantOf({ typeId: e.typeId, props: { variant } }); return v ? joined(v.name + " " + e.name.toLowerCase()) : e.name; };
+  /** The last two words stay together, so that no line ends the text with one word. */
+  const joined = (text: string) => text.replace(/ (?=\S+$)/, "\u00a0");
   /** What the next object of this type gets, or undefined when nothing was chosen. */
   const nextLook = (e: CatalogEntry): string | undefined => S().variants[variantsOf(e.typeId)?.id ?? ""];
   /** The picture cards for the colour or material of an object (src/core/variants.ts), or nothing for an object that has no choice. current: what is chosen now, or null when several objects differ.
-      The second value marks the current card again, so the cards stay where they are, and with them the keyboard, when a choice is made. */
-  function variantCards(e: CatalogEntry | undefined, current: () => string | null, pick: (id: string) => void): [HTMLElement[], () => void] {
+      next: the cards are for the next ones placed, so the line above them says so, and they are small. The second value marks the current card again, so the cards stay where they are, and with them the keyboard, when a choice is made. */
+  function variantCards(e: CatalogEntry | undefined, current: () => string | null, pick: (id: string) => void, next = false): [HTMLElement[], () => void] {
     const set = e && variantsOf(e.typeId);
     if (!set) return [[], () => {}];
+    const label = next ? joined(set.label + " of the next " + e.name.toLowerCase()) : set.label;
     const cards = set.list.map((v) => {
-      const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true" }), name = v.name + " " + e.name.toLowerCase();
+      const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true", style: next ? "width:48px" : null }), name = v.name + " " + e.name.toLowerCase();
       Render2D.thumb(pic, e, S().map.settingId, { variant: v.id });
-      return h("button", { type: "button", class: "cat-item", "data-variant": v.id, "data-keep": "variant:" + v.id, "aria-label": name, title: name, onclick: () => pick(v.id) }, pic, h("span", { text: v.name }));
+      return h("button", { type: "button", class: "cat-item", "data-variant": v.id, "aria-label": name, title: name, onclick: (ev) => { if (ev.detail < 2) pick(v.id); } }, pic, h("span", { text: v.name }));
     });
     const mark = () => { const now = current(); for (const b of cards) { const on = b.dataset.variant === now; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); } };
     mark();
-    return [[h("span", { class: "opt-label above", text: set.label }), h("div", { class: "cat-grid", role: "group", "aria-label": set.label }, cards)], mark];
+    return [[h("span", { class: "opt-label above", text: label }), h("div", { class: "cat-grid", role: "group", "aria-label": label, style: next && cards.length < 5 ? "grid-template-columns:repeat(4,minmax(0,1fr))" : null }, cards)], mark];
+  }
+  /* The cards for the next objects placed stay in view at the bottom of the panel, over the end of the list. Coming and going there, they never move the list under the pointer, and a pick far down the list shows them too.
+     A card takes no second click of a double click: its first click may have been on an object that the cards then covered. */
+  const looks = h("div", { id: "looks", style: "position:sticky;bottom:0;z-index:2;margin:0 -12px -12px;padding:6px 12px 8px;background:var(--panel);border-top:1px solid var(--line)" });
+  let looksKey: string | null = null, markLook = () => {}, looksRoom = 0;
+  function renderLooks() {
+    const st = S(), e = panel === "object" ? CATALOG_BY_ID[st.objectTypeId] : undefined, set = e && variantsOf(e.typeId), key = set ? e.typeId + ":" + st.map.settingId : "";
+    looks.hidden = panel !== "object"; // the Prebuilts list has none
+    if (key === looksKey) { markLook(); return; }
+    looksKey = key;
+    const left = $("left"), at = left.scrollTop;
+    const [els, mark] = variantCards(e, () => nextLook(e!) || "", (v) => { if (S().tool !== "object") Editor.setTool("object"); Editor.setOption("variants", { ...S().variants, [set!.id]: v }); }, true);
+    markLook = mark; looks.replaceChildren(...els); looks.style.visibility = set ? "" : "hidden";
+    // The list keeps the same room below its last row, so that it does not slip down when it is scrolled to its end and the cards go.
+    const tall = looks.offsetHeight; looksRoom = Math.max(looksRoom, tall);
+    looks.style.marginTop = looksRoom - tall + "px"; left.scrollTop = at; // measuring lets the browser pull a list at its end down
   }
   /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
   function toolChoice(st: EditorState): ToolChoice | null {
@@ -948,7 +967,7 @@ const UI: UISelf = (() => {
       const e = CATALOG_BY_ID[st.objectTypeId], kit: DressPanelKit = { h, seg, set: choose, setMode: (m) => use(() => Editor.setObjectMode(m))(), again: use(() => Editor.dress.again()), canAgain: Editor.dress.last() };
       kids.push(objectModes(kit, st));
       if (mode !== "one") kids.push(...dressPanel(kit, st)); else
-      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? lookName(e, nextLook(e)) : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })), ...variantCards(e, () => nextLook(e) || "", (v) => choose("variants", { ...st.variants, [variantsOf(e.typeId)!.id]: v }))[0]);
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? lookName(e, nextLook(e)) : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + sizeText(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
@@ -1141,6 +1160,7 @@ const UI: UISelf = (() => {
     // A folded row that holds the chosen object or prebuilt is outlined, so the choice can be found again.
     const chosen = panel === "prefab" ? st.prefabId : active;
     for (const b of $("catalog").querySelectorAll<HTMLElement>(".sub-head:not(.open)")) b.classList.toggle("has-on", !!chosen && b.dataset.ids!.split(" ").includes(chosen));
+    renderLooks();
   }
 
   /* ---------------- properties panel ---------------- */
@@ -1208,7 +1228,8 @@ const UI: UISelf = (() => {
   }
   /** The cards for the selected objects. The selection is read anew each time, because the panel is not built again for the same number of the same kind. */
   function variantField(e: CatalogEntry | undefined) {
-    const chosen = () => { const all = new Set(Editor.selIds().map((id) => { const o = findObject(Editor.level(), id); return (o && variantOf(o)?.id) || ""; })); return all.size === 1 ? [...all][0] : null; };
+    // null for a value of a later version too: it is drawn as the default, but no card is marked, so a click on the default is a choice and not a slip that erases it
+    const chosen = () => { const all = new Set(Editor.selIds().map((id) => { const o = findObject(Editor.level(), id); return o ? variantOf(o)?.id ?? (o.props.variant === undefined ? "" : null) : ""; })); return all.size === 1 ? [...all][0] : null; };
     const [els, mark] = variantCards(e, chosen, (v) => Editor.setVariant(Editor.selIds(), v));
     binders.push(mark);
     return els.length ? h("div", { style: "margin-bottom:10px" }, els) : null;
@@ -2368,6 +2389,11 @@ const UI: UISelf = (() => {
     // The panel button in the top bar opens and closes the panel, as a click on the lit rail item does.
     $("btnLeft").onclick = () => setPanelOpen(!panelOpen());
     $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("catalogSection").append(looks);
+    $("catalog").addEventListener("focusin", (ev) => { // a tile or a heading that the keyboard reaches stops above the cards
+      const over = (ev.target as HTMLElement).getBoundingClientRect().bottom - looks.getBoundingClientRect().top;
+      if (over > 0 && looksKey && (ev.target as HTMLElement).matches(":focus-visible")) $("left").scrollTop += over + 4;
+    });
     $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
     lastTool = S().tool; if (DRAW_TOOLS.includes(lastTool)) panel = lastTool;
     if (store.get("panel") === "closed") $("app").classList.add("hide-left");
@@ -2382,10 +2408,9 @@ const UI: UISelf = (() => {
     Bus.on("selection", () => { linkLevelChoice = null; renderProps(); renderMapBar(); renderStatus(); compareNumbers(); }); // a change of level is a selection
     // A tool key or a pick from elsewhere switches the panel to that drawing tool; it does not reopen a panel the DM closed.
     Bus.on("tool", () => {
-      const t = S().tool, left = $("left"), top = () => $("catalogSection").getBoundingClientRect().top, was = t === lastTool ? top() : Infinity;
+      const t = S().tool;
       if (t !== lastTool) { lastTool = t; if (DRAW_TOOLS.includes(t)) panel = t; }
       renderTopbar(); renderToolOptions(); renderCatalog(); renderProps(); renderStatus();
-      if (was < left.getBoundingClientRect().top) left.scrollTop += top() - was; // a pick far down the list: the cards for a colour come and go above it, and WebKit does not always keep the list in place
     });
     Bus.on("hover", () => { renderStatus(); if (S().tool === "select" && S().selectArea) { renderMapBar(); renderProps(); } }); // the size follows a drag
     MyPrebuilts.onChangedElsewhere(shelfChanged);
