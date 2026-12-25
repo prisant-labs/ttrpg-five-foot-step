@@ -256,7 +256,7 @@ An archway has no state, because it is always open.
 | Keep it for other maps | **Save as prebuilt…**, described in section 6 |
 
 - **Each of these is one undo step.** Undo and Redo take the outline along.
-- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. Four turns give back the same map. An edit of something else settles it where it is.
+- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
 - **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut that would remove them, and names them. A copy leaves them where they are, and says so. Delete removes them, and says so.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.

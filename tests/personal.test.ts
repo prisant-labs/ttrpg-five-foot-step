@@ -122,12 +122,12 @@ describe("a damaged stored form", () => {
   });
 
   const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? 20261224 : Math.floor(Math.random() * 2 ** 31); // FC_SEED=<seed> replays a failure
-  it("never throws, whatever the value or the text", () => {
-    fc.assert(fc.property(fc.anything(), fc.string(), fc.json(), (v, s, j) => { readPersonal(v); readLibrary(s); readLibrary(j); readLibrary(v as string); readPiece(s); readPiece(j); readPiece(v as string); makePersonal(v as Piece, s); }), { seed: SEED, numRuns: 500 });
+  it("never throws, whatever the value or the text", async () => {
+    await fc.assert(fc.property(fc.anything(), fc.string(), fc.json(), (v, s, j) => { readPersonal(v); readLibrary(s); readLibrary(j); readLibrary(v as string); readPiece(s); readPiece(j); readPiece(v as string); makePersonal(v as Piece, s); }), { seed: SEED, numRuns: 500 });
   });
-  it("gives a prebuilt that can be stamped and saved, or a reason, after any one field is replaced", () => {
+  it("gives a prebuilt that can be stamped and saved, or a reason, after any one field is replaced", async () => {
     let good = 0;
-    fc.assert(fc.property(fc.array(fc.nat(), { minLength: 30, maxLength: 30 }), fc.oneof(fc.jsonValue(), fc.integer({ min: -3, max: 5 }), fc.constantFrom("n", "w", "door", "table")), (steps, value) => {
+    await fc.assert(fc.property(fc.array(fc.nat(), { minLength: 30, maxLength: 30 }), fc.oneof(fc.jsonValue(), fc.integer({ min: -3, max: 5 }), fc.constantFrom("n", "w", "door", "table")), (steps, value) => {
       const s = stored(); let at = s;
       for (const n of steps) { const keys = Object.keys(at), k = keys[n % keys.length]; if (n % 3 && at[k] && typeof at[k] === "object" && Object.keys(at[k]).length) at = at[k]; else { at[k] = value; break; } }
       const r = readPersonal(JSON.parse(text(s)));

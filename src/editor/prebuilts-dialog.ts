@@ -16,7 +16,7 @@ interface PrebuiltsKit {
   h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Record<string, unknown> | null, ...kids: unknown[]): HTMLElementTagNameMap[K];
   openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): void;
   closeModal(): boolean;
-  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): void;
   toast(message: string, kind?: "error" | "warn"): void;
   /** The library changed: draw what shows it again. */
   changed(): void;
@@ -26,22 +26,22 @@ interface PrebuiltsKit {
 type Change = Parameters<typeof MyPrebuilts.change>[0];
 const count = (n: number, one: string) => n + " " + one + (n === 1 ? "" : "s");
 
-/** Do a change, and ask first when the write would lose a damaged prebuilt. */
-function apply(kit: PrebuiltsKit, fn: Change, done: () => void, failed: (reason: string) => void) {
+/** Do a change, and ask first when the write would lose a damaged prebuilt. declined: after a no to that question. */
+function apply(kit: PrebuiltsKit, fn: Change, done: () => void, failed: (reason: string) => void, declined?: () => void) {
   const end = (r: Kept) => { if (r.ok) { done(); kit.changed(); } else failed(r.reason); };
   const r = MyPrebuilts.change(fn);
-  if (!r.ok && r.loses) kit.confirmBox("Go on and lose a damaged\u00a0prebuilt?", r.reason, "Go on", () => end(MyPrebuilts.change(fn, true)), true); else end(r);
+  if (!r.ok && r.loses) kit.confirmBox("Go on and lose a damaged\u00a0prebuilt?", r.reason, "Go on", () => end(MyPrebuilts.change(fn, true)), true, declined); else end(r);
 }
 
-/** The window that asks for a name and a group. send gives back why it did not work, or closes the window itself. */
-function openNaming(kit: PrebuiltsKit, o: { title: string; intro: unknown[]; name: string; group: string; yes: string; send(name: string, group: string, failed: (reason: string) => void): void }) {
+/** The window that asks for a name and a group. send gives back why it did not work, or closes the window itself. again() opens it once more with what was typed, after a question took its place. */
+function openNaming(kit: PrebuiltsKit, o: { title: string; intro: unknown[]; name: string; group: string; yes: string; send(name: string, group: string, failed: (reason: string) => void, again: () => void): void }) {
   const { h } = kit, name = h("input", { id: "pb-name", type: "text", value: o.name, maxLength: 80, autocomplete: "off", placeholder: "Tavern", "data-autofocus": true, oninput: () => { why.textContent = ""; } });
   const group = h("select", { id: "pb-group" }, h("option", { value: PERSONAL_GROUP, text: "No group" }), Library.GROUPS.map((g) => h("option", { value: g, text: g })));
   group.value = o.group;
   const why = h("p", { class: "pb-why", id: "pb-why", role: "alert" });
   const send = () => {
     if (!name.value.trim()) { why.textContent = "Give it a name\u00a0first."; name.focus(); return; }
-    o.send(name.value, group.value, (reason) => { if (why.isConnected) why.textContent = reason; else kit.toast(reason, "warn"); });
+    o.send(name.value, group.value, (reason) => { if (why.isConnected) why.textContent = reason; else kit.toast(reason, "warn"); }, () => openNaming(kit, Object.assign({}, o, { name: name.value, group: group.value })));
   };
   kit.openModal([
     h("h1", { text: o.title }), ...o.intro,
@@ -60,10 +60,10 @@ function openSavePrebuilt(kit: PrebuiltsKit, got: NonNullable<ReturnType<AreaToo
       h("div", { class: "pb-pic" }, kit.picture(toShow(p), 640, 400)),
       h("p", { text: p.w + " x " + p.h + " squares, " + count(p.objects.length, "object") + ". This browser keeps it under My prebuilts, ready for any\u00a0map." }),
       got.leftOut.length ? h("p", { class: "pb-left", text: "Left out, because " + (got.leftOut.length === 1 ? "it leads" : "they lead") + " to another level: " + nameList(got.leftOut) + "." }) : null],
-    send(name, group, failed) {
+    send(name, group, failed, again) {
       const made = makePersonal(p, name, group);
       if (!made.ok) { failed(made.reason); return; }
-      apply(kit, (lib) => addPersonal(lib, made.prebuilt), () => { kit.closeModal(); saved(); kit.toast("Saved " + made.prebuilt.name + " under My prebuilts."); }, (reason) => failed("It was not saved. " + reason));
+      apply(kit, (lib) => addPersonal(lib, made.prebuilt), () => { kit.closeModal(); saved(); kit.toast("Saved " + made.prebuilt.name + " under My prebuilts."); }, (reason) => failed("It was not saved. " + reason), again);
     },
   });
 }
@@ -75,7 +75,7 @@ function openRenamePrebuilt(kit: PrebuiltsKit, id: string) {
   if (!p) return;
   openNaming(kit, {
     title: "Rename prebuilt", intro: [], name: p.name, group: Library.GROUPS.includes(p.group) ? p.group : PERSONAL_GROUP, yes: "Rename",
-    send: (name, group, failed) => apply(kit, (lib) => renamePersonal(lib, id, name, group), () => { kit.closeModal(); }, (reason) => failed("Nothing was changed. " + reason)),
+    send: (name, group, failed, again) => apply(kit, (lib) => renamePersonal(lib, id, name, group), () => { kit.closeModal(); }, (reason) => failed("Nothing was changed. " + reason), again),
   });
 }
 function askRemovePrebuilt(kit: PrebuiltsKit, id: string) {

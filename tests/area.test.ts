@@ -297,6 +297,7 @@ it("turnPiece turns every built-in prebuilt as Library.get does", () => {
 
 /* ---- generated maps and random rectangles. A failure prints its seed; FC_SEED=<seed> npx vitest run tests/area.test.ts replays it. ---- */
 const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? 20261224 : Math.floor(Math.random() * 2 ** 31);
+// fc.assert() reports a failure as a rejected promise, so each test awaits or returns its check.
 const check = <T>(arb: fc.Arbitrary<T>, predicate: (v: T) => void) => fc.assert(fc.property(arb, (v) => { predicate(v); }), { seed: SEED, numRuns: 150 });
 const pool = new Map<string, GridMap>();
 function baseMap(settingId: string): GridMap {
@@ -336,9 +337,9 @@ function crowded(p: typeof crowd extends fc.Arbitrary<infer T> ? T : never) {
 }
 
 describe("property: moves", () => {
-  it("a moved or turned area keeps every label and the number players see for every creature; only a creature that is gone frees its number", () => {
+  it("a moved or turned area keeps every label and the number players see for every creature; only a creature that is gone frees its number", async () => {
     let whole = 0;
-    check(crowd, (p) => {
+    await check(crowd, (p) => {
       const { m, L, rect, at } = crowded(p), before = canon(m), was = clone(L), r = moveArea(m, L, rect, at, p.turns), h = run(m, () => r.ops), here = new Set(L.objects.map((o) => o.id));
       const left = was.objects.filter((o) => here.has(o.id));
       expect(seen(L)).toEqual(seen({ objects: left }));
@@ -359,7 +360,7 @@ describe("property: moves", () => {
       expect(r.removed.every(isConnector)).toBe(true);
     }));
 
-  it("a move does to the map what an erase and a stamp do, apart from labels, ids and the order of the objects", () => {
+  it("a move does to the map what an erase and a stamp do, apart from labels, ids and the order of the objects", async () => {
     const bare = (m: GridMap) => { const s = clone(m); for (const L of s.levels) for (const o of L.objects) if (!isConnector(o)) o.props.label = ""; return plain(s); };
     const both = (m: GridMap, L: Level, rect: { x0: number; y0: number; x1: number; y1: number }, at: { x: number; y: number }, turns: number) => {
       if (at.x === rect.x0 && at.y === rect.y0 && !turns) { expect(moveArea(m, L, rect, at).ops).toEqual([]); return; } // a move to its own place keeps the stairs, an erase and a stamp do not
@@ -370,8 +371,8 @@ describe("property: moves", () => {
       run(m, () => ops);
       expect(bare(m)).toBe(bare(two));
     };
-    check(crowd, (p) => { const { m, L, rect, at } = crowded(p); both(m, L, rect, at, p.turns); });
-    check(place, (p) => { const { m, L, rect } = pick(p); both(m, L, rect, { x: p.tx, y: p.ty }, p.turns); });
+    await check(crowd, (p) => { const { m, L, rect, at } = crowded(p); both(m, L, rect, at, p.turns); });
+    await check(place, (p) => { const { m, L, rect } = pick(p); both(m, L, rect, { x: p.tx, y: p.ty }, p.turns); });
   });
 });
 

@@ -104,6 +104,14 @@ const runts = (page, sel) => page.evaluate((sel) => {
     check('and is one step', (await p.undos()) === 1);
     await p.press('ArrowRight'); await p.press('ArrowRight'); await p.press('ArrowRight');
     check('what the area passed over comes back', (await p.types()).includes('statue 12,3') && same(await p.area(), [13, 3, 17, 6]), await p.types());
+    // Onto the statue again, one step too far, back with Undo, and away: the floating area gives the statue back.
+    const past = await p.text(); await p.press('ArrowLeft'); await p.press('ArrowLeft'); check('the area stands on the statue', !(await p.types()).includes('statue 12,3'));
+    await p.press('ArrowLeft'); await p.press('Control+z'); await p.press('ArrowDown'); await p.press('ArrowDown'); await p.press('ArrowDown'); await p.press('ArrowDown');
+    check('what it stood on comes back when it moves on after Undo', (await p.types()).includes('statue 12,3') && same(await p.area(), [11, 7, 15, 10]), [await p.area(), await p.types()]);
+    await p.press('Control+z'); await p.press('Control+z'); await p.press('Control+y'); await p.drag([12.5, 7.5], [12.5, 12.5]);
+    check('and after Redo, with the mouse', (await p.types()).includes('statue 12,3') && same(await p.area(), [11, 11, 15, 14]), [await p.area(), await p.types()]);
+    for (let i = 0; i < 6; i++) await p.press('Control+z');
+    check('Undo goes back past all of it', (await p.text()) === past && same(await p.area(), [13, 3, 17, 6]) && (await p.undos()) === 4, [await p.area(), await p.undos()]);
     const beforeTurn = await p.text(); await p.press('r');
     check('R turns it a quarter, in one step', same(await p.area(), [13, 3, 16, 7]) && (await p.undos()) === 5);
     await p.press('Control+z'); check('Undo turns it back, and the outline with it', (await p.text()) === beforeTurn && same(await p.area(), [13, 3, 17, 6]));
@@ -192,7 +200,17 @@ const runts = (page, sel) => page.evaluate((sel) => {
     await page.locator('#catalog').screenshot({ path: 'e2e/out/area-6-trouble.png' });
     await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]); await page.click('#mbSaveArea'); await page.fill('#pb-name', 'X'); await page.click('#pb-ok'); await p.wait();
     check('and never written over', /not saved/.test(await page.locator('#pb-why').innerText()) && /"format":99/.test(await G((k) => localStorage.getItem(k), KEY)), await page.locator('#pb-why').innerText());
-    await p.press('Escape'); await G((k) => localStorage.removeItem(k), KEY); await q.page.close();
+    await p.press('Escape');
+    // One damaged prebuilt that cannot be kept: a question first, and Cancel goes back to the window with what was typed.
+    const deep = '['.repeat(150) + ']'.repeat(150), damaged = '{"kind":"five-foot-step-prebuilts","format":1,"prebuilts":[{"format":1,"name":"Deep","deep":' + deep + '}]}';
+    await G(([k, t]) => localStorage.setItem(k, t), [KEY, damaged]); await page.click('#mbSaveArea'); await page.fill('#pb-name', 'After damage'); await page.selectOption('#pb-group', 'Buildings'); await page.click('#pb-ok'); await p.wait();
+    check('a write that would lose a damaged prebuilt asks first', /lose a damaged/.test(await p.modal().innerText()), await p.modal().allInnerTexts());
+    await p.press('Escape'); await p.wait(150);
+    check('Esc goes back to the window, with the name and the group', (await p.modal().count()) === 1 && (await page.inputValue('#pb-name')) === 'After damage' && (await page.inputValue('#pb-group')) === 'Buildings' && (await page.locator('.pb-pic canvas').count()) === 1 && (await G((k) => localStorage.getItem(k), KEY)) === damaged, await p.modal().allInnerTexts());
+    await page.screenshot({ path: 'e2e/out/area-8-again.png' });
+    await page.click('#pb-ok'); await page.locator('#modalRoot button', { hasText: 'Go on' }).click(); await p.wait(150);
+    check('Go on saves it', !(await p.modal().count()) && /After damage/.test(await G((k) => localStorage.getItem(k), KEY)), await p.modal().allInnerTexts());
+    await G((k) => localStorage.removeItem(k), KEY); await q.page.close();
 
     // ---- 6. The other views, with an area marked.
     await E2E.reloadEditor(page); if (await p.modal().count()) await p.press('Escape'); await p.room(); await p.areaMode(); await p.drag([2.5, 2.5], [6.5, 5.5]);

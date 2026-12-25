@@ -7,7 +7,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - **Work on a part of the map as one thing.** Choose Select, then **Area** in the line along the bottom of the map, and drag over some squares. Now drag that part to a new place, turn it with R, copy, cut and paste it, or delete it, with its floor, walls, doors and objects together. You can paste it on another level or in another tab. Each of these is one Undo (#43).
-- While an area stays marked, you can move it again and again. What it passes over comes back. Only the place where it ends is changed (#43).
+- While an area stays marked, you can move it again and again. What it passes over comes back, also after Undo and Redo. Only the place where it ends is changed (#43).
 - Stairs and ladders lead to another level, so they cannot go along with an area. The editor asks before it removes any (#43).
 - **My prebuilts.** Mark an area, choose **Save as prebuilt…**, and give it a name. It appears first in the Prebuilts list, with a picture, and you can stamp it on any map. You can rename it and remove it. This browser keeps your prebuilts (#43).
 - **Print at one inch a square.** File, then Print at one inch a square, prints the level you are looking at true to size for miniatures. A large level splits over Letter or A4 pages that overlap and are labelled A1, A2, B1, so you can tape them into one battle map. A preview shows the pages first. Empty pages are left out unless you ask for them, and so are pages that only repeat the edge of the page beside them. You can make a Player copy without secrets, or save the pages as PNG files. In the print window, choose 100 percent or "actual size" (#33).

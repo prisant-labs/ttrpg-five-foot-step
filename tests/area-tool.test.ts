@@ -2,7 +2,7 @@
 // The ops themselves are tested in tests/area.test.ts. The pointer, the keys and the windows are tested in e2e/editor-area-select.cjs.
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fc from "fast-check";
-import { Generators, History, addPersonal, clone, emptyLibrary, getCell, isConnector, makeCell, makeMap, makeObject, makePersonal, moveArea, serialize, setEdge, writeLibrary, type GridMap, type Level, type Op } from "../src/core";
+import { Generators, History, addPersonal, clone, createHistory, emptyLibrary, getCell, isConnector, makeCell, makeMap, makeObject, makePersonal, moveArea, serialize, setEdge, writeLibrary, type GridMap, type Level, type Op } from "../src/core";
 import { createAreaTool } from "../src/editor/area-tool";
 import type { CellRect, EditorState, Hover, Selection } from "../src/editor/types";
 
@@ -98,6 +98,22 @@ describe("moving and turning", () => {
     for (let i = 8; i >= 0; i--) { e.undo(); expect(e.text()).toBe(at[i]); expect(e.at()).toEqual([1 + i, 1, 4 + i, 3]); }
     for (let i = 1; i < 10; i++) { e.redo(); expect(e.text()).toBe(at[i]); }
   });
+  /** What the statue at (8, 2) and its carpet look like: true while both are there. */
+  const kept = (e: ReturnType<typeof editor>) => e.level().objects.some((o) => o.typeId === "statue" && o.x === 8 && o.y === 2) && getCell(e.level(), 8, 2)?.terrainId === "carpet";
+  type Act = (e: ReturnType<typeof editor>) => void;
+  const right: Act = (e) => e.tool.nudge(1, 0), undo: Act = (e) => e.undo(), redo: Act = (e) => e.redo(), turn: Act = (e) => e.tool.turn();
+  it.each<[string, Act[]]>([
+    ["Undo", [right, undo]], ["Redo", [undo, redo]], ["Undo, Redo and Undo", [right, undo, redo, undo]], ["three Undos and Redos", [undo, undo, undo, redo, redo, redo]],
+    ["the Undo of a turn", [turn, undo]], ["the Undo of a Delete", [(e) => e.tool.remove(), undo]], ["the Undo of a paste", [(e) => { e.tool.copy(); e.state.hover = hover(1.5, 8.5); e.tool.paste(); }, undo]],
+  ])("what the area stands on comes back when it moves on after %s", (_, acts) => {
+    const e = editor(plan()), before = e.text(); e.mark(1, 1, 4, 3); for (let i = 0; i < 5; i++) right(e);
+    expect(kept(e), "the area stands on the statue").toBe(false);
+    for (const act of acts) act(e);
+    expect(e.at()).toEqual([6, 1, 9, 3]); expect(kept(e)).toBe(false);
+    e.tool.nudge(0, 6); expect(e.at()).toEqual([6, 7, 9, 9]); expect(kept(e)).toBe(true);
+    e.undo(); expect(kept(e)).toBe(false); drag(e, [7.5, 2.5], [2.5, 2.5]); expect(e.at()).toEqual([1, 1, 4, 3]); expect(kept(e)).toBe(true);
+    expect(e.text(), "back at the start, nothing is changed").toBe(before);
+  });
   it("another edit in between settles the area: what it covers then is gone", () => {
     const e = editor(plan()); e.mark(1, 1, 4, 3);
     for (let i = 0; i < 5; i++) e.tool.nudge(1, 0);
@@ -124,10 +140,11 @@ describe("moving and turning", () => {
     expect(e.steps()).toBe(0); expect(e.changes()).toBe(0); expect(e.at()).toBeNull();
   });
 
+  // fc.assert() reports a failure as a rejected promise, so each one is awaited.
   const SEED = process.env.FC_SEED ? Number(process.env.FC_SEED) : process.env.CI ? 20261224 : Math.floor(Math.random() * 2 ** 31); // FC_SEED=<seed> replays a failure
-  it("any row of moves and turns ends where one move from the start does, and each Undo takes back one", () => {
+  it("any row of moves and turns ends where one move from the start does, and each Undo takes back one", async () => {
     const rect = fc.record({ x0: fc.nat(23), y0: fc.nat(23), x1: fc.nat(23), y1: fc.nat(23) }), act = fc.oneof(fc.constant("turn" as const), fc.record({ dx: fc.integer({ min: -9, max: 9 }), dy: fc.integer({ min: -9, max: 9 }) }));
-    fc.assert(fc.property(fc.constantFrom("dungeon", "tavern", "forest", "castle"), fc.nat(40), rect, fc.array(act, { minLength: 1, maxLength: 7 }), (setting, seed, r, acts) => {
+    await fc.assert(fc.property(fc.constantFrom("dungeon", "tavern", "forest", "castle"), fc.nat(40), rect, fc.array(act, { minLength: 1, maxLength: 7 }), (setting, seed, r, acts) => {
       const map = Generators.newMap(setting, "area-tool-" + seed, { levels: 1 }), L = map.levels[0]; L.objects = L.objects.filter((o) => !isConnector(o));
       const clean = (v: number, max: number) => Math.min(v, max - 1), a: CellRect = { x0: clean(Math.min(r.x0, r.x1), L.width), y0: clean(Math.min(r.y0, r.y1), L.height), x1: clean(Math.max(r.x0, r.x1), L.width), y1: clean(Math.max(r.y0, r.y1), L.height) };
       const start = clone(map), e = editor(map), texts = [e.text()]; let turns = 0;
@@ -143,8 +160,27 @@ describe("moving and turning", () => {
       expect(canon(start)).toBe(texts[texts.length - 1]);
     }), { seed: SEED, numRuns: 60 });
   });
-  it("each Undo of a row of moves and turns gives back the map before that press", () => {
-    fc.assert(fc.property(fc.nat(40), fc.array(fc.constantFrom("turn", "right", "down", "left"), { minLength: 1, maxLength: 9 }), (seed, acts) => {
+  it("after any row of moves, turns, Undos and Redos, the map is as one move from the start would leave it", async () => {
+    const rect = fc.record({ x0: fc.nat(23), y0: fc.nat(23), w: fc.integer({ min: 1, max: 8 }), h: fc.integer({ min: 1, max: 8 }) });
+    const act = fc.oneof(fc.constantFrom("turn" as const, "undo" as const, "undo" as const, "redo" as const), fc.record({ dx: fc.integer({ min: -9, max: 9 }), dy: fc.integer({ min: -9, max: 9 }) }));
+    await fc.assert(fc.property(fc.constantFrom("dungeon", "tavern", "forest", "castle"), fc.nat(40), rect, fc.array(act, { minLength: 3, maxLength: 14 }), (setting, seed, r, acts) => {
+      const map = Generators.newMap(setting, "area-back-" + seed, { levels: 1 }), L = map.levels[0]; L.objects = L.objects.filter((o) => !isConnector(o));
+      const x0 = Math.min(r.x0, L.width - 1), y0 = Math.min(r.y0, L.height - 1), a: CellRect = { x0, y0, x1: Math.min(x0 + r.w, L.width) - 1, y1: Math.min(y0 + r.h, L.height) - 1 };
+      const start = clone(map), e = editor(map); const done: number[][] = []; let undone: number[][] = [], turns = 0; // the quarter turns before and after each step
+      /** The start with one move of the area, by the core alone. */
+      const direct = (at: number[], t: number) => { const m = clone(start), listen = History.onApply; History.onApply = null; const box = createHistory(); for (const op of moveArea(m, m.levels[0], a, { x: at[0], y: at[1] }, t).ops) box.exec(m, op); History.onApply = listen; return canon(m); };
+      e.mark(a.x0, a.y0, a.x1, a.y1);
+      for (const s of acts) {
+        const n = e.steps();
+        if (s === "undo") { if (n) { undone.push(done.pop()!); turns = undone[undone.length - 1][0]; } e.undo(); }
+        else if (s === "redo") { if (undone.length) { done.push(undone.pop()!); turns = done[done.length - 1][1]; } e.redo(); }
+        else { const was = turns; if (s === "turn") { e.tool.turn(); if (!e.said.length) turns++; e.said.length = 0; } else e.tool.nudge(s.dx, s.dy); if (e.steps() > n) { done.push([was, turns]); undone = []; } }
+        expect(e.text()).toBe(direct(e.at()!, turns));
+      }
+    }), { seed: SEED, numRuns: 60 });
+  });
+  it("each Undo of a row of moves and turns gives back the map before that press", async () => {
+    await fc.assert(fc.property(fc.nat(40), fc.array(fc.constantFrom("turn", "right", "down", "left"), { minLength: 1, maxLength: 9 }), (seed, acts) => {
       const e = editor(Generators.newMap("dungeon", "area-undo-" + seed, { levels: 1 })), L = e.level(); L.objects = L.objects.filter((o) => !isConnector(o));
       const seen = [{ text: e.text(), at: [2, 2, 9, 7] }]; e.mark(2, 2, 9, 7);
       for (const s of acts) { const n = e.steps(); if (s === "turn") e.tool.turn(); else e.tool.nudge(s === "right" ? 3 : s === "left" ? -2 : 0, s === "down" ? 2 : 0); if (e.steps() > n) seen.push({ text: e.text(), at: e.at()! }); }
@@ -166,6 +202,10 @@ describe("an area with stairs", () => {
   it("asks once for a row of moves, and the stairs are back when the area is", () => {
     const e = at(), before = e.text(); e.tool.nudge(0, 1); e.asked[0].go(); e.tool.nudge(0, 1); e.tool.nudge(0, -2);
     expect(e.asked).toHaveLength(1); expect(e.text()).toBe(before);
+  });
+  it("asks again after an Undo has brought the stairs back, and not in the middle of the moves", () => {
+    const e = at(), before = e.text(); e.tool.nudge(0, 1); e.asked[0].go(); e.tool.nudge(0, 1); e.undo(); e.tool.nudge(1, 0); expect(e.asked).toHaveLength(1);
+    e.undo(); e.undo(); expect(e.text()).toBe(before); e.tool.nudge(0, 1); expect(e.asked).toHaveLength(2); expect(e.text()).toBe(before);
   });
   it("copies without them, and says so", () => {
     const e = at(); expect(e.tool.copy()!.say).toBe("4 x 3 squares, without the stairs"); expect(e.asked).toHaveLength(0);
@@ -189,6 +229,12 @@ describe("copy, cut and paste", () => {
     expect(e.level().objects.filter((o) => o.typeId === "goblin").map((o) => o.props.label)).toEqual(["Goblin 1", "Goblin 2"]);
     e.tool.nudge(0, 6); expect(e.level().objects.some((o) => o.typeId === "statue")).toBe(true); expect(e.level().objects.filter((o) => o.typeId === "goblin")).toHaveLength(2);
     expect(getCell(e.level(), 1, 1), "the first room stays").not.toBeNull();
+    e.undo(); e.undo(); expect(e.text()).toBe(before);
+  });
+  it.each<[string, (e: ReturnType<typeof editor>) => void]>([["a pasted copy", (e) => { e.state.hover = hover(7.5, 1.5); e.tool.copy(); e.tool.paste(); }], ["a duplicate", (e) => e.tool.duplicate()]])("%s gives back what it covered also after Undo and Redo", (_, lay) => {
+    const e = editor(plan()), before = e.text(), statue = () => e.level().objects.some((o) => o.typeId === "statue"); e.mark(1, 1, 4, 3); lay(e); expect(statue()).toBe(false);
+    e.tool.nudge(0, 1); e.undo(); expect(statue()).toBe(false); e.tool.nudge(0, 6); expect(statue()).toBe(true); // the Undo of a move
+    e.undo(); e.undo(); expect(e.text()).toBe(before); e.redo(); expect(statue()).toBe(false); e.tool.nudge(0, 6); expect(statue()).toBe(true); // the Redo of the paste
     e.undo(); e.undo(); expect(e.text()).toBe(before);
   });
   it("text from another tab goes through the reader", () => {
