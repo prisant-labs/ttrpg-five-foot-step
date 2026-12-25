@@ -504,7 +504,7 @@ const runts = (sel) => {
   // for a picture. (A cell of a prison is a cell: the Cell block, the Solitary cells, and the texts of the settings that have them.)
   await page.setViewportSize({ width: 1200, height: 900 }); await floor();
   const words = () => G(() => {
-    const out = new Set(), prison = /Cell block|Solitary cells|Stone halls, cells and crypts|cloister and cells|one-door cell/g, root = document.getElementById('modalRoot').hidden ? document.body : document.getElementById('modalRoot');
+    const out = new Set(), prison = /Cell block|Solitary cells|Stone halls, cells and crypts|cloister and cells|Straw-lined cells|one-door cell/g, root = document.getElementById('modalRoot').hidden ? document.body : document.getElementById('modalRoot');
     for (const el of root.querySelectorAll('*')) { if (/^(SCRIPT|STYLE)$/.test(el.tagName)) continue; for (const t of [el.title, el.getAttribute('aria-label'), ...[...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data)]) if (t && /\bcells?\b/i.test(t.replace(prison, ''))) out.add(t.slice(0, 90)); }
     return [...out];
   });
@@ -520,7 +520,7 @@ const runts = (sel) => {
     const style = wide ? await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans" !important; }' }) : null;
     for (const p of ['levels', 'map']) { await page.click('#rail-' + p); if (!(await page.locator('#' + (p === 'map' ? 'mapProps' : 'levelProps')).isVisible())) await page.click('#rail-' + p); await settle(); await read(p); const bad = await G(runts, '#left'); if (bad.length) fits.push([p, wide, bad]); await page.locator('#left').screenshot({ path: 'e2e/out/repairs-squares-' + p + (wide ? '-wide' : '') + '.png' }); }
     const line = await G(() => ({ over: document.getElementById('status') ? document.getElementById('status').scrollWidth - document.getElementById('status').clientWidth : 0, zoom: document.getElementById('stZoom').scrollWidth - document.getElementById('stZoom').clientWidth })); if (line.over > 1 || line.zoom > 1) fits.push(['line', wide, line]);
-    await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForSelector('#exp-ppc'); await read('picture'); { const bad = await G(runts, '#modalRoot'); if (bad.length) fits.push(['picture', wide, bad]); } await page.screenshot({ path: 'e2e/out/repairs-squares-picture' + (wide ? '-wide' : '') + '.png' }); await page.keyboard.press('Escape');
+    for (const [what, id, shows] of [['picture', '#btnExport', '#exp-ppc'], ['new', '#btnNew', '#new-width']]) { await page.click('#btnFile'); await page.click(id); await page.waitForSelector(shows); await read(what); const bad = await G(runts, '#modalRoot'); if (bad.length) fits.push([what, wide, bad]); await page.screenshot({ path: 'e2e/out/repairs-squares-' + what + (wide ? '-wide' : '') + '.png' }); await page.keyboard.press('Escape'); }
     if (style) await style.evaluate((s) => s.remove());
   }
   check('a square of the map is called a square in every panel, tip and window, and never a cell', Object.keys(cells).length === 0, cells);
