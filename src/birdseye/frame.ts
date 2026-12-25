@@ -18,17 +18,15 @@ import { flight } from "./fly.js";
 import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
 
 /* ---------------- frame loop ---------------- */
-/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces, except during the plan-to-3D lift, which pushes it out for every map: that keeps every older map drawing exactly as before once the lift is over. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
+/** The camera's near plane. In the walk view it stays at 0.05. In the overview nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
     Measured in the escalation round of batch M5 (pitch 0.5 to 1.5): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
     and the stacking checks still lose nothing there.
-    Turning this on for every map (no STACKING test) was tried and measured. It changes 100 to 10,500 pixels per overview picture of older maps. Nearly all of them are wall faces that overlap where two wall
-    segments meet: those faces are exactly coplanar, so no near plane draws them right, and they already flicker on main at every small zoom step. Moving them fixes nothing and would make
-    older maps differ from main, so the test stays. */
-const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
+    Until issue #179 only a map with rugs, bones or another piece that lies on other flat parts got this, because the walls' overlapping ends hid what it does on every other map. Those ends are cut now (walls.ts),
+    and without it pits, hatches, the creatures' bases and the soft shadows flicker at far zoom on such a map. */
 function fitNear() {
   let near = 0.05;
-  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of S.world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o?: Loose) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  if (state.mode !== "walk") { let top = -Infinity; for (const lv of S.world.levels) if (lv.group.visible) top = Math.max(top, lv.group.position.y); near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
   near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);

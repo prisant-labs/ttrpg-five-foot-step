@@ -78,8 +78,15 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
   // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37. The limit is not raised.
   // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
+  // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment. The limit stays 783, so 66 calls of room are left. The next pack has to share materials between its parts, or trim an older model.
   // The limit is floor(measured x 1.25), as BE4 asks, and was set as floor(627 x 1.25) = 783. A later measurement does not raise it: floor(664 x 1.25) would be 830. BATCHED_CALLS is the Tactical measurement, as before.
   const BATCHED_CALLS = 664, LIMIT = Math.min(783, Math.floor(BATCHED_CALLS * 1.25));
+  // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
+  { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
+    for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
+    await page.setInputFiles('#file', { name: 'signal-fire.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(m)) }); await page.waitForTimeout(1500);
+    const n = await page.evaluate(() => Spike.world.levels.flatMap((l) => (l.parts ? l.parts.group.children : [])).map((c) => c.geometry.attributes.position.count)); // embers, dust, smoke
+    check('a signal fire throws embers and smoke (particles: ' + JSON.stringify(n) + ')', !!at && n.length === 3 && n[0] > 0 && n[2] > 0); await page.context().close(); }
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);

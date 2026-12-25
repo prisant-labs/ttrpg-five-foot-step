@@ -964,5 +964,71 @@ export const PROPS: Dict = {
     for (const [x, z] of [[0.66, 0.66], [0.78, 0.7], [0.7, 0.77]]) k.cyl(x, 0.16, z, 0.055, 0.025, 0xffe391, { low: true, small: true });
     k.rod(0.36, 0.03, 0.15, 0.9, 0.03, 0.43, 0.03, C.metal, { low: true, small: true }); k.rod(0.5, 0.04, 0.1, 0.4, 0.04, 0.3, 0.025, C.gold, { low: true, small: true });
   },
+  battlement(k: Loose) { // a parapet on the north side, with the two merlons of the icon
+    const S = RAMP.stone;
+    k.box(0, 0, 0.08, 1, 0.55, 0.28, S[2]);
+    for (const x of [0.08, 0.58]) { k.box(x, 0.55, 0.05, 0.34, 0.36, 0.36, S[2]); k.box(x - 0.015, 0.91, 0.035, 0.37, 0.05, 0.39, S[1], { small: true }); k.box(x + 0.145, 0.62, 0.405, 0.05, 0.22, 0.012, C.dark, { small: true }); }
+  },
+  battlement_corner(k: Loose) {
+    const S = RAMP.stone;
+    k.box(0.08, 0, 0.08, 0.92, 0.55, 0.28, S[2]); k.box(0.08, 0, 0.36, 0.28, 0.55, 0.64, S[2]);
+    k.box(0.04, 0.55, 0.04, 0.52, 0.45, 0.52, S[2]); k.box(0.02, 1, 0.02, 0.56, 0.06, 0.56, S[1], { small: true }); k.box(0.14, 1.06, 0.14, 0.32, 0.03, 0.32, S[3], { small: true });
+    k.box(0.68, 0.55, 0.05, 0.26, 0.36, 0.36, S[2]); k.box(0.05, 0.55, 0.68, 0.36, 0.36, 0.26, S[2]);
+    k.box(0.665, 0.91, 0.035, 0.29, 0.05, 0.39, S[1], { small: true }); k.box(0.035, 0.91, 0.665, 0.39, 0.05, 0.29, S[1], { small: true });
+  },
+  banquet_table(k: Loose, w: Loose) {
+    k.box(0.05, 0.4, 0.12, w - 0.1, 0.07, 0.76, C.wood); k.box(0.2, 0.33, 0.2, w - 0.4, 0.07, 0.6, C.woodD);
+    for (const x of [0.15, w / 2 - 0.035, w - 0.22]) for (const z of [0.18, 0.74]) k.box(x, 0, z, 0.07, 0.4, 0.07, C.woodD);
+    k.box(0.1, 0.47, 0.37, w - 0.2, 0.008, 0.26, C.red, { small: true });
+    for (let i = 0; i < 5; i++) { const x = 0.45 + i * (w - 0.9) / 4; for (const z of [0.23, 0.77]) { k.cyl(x, 0.47, z, 0.1, 0.012, C.cloth, { low: true, small: true }); k.ball(x, 0.49, z, 0.045, i % 2 ? RAMP.wood[1] : 0xa9522a, { low: true, small: true }); } }
+    k.cyl(w / 2, 0.478, 0.5, 0.22, 0.015, C.metal, { small: true }); k.mesh(GEO.lowball, 0xa9522a, w / 2, 0.55, 0.5, 0.17, 0.09, 0.12, { small: true });
+    for (const x of [0.62, w - 0.62]) { k.cyl(x, 0.478, 0.5, 0.07, 0.02, C.gold, { low: true, small: true }); k.cyl(x, 0.49, 0.5, 0.022, 0.14, C.gold, { low: true, small: true }); k.cyl(x, 0.63, 0.5, 0.022, 0.07, C.cloth, { low: true, small: true }); k.flame(x, 0.7, 0.5, 0.032); }
+    for (const x of [1.25, w - 1.25]) { k.lathe(x, 0.478, 0.47, [[0.05, 0], [0.09, 0.05], [0.085, 0.11], [0.04, 0.16], [0.055, 0.2], [0, 0.2]], 0xb0683c, { seg: 8 }); k.cyl(x + 0.19, 0.478, 0.56, 0.04, 0.09, C.gold, { low: true, small: true }); }
+  },
+  gate_winch(k: Loose, w: Loose) {
+    for (const x of [0.12, w - 0.32]) { k.box(x, 0, 0.3, 0.2, 0.66, 0.4, C.woodD); k.box(x - 0.04, 0, 0.14, 0.28, 0.08, 0.72, C.woodD, { small: true }); }
+    k.rod(0.3, 0.46, 0.5, w - 0.3, 0.46, 0.5, 0.17, C.wood);
+    for (let x = 0.62; x < w - 0.6; x += 0.15) k.mesh(GEO.lowhoop, C.iron, x, 0.46, 0.5, 0.185, 0.6, 0.185, { small: true }).rotation.z = Math.PI / 2;
+    for (const x of [0.07, w - 0.07]) {
+      for (const [dy, dz] of [[0.34, 0.2], [0.34, -0.2], [-0.2, 0.34], [0.2, 0.34]]) k.rod(x, 0.46 - dy, 0.5 - dz, x, 0.46 + dy, 0.5 + dz, 0.03, C.woodL, { low: true, small: true });
+      k.ball(x, 0.46, 0.5, 0.085, C.iron, { low: true, small: true });
+    }
+    for (let i = 0; i < 5; i++) { const m = k.ring(w / 2, 0.07 + i * 0.07, 0.72, 0.055, C.metal); if (i % 2) m.rotation.y = Math.PI / 2; }
+  },
+  murder_hole(k: Loose) { // a stone collar round the drop, with the lid pushed aside
+    for (const z of [0.09, 0.75]) k.box(0.09, 0, z, 0.82, 0.04, 0.16, RAMP.stone[1], { small: true });
+    for (const x of [0.09, 0.75]) k.box(x, 0, 0.25, 0.16, 0.04, 0.5, RAMP.stone[1], { small: true });
+    k.box(0.25, 0.002, 0.25, 0.5, lift(LAYER.pit, 0.002), 0.5, C.dark, { flat: true });
+    k.cyl(0.74, 0.04, 0.74, 0.18, 0.045, C.wood, { low: true, small: true }); k.box(0.6, 0.085, 0.725, 0.28, 0.012, 0.035, C.woodD, { small: true });
+  },
+  arrow_barrel(k: Loose) {
+    k.lathe(0.5, 0, 0.5, [[0.2, 0], [0.26, 0.08], [0.3, 0.26], [0.27, 0.44], [0.24, 0.52], [0.21, 0.52], [0.2, 0.4], [0, 0.4]], C.wood, { ds: true });
+    for (const [y, r] of [[0.1, 0.272], [0.42, 0.285]]) k.mesh(GEO.hoop, C.iron, 0.5, y, 0.5, r, r * 1.5, r);
+    for (const [dx, dz, red] of [[-0.14, -0.14, 1], [0.12, -0.13, 0], [0, 0.02, 1], [-0.19, 0.06, 0], [0.19, 0.05, 1], [-0.06, 0.18, 0], [0.11, 0.16, 1]]) {
+      const x = 0.5 + dx * 1.35, z = 0.5 + dz * 1.35;
+      k.rod(0.5 + dx * 0.4, 0.4, 0.5 + dz * 0.4, x, 0.9, z, 0.014, C.woodL, { low: true, small: true });
+      for (const a of [0, Math.PI / 2]) k.mesh(GEO.box, red ? C.red : C.cloth, x, 0.86, z, 0.09, 0.13, 0.012, { small: true }).rotation.y = a + 0.6;
+    }
+  },
+  catapult(k: Loose, w: Loose, h: Loose) { // the arm lies back with its stone; the stop with its red pad faces north
+    const c = w / 2;
+    for (const x of [0.18, w - 0.18]) for (const z of [0.45, h - 0.45]) { k.rod(x - 0.07, 0.27, z, x + 0.07, 0.27, z, 0.27, C.woodD, { low: true }); k.rod(x - 0.09, 0.27, z, x + 0.09, 0.27, z, 0.07, C.iron, { low: true, small: true }); }
+    for (const x of [0.34, w - 0.58]) k.box(x, 0.22, 0.1, 0.24, 0.18, h - 0.2, C.wood);
+    for (const z of [0.18, h - 0.34]) k.box(0.58, 0.24, z, w - 1.16, 0.12, 0.16, C.woodD);
+    k.rod(0.38, 0.46, 0.92, w - 0.38, 0.46, 0.92, 0.1, C.rope);
+    for (const x of [0.46, w - 0.46]) { k.rod(x, 0.36, 0.56, x, 1.12, 0.62, 0.065, C.woodD); k.rod(x, 0.38, 0.14, x, 0.86, 0.6, 0.04, C.woodD, { small: true }); }
+    k.box(0.4, 1.02, 0.54, w - 0.8, 0.13, 0.14, C.woodD); k.box(c - 0.25, 1.01, 0.53, 0.5, 0.15, 0.17, C.red);
+    k.rod(c, 0.46, 0.92, c, 0.66, 1.5, 0.075, C.woodD);
+    k.lathe(c, 0.6, 1.56, [[0.12, 0], [0.26, 0.1], [0.28, 0.18], [0.23, 0.18], [0.18, 0.1], [0, 0.08]], C.wood, { seg: 10, ds: true }); k.ball(c, 0.82, 1.56, 0.17, RAMP.stone[2], { low: true });
+  },
+  signal_fire(k: Loose) { // a square stone stand, an iron basket and a tall fire
+    const S = RAMP.stone;
+    k.box(0.12, 0, 0.12, 0.76, 0.14, 0.76, S[3]); k.box(0.2, 0.14, 0.2, 0.6, 0.34, 0.6, S[2]); k.box(0.16, 0.48, 0.16, 0.68, 0.07, 0.68, S[1]);
+    k.cyl(0.5, 0.55, 0.5, 0.06, 0.2, C.iron, { low: true });
+    k.lathe(0.5, 0.74, 0.5, [[0.08, 0], [0.22, 0.08], [0.31, 0.3], [0.28, 0.3], [0.2, 0.11], [0, 0.07]], C.iron, { seg: 10, ds: true });
+    k.mesh(GEO.hoop, C.metal, 0.5, 1.04, 0.5, 0.31, 0.45, 0.31);
+    k.mesh(GEO.ball, 0xff5a1e, 0.5, 0.98, 0.5, 0.23, 0.1, 0.23, { emissive: 0.9 });
+    k.flame(0.5, 1.02, 0.5, 0.26); k.flame(0.39, 1.02, 0.58, 0.15); k.flame(0.62, 1.02, 0.42, 0.16);
+  },
   // ---- end #46
 };

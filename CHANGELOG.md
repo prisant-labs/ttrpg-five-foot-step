@@ -26,6 +26,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When you delete or rename a creature and that gives a creature you named another number on the Player copy, the message line says so: "Players now see Grik as Goblin 1."
 - **Crypt pieces.** Seven new objects: burial niches, a wall of skulls, an open sarcophagus, a bier with a shrouded body, a hanging censer, a sealed slab with chains and red wax, and grave goods. They are drawn on the map, in Walk and in Bird's-eye. In a Crypt and catacombs map they are in the object list under Everything else. In most other settings they are under Usually in other settings. The niches, the skulls, the sarcophagus, the bier and the slab stop the party. The censer and the grave goods do not (#46).
 - **Three crypt rooms** in Prebuilts, under Dungeon. **Robbed crypt**: thieves opened the middle tomb, and its owner is up. **Crypt chapel**: a body lies ready for burial, with one mourner left. **Sealed crypt**: a chained slab stands before a walled-up inner room, and the wax on it is fresh. The wall behind the slab is whole, so the party cannot walk in. When they break the seal, delete the slab, and erase the piece of wall behind it with the Wall tool set to Erase. Search for crypt to find them. No map that the editor generates uses the new pieces or rooms (#46).
+- **Castle keep pieces.** Eight new objects: a battlement and a battlement corner, a long banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. The signal fire gives light and flickers. In Bird's-eye it smokes, and with Sound in Walk on it crackles. The pieces are drawn on the map, in Walk and in Bird's-eye. In a Castle keep, Haunted manor, Giant's hall or Prison map they are in the object list under Everything else. In other settings they are under Usually in other settings. All of them stop the party except the murder hole. The murder hole is drawn on the floor square, so where the hole is in the ceiling, as over a gate passage, it marks the spot overhead. A battlement guards the north side of its square and a corner guards north and west, so turn them to face outward (#46).
+- **Three castle keep rooms** in Prebuilts, under Buildings. **Keep great hall**: a high table before two thrones, long tables and benches down both sides. **Keep gatehouse**: a passage between two portcullises with murder holes, and a guard room with a winch on each side. **Keep tower top**: battlements all round, a catapult, a signal fire and a small stair turret for your stairs. The tower top does not look open to the air: Walk and Bird's-eye both draw full walls behind the battlements, and Walk draws a ceiling too. To see sky in Walk, open the Levels panel and set Overhead to Open sky. The walls stay. Search for keep to find them. No map that the editor generates uses the new pieces or rooms (#46).
 
 ### Changed
 
@@ -54,6 +56,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Folding or opening a group in the Objects or Prebuilts list with Enter or Space now keeps the keyboard on that group, and a held key folds it once. Before, Enter lost your place and Space did nothing (#176).
+- Select, Measure and Erase show the same card as the other tools, when you rest the pointer on them and when you reach them with Tab (#176).
+- In a very narrow window, such as 310 by 480, the tool cards now fit inside the window, also when Tab scrolls the row of tools (#176).
+- A tool card that you closed with Esc or a click shows again after the pointer has moved off the tool, into the space between two tools, and back (#176).
+- The Room card no longer says the same thing twice (#176).
+- A click in the middle of a square next to the object you just placed now places there, instead of hitting the turn arrow. Up to 24 pixels a square the arrow stays off that square altogether. Zoomed in further, it can cover a part of the square next to the corner (#176).
+- The turn arrow no longer stays filled after the pointer leaves the map (#176).
+- A table turned at the bottom or right edge of the map goes back to where it was when you turn it back, also with the Rotation list in the Object panel (#176).
+- The DM copy of the mat sheet now prints the DC of a trapped chest, web or other object, not only of a hidden trap. The Player copy prints no DC (#35).
+- A search in Prebuilts for a setting's name, such as "sewer", now also finds the rooms made for it, such as the Sluice pump house (#46).
 - **Walk no longer starts you stuck.** If the square Walk started on held something you cannot walk through, such as a table or a statue, no movement key worked. The same happened when such an object stood at the other end of the stairs. Walk now puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
 - At High detail in Walk, doors, Undo and edits no longer make the picture stop on a level with hundreds of rugs, rubble or pits. On a test level with 2,000 such squares the pause went from about half a second to a few hundredths.
 - The names of creatures that stand close together no longer run into each other when there is room for them. A name goes below its creature, above it, or one line further away. Before, long names two squares apart, such as "Hobgoblin 1" and "Hobgoblin 2", ran into each other in every map style. In a tight block of creatures, a name with no free spot is now written across its own creature instead of a neighbour. In such a block the names can still overlap each other, most of all when you are zoomed out. A few names on the sample maps moved because of this (#177).
@@ -105,6 +117,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **A barred door and a curtain look like themselves in Bird's-eye.** Both were drawn as a solid door. The barred door is now an iron grille you can see through, and light from a torch passes it, as on the map. The curtain is red cloth on a brass rod that stops light and slides aside when it opens. Neither lets you walk through while it is closed. Secret doors still look like plain wall (#179).
 - In Bird's-eye, a chandelier now hangs by four chains from a plate at the ceiling's height. Before, one over a table looked like a ring lying on it, because the table covered its shadow (#179).
 - In Bird's-eye, the anchor, the bush, the great skull and the dust sheet now stand on the floor. Each floated a little above it before (#179).
+- **Walls in Bird's-eye hold still while you zoom.** Where two pieces of wall met, their stones or timbers flickered with every small turn of the wheel, and showed ragged edges when you stopped. Each joint is now one clean piece, also in Walk inside Bird's-eye (#179).
+- Zoomed far out in Bird's-eye, pits, hatches, water and the discs under creatures no longer flicker or fade into the floor (#179).
+- When you look at an upper floor in Bird's-eye, the head of a giant or the wings of a roc on the floor below no longer come up through it. A creature too tall for the space is drawn smaller there, under the upper floor and right beside it (#179).
 - When you zoom in close and open Bird's-eye, the level below now lines up with your map (#178).
 - Shift+L no longer switches the light pools by accident while the 3D picture has the keyboard (#178).
 - If your browser cannot draw 3D, Bird's-eye now says so and takes you back to your map (#178).
@@ -127,6 +142,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Esc** held down a moment to leave Bird's-eye or to close a window no longer drops your selection as well.
 - **Esc** held down a moment to close the Style list in **Pick a setting** no longer closes that window too, so what you typed there stays.
 - **Tab** held down a moment no longer flips between the map and Walk. **Esc** held down to close a window in Walk no longer leaves Walk as well.
+- **Ctrl+S** held down a moment saves one file, not one for every moment you hold it. **Ctrl+O** held down asks for a file once.
 - The **Print mat sheet** window now says when a Player copy shows a secret door as a lone wall, as the picture window does. Before, it printed the lone wall without a word.
 - In Bird's-eye, pressing L for the first time no longer holds the picture still for a moment while the light goes off or on (#184).
 
@@ -135,6 +151,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - More visual faults now fail the checks (#185): a barred door that hides what is behind it, a wooden door that shows it, a creature export that drops its hint or its file name, the pump room machines that do not stop a walker, a placement ghost under the turn badge, two objects sharing one cached drawing, a standee corner inside a wall, an ink wash that flattens the walls or washes out rugs, a changed room palette, and an overwritten map fingerprint.
 - The 2D drawing cache is now checked when it is full (#183), and timings of drawing and of the partial repaint are recorded in `docs/TESTING.md` (#182, #183).
 - The section-dependency audit (`tests/section-deps/`) reads every module of `src/core/` and `src/editor/`, not only the ten sections of the old build, and fails by name for a module that it does not list. `docs/TESTING.md` explains each line of its golden file (#302).
+- In CI, a browser install whose system packages come in too slowly gets one more try, from another mirror, before the step gives up. An error still fails the step at once (`.github/scripts/download-browser-packages.sh`, `docs/TESTING.md`, #299).
 - An object whose drawing throws no longer blanks the 2D map: it shows as the "unknown" square, the rest of the map is drawn, and the error is logged once for each kind. No drawing is known to throw today. The in-app self-check now draws every object and names one that throws, so it has 14 rows (`src/editor/render2d.ts`, `selfCheck()` in `src/editor/io.ts`, `e2e/editor-drawing-guard.cjs`, #347).
 - Walk reads which settings always have the sea from the setting's own row (`ambience: ["sea"]`), not from a list of ids in `raycaster.ts`, so a new coast-like setting needs no change there. Coast and Pirate cove carry the field, and what you hear is the same (#184).
 - The publish workflow builds the editor from the latest GitHub release instead of `main`, and adds `/labs/` from the `labs` branch: earlier versions, prototypes and work in progress, each with browser storage of its own.
@@ -160,6 +177,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The file round trip check in `e2e/editor-regression.cjs` waits for the loaded map instead of 300 ms, and says so when a file does not load (#298).
 - The property tests now wait for every `fc.assert`. In fast-check 5 it reports a failure as a rejected promise, so a broken rule still failed the test run, but the test it belonged to was listed as passed and lost its replay hint.
 - Bird's-eye draws each level's soft shadows once again. Since the three.js upgrade they were drawn twice, back faces first, which cost up to 3 draw calls for each level on screen. In the 16 fixed pictures of `npm run b3d-ab`, drawn in software, at most 203 pixels differ, each by 1 step of 255. On a graphics card a few thousand pixels can differ, by up to about 13 steps, which nobody can see (#341).
+- On GitHub, every browser install in `e2e.yml` now has a time limit: 9 minutes for Chromium, beside the 10 minutes for Firefox and WebKit. Each install step first removes every apt source except Ubuntu's own, so a third-party source that is down no longer fails a job (#299).
+- Bird's-eye draws more calls than it did on three.js r128 mainly because the map that holds one of every object grew. Going from 146 to 186 objects added 109 calls, and the upgrade itself added 3. The limit stays at 783, and `docs/TESTING.md` ("The draw-call limit") holds the table (#304).
 
 ## [0.7.1] - 2026-12-22
 
