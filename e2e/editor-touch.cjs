@@ -77,7 +77,8 @@ async function upright(t) {
 
 (async () => {
   // Not forced onto software drawing: the checks read the map and the view, not pixels, and a graphics card keeps the run short.
-  // A computer without one still gets a WebGL context from --enable-unsafe-swiftshader, so Bird's-eye is not skipped there.
+  // A computer without one still gets a WebGL context from --enable-unsafe-swiftshader. Chromium without any WebGL fails here, so a
+  // runner that lost it cannot pass with the two Bird's-eye gestures silently left out.
   const browser = await E2E.launch(['--enable-unsafe-swiftshader', '--enable-webgl']);
   try {
     const errors = [];
@@ -629,6 +630,7 @@ async function upright(t) {
     const webgl = await G(() => { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
     await tap('#btnView3d');
     await page.waitForSelector('.view3d-frame');
+    if (E2E.isChromium) check("Chromium has WebGL, so Bird's-eye can be checked", webgl);
     if (!webgl) E2E.skip("one-finger turn and pinch zoom in Bird's-eye", 'the browser has no WebGL context');
     else {
       await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'), w = f && f.contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
