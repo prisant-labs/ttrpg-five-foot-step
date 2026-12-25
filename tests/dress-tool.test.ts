@@ -39,6 +39,15 @@ function plan() {
   const own = makeObject("table", 3, 3); own.id = "own"; L.objects.push(own);
   return map;
 }
+/** One room that fills its map, with a door in the south wall. */
+function room(w: number, h: number): GridMap {
+  const map = makeMap({ width: w, height: h }), L = map.levels[0];
+  L.id = "lvl_room";
+  for (const row of L.cells) for (let x = 0; x < w; x++) row[x] = makeCell("stone");
+  for (let x = 0; x < w; x++) { setEdge(L, x, 0, "n", { type: "wall" }); setEdge(L, x, h, "n", { type: x === Math.floor(w / 2) ? "door" : "wall" }); }
+  for (let y = 0; y < h; y++) for (const x of [0, w]) setEdge(L, x, y, "w", { type: "wall" });
+  return map;
+}
 const layout = (L: Level) => L.objects.map((o) => o.typeId + o.x + "," + o.y).sort().join();
 
 beforeEach(() => { vi.restoreAllMocks(); });
@@ -176,6 +185,25 @@ describe("Another arrangement", () => {
     const n = e.steps(); for (let i = 0; i < 20 && e.last().kind !== "warn"; i++) e.tool.again();
     expect(e.level().objects.length).toBe(1);
     expect(e.steps()).toBeGreaterThanOrEqual(n);
+  });
+  it("is offered only where there is one, and is then there: small rooms of every theme", () => {
+    let offered = 0, not = 0;
+    for (const t of DRESS_THEMES) for (const [w, h] of [[1, 1], [2, 1], [2, 2], [3, 3], [4, 4]]) for (const density of ["sparse", "crowded"] as const) for (const seed of ["a", "b"]) {
+      const e = editor(room(w, h)); e.state.dressThemeId = t.id; e.state.dressDensity = density; e.state.dressSeed = seed; e.click(0, 0);
+      if (!e.steps()) continue;
+      const offers = /R\u00a0tries/.test(e.note()), was = layout(e.level()); e.state.dressSeed = seed + "r"; e.tool.again();
+      if (offers) { offered++; expect([e.steps(), layout(e.level()) !== was], t.id + " in " + w + " by " + h).toEqual([2, true]); }
+      else { not++; expect(e.last().kind, t.id + " in " + w + " by " + h).toBe("warn"); expect(e.steps()).toBe(1); }
+    }
+    expect([offered > 100, not > 10], offered + " offered, " + not + " not").toEqual([true, true]);
+  });
+  it("is clearly different: in every theme and room, at least a quarter of the things have moved", () => {
+    for (const t of DRESS_THEMES) for (const [w, h] of [[6, 6], [10, 8], [16, 12]]) for (const density of ["sparse", "normal", "crowded"] as const) for (const seed of ["a", "b", "c"]) {
+      const e = editor(room(w, h)); e.state.dressThemeId = t.id; e.state.dressDensity = density; e.state.dressSeed = seed; e.click(1, 1);
+      const things = () => e.level().objects.map((o) => o.typeId + o.x + "," + o.y), was = new Set(things());
+      e.state.dressSeed = seed + "r"; e.tool.again(); const now = things();
+      expect(now.filter((o) => !was.has(o)).length * 4, t.id + " in " + w + " by " + h + ", " + density + " " + seed).toBeGreaterThanOrEqual(Math.max(now.length, was.size) - 4);
+    }
   });
 });
 

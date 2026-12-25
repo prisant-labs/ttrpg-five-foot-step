@@ -7,7 +7,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - **Dress a room.** Choose Objects, then **Dress a room**, pick a theme such as Storeroom, Crypt or Tavern, and click a room. It fills with furniture and clutter that suits the theme. The doors, the stairs and the ways between them stay free, and what you placed stays where it is. Each theme has a picture, and the room under the pointer shows its outline before you click. Choose Sparse, Normal or Crowded. One Undo empties the room again (#40).
-- **Another arrangement.** Not quite right? Press R, or the button in the panel, and the room you clicked last gets a new arrangement, also when you clicked it more than once. Undo brings the old one back. This works as long as you changed nothing else in between (#40).
+- **Another arrangement.** Not quite right? Press R, or the button in the panel, and the room you clicked last gets a new arrangement, also when you clicked it more than once. Undo brings the old one back. This works as long as you changed nothing else in between. If a small room has no other arrangement, the message does not offer R (#40).
 - **Scatter.** Also under Objects: drag over the floor to sprinkle bones, cobwebs, flowers, bloodstains, mushrooms, footprints, coins or undergrowth. One stroke is one Undo. Going over the same squares again does not pile things up, and Alt+drag takes them away (#40).
 - In an open cave, a street or a forest, Dress a room fills only the part within 50 feet of your click, and tells you so. If a click can add nothing, a message says why (#40).
 - **Work on a part of the map as one thing.** Choose Select, then **Area** in the line along the bottom of the map, and drag over some squares. Now drag that part to a new place, turn it with R, copy, cut and paste it, or delete it, with its floor, walls, doors and objects together. You can paste it on another level or in another tab. Each of these is one Undo (#43).
@@ -66,6 +66,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- When you pick an object far down the Objects list, the list now stays where it is. In Chrome and Edge it could jump up.
 - Folding or opening a group in the Objects or Prebuilts list with Enter or Space now keeps the keyboard on that group, and a held key folds it once. Before, Enter lost your place and Space did nothing (#176).
 - Select, Measure and Erase show the same card as the other tools, when you rest the pointer on them and when you reach them with Tab (#176).
 - In a very narrow window, such as 310 by 480, the tool cards now fit inside the window, also when Tab scrolls the row of tools (#176).

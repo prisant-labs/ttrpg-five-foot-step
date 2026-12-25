@@ -34,8 +34,16 @@ interface DressRule {
   /** The room wants only one: skip the rule when one of these is there already. */
   one?: boolean;
 }
-interface DressTheme { id: string; name: string; rules: DressRule[] }
+/** others: the same pieces and amounts in other places, for a theme whose places are fixed by the room. The seed picks one of the lists. */
+interface DressTheme { id: string; name: string; rules: DressRule[]; others?: DressRule[][] }
 interface ScatterKind { id: string; name: string; ids: string[]; /** Only on squares beside a wall, corners first. */ walls?: boolean }
+
+const ALTAR: DressRule = { at: "wall", ids: ["altar"], every: 40, min: 1, max: 1, place: "far", one: true };
+const PEWS: DressRule = { at: "middle", ids: ["bench"], every: 7, min: 2, max: 16, place: "rows" };
+const FONT: DressRule = { at: "wall", ids: ["basin"], every: 60, max: 1 };
+const candles = (place: "flank" | "spread"): DressRule => ({ at: "wall", ids: ["candles"], every: 30, min: 2, max: 2, place });
+const statues = (place: "flank" | "spread"): DressRule => ({ at: "wall", ids: ["statue"], every: 25, min: 2, max: 4, place });
+const braziers = (at: "corner" | "wall"): DressRule => ({ at, ids: ["brazier"], every: 16, min: 2, max: 4, place: at === "wall" ? "flank" : undefined });
 
 const DRESS_THEMES: DressTheme[] = [
   { id: "storeroom", name: "Storeroom", rules: [
@@ -101,13 +109,9 @@ const DRESS_THEMES: DressTheme[] = [
     { at: "wall", ids: ["bench"], every: 30, max: 3 },
     { at: "wall", ids: ["candles"], every: 30, min: 1, max: 4, place: "spread" },
   ] },
-  { id: "temple", name: "Temple", rules: [
-    { at: "wall", ids: ["altar"], every: 40, min: 1, max: 1, place: "far", one: true },
-    { at: "wall", ids: ["candles"], every: 30, min: 2, max: 2, place: "flank" },
-    { at: "wall", ids: ["statue"], every: 25, min: 2, max: 4, place: "flank" },
-    { at: "middle", ids: ["bench"], every: 7, min: 2, max: 16, place: "rows" },
-    { at: "corner", ids: ["brazier"], every: 16, min: 2, max: 4 },
-    { at: "wall", ids: ["basin"], every: 60, max: 1 },
+  { id: "temple", name: "Temple", rules: [ALTAR, candles("flank"), statues("flank"), PEWS, braziers("corner"), FONT], others: [
+    [ALTAR, statues("flank"), PEWS, braziers("corner"), candles("spread"), FONT],
+    [ALTAR, braziers("wall"), candles("flank"), PEWS, statues("spread"), FONT],
   ] },
   { id: "armory", name: "Armory", rules: [
     { at: "corner", ids: ["crate", "barrel"], every: 14, min: 1, max: 8, group: 3 },
@@ -163,7 +167,7 @@ const SCATTER_KINDS: ScatterKind[] = [
 
 // A place with walls all round is taken whole up to this many squares. One that is larger, or that ends at bare rock or at the map's edge and holds more than
 // OPEN_MAX_CELLS (a cave, a street, a forest), counts as open ground, and only the part near the click is taken.
-const HALL_MAX_CELLS = 1500;
+const HALL_MAX_CELLS = 1600;
 /** How far from the click open ground is taken, in squares. A little under ten, so that the round patch has no single squares sticking out of it. */
 const OPEN_RADIUS = 9.7;
 const OPEN_MAX_CELLS = 400;
@@ -299,9 +303,10 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
   const xs = room.cells.map((c) => c.x), ys = room.cells.map((c) => c.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const fromDoor = (px: number, py: number) => doors.length ? Math.min(...doors.map(([dx, dy]) => Math.abs(px - dx) + Math.abs(py - dy))) : 0;
-  /** The walls, farthest from the doors first: where the altar, the fireplace or the bed goes. North when there is nothing to choose. */
-  const sides = [0, 1, 2, 3].map((s) => { const at = room.cells.filter((c) => walls.get(c.y * W + c.x)! & (1 << s)); return { s, d: at.length ? at.reduce((n, c) => n + fromDoor(c.x, c.y), 0) / at.length : -1 }; })
-    .sort((a, b) => b.d - a.d || a.s - b.s).map((q) => q.s);
+  /** The walls, farthest from the doors first: where the altar, the fireplace or the bed goes. */
+  const farthest = [0, 1, 2, 3].map((s) => { const at = room.cells.filter((c) => walls.get(c.y * W + c.x)! & (1 << s)); return { s, d: at.length ? at.reduce((n, c) => n + fromDoor(c.x, c.y), 0) / at.length : -1 }; })
+    .sort((a, b) => b.d - a.d || a.s - b.s);
+  const sides = farthest.map((q) => q.s), alike = farthest.filter((q) => q.d >= 0 && q.d >= farthest[0].d * 0.95).map((q) => q.s);
   /** The wall the room faces. It follows the focal piece when that had to go on another one. */
   let far = sides[0];
 
@@ -385,7 +390,9 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
     if (rule.place === "far") {
       const id = g.pick(rule.ids);
       let first: Spot | undefined;
-      for (const side of sides) {
+      // Among walls about as far from the doors the seed chooses, unless some of these pieces stand there already: the rest joins them.
+      const order = held.some((o) => rule.ids.includes(o.typeId)) ? sides : [...g.shuffle(alike), ...sides.filter((s) => !alike.includes(s))];
+      for (const side of order) {
         first = byScore(wallSpots(id, [side]), (s) => -offWall(s, side) * 100 - offCentre(s, side) + g.r() * 0.4).find((s) => put(id, s));
         if (first) { far = side; break; }
       }
@@ -494,12 +501,16 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
       // Rows facing the focal wall, two abreast with an aisle between them.
       const id = g.pick(rule.ids), len = far % 2 ? tall : wide, deep = far % 2 ? wide : tall, size = CATALOG_BY_ID[id].footprint[0];
       let left = n - (n % 2); // in pairs, so no bench sits alone across the aisle
-      for (let back = 2; back < deep - 1 && left > 0; back += 2) for (let off = 0; off * (size + 1) < len / 2 && left > 0; off++) for (const dir of [-1, 1]) {
+      const beside = (s: Spot) => held.some((o) => { // a bench right before or behind this one, from another row that was set out before
+        const [w, h] = effSize(o);
+        return rule.ids.includes(o.typeId) && (far % 2 ? Math.abs(o.x - s.x) === 1 && o.y < s.y + s.h && s.y < o.y + h : Math.abs(o.y - s.y) === 1 && o.x < s.x + s.w && s.x < o.x + w);
+      });
+      for (let back = deep > 6 && g.r() < 0.5 ? 3 : 2; back < deep - 1 && left > 0; back += 2) for (let off = 0; off * (size + 1) < len / 2 && left > 0; off++) for (const dir of [-1, 1]) {
         // The aisle is one square wide in an odd width and two in an even one, so the two sides stay mirrored.
         const lead = dir < 0 ? Math.floor(len / 2) - (1 - (len % 2)) - size - off * (size + 1) : Math.floor(len / 2) + 1 + off * (size + 1);
         const out = far === 2 || far === 1 ? deep - 1 - back : back;
         const s = far % 2 ? spot(id, x0 + out, y0 + lead, far * 90) : spot(id, x0 + lead, y0 + out, far * 90);
-        if (left > 0 && put(id, s)) left--;
+        if (left > 0 && !beside(s) && put(id, s)) left--;
       }
       return;
     }
@@ -566,7 +577,7 @@ function dressRoom(map: GridMap, levelId: string, x: number, y: number, themeId:
   }
 
   const counted = new Set<MapObject>();
-  for (const rule of theme.rules) {
+  for (const rule of theme.others ? g.pick([theme.rules, ...theme.others]) : theme.rules) {
     const there = rule.one && held.concat(objects).find((o) => rule.ids.includes(o.typeId));
     if (there) { // an altar that stands against a wall is the focal piece, whoever put it there
       const side = there.rotation / 90, s = spot(there.typeId, there.x, there.y, there.rotation);

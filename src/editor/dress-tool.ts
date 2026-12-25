@@ -15,14 +15,15 @@ import type { CellPos, Drag, DressTool, EditorState, Hover, Overlay } from "./ty
 type ScatterDrag = Extract<Drag, { type: "scatter" }>;
 /** What the tool needs from the editor. toast is UI's. */
 interface DressKit { state: EditorState; level(): Level; changed(): void; toast(message: string, kind?: "error" | "warn", holds?: () => boolean): void }
-/** A dressing on the map: the square that was clicked, the theme, and when. ids: the theme of each piece that it and the dressings right before it added. */
-interface Dressed { levelId: string; at: CellPos; themeId: string; ids: Map<string, string>; time: number }
+/** A dressing on the map: the square that was clicked, the theme, and when. ids: the theme of each piece that it and the dressings right before it added.
+ *  next: a seed that gives another arrangement, when there is one. */
+interface Dressed { levelId: string; at: CellPos; themeId: string; ids: Map<string, string>; time: number; next?: string }
 
 /** The second press of a double click does not fill the room again. */
 const TWICE_MS = 700;
 
 const newSeed = () => String(Math.random()).slice(2);
-const looks = (objects: MapObject[]) => objects.map((o) => o.typeId + " " + o.x + "," + o.y).sort().join("|");
+const look = (o: MapObject) => o.typeId + " " + o.x + "," + o.y;
 const covers = (o: MapObject, c: CellPos) => { const [w, h] = effSize(o); return c.x >= o.x && c.y >= o.y && c.x < o.x + w && c.y < o.y + h; };
 
 /** The edges round a set of squares, for its outline. */
@@ -86,39 +87,52 @@ function createDressTool(kit: DressKit): DressTool {
     if (here.some((o) => theme().rules.some((r) => r.ids.includes(o.typeId)))) return "This room already has its share of " + theme().name.toLowerCase() + " things, so nothing was\u00a0added.";
     return "Nothing was added. More things here would block a door or a way\u00a0through.";
   }
-  const TRY = " R\u00a0tries another\u00a0arrangement.";
-  function say(n: number) {
+  /** The words that offer R, when the room has another arrangement. */
+  function offer(seed: string): string {
+    const d = last()!;
+    d.next = other(d, tries(seed + "/next"))?.seed;
+    return d.next ? " R\u00a0tries another\u00a0arrangement." : "";
+  }
+  function say(n: number, seed: string) {
     const d = noted = last();
-    kit.toast(theme().name + ": " + n + (n === 1 ? " thing" : " things") + " added." + TRY, undefined, () => noted === d && last() === d && state.mode === "2d" && state.tool === "object" && state.objectMode === "dress" && !state.selection);
+    kit.toast(theme().name + ": " + n + (n === 1 ? " thing" : " things") + " added." + offer(seed), undefined, () => noted === d && last() === d && state.mode === "2d" && state.tool === "object" && state.objectMode === "dress" && !state.selection);
   }
   function fill(h: Hover) {
     const L = level(), at = { x: h.cx, y: h.cy };
     if (!getCell(L, at.x, at.y)) { refuse("There is no floor here. Click inside a\u00a0room."); return; }
     const before = last(), { room } = roomUnder(at), same = !!before && room.cells.some((c) => c.x === before.at.x && c.y === before.at.y);
     if (same && performance.now() - before!.time < TWICE_MS) return;
-    const { objects, cutOff } = dressRoom(state.map, L.id, at.x, at.y, theme().id, takeSeed(), { density: state.dressDensity });
-    if (!objects.length) { refuse(whyNothing(room) + (same ? TRY : "")); return; }
+    const seed = takeSeed(), { objects, cutOff } = dressRoom(state.map, L.id, at.x, at.y, theme().id, seed, { density: state.dressDensity });
+    if (!objects.length) { refuse(whyNothing(room) + (same ? offer(seed) : "")); return; }
     commit("Dress a room", [], objects, at);
-    say(objects.length);
+    say(objects.length, seed);
     if (cutOff) warn("This place is open or very large, so only the part within " + Math.ceil(OPEN_RADIUS) * state.map.gridFeetPerCell + " feet of your click was filled. Click farther on to fill\u00a0more.");
   }
-  /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. When a room was clicked more
-   *  than once, the pieces of all of those clicks go. On open ground, those of the patch around the last click go, and the rest stays. */
+  const tries = (seed: string) => Array.from({ length: 12 }, (_, k) => seed + "/" + k);
+  /** Another arrangement for a dressing: what goes, and what comes. It is the first try that looks clearly different, or else the one that differs most.
+   *  When a room was clicked more than once, the pieces of all of those clicks go. On open ground, those of the patch around the last click go, and the rest stays. */
+  function other(old: Dressed, seeds: string[]): { seed: string; off: MapObject[]; on: MapObject[] } | null {
+    const L = level(), has = new Set(roomAt(L, old.at.x, old.at.y).cells.map((c) => c.x + "," + c.y));
+    const inside = (o: MapObject) => { const [w, h] = effSize(o); for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (!has.has(x + "," + y)) return false; return true; };
+    const off = L.objects.filter((o) => old.ids.get(o.id) === old.themeId && inside(o)), was = new Set(off.map(look));
+    const without = { ...state.map, levels: state.map.levels.map((l) => (l === L ? { ...L, objects: L.objects.filter((o) => !off.includes(o)) } : l)) };
+    let best: { seed: string; off: MapObject[]; on: MapObject[] } | null = null, most = 0;
+    for (const seed of seeds) {
+      const on = dressRoom(without, L.id, old.at.x, old.at.y, theme().id, seed, { density: state.dressDensity }).objects;
+      const stay = on.filter((o) => was.has(look(o))).length, size = Math.max(on.length, off.length), moved = (size - stay) / size;
+      if (on.length && moved > most) { best = { seed, off, on }; most = moved; }
+      if (most >= 0.25) break;
+    }
+    return best;
+  }
+  /** Put a new arrangement in place of the last one: a step of its own, so that Undo goes back to the arrangement before it. */
   function again() {
     const old = last();
     if (!old) { refuse("Click a room first. Another arrangement replaces the last one, while nothing else has\u00a0changed."); return; }
-    const L = level(), has = new Set(roomAt(L, old.at.x, old.at.y).cells.map((c) => c.x + "," + c.y)), seed = takeSeed();
-    const inside = (o: MapObject) => { const [w, h] = effSize(o); for (let y = o.y; y < o.y + h; y++) for (let x = o.x; x < o.x + w; x++) if (!has.has(x + "," + y)) return false; return true; };
-    const off = L.objects.filter((o) => old.ids.get(o.id) === old.themeId && inside(o)), was = looks(off);
-    const without = { ...state.map, levels: state.map.levels.map((l) => (l === L ? { ...L, objects: L.objects.filter((o) => !off.includes(o)) } : l)) };
-    for (let k = 0; k < 12; k++) {
-      const { objects } = dressRoom(without, L.id, old.at.x, old.at.y, theme().id, seed + "/" + k, { density: state.dressDensity });
-      if (!objects.length || looks(objects) === was) continue;
-      commit("Another arrangement", off, objects, old.at);
-      say(objects.length);
-      return;
-    }
-    refuse("Nothing else fits this room, so it stays as it\u00a0is.");
+    const seed = takeSeed(), got = other(old, tries(seed)) || (old.next ? other(old, [old.next]) : null);
+    if (!got) { refuse("Nothing else fits this room, so it stays as it\u00a0is."); return; }
+    commit("Another arrangement", got.off, got.on, old.at);
+    say(got.on.length, seed);
   }
 
   /* ---- scatter ---- */

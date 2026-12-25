@@ -161,6 +161,29 @@ const faults = (page) => page.evaluate(() => {
     check('Crowded holds more than Sparse', crowded > (await p.objects()).length + 5, [crowded, (await p.objects()).length]);
     await p.press('Control+z'); await p.press('Control+z'); await G(() => Gridwalk.Editor.setOption('dressDensity', 'normal'));
 
+    // The panel keeps its place when it is built again: a theme far down stays in view, picked by mouse or by key, and so does the list when a room is clicked.
+    await page.setViewportSize({ width: 1366, height: 600 }); await p.wait(200);
+    const down = async () => { await page.mouse.move(200, 400); await page.mouse.wheel(0, 3000); await p.wait(400); };
+    const place = (sel) => G((s) => { const l = document.getElementById('left'), a = l.getBoundingClientRect(), b = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(l.scrollTop), in: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel);
+    /** Scroll down, do something, and compare. page.click is not used for a pick: it may scroll the panel itself. */
+    const stays = async (name, sel, act) => { await down(); const was = await place(sel); await act(was); await p.wait(200); const now = await place(sel); check('the panel keeps its place: ' + name, was.top > 60 && now.top === was.top && now.in, [was, now]); };
+    const press = async (q) => { await page.mouse.move(q.x, q.y); await page.mouse.down(); await page.mouse.up(); };
+    await stays('Smithy by mouse', '[data-look="smithy"]', press); check('and Smithy is chosen', (await G(() => Gridwalk.Editor.state.dressThemeId)) === 'smithy');
+    await page.locator('[data-look="smithy"]').focus(); await page.keyboard.press('Tab');
+    await stays('Laboratory by Enter', '[data-look="laboratory"]', () => page.keyboard.press('Enter')); check('and the keyboard is still on Laboratory', (await focused()) === 'laboratory', await focused());
+    await stays('a click on a room', '[data-look="laboratory"]', () => p.click(3.5, 7.5)); await stays('another arrangement', '[data-look="laboratory"]', () => p.press('r')); check('and both did something', (await p.undos()) === 2);
+    while (await p.undos()) await p.press('Control+z');
+    await p.mode(2); await page.setViewportSize({ width: 1366, height: 480 }); await p.wait(200); await stays('Undergrowth by mouse', '[data-look="plants"]', press);
+    await p.mode(0); await page.click('#libOpenAll'); const low = '#catalog .cat-item[data-type-id="wardrobe"]';
+    await page.locator(low).last().scrollIntoViewIfNeeded(); await p.wait(200); const deep = await place(low); await press(deep); await p.wait(200); const still = await place(low);
+    check('the panel keeps its place: an object far down the list', deep.top > 300 && Math.abs(still.top - deep.top) < 130, [deep.top, still.top]); await page.click('#libCloseAll');
+    await page.setViewportSize({ width: 1440, height: 900 }); await p.mode(1); await page.locator('#left').evaluate((l) => { l.scrollTop = 0; }); await G(() => { Gridwalk.Editor.setOption('scatterKindId', 'bones'); }); await p.wait(200);
+
+    // A temple, whose altar has one place, is set out anew as clearly as any other room.
+    await page.click('[data-look="temple"]'); await p.click(13.5, 4.5); const things = async () => (await p.objects()).filter((o) => o.id !== 'own').map((o) => o.t + o.x + ',' + o.y);
+    for (const k of [1, 2, 3]) { const was = new Set(await things()); await p.press('r'); const now = await things(); check('a temple: R moves at least a quarter of the things, press ' + k, now.filter((o) => !was.has(o)).length * 4 >= now.length - 4, [[...was], now]); }
+    while (await p.undos()) await p.press('Control+z');
+
     // ---- 6. Scatter.
     await p.mode(2);
     check('Scatter shows a picture for each of its eight kinds', (await page.locator('[data-look] canvas').count()) === 8 && (await faults(page)).length === 0, await faults(page));
