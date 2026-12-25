@@ -56,6 +56,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await page.locator('#toolOptions [data-variant="blue"]').click(); await wait(); await click(10.5, 1.5);
     await pickObject('statue', 'statue'); await page.locator('#toolOptions [data-variant="marble"]').click(); await wait(); await click(10.5, 4.5);
     const placed = ['table', 'table:pine', 'table:pine', 'round_table:ebony', 'round_table', 'banner:blue', 'statue:marble'];
+    await G(() => document.activeElement.blur()); const tops = []; for (const k of ['b', 'o', 'w', 'o']) { await page.keyboard.press(k); await wait(); tops.push(await G(() => document.getElementById('left').scrollTop)); }
+    check('from another tool back to Objects, the panel starts at the top, where the cards are', tops.every((t) => t === 0), tops);
     check('each object has the look it was placed with', same(await looks(), placed), await looks());
     await pickObject('chest', 'chest'); check('an object with one look shows no cards', !(await cards('#toolOptions')).length, await cards('#toolOptions'));
     await page.fill('#catalogSearch', ''); await G(() => document.activeElement.blur());
@@ -134,7 +136,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             for (const id of ids) first[id] = (await pairOf(type, id, ids[(ids.indexOf(id) + 1) % ids.length]))[0]; // beside another choice, on one map
             const built = kit.stats().built;
             for (const id of ids) { const other = ids[(ids.indexOf(id) + 2) % ids.length], [now, next] = await pairOf(type, id, other); if (now.some((v, i) => v !== first[id][i])) out.again.push(type + ':' + id); void next; }
-            out.cached += kit.stats().built === built ? 0 : 1;
+            if (kit.stats().built === built) out.cached++; // the second time round, no copy was drawn anew
             for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const d = apart(first[ids[i]], first[ids[j]]), name = (ids[i] || 'default') + '/' + ids[j]; if (d.colour < least.colour) { least.colour = d.colour; pair = name; } if (d.grey < least.grey) { least.grey = d.grey; gpair = name; } }
             if (view.zoom === 60) { out.near[type] = [least.colour, pair]; out.grey[type] = [least.grey, gpair]; }
             else if (!least.colour) out.near[type] = [0, pair + ' at the small zoom'];
@@ -142,7 +144,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         window.pairView = null; return out;
       }, [SETS, style]);
       console.log('INFO: ' + style + ', the two choices that look most alike, by colour ' + JSON.stringify(seen.near) + ', and in black and white ' + JSON.stringify(seen.grey));
-      check(style + ': two choices on one map look different, and the same choice looks the same each time, at two zooms', !seen.again.length && Object.values(seen.near).every(([n]) => n >= LEAST[style]), seen);
+      check(style + ': two choices on one map look different, and the same choice looks the same each time, at two zooms', !seen.again.length && seen.cached >= 7 && Object.values(seen.near).every(([n]) => n >= LEAST[style]), seen);
       // the wheel, by hand: out and back in
       await G(() => pairOf('banner', 'blue', 'green')); await page.mouse.move(...(await at(4.5, 5))); for (const d of [240, 240, -240, -240]) { await page.mouse.wheel(0, d); await wait(60); } await wait(500);
       const wheel = await G(() => { const v = Gridwalk.Editor.state.view, g = document.getElementById('cv').getContext('2d'), z = v.zoom, px = (x) => [...g.getImageData(Math.round(v.ox + (x + 0.35) * z), Math.round(v.oy + 2.5 * z), 1, 1).data].slice(0, 3); return [px(1), px(4)]; });
