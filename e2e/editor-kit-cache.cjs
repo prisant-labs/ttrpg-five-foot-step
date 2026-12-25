@@ -312,24 +312,26 @@ async function timings(kind) {
       const d = new Uint32Array(c.getImageData(0, 0, W, H).data.buffer); let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h;
     };
     const out = { screens: 0, objects: L.objects.length, shown: new Set(), most: { entries: 0, pixels: 0 }, rebuilt: [], third: [], stuck: [], wrong: [], built: 0, kept: 0 };
+    let bare = 0; // copies built by the no-cache reference draws, which stats().built counts too
     K.clear();
     for (let y = 0; y < L.height; y += rows) for (let x = 0; x < (kind === 'creatures' ? 1 : L.width); x += cols) {
       const had = K.stats().built, first = draw(x, y), st = K.stats(); if (!out.start) out.start = st; const again = draw(x, y), rebuilt = K.stats().built - st.built;
-      out.screens++; out.built = K.stats().built; out.kept = K.stats().entries;
+      out.screens++;
       out.most = { entries: Math.max(out.most.entries, K.stats().entries), pixels: Math.max(out.most.pixels, K.stats().pixels) };
       if (rebuilt) out.rebuilt.push('screen ' + x + ',' + y + ': ' + rebuilt);
       if (rebuilt && rebuilt >= st.built - had) out.stuck.push('screen ' + x + ',' + y); // nothing of this screen was kept: no old look made way
       const before = K.stats().built; if (draw(x, y) !== again) out.wrong.push('third draw ' + x + ',' + y);
       const third = K.stats().built - before; if (third) out.third.push('screen ' + x + ',' + y + ': ' + third);
-      K.off(true); const bare = draw(x, y); K.off(false);
-      if (first !== bare || again !== bare) out.wrong.push('screen ' + x + ',' + y);
+      out.built = K.stats().built - bare; out.kept = K.stats().entries;
+      const was = K.stats().built; K.off(true); const plain = draw(x, y); K.off(false); bare += K.stats().built - was;
+      if (first !== plain || again !== plain) out.wrong.push('screen ' + x + ',' + y);
       for (const o of L.objects) if (o.x < x + cols && o.x + o.w > x && o.y < y + rows && o.y + o.h > y) out.shown.add(kind === 'creatures' ? o.typeId : o.id);
     }
     out.shown = out.shown.size; out.creatures = creatures.length;
     return out;
   }, [kind, px, dpr]);
   const sweptOk = (r) => r.most.entries <= 600 && r.most.pixels <= 12e6 && r.wrong.length === 0;
-  const seen = (r) => r.screens + ' screens, ' + r.built + ' copies built, at most ' + r.most.entries + ' kept and ' + r.most.pixels + ' pixels';
+  const seen = (r) => r.screens + ' screens, ' + r.built + ' copies built in three draws of each, at most ' + r.most.entries + ' kept and ' + r.most.pixels + ' pixels';
   const forest = await sweep('creatures', 256, 2);
   check('every creature type at maximum forest zoom: within the caps, nothing on screen built twice, pixels as with no cache (' + forest.shown + ' of ' + forest.creatures + ' types; ' + seen(forest) + ')', sweptOk(forest) && forest.rebuilt.length === 0 && forest.third.length === 0 && forest.shown === forest.creatures, forest);
   for (const [px, dpr] of [[256, 2], [280, 2.5]]) {

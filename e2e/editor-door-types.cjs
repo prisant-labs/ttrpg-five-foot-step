@@ -108,7 +108,7 @@ const path = require('path'), fs = require('fs');
     return cv.toDataURL();
   }, seen.urls.concat(hidden.urls)));
 
-  // 3. sight and walking.Walk east along the corridor with W held and see how far you get; cast a ray from the near end.
+  // 3. sight and walking. Walk east along the corridor with W held and see how far you get; cast a ray from the near end.
   const probe = async (spec, through) => {
     await corridor(spec); await enter(); await G(() => { Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }); Gridwalk.Raycaster.poke({ x: 2.5, y: 1.5, a: 0, pitch: 0 }); });
     const ray = await G(() => { const { Model, Editor } = Gridwalk; return Model.castRay(Editor.state.map.levels[0], 2.5, 1.5, 1, 0, 20); });
