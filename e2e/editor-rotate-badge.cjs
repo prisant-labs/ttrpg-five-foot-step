@@ -373,6 +373,46 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await page.keyboard.press('r'); await page.keyboard.press('r'); await page.keyboard.press('r');
   o = await one();
   check('nudged away and back after the push, a turn leaves it where the DM put it', o.rotation === 0 && o.y === 10, o);
+  // An undone push must not move a later turn. The table is placed on row 10 and selected.
+  const keys = async (...ks) => { for (const k of ks) { await page.keyboard.press(k); await page.waitForTimeout(30); } };
+  const placeOn10 = async () => { await fresh(20, 12, 'table'); await setView(30, 40, 40); await press(await cellPt(6, 10.5)); await page.keyboard.press('v'); await press(await cellPt(5.5, 10.5)); return one(); };
+  const trail = async (n) => { const t = []; for (let i = 0; i < n; i++) { await keys('r'); const q = await one(); t.push([q.x, q.y, q.rotation].join()); } return t.join(' '); };
+  start = await placeOn10();
+  { const a = await cellPt(5.5, 10.5), z = await cellPt(5.5, 11.5); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(z.x, z.y, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(60); }
+  const down = await one();
+  await keys('r'); o = await one();
+  check('setup: dragged down a row, then pushed back up by a turn', start.y === 10 && down.y === 11 && o.y === 10 && o.rotation === 90, [start, down, o]);
+  await keys('Control+z', 'Control+z'); await press(await cellPt(5.5, 10.5));
+  let went = await trail(4);
+  check('after Undo of the push and the drag, four turns stay on the row the DM chose', went === '5,10,90 5,10,180 5,10,270 5,10,0', went);
+  // The same, with Undo ending on a turn that pushed nothing and that a later push shares its square and angle with.
+  await placeOn10();
+  await keys('r', 'r', 'r', 'r', 'ArrowDown', 'r'); o = await one();
+  await keys('Control+z', 'Control+z', 'Control+z', 'Control+z', 'Control+z'); const undone = await one();
+  await press(await cellPt(5.5, 10.5)); went = await trail(1);
+  check('Undo back to a turn that pushed nothing: the next turn stays on its row', o.y === 10 && undone.y === 10 && undone.rotation === 90 && went === '5,10,180', [o, undone, went]);
+  // the Rotation list
+  const list = async (v) => { await page.selectOption('#prop-rotation', v); await page.waitForTimeout(60); return one(); };
+  const type = async (id, v) => { await page.fill(id, v); await page.keyboard.press('Enter'); await page.waitForTimeout(60); };
+  const selectAtBottom = async () => { const s = await placeAtBottom(); await page.keyboard.press('v'); await press(await cellPt(s.x + 0.5, 11.5)); return s; };
+  start = await selectAtBottom();
+  const steps = await undoCount(), l90 = await list('90'), one90 = await undoCount(), l0 = await list('0');
+  check('Rotation list: set to 90 and back to 0, it is where it started, one undo step each', l90.y === 10 && l90.rotation === 90 && at(l0) === at(start) && one90 === steps + 1 && (await undoCount()) === steps + 2, [l90, l0, steps, one90]);
+  const turnR = async (n) => { await page.evaluate(() => document.activeElement.blur()); for (let i = 0; i < n; i++) await keys('r'); return one(); };
+  await turnR(1);
+  check('R and then 0 in the list bring it back too', (await one()).y === 10 && at(await list('0')) === at(start), await one());
+  // Moved or resized in the panel after the push, it turns about its new place.
+  await selectAtBottom(); await turnR(1); await type('#prop-y', '3'); await type('#prop-y', '10');
+  o = await turnR(3);
+  check('moved with the Position boxes after the push, a turn leaves it where the DM typed it', o.y === 10 && o.rotation === 0, o);
+  await selectAtBottom(); await turnR(1); await type('#prop-w', '1');
+  const small = await one(); o = await turnR(1);
+  check('made one square after the push, a turn does not move it', small.w === 1 && o.x === small.x && o.y === small.y, [small, o]);
+  // the same with the corner handle: 1 by 2 on screen, dragged to 1 by 1
+  await selectAtBottom(); await turnR(1);
+  { const q = await one(), a = await cellPt(q.x + 1, q.y + 2), z = await cellPt(q.x + 0.5, q.y + 0.5); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(z.x, z.y, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(80); }
+  const shrunk = await one(); o = await turnR(1);
+  check('made one square with the corner handle after the push, a turn does not move it', shrunk.w === 1 && shrunk.h === 1 && o.y === shrunk.y && shrunk.y === 10, [shrunk, o]);
 
   check('no console errors', errors.length === 0, errors);
   await browser.close();

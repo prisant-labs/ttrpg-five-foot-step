@@ -120,6 +120,13 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
           if (!kept) await row.focus();
         }
         check(name + ' twice leaves ' + head + ' as it was', (await row.getAttribute('aria-expanded')) === was);
+        // Held down: Playwright sends a repeated keydown for each further down() before the up().
+        for (let i = 0; i < 6; i++) await page.keyboard.down(key);
+        await page.keyboard.up(key); await page.waitForTimeout(150);
+        const held = await row.getAttribute('aria-expanded');
+        check(name + ' held down on ' + head + ' folds or opens it once', held !== was, { was, held });
+        await row.focus(); await page.keyboard.press(key); await page.waitForTimeout(150);
+        if ((await row.getAttribute('aria-expanded')) !== was) await row.click();
       }
     }
     // A mouse click is as before: the list is built again and the map takes the keyboard.

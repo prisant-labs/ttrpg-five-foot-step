@@ -1157,7 +1157,7 @@ const UI: UISelf = (() => {
         e && e.creature ? fOut("Players see", () => playersSee(get(), publicNumbers(Editor.level(), namedPref()).get(get())), "prop-players") : null, // on a Player copy that shows creatures
         fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
         fPair("Size", tagged(numInput("prop-w", () => get().w, (v) => up((x) => { x.w = v; }), { min: 1, max: 20 }), "W"), tagged(numInput("prop-h", () => get().h, (v) => up((x) => { x.h = v; }), { min: 1, max: 20 }), "H")),
-        fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => up((x) => { x.rotation = Number(v); })),
+        fSelect("prop-rotation", "Rotation", [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]], () => String(get().rotation || 0), (v) => Editor.turnObject(id, Number(v))),
         e && e.creature ? fSelect("prop-side", "Side", [["foe", "Foe"], ["ally", "Ally"], ["neutral", "Neutral"]], () => (props().side === "ally" || props().side === "neutral" ? props().side : "foe"),
           (v) => up((x) => { if (v === "foe") delete x.props.side; else x.props.side = v as "ally" | "neutral"; })) : null, // written only when it is not the default, so a map of foes saves no side keys
         e && e.creature ? null : fCheck("prop-locked", "Locked", () => props().locked, (v) => up((x) => { x.props.locked = v; })),
@@ -2097,6 +2097,7 @@ const UI: UISelf = (() => {
       case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
       case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
+      case "Enter": if (ev.repeat && t?.matches(".cat-head, .sub-head")) break; return; // one press, one fold: the heading keeps the keyboard, so a held Enter would fold it again and again
       // Space folds a library heading reached by keyboard, as Enter does. Anywhere else, or after a mouse click, it pans.
       case " ": if (t !== mouseBtn && t?.matches(".cat-head, .sub-head")) return; st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;

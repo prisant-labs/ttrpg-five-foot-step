@@ -27,6 +27,7 @@ interface EditorSelf extends EditorApi {
   stampPrefab(): boolean;
   badge(): { x: number; y: number; id: string } | null;
   rotateObject(id: string, dir: number): boolean;
+  turnObject(id: string, rotation: number): void;
   putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined): void;
   addObject(o: MapObject): string;
   removeObject(id: string): void;
@@ -210,18 +211,27 @@ const Editor: EditorSelf = (() => {
   /* ---- turning at the map's edge ----
      A turn that would leave the map pushes the object inwards. Where it stood is kept, so that turning it back puts it there again.
      Editor state only: never saved, never in History. */
-  const pushed = new Map<string, Map<string, { x: number; y: number }>>(); // by object, then by where a push left it, so that Undo finds it again
+  const pushed = new Map<string, Map<string, { x: number; y: number; step: number }>>(); // by object, then by where a push left it, so that Undo finds it again
   const spot = (o: MapObject) => o.x + "," + o.y + "," + o.rotation;
   /** Where a turn of o starts from: where it stood before the push, while it is still where the push left it. */
-  const turnFrom = (o: MapObject) => pushed.get(o.id)?.get(spot(o)) || { x: o.x, y: o.y };
-  const keepFrom = (o: MapObject, from: { x: number; y: number }) => { if (o.x !== from.x || o.y !== from.y) pushed.set(o.id, (pushed.get(o.id) || new Map()).set(spot(o), from)); };
-  /** One quarter turn of one object on the current level (dir 1 clockwise, -1 the other way). The caller opens the undo step. */
-  function quarterTurn(id: string, dir: number) {
-    const L = level(), o = findObject(L, id);
-    if (!o) return;
-    const from = turnFrom(o);
-    if (execObjOn(L, id, (q: MapObject) => { q.rotation = (q.rotation + (dir < 0 ? 270 : 90)) % 360; q.x = from.x; q.y = from.y; })) keepFrom(findObject(L, id)!, from);
+  const turnFrom = (o: MapObject) => { const p = pushed.get(o.id)?.get(spot(o)); return p && p.step <= History.sizes().undo ? p : { x: o.x, y: o.y }; }; // Undo to before the push: it has not happened
+  /** After a turn, inside its undo step. A turn that pushed nothing clears what an undone push left for the same spot. */
+  function keepFrom(o: MapObject, from: { x: number; y: number }) {
+    if (o.x === from.x && o.y === from.y) { pushed.get(o.id)?.delete(spot(o)); return; }
+    if (!pushed.has(o.id)) pushed.set(o.id, new Map());
+    pushed.get(o.id)!.set(spot(o), { x: from.x, y: from.y, step: History.sizes().undo });
   }
+  /** Turn one object on the current level to a rotation. The caller opens the undo step. */
+  function turnTo(id: string, rotation: number) {
+    const L = level(), o = findObject(L, id);
+    if (!o || o.rotation === rotation) return;
+    const from = turnFrom(o);
+    if (execObjOn(L, id, (q: MapObject) => { q.rotation = rotation; q.x = from.x; q.y = from.y; })) keepFrom(findObject(L, id)!, from);
+  }
+  /** One quarter turn (dir 1 clockwise, -1 the other way). The caller opens the undo step. */
+  function quarterTurn(id: string, dir: number) { const o = findObject(level(), id); if (o) turnTo(id, (o.rotation + (dir < 0 ? 270 : 90)) % 360); }
+  /** Turn one object to a rotation as one undo step: the Rotation list. */
+  function turnObject(id: string, rotation: number) { edit(() => inTx("Rotate", () => turnTo(id, rotation))); }
   /** Turn one object a quarter turn (dir 1 clockwise, -1 the other way) as one undo step. */
   function rotateObject(id: string, dir: number) {
     const L = level();
@@ -424,7 +434,13 @@ const Editor: EditorSelf = (() => {
     History.exec(state.map, { t: "obj", L: L.id, id, idx: null, a: clone(o), b });
     return true;
   }
-  function updateObject(id: string, mutate: (o: MapObject) => void) { if (execObjOn(level(), id, mutate)) changed(); }
+  function updateObject(id: string, mutate: (o: MapObject) => void) {
+    const L = level(), o = findObject(L, id), was = o && [o.x, o.y, o.w, o.h].join();
+    if (!execObjOn(L, id, mutate)) return;
+    const n = findObject(L, id)!;
+    if ([n.x, n.y, n.w, n.h].join() !== was) pushed.delete(id); // moved or resized by hand
+    changed();
+  }
   const clearLink = (x: MapObject) => { x.props.linkedLevelId = null; x.props.linkedObjectId = null; };
   /** Break a connector's link on both ends. Call inside a transaction. */
   function unlinkRaw(L: Level, o: MapObject) {
@@ -1029,9 +1045,10 @@ const Editor: EditorSelf = (() => {
       const ops: Op[] = [];
       for (const b of d.before) { const o = findObject(L, b.id); if (o && JSON.stringify(o) !== JSON.stringify(b)) ops.push({ t: "obj", L: L.id, id: o.id, idx: null, a: b, b: clone(o) }); }
       if (ops.length) {
-        History.begin(d.type === "move" ? "Move" : d.type === "rotate" ? "Rotate" : "Resize"); ops.forEach((op) => History.record(op)); History.commit();
-        if (d.type === "move") d.ids.forEach((id) => pushed.delete(id));
-        else if (d.type === "rotate") { const o = findObject(L, d.before[0].id); if (o) keepFrom(o, turnFrom(d.before[0])); }
+        History.begin(d.type === "move" ? "Move" : d.type === "rotate" ? "Rotate" : "Resize"); ops.forEach((op) => History.record(op));
+        if (d.type === "rotate") { const o = findObject(L, d.before[0].id); if (o) keepFrom(o, turnFrom(d.before[0])); }
+        else d.ids.forEach((id) => pushed.delete(id));
+        History.commit();
         changed();
       }
     } else if (d.type === "marquee") {
@@ -1074,7 +1091,7 @@ const Editor: EditorSelf = (() => {
   return {
     state, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
-    badge, rotateObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
+    badge, rotateObject, turnObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
     enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };

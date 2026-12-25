@@ -201,7 +201,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
 - **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(unreleased)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
-- **Turning at the edge of the map (unreleased).** A turn can push an object inwards so that it stays on the map. Turn it back, and it returns to where it was, unless you have moved it since.
+- **Turning at the edge of the map (unreleased).** A turn can push an object inwards so that it stays on the map. Turn it back with the turn arrow, R, the round handle or the Rotation list, and it returns to where it was, unless you have moved or resized it since.
 
 ## 5. Selecting and editing
 

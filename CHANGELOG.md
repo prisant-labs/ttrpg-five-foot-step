@@ -54,14 +54,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- Folding or opening a group in the Objects or Prebuilts list with Enter or Space now keeps the keyboard on that group. Before, Enter lost your place and Space did nothing (#176).
+- Folding or opening a group in the Objects or Prebuilts list with Enter or Space now keeps the keyboard on that group, and a held key folds it once. Before, Enter lost your place and Space did nothing (#176).
 - Select, Measure and Erase show the same card as the other tools, when you rest the pointer on them and when you reach them with Tab (#176).
 - In a very narrow window, such as 310 by 480, the tool cards now fit inside the window, also when Tab scrolls the row of tools (#176).
 - A tool card that you closed with Esc or a click shows again after the pointer has moved off the tool, into the space between two tools, and back (#176).
 - The Room card no longer says the same thing twice (#176).
 - A click in the middle of a square next to the object you just placed now places there, instead of hitting the turn arrow. Up to 24 pixels a square the arrow stays off that square altogether. Zoomed in further, it can cover a part of the square next to the corner (#176).
 - The turn arrow no longer stays filled after the pointer leaves the map (#176).
-- A table turned at the bottom or right edge of the map goes back to where it was when you turn it back (#176).
+- A table turned at the bottom or right edge of the map goes back to where it was when you turn it back, also with the Rotation list in the Object panel (#176).
 - The DM copy of the mat sheet now prints the DC of a trapped chest, web or other object, not only of a hidden trap. The Player copy prints no DC (#35).
 - A search in Prebuilts for a setting's name, such as "sewer", now also finds the rooms made for it, such as the Sluice pump house (#46).
 - **Walk no longer starts you stuck.** If the square Walk started on held something you cannot walk through, such as a table or a statue, no movement key worked. The same happened when such an object stood at the other end of the stairs. Walk now puts you on the nearest open square of the same room, or of the nearest other room if that one is full.
