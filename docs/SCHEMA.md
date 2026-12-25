@@ -235,7 +235,7 @@ A prebuilt must not hold a connector (it would be left unlinked) and every objec
 
 ### Personal prebuilts
 
-A prebuilt that the DM saves from an area of a map is not a recipe. It is the area itself, so that nothing is lost. The code is `src/core/personal.ts`. The editor does not offer this yet ([#43 (region select, and save a selection as your own prebuilt)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43)).
+A prebuilt that the DM saves from an area of a map is not a recipe. It is the area itself, so that nothing is lost. The code is `src/core/personal.ts`. The editor keeps the library in the browser under the key `gridwalk.prebuilts`, as exactly this text (`src/editor/my-prebuilts.ts`). An area copied with Ctrl+C is the same text with one prebuilt in it.
 
 This is **not part of a map**, and `SCHEMA_VERSION` does not cover it. The library and each prebuilt in it carry a `format` number of their own. The same text is meant for the browser's storage and for a library file.
 

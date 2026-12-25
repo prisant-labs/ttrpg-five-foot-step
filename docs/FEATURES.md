@@ -26,7 +26,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 |---|---|
 | Start a map | Pick one of the settings for a generated starter layout, or start from a blank canvas. You can also open a sample map, a saved file, the map you worked on last or an earlier one. |
 | Draw | Nine tools: Select, Measure, Erase, Brush, Room, Wall, Door, Object and Prebuilt. Every change can be undone, up to 400 steps. |
-| Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. |
+| Furnish | Place objects from a searchable library, and stamp prebuilt rooms and scenes that stay fully editable. Save any part of a map as a prebuilt of your own **(unreleased)**. |
 | Populate | Place creature tokens with a foe, ally or neutral ring and an automatic number **(new in v0.6.0)**. |
 | Build upward | Add levels, and link stairs, ladders, trapdoors, hatches, ropes and portals between them. |
 | Generate | Nine seeded generators build dungeons, caves, towns, cities, wilderness, ships, towers and arenas. The same seed always gives the same map. |
@@ -79,7 +79,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
-- You cannot save your own prebuilts. That is [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43).
+- Your own prebuilts stay in one browser. You cannot save them as a file or send them to another DM yet. That is [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44).
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
@@ -173,6 +173,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Tool | Key | A click | A drag | Modifier keys |
 |---|---|---|---|---|
 | Select | V | Selects the top thing under the pointer: an object, a wall or door, or a square. | Moves an object, or the whole selection. On empty map it draws a selection box. | Shift+click adds or removes an object. Shift+drag adds a box to the selection. |
+| Select, with Area **(unreleased)** | V | Clears the area, unless the click is inside it. | Marks an area of squares. A drag that starts inside the area moves it. | Shift+drag marks a new area, also from inside the old one. |
 | Measure | T | Clears the measurement. | Reads a distance in feet and squares. | Shift+drag reads a radius. Esc clears. |
 | Erase | X | Removes the top thing under the pointer. | Erases an area in the chosen mode, with a preview. | None. |
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
@@ -186,6 +187,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 
 ### Tool options
 
+- **Select.** A switch in the line along the bottom of the map: Objects, which is the start, or Area **(unreleased)**.
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
 - **Wall.** Four cards: Wall, Window, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**.
@@ -237,6 +239,30 @@ Pasting the text of a whole saved map offers to load it instead.
 | A floor square | Floor type, Passable, Difficult and a DM note. Buttons: "Walk from here" and "Erase floor". |
 
 An archway has no state, because it is always open.
+
+### Work on an area
+
+**(unreleased)** With the Select tool, choose **Area** in the line along the bottom of the map, and drag over some squares. The line shows the size, such as "6 x 4 squares, 30 x 20 ft". The area holds everything on those squares: floor, notes, walls, doors, windows and objects. An object that covers one of the squares belongs to it, even if it sticks out.
+
+| To | Do this |
+|---|---|
+| Move it | Drag it, or press the arrow keys. A picture shows where it lands. |
+| Turn it a quarter | Press R. The top-left corner stays, unless the edge of the map is in the way. |
+| Copy or cut it | Ctrl+C or Ctrl+X |
+| Paste it | Ctrl+V. It lands at the pointer, on this level, on another level, or in another tab of the editor. |
+| Lay a copy beside it | Ctrl+D |
+| Empty it | Delete |
+| Clear the mark | Esc, or a click outside it |
+| Keep it for other maps | **Save as prebuilt…**, described in section 6 |
+
+- **Each of these is one undo step.** Undo and Redo take the outline along.
+- **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. Four turns give back the same map. An edit of something else settles it where it is.
+- **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
+- **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut that would remove them, and names them. A copy leaves them where they are, and says so. Delete removes them, and says so.
+- **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
+- A copy can be up to 100 by 100 squares.
+
+By keyboard: press V, go to the switch with Tab, and choose Area with Enter. Ctrl+A then marks the whole level, and the keys above work on it. A smaller area needs a pointer, because the Select tool has no cursor of its own.
 
 ### Undo and redo
 
@@ -291,6 +317,12 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(unreleased)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
+
+**My prebuilts (unreleased).** Mark an area with the Select tool (section 4, "Work on an area") and choose **Save as prebuilt…**. A window shows a picture of it, asks for a name and a group, and says what is left out, which can only be stairs and ladders. The prebuilt appears under **My prebuilts**, the first group in the list, and works on any map. It keeps everything: window types, notes, resized objects and labels. The colours follow the setting of the map you stamp it on.
+
+- Choose one of them, and **Rename…** and **Remove…** appear above the list. Remove asks first. Rooms you stamped with it stay on your maps. The built-in prebuilts cannot be renamed or removed.
+- They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
+- If the browser's storage is full or blocked, a message says so, and nothing changes. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
 
 **Crypt rooms (unreleased).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
@@ -738,6 +770,7 @@ The browser also remembers these without a dialog.
 | The autosaved map | `gridwalk.autosave.v1` | None |
 | Which earlier map the autosave belongs to | `gridwalk.autosave.kept.v1` | None |
 | Earlier maps | The IndexedDB database `gridwalk-kept-maps` | None |
+| Your own prebuilts **(unreleased)** | `gridwalk.prebuilts` | None |
 | Map style | `gridwalk.style` | Tactical |
 | Panel open or closed | `gridwalk.panel` | Open |
 | Folded library groups | `gridwalk.collapsed` | None folded |
@@ -768,9 +801,9 @@ Zoom, the Grid, Light and Below switches, and the Measure line are not remembere
 | Arrow keys | Nudge the selection one square, or pan when nothing is selected. |
 | Ctrl+Z | Undo. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo. |
-| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste objects. |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste objects or an area. |
 | Ctrl+D | Duplicate the selection. |
-| Ctrl+A | Select every object on the level. |
+| Ctrl+A | Select every object on the level, or mark the whole level when Select is on Area. |
 | Ctrl+S | Save. |
 | Ctrl+O | Open a file. |
 | `[` and `]` | Brush size down and up. |
@@ -836,7 +869,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
 | One-click room dressing and a scatter brush | [#40 (dress this room)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/40) |
-| Your own prebuilts | [#43 (region select and your own prebuilts)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) |
+| Your own prebuilts as a file to share | [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44) |
 | Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
 | Fences and railings as a wall type | [#55 (low barriers as an edge type)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/55) |
 | A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |

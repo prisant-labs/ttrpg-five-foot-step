@@ -12,7 +12,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 async function open(ctx, errors, size) {
   const page = await ctx.newPage();
   if (size) await page.setViewportSize(size);
-  page.on('console', (m) => { if (E2E.ignoreConsole(m)) return; if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('console', (m) => { if (E2E.ignoreConsole(m) || /WebGL warning/.test(m.text())) return; /* Firefox's own notes on Bird's-eye */ if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await E2E.openEditor(page);
   const G = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms || 60);
