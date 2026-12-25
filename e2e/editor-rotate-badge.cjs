@@ -279,6 +279,101 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
   await pickStyle(page, 'tactical');
   if (COPY_TO) { fs.mkdirSync(COPY_TO, { recursive: true }); for (const f of fs.readdirSync('e2e/out')) if (/^rotate-badge-.*\.png$/.test(f)) fs.copyFileSync('e2e/out/' + f, path.join(COPY_TO, f)); }
 
+  // ---- placing next to a one-square object (issue 176): no point of the eight squares round it is the badge ----
+  const fresh = async (w, h, typeId) => { await G(({ w, h, typeId }) => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Model.makeMap({ width: w, height: h })); E.setOption('objectTypeId', typeId); E.state.placeRotation = 0; E.setTool('object'); }, { w, h, typeId }); await page.waitForTimeout(150); };
+  const press = async (p) => { await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50); };
+  const round = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  for (const zoom of [5, 24]) {
+    await fresh(30, 30, kinds.square);
+    await setView(zoom, 300 - 8 * zoom, 300 - 8 * zoom);
+    await press(await cellPt(8.5, 8.5));
+    check('zoom ' + zoom + ': setup, a one-square object with its badge', (await objects()).length === 1 && (await badge()) !== null);
+    const taken = [];
+    for (const [dx, dy] of round) for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const p = await cellPt(8 + dx + fx, 8 + dy + fy);
+      await page.mouse.move(p.x, p.y);
+      if (await G(() => Gridwalk.Editor.state.badgeHover)) taken.push([dx, dy, fx, fy]);
+    }
+    check('zoom ' + zoom + ': none of 200 points in the eight squares round it is on the badge', taken.length === 0, taken.slice(0, 6).concat(taken.length));
+    await page.screenshot({ path: 'e2e/out/rotate-badge-next-' + zoom + '.png', clip: { x: box.x + 230, y: box.y + 220, width: 150, height: 130 } });
+    await press(await cellPt(9.5, 7.5)); // up and to the right, where the badge used to sit at zoom 24
+    const two = await objects();
+    check('zoom ' + zoom + ': a click in the middle of the square up and to the right places a second one and turns nothing', two.length === 2 && two[0].rotation === 0 && two[1].x === 9 && two[1].y === 7, two);
+  }
+  // Zoomed in further the badge may cover a part of the diagonal square, but never the middle of a square round the object.
+  for (const zoom of [32, 38, 43, 44, 128]) {
+    await fresh(30, 30, kinds.square);
+    await setView(zoom, 400 - 8 * zoom, 300 - 8 * zoom);
+    await press(await cellPt(8.5, 8.5));
+    const taken = [];
+    for (const [dx, dy] of round) for (const [ox, oy] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]]) {
+      const p = await cellPt(8.5 + dx, 8.5 + dy);
+      await page.mouse.move(p.x + ox, p.y + oy);
+      if (await G(() => Gridwalk.Editor.state.badgeHover)) taken.push([dx, dy, ox, oy]);
+    }
+    check('zoom ' + zoom + ': the middle of each square round it is off the badge', (await badge()) !== null && taken.length === 0, taken.slice(0, 6));
+  }
+
+  // ---- the badge's filled look goes when the pointer leaves the map ----
+  await fresh(30, 30, kinds.square);
+  await setView(38, 40, 40);
+  await press(await cellPt(5.5, 5.5));
+  { const b1 = await badge(); await page.mouse.move(box.x + b1.x, box.y + b1.y); await page.waitForTimeout(60);
+    check('setup: the pointer is on the badge', await G(() => Gridwalk.Editor.state.badgeHover === true));
+    await page.mouse.move(5, 5); await page.waitForTimeout(100);
+    check('leaving the map clears the badge\'s filled look and the pointer cursor', await G(() => !Gridwalk.Editor.state.badgeHover && document.getElementById('cv').style.cursor !== 'pointer'), await G(() => [Gridwalk.Editor.state.badgeHover, document.getElementById('cv').style.cursor])); }
+
+  // ---- a table turned at the map's bottom and turned back stands where it did (issue 176) ----
+  const at = (o) => [o.x, o.y, o.w, o.h, o.rotation].join();
+  const one = async () => (await objects())[0];
+  const placeAtBottom = async (x = 6) => { await fresh(20, 12, 'table'); await setView(30, 40, 40); await press(await cellPt(x, 11.5)); return one(); };
+  let start = await placeAtBottom();
+  check('setup: a 2 by 1 table on the bottom row', start.w === 2 && start.h === 1 && start.y === 11, start);
+  await clickBadge();
+  check('setup: turned, it is pushed up to fit', (await one()).y === 10 && (await one()).rotation === 90, await one());
+  await clickBadge('Shift');
+  check('badge: turned back with Shift+click, it is where it started', at(await one()) === at(start), await one());
+  await clickBadge(); await clickBadge();
+  o = await one();
+  check('badge: turned twice the same way (180), it is on its starting row', o.x === start.x && o.y === 11 && o.rotation === 180, o);
+  await page.keyboard.press('Control+z');
+  o = await one();
+  check('one undo takes back one turn, to where the turn before left it', o.y === 10 && o.rotation === 90, o);
+  await page.keyboard.press('Control+Shift+z');
+  check('and redo returns it', (await one()).y === 11 && (await one()).rotation === 180, await one());
+  // Undo of the turn back returns to the pushed place, and turning back from there works again.
+  start = await placeAtBottom();
+  await clickBadge(); await clickBadge('Shift');
+  await page.keyboard.press('Control+z');
+  o = await one();
+  await page.keyboard.press('v'); await press(await cellPt(o.x + 0.5, 10.5));
+  await page.keyboard.press('r'); await page.keyboard.press('r'); await page.keyboard.press('r');
+  check('after an undo of the turn back, turning on to 0 puts it where it started', o.y === 10 && o.rotation === 90 && at(await one()) === at(start), [o, await one()]);
+  // R on a selection
+  start = await placeAtBottom();
+  await page.keyboard.press('v'); await press(await cellPt(start.x + 0.5, 11.5));
+  await page.keyboard.press('r'); const r90 = await one(); await page.keyboard.press('r');
+  o = await one();
+  check('R: two turns of the selected table bring it back to its row', r90.y === 10 && o.y === 11 && o.x === start.x && o.rotation === 180, [r90, o]);
+  // the round handle above the selection, in two separate drags
+  start = await placeAtBottom();
+  await page.keyboard.press('v'); await press(await cellPt(start.x + 0.5, 11.5));
+  const dragHandle = async (dx, dy) => { const h = await G(() => { const E = Gridwalk.Editor, ob = E.level().objects[0], v = E.state.view, [ew, eh] = ob.rotation % 180 ? [ob.h, ob.w] : [ob.w, ob.h];
+      return { x: v.ox + (ob.x + ew / 2) * v.zoom, y: v.oy + ob.y * v.zoom - 24, cx: v.ox + (ob.x + ew / 2) * v.zoom, cy: v.oy + (ob.y + eh / 2) * v.zoom }; });
+    await page.mouse.move(box.x + h.x, box.y + h.y); await page.mouse.down(); await page.mouse.move(box.x + h.cx + dx, box.y + h.cy + dy, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(80); };
+  await dragHandle(60, 0);
+  const h90 = await one();
+  await dragHandle(0, -60);
+  check('handle: dragged to 90 and later back to 0, it is where it started', h90.rotation === 90 && h90.y === 10 && at(await one()) === at(start), [h90, await one()]);
+  // Moved by hand after the push, it turns about its new place.
+  start = await placeAtBottom();
+  await clickBadge();
+  await page.keyboard.press('v'); await press(await cellPt(start.x + 0.5, 10.5));
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('r'); await page.keyboard.press('r'); await page.keyboard.press('r');
+  o = await one();
+  check('nudged away and back after the push, a turn leaves it where the DM put it', o.rotation === 0 && o.y === 10, o);
+
   check('no console errors', errors.length === 0, errors);
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all rotate badge checks passed');

@@ -628,28 +628,29 @@ const UI: UISelf = (() => {
     if (panelOpen() === open) return;
     $("app").classList.toggle("hide-left", !open);
     if (!keep) store.set("panel", open ? "open" : "closed");
-    Editor.resize(); renderRail();
+    Editor.resize(); renderRail(); renderQuick();
   }
   function openPanel(key: PanelKey) { panel = key; setPanelOpen(true); renderPanel(); }
   function renderPanel() { renderToolOptions(); renderCatalog(); renderProps(); renderRail(); }
   const railIcon = (d: string) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="' + d + '"/></svg>';
-  /** The hover card for a drawing tool in the rail (#76): its name and key, the hint, and each modifier key, all read from TOOLS so
+  /** The hover card for a tool (#76): the rail's drawing tools, and Select, Measure and Erase on the map's top left. It holds the name and key, the hint, and each modifier key, all read from TOOLS so
       the bar along the bottom and the card never disagree. It shows 400 ms after the pointer rests on a tool, at once while another
-      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map. With the panel closed the tools keep the browser tooltip (renderRail).
+      card is open, and at once for keyboard focus (:focus-visible). It needs the panel open: the card sits inside the panel, never over the map. With the panel closed the tools keep the browser tooltip (renderRail, renderQuick).
       The rail is rebuilt on every tool change, so tools are tracked by id. A dismissed card stays shut for that tool (latch) until the
       pointer or the focus leaves it, so the button the rebuild puts under a resting pointer does not bring the card back. */
   const hoverCard = (() => {
     const DELAY = 400;
     let el: HTMLDivElement | null = null, timer: ReturnType<typeof setTimeout> | 0 = 0, shown: ToolId | null = null, hoverId: ToolId | null = null, focusId: ToolId | null = null, latchP: ToolId | null = null, latchK: ToolId | null = null, pressed = false, muted = false;
-    const idOf = (t: Element | null) => { const b = t && t.closest ? t.closest<HTMLElement>("#rail .ri[data-tool]") : null; return b ? (b.dataset.tool as ToolId) : null; };
-    const btnOf = (id: ToolId) => $("rail").querySelector<HTMLElement>('.ri[data-tool="' + id + '"]');
+    const idOf = (t: Element | null) => { const b = t && t.closest ? t.closest<HTMLElement>("#rail .ri[data-tool], #quickTools button[data-tool]") : null; return b ? (b.dataset.tool as ToolId) : null; };
+    const btnOf = (id: ToolId) => document.querySelector<HTMLElement>('#rail .ri[data-tool="' + id + '"], #quickTools button[data-tool="' + id + '"]');
+    const untie = () => { for (const b of document.querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby"); };
     const mayShow = () => panelOpen() && !menuEl && !modalOpen() && !pressed && !Editor.state.drag && !document.hidden;
     function hide(latch?: boolean) {
       clearTimeout(timer); timer = 0;
       if (latch) { latchP = hoverId; latchK = focusId; }
       if (!el || shown === null) { shown = null; return; }
       el.hidden = true; shown = null;
-      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+      untie();
     }
     function show(id: ToolId) {
       const t = TOOLS.find((x) => x.id === id), btn = btnOf(id), left = $("left").getBoundingClientRect();
@@ -660,11 +661,14 @@ const UI: UISelf = (() => {
         h("p", { text: t.hint }),
         h("ul", {}, t.keys.map(([keys, what]) => h("li", {}, h("span", { class: "k" }, keyCaps(keys, () => h("span", { class: "hc-plus", text: "+" }))), h("span", { text: what })))));
       el.hidden = false;
-      for (const b of $("rail").querySelectorAll('[aria-describedby="hcard"]')) b.removeAttribute("aria-describedby");
+      untie();
       btn.setAttribute("aria-describedby", "hcard");
-      // Inside the panel, beside the tool; kept above the line along the bottom. The arrow stays on the tool.
-      const r = btn.getBoundingClientRect(), bottom = $("status").getBoundingClientRect().top, w = Math.min(258, left.width - 16);
-      el.style.width = w + "px"; el.style.left = (left.left + 8) + "px";
+      // Inside the panel, on the side nearest the tool; kept above the line along the bottom. The arrow stays on the tool.
+      // A very narrow window cuts the panel off, so the width is what shows of it. A floating panel can cover the map's tools: then no arrow.
+      const r = btn.getBoundingClientRect(), bottom = $("status").getBoundingClientRect().top, seen = Math.min(left.right, window.innerWidth) - left.left, w = Math.min(258, seen - 16);
+      const quick = QUICK_TOOLS.includes(id);
+      el.classList.toggle("from-right", quick); el.classList.toggle("no-arrow", quick && r.left < left.right - 1);
+      el.style.width = w + "px"; el.style.left = (left.left + (quick ? seen - 8 - w : 8)) + "px";
       const ch = el.offsetHeight, top = Math.max(left.top + 4, Math.min(r.top - 6, bottom - ch - 4));
       el.style.top = top + "px";
       el.style.setProperty("--arrow", Math.max(10, Math.min(ch - 20, r.top + r.height / 2 - top - 5)) + "px");
@@ -675,7 +679,7 @@ const UI: UISelf = (() => {
       pressed = ev.buttons !== 0;
       const id = idOf(ev.target as Element | null);
       if (id === null) { // the gap between two tools keeps an open card; any other rail item closes it
-        if ((ev.target as Element).closest && (ev.target as Element).closest("#rail .ri, #rail .rail-sep")) { hoverId = null; latchP = null; hide(); } else if (shown === null) clearTimeout(timer);
+        if ((ev.target as Element).closest && (ev.target as Element).closest("#rail .ri, #rail .rail-sep")) hide(); else if (shown === null) clearTimeout(timer);
         return;
       }
       hoverId = id;
@@ -687,24 +691,32 @@ const UI: UISelf = (() => {
       timer = setTimeout(() => { if (hoverId === id && id !== latchP) show(id); }, DELAY);
     }
     function init() {
-      const rail = $("rail"), doc = document;
-      rail.addEventListener("pointerover", over);
-      rail.addEventListener("pointerleave", () => { hoverId = null; latchP = null; hide(); });
+      const rail = $("rail"), doc = document, boxes = [rail, $("quickTools")];
+      for (const box of boxes) {
+        box.addEventListener("pointerover", over);
+        // Moving in the gap between two tools has left the tool, so a dismissed card may show there again. pointerover cannot tell:
+        // a rebuilt rail reports itself under a resting pointer, and WebKit then reports nothing for the gap.
+        box.addEventListener("pointermove", (ev) => { if (idOf(ev.target as Element) === null) { hoverId = null; latchP = null; } });
+        box.addEventListener("pointerleave", () => { hoverId = null; latchP = null; hide(); });
+      }
       doc.addEventListener("pointerdown", () => { pressed = true; hide(true); }, true);
       doc.addEventListener("pointerup", () => { pressed = false; }, true);
       doc.addEventListener("pointercancel", () => { pressed = false; }, true);
       doc.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hide(true); }, true);
-      doc.addEventListener("scroll", () => hide(true), true);
+      // Focus on a tool that is scrolled out of the rail scrolls it into view: that card follows its button.
+      doc.addEventListener("scroll", (ev) => { if (ev.target === rail && focusId !== null && shown === focusId) show(focusId); else hide(true); }, true);
       window.addEventListener("blur", () => { hide(true); pressed = false; });
-      rail.addEventListener("focusin", (ev) => {
-        const id = idOf(ev.target as Element | null);
-        if (id !== focusId) latchK = null;
-        focusId = id;
-        if (id === null) { hide(); return; }
-        if (muted || id === latchK || !(ev.target as Element).matches(":focus-visible")) return;
-        clearTimeout(timer); show(id);
-      });
-      rail.addEventListener("focusout", () => { focusId = null; latchK = null; hide(); });
+      for (const box of boxes) {
+        box.addEventListener("focusin", (ev) => {
+          const id = idOf(ev.target as Element | null);
+          if (id !== focusId) latchK = null;
+          focusId = id;
+          if (id === null) { hide(); return; }
+          if (muted || id === latchK || !(ev.target as Element).matches(":focus-visible")) return;
+          clearTimeout(timer); show(id);
+        });
+        box.addEventListener("focusout", () => { focusId = null; latchK = null; hide(); });
+      }
     }
     /** The rail has been rebuilt: the card's tool may be gone, so close it, and keep it shut for the tool under the pointer or focus. */
     const rebuilt = (restore: () => void) => { hide(true); const k = focusId; muted = true; try { restore(); } finally { muted = false; } latchK = focusId === null ? null : k === focusId ? k : null; };
@@ -753,11 +765,15 @@ const UI: UISelf = (() => {
   function renderQuick() {
     const st = S(), box = $("quickTools");
     if (!box.firstChild) box.replaceChildren(...QUICK_TOOLS.map((id) => {
-      const t = TOOLS.find((x) => x.id === id)!, b = h("button", { type: "button", "data-tool": id, title: t.name + " (" + t.key + "): " + t.hint, onclick: () => pickTool(id) });
+      const t = TOOLS.find((x) => x.id === id)!, b = h("button", { type: "button", "data-tool": id, onclick: () => pickTool(id) });
       b.innerHTML = toolSvg(id); b.append(h("span", { text: t.name }), h("kbd", { text: t.key }));
       return b;
     }));
-    for (const b of box.children as HTMLCollectionOf<HTMLElement>) { const on = st.tool === b.dataset.tool; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+    for (const b of box.children as HTMLCollectionOf<HTMLElement>) {
+      const t = TOOLS.find((x) => x.id === b.dataset.tool)!, on = st.tool === t.id;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (panelOpen()) b.removeAttribute("title"); else b.title = t.name + " (" + t.key + "): " + t.hint; // the hover card stands in for it, as on the rail
+    }
   }
   /** The tools draw on the Map view, so in Walk or Bird's-eye a tool first goes back to the map, then picks the tool. */
   function pickTool(id: ToolId) {
@@ -892,9 +908,14 @@ const UI: UISelf = (() => {
     b.dataset.prefabId = def.id;
     return b;
   }
+  /** A fold builds the list again, so a press of Enter or Space (detail 0) gives the keyboard to the new heading. A mouse click leaves it to the map. */
+  function refold(ev: MouseEvent, heading: string) {
+    renderCatalog();
+    if (ev.detail === 0) $("catalog").querySelector<HTMLElement>(heading)?.focus();
+  }
   /** A group heading that folds its group away. The folded groups are kept in this browser (gridwalk.collapsed). While searching, every group is open. */
   function libHead(id: string, title: string, count: string, open: boolean, group?: string, mark?: string) {
-    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: () => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); renderCatalog(); } }, groupMark(mark), h("span", { text: title }), h("small", { text: count }));
+    const b = h("button", { type: "button", class: "cat-head" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", onclick: (ev) => { if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); store.set("collapsed", [...collapsed]); refold(ev, '.cat-head[data-group="' + group + '"]'); } }, groupMark(mark), h("span", { text: title }), h("small", { text: count }));
     if (group) b.dataset.group = group;
     return b;
   }
@@ -914,7 +935,7 @@ const UI: UISelf = (() => {
   /** One kind as a folding row (H2): its name and its count, with a drawn shape before it when it is a group (mark). Searching opens every row. */
   function subRow(id: string, name: string, count: string, open: boolean, mark: string | null, ids: string[]) {
     const b = h("button", { type: "button", class: "sub-head" + (open ? " open" : ""), "data-sub": id, "aria-expanded": open ? "true" : "false",
-      title: (open ? "Fold " : "Open ") + name, onclick: () => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); renderCatalog(); } },
+      title: (open ? "Fold " : "Open ") + name, onclick: (ev) => { if (libOpen.has(id)) libOpen.delete(id); else libOpen.add(id); store.set("libOpen", [...libOpen]); refold(ev, '.sub-head[data-sub="' + id + '"]'); } },
       groupMark(mark), h("b", { text: name }), h("small", { text: count }));
     b.dataset.ids = ids.join(" ");
     return b;
@@ -2065,7 +2086,8 @@ const UI: UISelf = (() => {
       case "Escape": if (ev.repeat) break; if (view3d) close3d(); else Editor.escape(); break; // a held Esc does one thing: its repeats would drop the selection
       case "Tab": if (view3d || t !== $("cv") || ev.shiftKey) return; if (!ev.repeat) goFirstPerson(); break; // on a button or field, Tab moves between controls; only the map starts Walk, and not one that Bird's-eye covers
       case "?": openHelp(); break;
-      case " ": st.spaceDown = true; Editor.updateCursor(); break;
+      // Space folds a library heading reached by keyboard, as Enter does. Anywhere else, or after a mouse click, it pans.
+      case " ": if (t !== mouseBtn && t?.matches(".cat-head, .sub-head")) return; st.spaceDown = true; Editor.updateCursor(); break;
       case "0": Editor.fitView(); break;
       case "+": case "=": Editor.zoomBy(1.3); break;
       case "-": case "_": Editor.zoomBy(1 / 1.3); break;

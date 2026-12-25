@@ -96,6 +96,38 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check(tag('no console errors'), errors.length === 0, errors);
     await page.context().close();
   }
+  // ---- keyboard folding keeps the keyboard on the heading (issue 176) ----
+  {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    const G = (fn, a) => page.evaluate(fn, a);
+    await E2E.openEditor(page);
+    await page.click('.setting-card:has-text("Dungeon")'); await page.click('#new-create'); await page.waitForTimeout(500);
+    for (const [tool, heads] of [['object', ['.cat-head[data-group="rest"]', '.sub-head[data-sub="rest:door"]']], ['prefab', ['.sub-head[data-sub="pre:Dungeon"]']]]) {
+      await page.click('#rail .ri[data-tool="' + tool + '"]'); await page.waitForTimeout(300);
+      for (const head of heads) for (const [name, key] of [['Enter', 'Enter'], ['Space', ' ']]) {
+        const row = page.locator('#catalog ' + head);
+        await row.focus();
+        const was = await row.getAttribute('aria-expanded');
+        for (const turn of ['once', 'and back']) {
+          const before = await row.getAttribute('aria-expanded');
+          await page.keyboard.press(key); await page.waitForTimeout(150);
+          const after = await row.getAttribute('aria-expanded');
+          const kept = await G((s) => document.activeElement === document.querySelector('#catalog ' + s), head);
+          check(name + ' ' + turn + ' on ' + head + ' folds or opens it and keeps the keyboard there', before !== after && kept, { before, after, kept, on: await G(() => document.activeElement.tagName + ' ' + document.activeElement.className) });
+          if (!kept) await row.focus();
+        }
+        check(name + ' twice leaves ' + head + ' as it was', (await row.getAttribute('aria-expanded')) === was);
+      }
+    }
+    // A mouse click is as before: the list is built again and the map takes the keyboard.
+    await page.locator('#catalog .sub-head[data-sub="pre:Dungeon"]').click(); await page.waitForTimeout(100);
+    check('a mouse click on a heading still hands the keyboard to the map', await G(() => document.activeElement === document.getElementById('cv')), await G(() => document.activeElement.tagName + ' ' + document.activeElement.className));
+    check('no console errors (keyboard)', errors.length === 0, errors);
+    await page.context().close();
+  }
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all library-row checks passed');
   if (failed) process.exitCode = 1;
