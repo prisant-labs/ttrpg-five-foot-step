@@ -132,6 +132,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- Touch input and High-detail first person have checks (#301): `e2e/editor-touch.cjs` in the browser suite, and `npm run fp-ab -- --detail high`, which CI does not run. `docs/TESTING.md` lists what touch cannot do yet.
 - More visual faults now fail the checks (#185): a barred door that hides what is behind it, a wooden door that shows it, a creature export that drops its hint or its file name, the pump room machines that do not stop a walker, a placement ghost under the turn badge, two objects sharing one cached drawing, a standee corner inside a wall, an ink wash that flattens the walls or washes out rugs, a changed room palette, and an overwritten map fingerprint.
 - The 2D drawing cache is now checked when it is full (#183), and timings of drawing and of the partial repaint are recorded in `docs/TESTING.md` (#182, #183).
 - The section-dependency audit (`tests/section-deps/`) reads every module of `src/core/` and `src/editor/`, not only the ten sections of the old build, and fails by name for a module that it does not list. `docs/TESTING.md` explains each line of its golden file (#302).
