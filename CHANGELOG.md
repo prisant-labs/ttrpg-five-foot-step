@@ -29,6 +29,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A name, a note or a number that you are still typing stays with the map you typed it for, when you drop or open another file at that moment. Before, the other map got it. A half-typed width could even cut the other map.
 - A creature that you cut and paste keeps its number: "Goblin 2" stays "Goblin 2", also on another level. It gets a new one only when another goblin there has that number by now. A copy still gets the next number.
 - When an area with floor notes lands on a square that has a note, the message about what was removed now names the old note, such as "the note “Loose stone”". Before, the note was replaced without a word.
+- The window for paper standees tells two creatures with the same name apart: it adds the square, such as "Grik, square 7, 3".
 
 ### For developers
 

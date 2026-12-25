@@ -1819,6 +1819,8 @@ const UI: UISelf = (() => {
     const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
     // The creatures the DM named, each with what players see for it, so "I hit Goblin 6" can be found on the DM's map.
     const own = [...publicNumbers(L)].filter(([o, n]) => o.props.label.trim() && o.props.label !== playersSee(o, n)).map(([o]) => ({ o, seen: h("dd") }));
+    /** Its name, and the square where it stands when another one in the list has that name too. */
+    const called = (o: MapObject) => { const name = o.props.label.trim(); return own.filter((q) => q.o.props.label.trim() === name).length > 1 ? name + ", square\u00a0" + Math.floor(o.x) + ",\u00a0" + Math.floor(o.y) : name; };
     const refresh = () => {
       const numbers = publicNumbers(L, named.value()); for (const { o, seen } of own) seen.textContent = playersSee(o, numbers.get(o));
       const list = items(), pages = IO.standeeLayout(list, paper.value).length;
@@ -1832,7 +1834,7 @@ const UI: UISelf = (() => {
       h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this\u00a0again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you choose. A creature with no label gets a free\u00a0number." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : h("div", { class: "name-row" }, named.label),
-      own.length ? [h("p", { class: "hint", text: "Creatures you named, and what players\u00a0see:" }), h("dl", { class: "keys", id: "sb-pairs" }, own.map(({ o, seen }) => h("div", {}, h("dt", { text: o.props.label }), seen)))] : null,
+      own.length ? [h("p", { class: "hint", text: "Creatures you named, and what players\u00a0see:" }), h("dl", { class: "keys", id: "sb-pairs" }, own.map(({ o, seen }) => h("div", {}, h("dt", { text: called(o) }), seen)))] : null,
       none ? null : out,
       none ? null : h("p", { class: "hint", text: "Print these again if you add, remove or rename creatures. Their numbers can\u00a0change." }),
       h("p", { class: "hint", text: "Print at 100% (actual size). One square is one\u00a0inch." }),
