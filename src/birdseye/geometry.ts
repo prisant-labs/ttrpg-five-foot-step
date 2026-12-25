@@ -145,6 +145,29 @@ export function rugPanels(w?: Loose, h?: Loose, round?: Loose) {
 }
 GEO.blood = blobs([[0.5, 0.52, 0.23], [0.31, 0.4, 0.12], [0.68, 0.64, 0.11], [0.71, 0.33, 0.06], [0.27, 0.71, 0.05]], 8); // the icon's five splashes: 40 triangles
 GEO.scorch = blobs([[0.5, 0.5, 0.34], [0.27, 0.42, 0.15], [0.2, 0.62, 0.1], [0.72, 0.6, 0.13], [0.62, 0.25, 0.08]], 8); // #96 scorch mark: a sooty centre and trailing smudges over a 1 by 1 square, stretched to the footprint
+// #46 star map: the constellations of the icon. The list is a copy of STAR_LINES in src/editor/render2d.ts, because this page imports nothing from the editor; tests/pack-wizards-tower.test.ts holds the two equal.
+const STAR_LINES = [[0.75, 1.5, 1.15, 0.95, 1.75, 1.1, 2.2, 0.7], [2.75, 0.85, 3.2, 1.35, 3.0, 1.95], [0.65, 2.2, 1.2, 2.7, 0.95, 3.2, 1.7, 3.3], [2.4, 3.35, 2.75, 2.8, 3.35, 2.6]];
+{ // #46 star map
+  const oct = (r: number) => Array.from({ length: 8 }, (_, i) => { const a = Math.PI / 8 + i * Math.PI / 4; return [2 + Math.cos(a) * r, 2 + Math.sin(a) * r]; }), gold: Loose = [], pale: Loose = [];
+  for (const l of STAR_LINES) for (let i = 0; i < l.length; i += 2) {
+    const r = i % 4 ? 0.06 : 0.09, x = l[i], z = l[i + 1]; pale.push([[x, z - r], [x + r, z], [x, z + r], [x - r, z]]);
+    if (i + 2 < l.length) { const dx = l[i + 2] - x, dz = l[i + 3] - z, n = Math.hypot(dx, dz), ux = dx / n, uz = dz / n, p = 0.13, q = n - 0.13, o = 0.014; gold.push([[x + ux * p - uz * o, z + uz * p + ux * o], [x + ux * q - uz * o, z + uz * q + ux * o], [x + ux * q + uz * o, z + uz * q - ux * o], [x + ux * p + uz * o, z + uz * p - ux * o]]); }
+  }
+  const field = new THREE.Shape(oct(1.9).map((p: Loose) => new THREE.Vector2(p[0], -p[1]))); for (const h of [...gold, ...pale]) field.holes.push(new THREE.Path(h.map((p: Loose) => new THREE.Vector2(p[0], -p[1]))));
+  GEO.starField = new THREE.ShapeGeometry(field).rotateX(-Math.PI / 2);
+  GEO.starGold = compose([[flatShape(oct(1.98), oct(1.9)), 0, 0, 0, 1, 1, 1], ...[...gold, ...pale].map((p: Loose) => [flatShape(p), 0, 0, 0, 1, 1, 1])]);
+}
+// #46 the silt fan: two low mounds, a wide dry one and a wet one in front of the pipe's mouth. Seen from above each is a rounded triangle that points at the mouth, as the icon's fan does. The light shows their slopes, and the rims dip under the water, so no part is a flat plate
+const siltHeap = (cx: number, cz: number, r: number, top: number) => {
+  const n = 28, pos = [cx, top, cz], idx: number[] = [];
+  for (let j = 1; j <= 5; j++) for (let i = 0; i < n; i++) {
+    const a = i / n * TAU, t = a - 3.58, q = j / 5, out = r * q * (0.85 + 0.12 * Math.cos(t) + 0.07 * Math.cos(3 * t) + 0.02 * Math.cos(7 * t)), m = (j - 1) * n + 1, k = m + i, l = m + (i + 1) % n;
+    pos.push(cx + out * Math.cos(a), -0.06 + (top + 0.06) * (1 - q * q) * (1 + 0.12 * q * Math.cos(5 * t)), cz + out * Math.sin(a));
+    if (j < 2) idx.push(0, l, k); else idx.push(k - n, l, k, k - n, l - n, l);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+};
+GEO.siltWide = siltHeap(1, 0.92, 1, 0.25); GEO.siltWet = siltHeap(0.5, 0.66, 0.46, 0.29);
 GEO.cobweb = strips((() => { const L = [], P = (a?: Loose, r?: Loose) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
 GEO.pad = flatShape([[0, 0], ...Array.from({ length: 10 }, (_, i) => { const a = 0.25 + i / 9 * (TAU - 0.5); return [Math.cos(a), Math.sin(a)]; })]); // a lily pad of radius 1 with a notch
 GEO.pads = compose([[GEO.pad, 0.34, 0, 0.36, 0.2, 1, 0.2, 0.4], [GEO.pad, 0.66, 0, 0.58, 0.17, 1, 0.17, 2.2], [GEO.pad, 0.36, 0, 0.72, 0.12, 1, 0.12, 4.1]]); // the icon's three pads
