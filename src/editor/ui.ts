@@ -1307,14 +1307,18 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- status readout and messages ---------------- */
+  const OFF_MAP = "Move over the map to read coordinates";
+  let offMap = true;
   function renderStatus() {
     const st = S();
     if (!st.map) return;
     const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
-    let text = "Move over the map to read coordinates";
+    let text = OFF_MAP;
     if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
     else if (d && d.type === "wall") text = "Wall run " + d.edges.length * feet + " ft";
     else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
+    // Off the map the reading keeps the width it had, or the line would shift under a pointer that is on its way to a button there. It is never narrower than the hint (min-width).
+    if ((text === OFF_MAP) !== offMap) { offMap = !offMap; $("stHover").style.minWidth = offMap ? $("stHover").offsetWidth + "px" : ""; }
     $("stHover").textContent = text;
     if (flash && flashHolds && !flashHolds()) flash = null;
     if (bannerHolds && !bannerHolds()) { bannerHolds = undefined; $("toasts").replaceChildren(); }
@@ -1327,7 +1331,7 @@ const UI: UISelf = (() => {
   /** A passing message floats in the gap between the tool's keys and the save state, so it never covers either.
       When the gap is too small to read (Bird's-eye's buttons on a narrow window), the message is hidden, which also keeps
       it from taking clicks. Only passing notes come here: errors and warnings get the banner in toast().
-      With Dress a room and Scatter the keys stand last (.mb-dress), so there a message that needs more room takes their place, then goes without the
+      The keys stand last wherever the choice can be clicked. With Dress a room and Scatter (.mb-dress) a message that needs more room takes their place, then goes without the
       words about R, and last takes the place of the save state too, which is a long text while the autosave is not working. The style sheet hides what data-over
       names, only while the message shows. */
   function fitFlash() {
@@ -2280,7 +2284,7 @@ const UI: UISelf = (() => {
     });
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
-    window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); });
+    window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); $("stHover").style.minWidth = ""; });
     hoverCard.init();
     // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
     $("btnView2d").onclick = () => { close3d(); if (S().mode === "fp") Raycaster.exit(); };

@@ -474,6 +474,32 @@ const runts = (sel) => {
   });
   check('generated maps of several levels: the same, each with one Undo and one Redo', made.out.length === 0 && made.freed > 20, made);
 
+  // ---- What you can click in the line along the bottom stays where it is while the pointer goes there. The readings at the right change their width when the
+  // pointer leaves the map or the map is saved, and the keys come and go with the room. WebKit on Linux lost a click on Save as prebuilt that way.
+  const spots = () => G(() => [...document.querySelectorAll('#mbChoice button')].map((b) => { const r = b.getBoundingClientRect(); return (b.id || b.textContent) + '@' + Math.round(r.left) + '-' + Math.round(r.right); }).join(' '));
+  const stage = async (tool) => { await page.keyboard.press('Escape'); await page.keyboard.press(tool); await page.mouse.move(700, 300); await settle(); };
+  const floor = () => G(() => { const { Model: M, Editor: E } = Gridwalk, m = M.makeMap({ name: 'Line', width: 40, height: 30 }); for (const row of m.levels[0].cells) for (let x = 0; x < 40; x++) row[x] = M.makeCell('stone'); E.setMap(m); }); await floor();
+  const moved = [], wide = await page.addStyleTag({ content: '#status, #status * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' });
+  for (const letters of ['wide', 'own']) {
+    if (letters === 'own') await wide.evaluate((el) => el.remove());
+    for (const width of [1440, 1280, 1200, 1160, 1080, 960, 880, 800]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const tool of ['v', 'x', 'o']) {
+        await stage(tool); if (tool === 'v') await page.locator('#mbSelect button').nth(1).click(); if (tool === 'o') await G(() => Gridwalk.Editor.setObjectMode('dress'));
+        await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(560, 360, { steps: 3 }); await page.mouse.up(); if (width % 160 === 0) await G(() => { Gridwalk.Editor.state.anchor = null; }); await page.mouse.move(561, 361); await settle(); // with and without the words "from last click"
+        const on = await spots(); await page.mouse.move(560, 775); await settle(); const off = await spots();
+        const saved = []; for (const text of ['Unsaved changes · 12 undo', 'Saved · 12 undo']) { await G((s) => { document.getElementById('stSave').textContent = s; }, text); await settle(); saved.push(await spots()); }
+        const there = on.includes({ v: 'mbSaveArea', x: 'Walls', o: '' }[tool]);
+        if (!there || on !== off || (width >= 1280 && saved.some((s) => s !== on))) moved.push([letters, width, tool, on, off, ...saved]);
+      }
+    }
+  }
+  check('the choices in the bottom line stay where they are when the pointer leaves the map, and in a wide window when the save reading changes', moved.length === 0, moved.slice(0, 3));
+  await floor(); await page.setViewportSize({ width: 1200, height: 800 }); await stage('v'); await page.locator('#mbSelect button').nth(1).click(); await page.mouse.move(500, 300); await page.mouse.down(); await page.mouse.move(560, 360, { steps: 3 }); await page.mouse.up(); await settle();
+  const goal = await page.locator('#mbSaveArea').boundingBox(); await page.mouse.move(goal.x + goal.width / 2, goal.y + goal.height / 2); await page.mouse.down(); await page.mouse.up(); await settle();
+  check('a quick click from the map on Save as prebuilt opens its window', (await page.locator('#pb-name').count()) === 1); await page.keyboard.press('Escape'); await stage('v');
+  await page.screenshot({ path: 'e2e/out/small-line.png' });
+
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));
   check('no console errors', counted.length === 0, counted);

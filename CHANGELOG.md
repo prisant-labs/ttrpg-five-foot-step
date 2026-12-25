@@ -66,6 +66,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- With Erase chosen, the four choices in the line along the bottom no longer move away when the pointer leaves the map to click one. At some window widths they jumped by up to 94 pixels. The choices of a tool now stand before its keys.
 - When you pick an object far down the Objects list, the list now stays where it is. In Chrome and Edge it could jump up.
 - Folding or opening a group in the Objects or Prebuilts list with Enter or Space now keeps the keyboard on that group, and a held key folds it once. Before, Enter lost your place and Space did nothing (#176).
 - Select, Measure and Erase show the same card as the other tools, when you rest the pointer on them and when you reach them with Tab (#176).

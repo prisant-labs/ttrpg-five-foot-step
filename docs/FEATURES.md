@@ -153,7 +153,7 @@ The left part shows the current tool, its keys and its current choice. In Walk i
 
 The right part shows messages, the square under the pointer in squares and feet, the zoom, and the save state.
 
-With Dress a room and Scatter, the theme or the kind stands before the keys **(unreleased)**. While a message shows in a narrow window, it takes the place of the keys. If that is not enough, the note about a dressed room is shorter, such as "Storeroom: 24 things added." If there is still no room, the message covers the save state too. That happens in a narrow window, with a long message, or when the save state is long because the autosave is not working. After about four seconds everything shows again, in the same place.
+A choice you can click, as with Select, Erase, Dress a room and Scatter, stands before the keys **(unreleased)**, so it stays in its place while the keys come and go. With Dress a room and Scatter, a message in a narrow window takes the place of the keys. If that is not enough, the note about a dressed room is shorter, such as "Storeroom: 24 things added." If there is still no room, the message covers the save state too. That happens in a narrow window, with a long message, or when the save state is long because the autosave is not working. After about four seconds everything shows again, in the same place.
 
 ### Menus and dialogs
 
