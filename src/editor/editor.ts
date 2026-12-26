@@ -1011,11 +1011,11 @@ const Editor: EditorSelf = (() => {
     const [a, b] = [...pointers.values()];
     return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   }
-  /** Takes back what a press began, with what was selected and measured before it: for a second finger, and for a touch that the system takes away. */
+  /** Takes back what a press began, with what was selected and measured, and where Walk would start, before it: for a second finger, and for a touch that the system takes away. */
   function callOff() {
     const was = atPress;
     cancelDrag();
-    if (was) { state.measure = was.measure; if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
+    if (was) { state.measure = was.measure; state.anchor = was.anchor; invalidate(); if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
   }
   function onDown(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;

@@ -739,6 +739,20 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
       check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
       await A.ctx.close(); }
+    // 6d. The same for a rug, washed pale at the distance where a map of 60 by 60 squares opens, and for a round rug, which lies higher and was washed only when zoomed out as far as the view goes (120).
+    // They lie in the middle and in the four corners. Tactical says which points show the red of a rug or the blue of a round rug, and not its gold or the grey floor.
+    { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      Object.assign(L, { width: 60, height: 60, edges: [], cells: Array.from({ length: 60 }, () => Array.from({ length: 60 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
+      const spots = [[4, 4], [29, 29], [54, 54], [4, 54], [54, 4]], ds = [0.2, 0.35, 0.65, 0.8]; L.objects = spots.flatMap(([x, y], i) => [put('obj_rug_' + i, 'rug', x, y, 2, 3), put('obj_round_' + i, 'round_rug', x + 3, y, 2, 2)]);
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(m) }), style = async (id) => { await A.pg.evaluate((id) => { const v = JSON.stringify(id); localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: v, storageArea: localStorage })); window.__step(3); }, id); };
+      const pts = spots.flatMap(([x, y]) => [...ds.flatMap((a) => ds.map((b) => [x + 2 * a, 0.002, y + 3 * b])), ...ds.flatMap((a) => ds.map((b) => [x + 3 + 2 * a, 0.006, y + 2 * b]))]), opens = await A.pg.evaluate(() => Spike.state.dist);
+      for (const dist of [opens, 120]) {
+        await style('parchment'); await aim(A.pg, -0.7, 0.9, dist, [30, 30]); const P = await probe(A.pg, pts), floor = Math.min(...(await probe(A.pg, spots.map(([x, y]) => [x + 2.5, 0, y + 4]), [], 1)).w.map(lum));
+        if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-rugs-' + Math.round(dist) + '.png') }); }
+        await style('tactical'); const T = await probe(A.pg, pts), own = [0, 1].map((round) => T.w.map((c, i) => ((i % 32 > 15) === !!round && (round ? c[2] - c[0] > 60 : c[0] - c[1] > 100) ? i : -1)).filter((i) => i >= 0)), washed = own.map((l) => l.filter((i) => lum(P.w[i]) > floor - 25).length);
+        check('with ink a rug and a round rug keep their colours on a map of 60 by 60 squares from ' + dist.toFixed(1) + ' away (washed pale: ' + washed[0] + ' of ' + own[0].length + ' points on the rugs, ' + washed[1] + ' of ' + own[1].length + ' on the round rugs)', Math.abs(opens - 69) < 0.01 && own.every((l, i) => l.length >= 15 && washed[i] < l.length * 0.2));
+      }
+      await A.ctx.close(); }
     // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
     { const A = await inkOpen({ raw: '"parchment"', manual: true }); await aim(A.pg, -0.7, 0.9, 26); await step(A.pg, 3, 20000); const x = await shot(A.pg); await step(A.pg, 3, 31000); const y = await shot(A.pg);
       check('under Reduce motion two ink frames at different clock times are identical', x.equals(y)); await A.ctx.close(); }

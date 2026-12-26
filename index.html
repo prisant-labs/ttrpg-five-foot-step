@@ -268,6 +268,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .btn.small { padding: 3px 8px; font-size: 12px; }
 .opt-row .btn { white-space: nowrap; }
+/* A name that is one very long word breaks inside its line, so that it does not push the button beside it out of the panel. */
+.opt-row > .opt-label { min-width: 0; overflow-wrap: anywhere; }
 .cat-item span { font-size: 11px; line-height: 1.15; text-align: center; color: var(--text); overflow-wrap: anywhere; }
 
 /* ---- properties ---- */
