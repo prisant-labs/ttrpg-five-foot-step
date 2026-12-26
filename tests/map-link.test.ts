@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_BY_ID, COVERS, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS,
+  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS,
   MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge, isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject,
   mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap, type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
 } from "../src/core";
@@ -240,7 +240,7 @@ describe("map link: a link from a stranger", () => {
     ["no version", "map=abc", /damaged/],
     ["a newer link version", "map=2.abc", /newer version/],
     ["nothing after the version", "map=1.", /damaged/],
-    ["a character outside base64url", "map=1.ab%20", /damaged/],
+    ["a character outside base64url", "map=1.ab*d", /damaged/],
     ["padding", "map=1.qlYqUbIyqAUA=", /damaged/],
     ["an impossible base64 length", "map=1.abcde", /damaged/],
     ["bytes that are not deflate", "map=1.AAAAAAAA", /damaged/],
@@ -445,6 +445,9 @@ describe("map link: a piece that lies hidden under another", () => {
     ["a chest under the middle of a star map", ["chest", 4, 4], ["star_map", 3, 3]],
     ["stairs under a star map", ["stairs_down", 4, 4], ["star_map", 3, 3]],
     ["a ladder under a rug that is turned", ["ladder", 5, 3], ["rug", 3, 2, 90]],
+    ["a ladder under a gangplank", ["ladder", 3, 3], ["gangplank", 3, 2]],
+    ["a ladder under a rowboat", ["ladder", 3, 3], ["rowboat", 3, 2]],
+    ["a ladder under a bedroll", ["ladder", 3, 3], ["bedroll", 3, 3]],
     ["deep water under a bed, which is drawn above it although it was placed first", ["bed", 3, 3], ["deep_water", 3, 3]],
   ] as [string, [string, number, number, number?], [string, number, number, number?]][])("is left out: %s", (_name, a, b) => {
     const m = room(a, b), hidden = a[0] === "bed" ? b : a, over = a[0] === "bed" ? a : b;
@@ -454,6 +457,7 @@ describe("map link: a piece that lies hidden under another", () => {
   });
   it.each([
     ["a ladder on top of a rug", ["rug", 3, 2], ["ladder", 3, 3]],
+    ["a chest under a gangplank, which only a ladder is narrow enough to vanish under", ["chest", 3, 3], ["gangplank", 3, 2]],
     ["a table with candles on it", ["table", 3, 3], ["candles", 3, 3]],
     ["a chest under a cobweb, which hides almost nothing", ["chest", 3, 3], ["cobweb", 3, 3]],
     ["a trapdoor under a barrel, which leaves much of it in view", ["trapdoor", 3, 3], ["barrel", 3, 3]],
@@ -473,7 +477,8 @@ describe("map link: a piece that lies hidden under another", () => {
     expect(inLink(room(["chest", 3, 3], ["rug", 3, 2], ["rug", 3, 2]))).toEqual(["rug"]);
   });
   it("names only pieces that a players' link can hold", () => {
-    for (const id of COVERS) {
+    expect([...HIDES_LADDER].filter((id) => COVERS.has(id))).toEqual([]);
+    for (const id of [...COVERS, ...HIDES_LADDER]) {
       expect(Object.hasOwn(CATALOG_BY_ID, id), id).toBe(true);
       expect(!!(CATALOG_BY_ID[id].dmOnly || CATALOG_BY_ID[id].creature || CATALOG_BY_ID[id].placement), id).toBe(false);
     }

@@ -264,19 +264,21 @@ const COVERS = new Set([
   "sarcophagus", "scroll_rack", "sealed_slab", "signal_fire", "specimen_tank", "stairs_down", "stairs_up", "star_map", "table", "tent", "throne",
   "tree", "unfinished_golem", "workbench",
 ]);
-/** The pieces of a level that lie hidden: every square of one is under a piece in COVERS that is drawn after it (a later layer, or later in the same
+/** A ladder is narrow, so these hide it too, and nothing larger: on at least one of their squares, under 10 in 100 of a ladder still shows. */
+const HIDES_LADDER = new Set(["bedroll", "coffin", "gangplank", "plank_cot", "rowboat"]);
+/** The pieces of a level that lie hidden: every square of one is under a piece in COVERS (for a ladder, or in HIDES_LADDER) that is drawn after it (a later layer, or later in the same
     layer). The four corners of a piece of 3 by 3 squares or more do not count as covered. A piece that gives light is never hidden, because its light
     shows. A players' link leaves these pieces out: give this the level as playerView() makes it, with creatures off, to count them. */
 function coveredPieces(level: Level): MapObject[] {
-  const under = new Set<string>(), hidden: MapObject[] = [];
+  const under = new Set<string>(), overLadder = new Set<string>(), hidden: MapObject[] = [];
   const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]); // the top one first
   for (const [o] of drawn) {
     const [w, h] = effSize(o), squares: [number, number][] = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) squares.push([x, y]);
     const light = Object.hasOwn(CATALOG_BY_ID, o.typeId) && CATALOG_BY_ID[o.typeId].light;
-    if (!light && squares.every(([x, y]) => under.has(o.x + x + "," + (o.y + y)))) hidden.push(o);
-    if (!COVERS.has(o.typeId)) continue;
-    for (const [x, y] of squares) if (!(w > 2 && h > 2 && (x === 0 || x === w - 1) && (y === 0 || y === h - 1))) under.add(o.x + x + "," + (o.y + y));
+    if (!light && squares.every(([x, y]) => { const at = o.x + x + "," + (o.y + y); return under.has(at) || (o.typeId === "ladder" && overLadder.has(at)); })) hidden.push(o);
+    const covers = COVERS.has(o.typeId) ? under : HIDES_LADDER.has(o.typeId) ? overLadder : null;
+    if (covers) for (const [x, y] of squares) if (!(w > 2 && h > 2 && (x === 0 || x === w - 1) && (y === 0 || y === h - 1))) covers.add(o.x + x + "," + (o.y + y));
   }
   return hidden;
 }
@@ -380,5 +382,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, COVERS, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
+export { coveredPieces, COVERS, HIDES_LADDER, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };
