@@ -36,8 +36,12 @@ const env = Object.assign({}, process.env, { E2E_BROWSER: browser, FFS_E2E_TARGE
 // The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
 // Add a new script on its own line, above your lane's end marker below, so pull requests built in parallel lanes never add at the same place.
 // With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time. CI runs Chromium and
-// WebKit in three shards and Firefox in two (e2e.yml), so moving a script changes the shares in all three browsers. On run 51543027005 (2026-12-24) the three
-// Chromium shards' scripts add up to 755, 606 and 623 seconds, against a step limit of 1,200.
+// WebKit in four shards and Firefox in three (e2e.yml), so moving a script changes the shares in all three browsers. A line added above lane A's
+// or lane B's marker moves every later script to another shard and can undo the balance, so check the shares then. The script times of run
+// 51909354994 (2026-12-26) give, for each shard's scripts in seconds, against a step limit of 1,200:
+//   Chromium 721, 766, 767, 748
+//   Firefox  763, 686, 743
+//   WebKit   755, 774, 691, 586
 const SCRIPTS = [
   'editor-regression.cjs',
   'editor-painted-doors.cjs',
@@ -67,15 +71,14 @@ const SCRIPTS = [
   'editor-rotate-badge.cjs',
   'editor-print-look.cjs',
   'editor-settings-new.cjs',
+  'editor-print.cjs',
   'editor-mat-sheet.cjs',
   'editor-seams.cjs',
   'editor-file-guard.cjs',
   'site-smoke.cjs',
   'editor-fingerprints.cjs',
   'editor-birdseye-path.cjs',
-  'editor-platform-contract.cjs',
   'editor-earlier-maps.cjs',
-  'editor-print.cjs',
   'editor-small-repairs.cjs',
   'editor-home.cjs',
   'editor-keep-edits.cjs',
@@ -85,6 +88,7 @@ const SCRIPTS = [
   'editor-dress-room.cjs',
   'editor-badge-view.cjs',
   'editor-touch.cjs',
+  'editor-platform-contract.cjs',
   'editor-fences.cjs',
   'editor-fence-gates.cjs',
   'editor-prebuilts-file.cjs',

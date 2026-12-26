@@ -169,7 +169,7 @@ describe("a secret door in a fence, on the Player copy", () => {
       }
     }
     for (const got of ["none", "wall", "fence", "hedge"]) expect(counts[got], got).toBeGreaterThan(100);
-  });
+  }, 30_000); // about 150,000 ways: 3 seconds here, and over 5 on a slow machine on GitHub
   it("counts one that is left as the only piece of wall, because the secret door that joined it to a wall is left out", () => {
     const L = level(); paint(L, 3, 3, 7, 6); lay(L, [[6, 3, "w"], [6, 4, "w"]], "wall"); lay(L, [[4, 3, "w"], [4, 4, "w"]], "fence"); put(L, [5, 3, "n"], "secret"); put(L, [5, 3, "w"], "secret");
     expect(shows(L, [5, 3, "n"], [5, 3, "w"])).toBe("none,wall"); expect(loneSecrets(L)).toBe(1);
