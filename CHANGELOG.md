@@ -62,6 +62,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Walking in Bird's-eye, spiral stairs and the climbing rope are called by their names. Before, the line said "undefined".
 - The button **Turn (R)** beside a prebuilt with a long name stays on one line.
 - On a Player copy, a secret door in a fence, a railing or a hedge now looks like one more piece of it. Before, it showed as a piece of wall in the fence or as a gap, while the window said "without secrets". A secret door in the wall of a building still looks like wall, also beside a gate and where a yard's fence touches that wall (#55).
+- In Bird's-eye with the Parchment look, the star map of the wizard's tower keeps its dark blue field on a map of any size, also in a photo. Before, pale patches tore it or it turned grey. On a computer that draws without a graphics card, a little floor can still show through it (#46).
 
 ### For developers
 
@@ -82,6 +83,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A test of everything since 0.8.0 together found the last five repairs under Fixed. `useDoor()` and `interact()` also measure straight to the line of the door. `callOff()` in `src/editor/editor.ts` takes back a stroke for a second finger and for `pointercancel`. `tests/birdseye-names.test.ts` is new.
 - `playerView()` draws a secret door that stands in a fence as a window edge with that fence's variant. `fencedSecrets()` in `src/core/model.ts` decides between fence, wall and nothing. A level without a fence or a gate takes the old path unchanged. `tests/fence-secrets.test.ts` is new, and two older expectations in `tests/fences.test.ts` and `tests/fence-gates.test.ts` changed on purpose: they pinned a warning that is no longer needed (#55).
 - The whole build passed its size limit of 3,244,600 bytes, so it was measured again and the limit is that number plus 15 percent. The limit is an alarm for sudden growth, not a target.
+- A flat Bird's-eye part made with `{ noWash: true }` (`mat()` in `src/birdseye/materials.ts`) keeps its colour in the Parchment ink at any distance. It writes alpha 0 into the ink pass's own picture, and `INK_FS` skips the floor wash where alpha is below 0.999. `INK_MARK` is 0 only while that picture is drawn, so the canvas stays opaque. The star map is the only part that uses it. Section 6c of `e2e/birdseye-effects.cjs` checks it on a map of 30 by 30 squares (#46).
 
 ## [0.8.0] - 2026-12-25
 

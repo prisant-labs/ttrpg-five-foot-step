@@ -724,6 +724,21 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('with ink a rug, a glyph\'s disc and a pit keep their own colour: each is far darker than the washed floor (rug ' + lums[0].toFixed(0) + ', disc ' + lums[1].toFixed(0) + ', pit ' + lums[2].toFixed(0) + ', floor ' + floor.toFixed(0) + ')', lums.slice(0, 3).every((v) => v < floor - 30), at.w);
       if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-flat-pieces.png') }); }
       await A.ctx.close(); }
+    // 6c. A star map lies closer to the floor than the ink pass can tell apart from the distance where a map of 30 by 30 squares opens, so its material says that it is no floor (noWash in materials.ts). Wherever
+    // Tactical shows its blue field, Parchment has to show blue too, not the floor wash, also under the see-through shadow and embers of the brazier that stands on it. (Drawn in software, some floor shows through
+    // the field in every style. Asking Tactical first leaves those places out.) The marks must not reach the page's own canvas, which stays opaque in both styles.
+    { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      Object.assign(L, { width: 30, height: 30, edges: [], cells: Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
+      L.objects = [put('obj_star_1', 'star_map', 9, 13, 4, 4), put('obj_star_2', 'star_map', 15, 13, 4, 4), put('obj_star_rug', 'rug', 15, 13, 2, 3), put('obj_star_fire', 'brazier', 11, 15, 1, 1)];
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(m) }), pts = []; for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) for (const x of [9, 15]) pts.push([x + 0.05 + i * 0.1, 0.001, 13.05 + j * 0.1]);
+      const alpha = () => A.pg.evaluate(() => { const gl = window.__r.getContext(); Spike.ink.draw(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); let least = 255; for (let i = 3; i < b.length; i += 4) least = Math.min(least, b[i]); return least; });
+      const dist = await A.pg.evaluate(() => Spike.state.dist), P = await probe(A.pg, pts), aP = await alpha();
+      if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-star-map.png') }); }
+      await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: '"tactical"', storageArea: localStorage })); window.__step(3); });
+      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 45 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
+      check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
+      check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
+      await A.ctx.close(); }
     // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
     { const A = await inkOpen({ raw: '"parchment"', manual: true }); await aim(A.pg, -0.7, 0.9, 26); await step(A.pg, 3, 20000); const x = await shot(A.pg); await step(A.pg, 3, 31000); const y = await shot(A.pg);
       check('under Reduce motion two ink frames at different clock times are identical', x.equals(y)); await A.ctx.close(); }
