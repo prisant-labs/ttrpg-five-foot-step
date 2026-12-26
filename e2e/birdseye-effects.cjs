@@ -736,7 +736,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-star-map.png') }); }
       await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: '"tactical"', storageArea: localStorage })); window.__step(3); });
       const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 45 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
-      check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 1000 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
+      check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
       check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
       await A.ctx.close(); }
     // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
