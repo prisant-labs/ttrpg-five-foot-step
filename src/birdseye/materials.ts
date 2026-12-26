@@ -15,7 +15,19 @@ export function motionReduced() { let own = null; try { own = JSON.parse(platfor
 FX.reduced = motionReduced();
 S.flameSink = [];
 const mats = new Map();
-export function mat(color?: Loose, o?: Loose) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : "") + (o.lambert ? "|lambert" : ""); let m = mats.get(k); if (!m && o.lambert) { m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0 }); mats.set(k, m); } /* lambert: the cheapest lit material, for big flat parts (the creature bases and pawns). Since three r151 it is lit per pixel, not per vertex, so it costs more than it did under r128 and looks smoother near a point light */ if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
+export function mat(color?: Loose, o?: Loose) { o = o || {}; const k = color + "|" + (o.emissive || 0) + "|" + (o.opacity || 1) + "|" + (o.r != null ? o.r : "") + "|" + (o.m || 0) + "|" + (o.facet ? 1 : 0) + "|" + (o.ds ? 1 : 0) + (o.moving ? "|" + o.moving : "") + (o.lambert ? "|lambert" : "") + (o.noWash ? "|noWash" : ""); let m = mats.get(k); if (!m && o.lambert) { m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0 }); mats.set(k, m); } /* lambert: the cheapest lit material, for big flat parts (the creature bases and pawns). Since three r151 it is lit per pixel, not per vertex, so it costs more than it did under r128 and looks smoother near a point light */ if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: o.r != null ? o.r : 0.85, metalness: o.m != null ? o.m : 0.02, flatShading: !!o.facet, side: o.ds ? THREE.DoubleSide : THREE.FrontSide, emissive: o.emissive ? new THREE.Color(color) : 0x000000, emissiveIntensity: o.emissive || 0, transparent: !!o.opacity, opacity: o.opacity || 1 }); if (o.moving) moving(m, o.moving); if (o.noWash) noWash(m); mats.set(k, m); } return m; } // { moving: "water" | "lava" } gives the part its own material that ripples or glows (see moving)
+
+/* The Parchment ink (ink.ts) knows floor by its height alone, and far away a flat piece just above the floor is within its margin. A part made with { noWash: true } says that it is no floor: while the ink draws
+   its own picture, INK_MARK is 0 and the part writes alpha 0 there. Everything else writes 1, and see-through things drawn over the part leave it below 1. At any other time INK_MARK is 1, as for every opaque part. */
+export const INK_MARK = { value: 1 };
+function noWash(m?: Loose) {
+  m.customProgramCacheKey = () => "no-wash";
+  m.onBeforeCompile = (sh?: Loose) => {
+    beginPatch("no-wash", 2); sh.uniforms.inkMark = INK_MARK;
+    sh.fragmentShader = patchChunk(sh.fragmentShader, "#include <common>", "#include <common>\nuniform float inkMark;", "no-wash");
+    sh.fragmentShader = patchChunk(sh.fragmentShader, "#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = inkMark;", "no-wash");
+  };
+}
 
 /* Moving water and lava, #98 part 2. Both are drawn by the fragment shader alone, from the world position of each pixel and one shared clock, so they add no geometry and no
    image file, and every flat layer keeps the height it has in LAYER (the depth rules of batch M5 are untouched). Water: a slow shimmer of light and dark bands with pale glints, on the

@@ -1066,7 +1066,7 @@ export const PROPS: Dict = {
     for (const r of [0.86, 0.55]) k.mesh(GEO.hoop, C.gold, X, Y, Z, r, 0.5, r);
     for (const [a, r, s, col] of [[-0.6, 0.86, 0.13, C.bookBlue], [2.5, 0.86, 0.1, C.red], [1.15, 0.55, 0.085, C.cloth], [3.9, 0.55, 0.075, C.greenD]]) { const x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, y = Y + (r > 0.6 ? 0.22 : 0.12); k.rod(X, Y - 0.1, Z, x, y, z, 0.02, C.gold, { low: true }); k.ball(x, y + s, z, s, col, { low: true }); }
   },
-  star_map(k: Loose, w: Loose, h: Loose) { for (const [g, col] of [[GEO.starField, 0x1d2a52], [GEO.starGold, C.gold]]) k.mesh(g, col, 0, LAYER.starMap, 0, w / 4, 1, h / 4, { flat: true }); },
+  star_map(k: Loose, w: Loose, h: Loose) { for (const [g, col] of [[GEO.starField, 0x1d2a52], [GEO.starGold, C.gold]]) k.mesh(g, col, 0, LAYER.starMap, 0, w / 4, 1, h / 4, { flat: true, noWash: true }); },
   crystal_ball(k: Loose) { // a small round table under a purple cloth, with the ball on a gold ring
     k.lathe(0.5, 0, 0.5, [[0.43, 0], [0.35, 0.25], [0.35, 0.45], [0, 0.46]], 0x6b3f9a, { seg: 8 });
     k.mesh(GEO.lowhoop, C.gold, 0.5, 0.48, 0.5, 0.14, 0.7, 0.14); k.ball(0.5, 0.66, 0.5, 0.18, 0x8fb0ff, { emissive: 0.4, r: 0.2, small: true });
