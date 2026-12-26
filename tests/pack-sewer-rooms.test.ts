@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sectionSource } from "./helpers/section-source";
-import { BLOCKS, LAYER, TALL } from "../src/birdseye/data";
+import { BLOCKS, C, LAYER, TALL } from "../src/birdseye/data";
+import { PROPS } from "../src/birdseye/models";
+import { Render2D } from "../src/editor/render2d";
 import { CATALOG_BY_ID, DRESS_THEMES, Generators, Library, Model, SETTINGS, buildNav, canStand, catalogFor } from "../src/core";
+
+// The models ask materials.ts for their materials, and that module reads the page's address and settings. A test of the shapes needs neither.
+vi.mock("../src/birdseye/materials", () => ({ mat: () => null, prng: () => () => 0 }));
 
 // typeId, category, footprint, sprite kind, height in walls, stops the party
 const pieces = [
@@ -62,8 +67,44 @@ describe("Sewer pack: eight pieces (#46)", () => {
     }
   });
 
-  it("lays the grate's black drop under the stains and the bones a DM puts on it", () => {
-    for (const above of ["tracks", "blood", "cobweb", "bones"] as const) expect(LAYER.grate, above).toBeLessThan(LAYER[above]);
+  // Two flat surfaces on one square flicker when their tops meet, and a part that is higher than a stain hides it. So the whole grate, not only its black drop, stays below what a DM lays on it.
+  it("keeps every part of the grate's model under the webs, stains, tracks and bones laid on it", () => {
+    const tops: number[] = [];
+    PROPS.floor_grate({ box: (_x: number, y: number, _z: number, _sx: number, sy: number) => tops.push(y + sy) });
+    expect(tops.length).toBeGreaterThan(5);
+    const lowest = Math.min(...(["web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const).map((name) => LAYER[name]));
+    expect(Math.max(...tops)).toBeLessThanOrEqual(lowest - 0.002 + 1e-9);
+    expect(Math.min(...tops)).toBeCloseTo(LAYER.grate, 9); // the black drop is the lowest part, and the bars stand on it
+  });
+
+  // The map's lamp stays at the top left of the screen when a DM turns an object, so the light dot of each bubble has to stay at the top left of its bubble.
+  it.each([["scum_patch", 5], ["sludge_vat", 6]] as const)("lights the bubbles of %s from the top left at every turn", (id, bubbles) => {
+    for (const rotation of [0, 90, 180, 270]) {
+      const arcs: number[][] = [];
+      const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (own, key) => (key in own ? own[key] : key === "getTransform" ? undefined : key === "arc" ? (x: number, y: number, r: number) => arcs.push([x, y, r]) : () => paint),
+      });
+      Render2D.stamp(paint as CanvasRenderingContext2D, Model.makeObject(id, 0, 0, rotation as 0 | 90 | 180 | 270));
+      const a = (rotation * Math.PI) / 180;
+      const dots = arcs.flatMap(([x, y, r], i) => {
+        const next = arcs[i + 1];
+        if (!next || Math.abs(next[2] - r * 0.3) > 1e-9) return [];
+        const dx = next[0] - x, dy = next[1] - y; // in the object's own frame: turn it back into the screen's
+        return [[dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]];
+      });
+      expect(dots.length, rotation + " degrees").toBe(bubbles);
+      for (const [x, y] of dots) { expect(x, rotation + " degrees").toBeLessThan(0); expect(y, rotation + " degrees").toBeLessThan(0); }
+    }
+  });
+
+  it("ends the three pipes of the manifold in open mouths that face the same way as on the map and in Walk", () => {
+    const mouths: number[][] = [], none = () => ({ rotation: {} });
+    PROPS.pipe_manifold({
+      rod: none, ball: none, cyl: none,
+      mesh: (_geo: unknown, col: number, x: number, y: number, z: number) => { if (col === C.dark) mouths.push([x, y, z]); return { rotation: {} }; },
+    });
+    expect(mouths.map((m) => m[0])).toEqual([0.4, 1, 1.6]);
+    for (const [, y, z] of mouths) { expect(y).toBeGreaterThan(0.3); expect(z).toBeGreaterThan(0.8); }
   });
 });
 
@@ -100,6 +141,25 @@ describe("Sewer pack: three rooms (#46)", () => {
       const top = Library.get(a)!.cells[5], bottom = Library.get(b)!.cells[0];
       expect(top.map((c) => c === "water"), a + " over " + b).toEqual(bottom.map((c) => c === "water"));
     }
+  });
+
+  // Turned a quarter turn, the channel runs from west to east, so the rooms chain side by side and no longer one below the other.
+  it.each([[0, "ns"], [1, "we"], [2, "ns"], [3, "we"]] as const)("chains rooms that are turned the same way (%i quarter turns: openings %s)", (turns, way) => {
+    const water = (id: string) => Library.get(id, turns)!.cells.map((row) => row.map((c) => c === "water"));
+    for (const id of chained) {
+      expect([...new Set(Library.get(id, turns)!.edges.filter((e) => e.type === "none").map((e) => e.side))], id).toEqual([way === "ns" ? "n" : "w"]);
+      for (const other of chained) {
+        const a = water(id), b = water(other);
+        if (way === "ns") expect(a[a.length - 1], id + " over " + other).toEqual(b[0]);
+        else expect(a.map((row) => row[row.length - 1]), id + " beside " + other).toEqual(b.map((row) => row[0]));
+      }
+    }
+  });
+
+  it("stands the drain mouth of the outfall against the west wall, facing the channel", () => {
+    const pf = Library.get("sewer_outfall")!, mouth = pf.objects.find((o) => o.typeId === "drain_mouth")!;
+    expect([mouth.x, mouth.rotation]).toEqual([0, 270]);
+    expect(pf.edges.find((e) => e.side === "w" && e.x === 0 && e.y === mouth.y)?.type).toBe("wall");
   });
 
   // The squares a walker reaches from the door, by the rules of Walk (buildNav and canStand). With dry true, it never steps into water.

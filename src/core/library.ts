@@ -122,7 +122,7 @@ const Library: LibraryApi = (() => {
     P("tower_library", "Tower library", "Rooms", 8, 8, ROUND("wood_planks") + "N 0 4 w; N 7 2 e; bookshelf 2 0; bookshelf 4 0; scroll_rack 0 2 270; scroll_rack 7 4 90; candles 1 1; book_stacks 6 1; round_rug 3 3; desk 3 3 180; chair 3 2; lectern 5 4; book_stacks 2 4; scroll_rack 1 6 180; book_stacks 6 6; stool 0 5; candles 5 7; monster_spawn 5 5 0 Books that bite"),
     P("tower_workshop", "Tower workshop", "Rooms", 8, 8, ROUND("tile") + "N 0 4 w; N 7 4 e; specimen_tank 2 0; workbench 3 0; specimen_tank 5 0; candles 1 1; cupboard 6 1; unfinished_golem 3 3; alchemy_table 0 2 270; cauldron 0 5; cage 1 6; glyph 5 3 0 dc14; book_stacks 6 6; monster_spawn 5 5 0 A finished golem; stool 2 5"),
     P("sewer_cistern", "Settling hall", "Dungeon", 7, 6, CHANNEL + "sludge_vat 0 0; pipe_manifold 4 0; scum_patch 2 1; scum_patch 3 4; floor_grate 5 2; sludge_vat 5 4"),
-    P("sewer_outfall", "Grated outfall", "Dungeon", 7, 6, CHANNEL + "drain_mouth 1 1 270; channel_weir 2 1; flotsam 3 2; flotsam 2 4; floor_grate 5 2"),
+    P("sewer_outfall", "Grated outfall", "Dungeon", 7, 6, CHANNEL + "drain_mouth 0 1 270; channel_weir 2 1; flotsam 3 2; flotsam 2 4; floor_grate 5 2"),
     P("sewer_hideout", "Thieves' hideout", "Dungeon", 7, 6, CHANNEL + "refuse_heap 0 0; bedroll 4 0; bedroll 5 0; lantern 6 1; floor_grate 1 4; refuse_heap 4 5; crate 6 4; crate 6 5; crate 5 5"),
     // ---- end #46
   ];

@@ -1108,23 +1108,25 @@ export const PROPS: Dict = {
   leaf_scatter(k: Loose) { for (const [g, col] of [[GEO.leavesRed, 0x96401f], [GEO.leavesGold, 0xb57a26]]) k.mesh(g, col, 0, LAYER.leaves, 0, 1, 1, 1, { ds: true, flat: true }); },
   // #46 sewer pack. The eight share their brick, stone, iron and foam, and four shapes (box, lowcyl, lowball, dome), so that pieces standing near each other draw together.
   floor_grate(k: Loose) { // a stone frame round a black drop, with iron bars across it
-    const S = RAMP.stone[1], F = { small: true };
-    for (const z of [0.08, 0.81]) k.box(0.08, 0, z, 0.84, 0.045, 0.11, S, F);
-    for (const x of [0.08, 0.81]) k.box(x, 0, 0.19, 0.11, 0.045, 0.62, S, F);
+    const S = RAMP.stone[1], F = { small: true }, T = LAYER.grateTop; // low on purpose: what a DM lays on a grate has to show over it
+    for (const z of [0.08, 0.81]) k.box(0.08, 0, z, 0.84, T, 0.11, S, F);
+    for (const x of [0.08, 0.81]) k.box(x, 0, 0.19, 0.11, T, 0.62, S, F);
     k.box(0.19, 0, 0.19, 0.62, LAYER.grate, 0.62, C.dark, F);
-    for (const x of [0.265, 0.405, 0.545, 0.685]) k.box(x, LAYER.grate, 0.19, 0.05, 0.026, 0.62, C.metal, F);
-    k.box(0.19, LAYER.grate, 0.47, 0.62, 0.032, 0.06, C.metal, F);
+    for (const x of [0.265, 0.405, 0.545, 0.685]) k.box(x, LAYER.grate, 0.19, 0.05, lift(LAYER.grateBars, LAYER.grate), 0.62, C.metal, F);
+    k.box(0.19, LAYER.grate, 0.47, 0.62, lift(T, LAYER.grate), 0.06, C.metal, F);
   },
-  pipe_manifold(k: Loose) { // a header at the back, three pipes out of it that turn down to the floor in front, and a valve wheel on the middle one
+  pipe_manifold(k: Loose) { // a header at the back, three pipes out of it that step down to open ends in front, and a valve wheel on the middle one
     const R = 0xb0683c, L = { low: true }, D = { low: true, small: true };
     k.rod(0.08, 0.72, 0.2, 1.92, 0.72, 0.2, 0.17, R, L);
     for (const x of [0.04, 1.86]) k.rod(x, 0.72, 0.2, x + 0.1, 0.72, 0.2, 0.21, C.iron, D);
     for (const x of [0.4, 1, 1.6]) {
-      k.rod(x, 0.72, 0.2, x, 0.72, 0.66, 0.13, R, L); k.ball(x, 0.72, 0.66, 0.14, R, { low: true }); k.rod(x, 0.72, 0.66, x, 0, 0.66, 0.13, R, L);
-      k.rod(x, 0.72, 0.38, x, 0.72, 0.47, 0.18, C.iron, D); k.cyl(x, 0, 0.66, 0.2, 0.07, C.iron, D); k.cyl(x, 0.34, 0.66, 0.17, 0.07, C.iron, D);
+      k.rod(x, 0.72, 0.2, x, 0.72, 0.6, 0.13, R, L); k.ball(x, 0.72, 0.6, 0.14, R, { low: true }); k.rod(x, 0.72, 0.6, x, 0.36, 0.6, 0.13, R, L);
+      k.ball(x, 0.36, 0.6, 0.14, R, { low: true }); k.rod(x, 0.36, 0.6, x, 0.36, 0.86, 0.13, R, L);
+      k.rod(x, 0.72, 0.36, x, 0.72, 0.45, 0.18, C.iron, D); k.rod(x, 0.36, 0.8, x, 0.36, 0.89, 0.19, C.iron, D); k.cyl(x, 0, 0.6, 0.06, 0.26, C.iron, D);
+      k.mesh(GEO.lowcyl, C.dark, x, 0.36, 0.895, 0.11, 0.02, 0.11, { small: true }).rotation.x = Math.PI / 2; // the open mouth
     }
-    k.rod(1, 0.8, 0.66, 1, 0.99, 0.66, 0.035, C.iron, D); k.mesh(GEO.lowhoop, 0xdc503d, 1, 0.99, 0.66, 0.19, 0.55, 0.19, { small: true });
-    for (const a of [0.2, 1.77]) k.rod(1 - Math.cos(a) * 0.18, 0.99, 0.66 - Math.sin(a) * 0.18, 1 + Math.cos(a) * 0.18, 0.99, 0.66 + Math.sin(a) * 0.18, 0.022, 0xdc503d, D);
+    k.rod(1, 0.8, 0.6, 1, 0.99, 0.6, 0.035, C.iron, D); k.mesh(GEO.lowhoop, 0xdc503d, 1, 0.99, 0.6, 0.19, 0.55, 0.19, { small: true });
+    for (const a of [0.2, 1.77]) k.rod(1 - Math.cos(a) * 0.18, 0.99, 0.6 - Math.sin(a) * 0.18, 1 + Math.cos(a) * 0.18, 0.99, 0.6 + Math.sin(a) * 0.18, 0.022, 0xdc503d, D);
   },
   refuse_heap(k: Loose) { // a mound of rags with half a plate, a cracked pot and shards
     const M = 0x857052, F = { small: true }, turned = (m: Loose, y: Loose, z?: Loose) => { m.rotation.y = y; m.rotation.z = z || 0; return m; };
@@ -1139,6 +1141,11 @@ export const PROPS: Dict = {
     const B = 0x8c4635, S = RAMP.stone[1], F = { small: true };
     k.box(0.08, 0, 0.06, 0.84, 0.72, 0.54, B);
     const vault = k.mesh(GEO.lowhalfX, B, 0.5, 0.72, 0.33, 0.54, 0.3, 0.42); vault.rotation.y = Math.PI / 2;
+    for (const [i, y] of [0.17, 0.35, 0.53, 0.71].entries()) { // mortar courses on the back and both sides, with the upright joints staggered
+      k.box(0.076, y, 0.052, 0.848, 0.016, 0.008, S, F); for (const x of [0.076, 0.916]) k.box(x, y, 0.06, 0.008, 0.016, 0.48, S, F);
+      for (const x of i % 2 ? [0.3, 0.68] : [0.18, 0.49, 0.8]) k.box(x, y - 0.164, 0.052, 0.016, 0.164, 0.008, S, F);
+    }
+    for (const z of [0.075, 0.33]) k.mesh(GEO.arc, S, 0.5, 0.72, z, 0.42, 0.31, 0.34, F).rotation.z = Math.PI; // two stone ribs over the vault, which show from above
     k.box(0.24, 0, 0.6, 0.52, 0.5, 0.02, C.dark, F);
     k.mesh(GEO.lowcyl, C.dark, 0.5, 0.5, 0.61, 0.26, 0.02, 0.26, F).rotation.x = Math.PI / 2;
     for (const x of [0.15, 0.75]) k.box(x, 0, 0.6, 0.1, 0.5, 0.07, S, F); for (const x of [0.06, 0.84]) k.box(x, 0, 0.54, 0.1, 0.74, 0.08, S, F);
@@ -1152,7 +1159,7 @@ export const PROPS: Dict = {
     const F = { small: true }, W = 0xf2f9fd;
     for (let i = 0; i < 5; i++) k.box(0.02 + i * 0.393, -0.06, 0.28 + (i % 2) * 0.035, 0.37, i % 2 ? 0.14 : 0.17, 0.29, i % 2 ? C.stoneD : RAMP.stone[1], F);
     k.box(0.04, -0.06, 0.56, 1.92, 0.04, 0.12, W, F);
-    for (let i = 0; i < 6; i++) k.mesh(GEO.lowball, W, 0.19 + i * 0.325, -0.035, 0.68 + (i % 2) * 0.03, 0.18, 0.062, 0.14, F);
+    for (let i = 0; i < 6; i++) k.mesh(GEO.lowball, W, 0.25 + i * 0.3, -0.035, 0.66 + (i % 2) * 0.05, i % 2 ? 0.22 : 0.25, 0.062, i % 2 ? 0.17 : 0.14, F); // wide enough to run together on a dry floor too
     for (const [x, z, r] of [[0.28, 0.9, 0.05], [0.93, 0.87, 0.038], [1.5, 0.92, 0.055]]) k.mesh(GEO.lowball, W, x, -0.035, z, r, 0.03, r, F);
   },
   scum_patch(k: Loose) { // a ragged skin of muck with bubbles. Low domes from under the water, so it floats there and shows as a slick on a dry floor

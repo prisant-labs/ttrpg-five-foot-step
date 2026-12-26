@@ -1192,11 +1192,11 @@ const Render2D: Render2DSelf = (() => {
     refuse_heap(c) { // a mound of rags with a broken plate, a cracked pot and loose shards on it
       kPoly(c, [0.04, 0.66, 0.1, 0.34, 0.28, 0.12, 0.52, 0.14, 0.82, 0.06, 0.95, 0.38, 0.92, 0.74, 0.66, 0.95, 0.3, 0.92], [0, "#857052"]);
       thin(c, 0.7, () => { kPoly(c, [0.08, 0.5, 0.3, 0.34, 0.5, 0.5, 0.4, 0.66, 0.3, 0.58, 0.16, 0.74], [0, "#c2434c"], 8); kPoly(c, [0.5, 0.58, 0.76, 0.48, 0.92, 0.66, 0.78, 0.68, 0.72, 0.88, 0.56, 0.78], [0, "#56925c"], 8); });
-      // half a plate, broken along a jagged edge, with its blue ring
-      poly(c, [0.2, 0.34, 0.27, 0.19, 0.42, 0.11, 0.58, 0.16, 0.66, 0.29, 0.55, 0.3, 0.52, 0.42, 0.43, 0.33, 0.33, 0.44], "#fbf7ea", INK);
-      thin(c, 0.9, () => line(c, [0.28, 0.31, 0.34, 0.22, 0.43, 0.19, 0.52, 0.21, 0.58, 0.27], "#2f62a8"));
-      kDisc(c, 0.72, 0.34, 0.16, MAT.clay, 9); circ(c, 0.72, 0.34, 0.085, "#24150e", INK); poly(c, [0.72, 0.34, 0.93, 0.31, 0.86, 0.49], "#857052", INK);
-      poly(c, [0.14, 0.8, 0.32, 0.7, 0.3, 0.88], "#fbf7ea", INK); poly(c, [0.42, 0.78, 0.52, 0.66, 0.6, 0.86], "#fbf7ea", INK); poly(c, [0.62, 0.14, 0.68, 0.03, 0.78, 0.17], "#fbf7ea", INK);
+      // a cracked pot behind, and in front of it half a large plate, broken along a jagged edge, with its blue ring: the one shape that reads at a small size
+      kDisc(c, 0.76, 0.34, 0.15, MAT.clay, 9); circ(c, 0.76, 0.34, 0.08, "#24150e", INK);
+      poly(c, [0.1, 0.5, 0.11, 0.33, 0.2, 0.18, 0.35, 0.09, 0.52, 0.09, 0.67, 0.19, 0.74, 0.34, 0.75, 0.5, 0.61, 0.46, 0.53, 0.63, 0.42, 0.49, 0.31, 0.61, 0.25, 0.47], "#fbf7ea", INK);
+      thin(c, 1.3, () => line(c, [0.19, 0.46, 0.21, 0.33, 0.29, 0.23, 0.4, 0.18, 0.5, 0.18, 0.6, 0.25, 0.65, 0.36, 0.66, 0.44], "#2f62a8"));
+      poly(c, [0.14, 0.8, 0.32, 0.7, 0.3, 0.88], "#fbf7ea", INK); poly(c, [0.62, 0.8, 0.72, 0.68, 0.82, 0.84], "#fbf7ea", INK);
     },
     drain_mouth(c) { // a brick tunnel seen from a little in front: the vault, a ring of stone round the mouth, and the bars across it
       const brick: KitMat = [0, "#8c4635"];
@@ -1224,8 +1224,8 @@ const Render2D: Render2DSelf = (() => {
     scum_patch(c) { // a skin of muck with a ragged edge, and bubbles standing out of it
       const skin = (k: number, cx: number, cy: number) => { const p: number[] = []; for (let i = 0; i < 22; i++) { const a = i * Math.PI / 11, r = k * (0.4 + 0.07 * hash(i, 3, 41) - (i % 3 ? 0 : 0.06)); p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; };
       poly(c, skin(1, 0.5, 0.5), "#6f7a26", "#2f2c0e");
-      poly(c, skin(0.62, 0.45, 0.54), "#8a8f2e"); poly(c, skin(0.3, 0.66, 0.34), "#6b5524");
-      for (const [x, y, r] of [[0.36, 0.38, 0.11], [0.63, 0.6, 0.085], [0.42, 0.7, 0.06], [0.7, 0.36, 0.05], [0.27, 0.56, 0.035]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); circ(c, x - r * 0.3, y - r * 0.3, r * 0.3, "#f6fbd0"); }
+      if (!PRINT) { poly(c, skin(0.62, 0.45, 0.54), "#8a8f2e"); poly(c, skin(0.3, 0.66, 0.34), "#6b5524"); } // print inks every shape, and a patch inside a patch is only noise there
+      for (const [x, y, r] of [[0.36, 0.38, 0.11], [0.63, 0.6, 0.085], [0.42, 0.7, 0.06], [0.7, 0.36, 0.05], [0.27, 0.56, 0.035]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); } // the light dot stays on the lamp's side when the object turns
     },
     flotsam(c) { // ripples, two planks and a broken one, and a wet rag
       thin(c, 0.9, () => { line(c, [0.04, 0.16, 0.18, 0.09, 0.34, 0.14], "#d8f0ff"); line(c, [0.6, 0.9, 0.76, 0.96, 0.95, 0.88], "#d8f0ff"); line(c, [0.02, 0.68, 0.1, 0.78, 0.2, 0.76], "#d8f0ff"); line(c, [0.78, 0.07, 0.9, 0.12, 0.98, 0.24], "#d8f0ff"); });
@@ -1241,8 +1241,8 @@ const Render2D: Render2DSelf = (() => {
       if (DETAIL) thin(c, 0.55, () => { for (let i = 1; i < 6; i++) { const x = 0.07 + i * (w - 0.14) / 6; line(c, [x, 0.08, x, 0.25], "#d8b39a"); line(c, [x, h - 0.25, x, h - 0.08], "#d8b39a"); line(c, [0.08, x, 0.25, x], "#d8b39a"); line(c, [w - 0.25, x, w - 0.08, x], "#d8b39a"); } });
       kBlock(c, 0.25, 0.25, w - 0.5, h - 0.5, MAT.stone, 0.03);
       rect(c, 0.36, 0.36, w - 0.72, h - 0.72, "#5d6b22", INK);
-      poly(c, [0.45, 0.55, 0.8, 0.44, 1.02, 0.72, 0.84, 1.0, 0.5, 0.92], "#77802a"); poly(c, [1.02, 1.2, 1.4, 1.05, 1.56, 1.36, 1.3, 1.54, 1.0, 1.46], "#6b5524"); poly(c, [0.46, 1.3, 0.7, 1.18, 0.86, 1.42, 0.6, 1.56], "#77802a");
-      for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); circ(c, x - r * 0.3, y - r * 0.3, r * 0.3, "#f6fbd0"); }
+      if (!PRINT) { poly(c, [0.45, 0.55, 0.8, 0.44, 1.02, 0.72, 0.84, 1.0, 0.5, 0.92], "#77802a"); poly(c, [1.02, 1.2, 1.4, 1.05, 1.56, 1.36, 1.3, 1.54, 1.0, 1.46], "#6b5524"); poly(c, [0.46, 1.3, 0.7, 1.18, 0.86, 1.42, 0.6, 1.56], "#77802a"); }
+      for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); }
       kBar(c, 1.14, 0.98, 1.86, 0.2, 0.1, MAT.wood); c.save(); c.translate(1.12, 1.0); c.rotate(-0.82); kBlock(c, -0.2, -0.11, 0.3, 0.22, MAT.woodDk, 0.04, 8); c.restore();
     },
     // ---- end #46
