@@ -330,7 +330,7 @@ Four objects come in more than one look. Each one starts with the first look in 
 
 - The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Most things may stand beside a fence, such as barrels, weapon racks and armor stands. Bookcases, cupboards, wardrobes, fireplaces, bunk beds and statues want a real wall behind them, and so do cobwebs.
 - It fills only empty floor. It never moves or removes anything.
-- Doors, stairs and the ways between them stay free. So does the floor in front of them.
+- Doors, stairs and the ways between them stay open. Nothing that stops the party goes in a doorway, on the square in front of a door, or next to stairs. Small things that the party walks over may lie in front of a door or next to stairs, such as bones, mushrooms, rubble or leaves. In a doorway only flat things may lie, such as footprints or leaves.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
 - **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
 - **On a touch screen**, the outline shows when your finger is down, and the room fills when you lift it. A pinch that starts in a room zooms and fills nothing. A finger that you drag fills nothing either.

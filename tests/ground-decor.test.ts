@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { sectionSource } from "./helpers/section-source";
 import { BLOCKS, LAYER, TALL } from "../src/birdseye/data";
 import { GEO } from "../src/birdseye/geometry";
-import { CATALOG_BY_ID, DRESS_THEMES, Library, SCATTER_KINDS, SETTINGS, catalogFor, dressRoom, makeCell, makeMap, scatterDecor, setEdge } from "../src/core";
+import { CATALOG_BY_ID, DRESS_THEMES, Library, SCATTER_KINDS, SETTINGS, catalogFor, dressRoom, effSize, makeCell, makeMap, scatterDecor, setEdge } from "../src/core";
+import type { MapObject } from "../src/core";
 
 const ids = ["rubble_scatter", "leaf_scatter"];
 /** A room of stone with walls all round and one door in the south wall. */
@@ -15,6 +16,8 @@ function room(w: number, h: number) {
   for (let y = 0; y < h; y++) { setEdge(L, 0, y, "w", { type: "wall" }); setEdge(L, w, y, "w", { type: "wall" }); }
   return { map, L, cells: Array.from({ length: w * h }, (_, i) => ({ x: i % w, y: Math.floor(i / w) })) };
 }
+/** Does the object lie on this square? */
+const covers = (o: MapObject, x: number, y: number) => { const [w, h] = effSize(o); return x >= o.x && x < o.x + w && y >= o.y && y < o.y + h; };
 
 describe("Loose rubble and Fallen leaves (#40)", () => {
   it("are one square of decor that the party walks over and sees past; the rubble stands a little, the leaves lie flat", () => {
@@ -55,5 +58,31 @@ describe("Loose rubble and Fallen leaves (#40)", () => {
     const { map, L } = room(9, 7), got = dressRoom(map, L.id, 0, 0, "abandoned", 3).objects, first = got.findIndex((o) => ids.includes(o.typeId));
     expect(got.length - first).toBe(5); // 63 squares, about one for each 14
     expect(got.slice(first).every((o) => ids.includes(o.typeId))).toBe(true);
+  });
+  it("an Abandoned room lacks them only when no square but the doorway is free, on the first click and on one dressed before they existed; from 6 by 6 squares on it always gets some", () => {
+    const some = (list: MapObject[]) => list.some((o) => ids.includes(o.typeId)); let small = 0;
+    for (const [w, h] of [[3, 3], [5, 4], [6, 6], [9, 7]]) for (const density of ["sparse", "normal", "crowded"] as const) for (let seed = 0; seed < 25; seed++) {
+      const { map, L, cells } = room(w, h), free = () => cells.filter((c) => !(c.x === w >> 1 && c.y === h - 1) && !L.objects.some((o) => covers(o, c.x, c.y))).length, what = [w, h, density, seed].join();
+      const got = dressRoom(map, L.id, 0, 0, "abandoned", seed, { density }).objects;
+      for (const older of [false, true]) { // the older rules draw first, so without the last rule the room is what an earlier version made of it
+        L.objects = older ? got.filter((o) => !ids.includes(o.typeId)) : got;
+        if (older) L.objects = L.objects.concat(dressRoom(map, L.id, 0, 0, "abandoned", seed + 1000, { density }).objects);
+        if (some(L.objects)) continue;
+        small++;
+        expect(free(), what).toBe(0); expect(w, what).toBeLessThan(6);
+      }
+    }
+    expect(small, "the changelog says that a very small room may have no space").toBeGreaterThan(0);
+  });
+  it("in an Abandoned room they may lie in front of the door, where nothing that stops the party goes, and in the doorway only what lies flat (docs/FEATURES.md)", () => {
+    const front = new Set<string>(), doorway = new Set<string>();
+    for (let seed = 0; seed < 200; seed++) {
+      const { map, L } = room(9, 7), got = dressRoom(map, L.id, 0, 0, "abandoned", seed).objects;
+      for (const o of got) { if (covers(o, 4, 5)) front.add(o.typeId); if (covers(o, 4, 6)) doorway.add(o.typeId); }
+    }
+    expect([...front]).toEqual(expect.arrayContaining(["bones", "mushrooms", ...ids]));
+    for (const id of front) expect(CATALOG_BY_ID[id].blocksMovement, id).toBe(false);
+    expect([...doorway]).toEqual(expect.arrayContaining(["tracks", "leaf_scatter"]));
+    for (const id of doorway) expect(CATALOG_BY_ID[id].sprite3d.kind, id).toBe("floor");
   });
 });
