@@ -24,6 +24,8 @@ const Library: LibraryApi = (() => {
   const GROUPS: string[] = ["Rooms", "Dungeon", "Buildings", "Outdoors", "Nature"];
   // The round floor of the three tower rooms, 8 by 8, with its wall and a double door in the south
   const ROUND = (floor: string) => "F 2 0 5 7 " + floor + "; F 1 1 6 6 " + floor + "; F 0 2 7 5 " + floor + "; L 2 0 n 4; L 1 1 n 1; L 6 1 n 1; L 0 2 n 1; L 7 2 n 1; L 2 7 s 4; L 1 6 s 1; L 6 6 s 1; L 0 5 s 1; L 7 5 s 1; L 0 2 w 4; L 1 1 w 1; L 1 6 w 1; L 2 0 w 1; L 2 7 w 1; L 7 2 e 4; L 6 1 e 1; L 6 6 e 1; L 5 0 e 1; L 5 7 e 1; D 3 7 s double; D 4 7 s double; ";
+  // The three sewer rooms, 7 by 6, on the plan of pump_house: a channel in columns 2 and 3 with a brick crossing, a door in the west and a gap north and south
+  const CHANNEL = "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; ";
   const PREFABS: PrebuiltDef[] = [
     // ---- Rooms
     P("bedroom", "Bedroom", "Rooms", 5, 4, "F 0 0 4 3 wood_planks; W 0 0 4 3; D 2 3 s; N 2 0 n; bed 0 0; wardrobe 3 0; chest 0 3; rug 1 1 90; candles 4 3"),
@@ -119,6 +121,9 @@ const Library: LibraryApi = (() => {
     P("tower_observatory", "Tower observatory", "Rooms", 8, 8, ROUND("marble") + "N 3 0 n; N 4 0 n; N 0 3 w; N 0 4 w; N 7 4 e; star_map 2 2; orrery 3 3; magic_mirror 2 0; crystal_ball 5 0; candles 1 1; telescope 6 1; book_stacks 1 6; lectern 6 6; stool 0 5; npc 6 4 0 The stargazer; book_stacks 2 7"),
     P("tower_library", "Tower library", "Rooms", 8, 8, ROUND("wood_planks") + "N 0 4 w; N 7 2 e; bookshelf 2 0; bookshelf 4 0; scroll_rack 0 2 270; scroll_rack 7 4 90; candles 1 1; book_stacks 6 1; round_rug 3 3; desk 3 3 180; chair 3 2; lectern 5 4; book_stacks 2 4; scroll_rack 1 6 180; book_stacks 6 6; stool 0 5; candles 5 7; monster_spawn 5 5 0 Books that bite"),
     P("tower_workshop", "Tower workshop", "Rooms", 8, 8, ROUND("tile") + "N 0 4 w; N 7 4 e; specimen_tank 2 0; workbench 3 0; specimen_tank 5 0; candles 1 1; cupboard 6 1; unfinished_golem 3 3; alchemy_table 0 2 270; cauldron 0 5; cage 1 6; glyph 5 3 0 dc14; book_stacks 6 6; monster_spawn 5 5 0 A finished golem; stool 2 5"),
+    P("sewer_cistern", "Settling hall", "Dungeon", 7, 6, CHANNEL + "sludge_vat 0 0; pipe_manifold 4 0; scum_patch 2 1; scum_patch 3 4; floor_grate 5 2; sludge_vat 5 4"),
+    P("sewer_outfall", "Grated outfall", "Dungeon", 7, 6, CHANNEL + "drain_mouth 1 1 270; channel_weir 2 1; flotsam 3 2; flotsam 2 4; floor_grate 5 2"),
+    P("sewer_hideout", "Thieves' hideout", "Dungeon", 7, 6, CHANNEL + "refuse_heap 0 0; bedroll 4 0; bedroll 5 0; lantern 6 1; floor_grate 1 4; refuse_heap 4 5; crate 6 4; crate 6 5; crate 5 5"),
     // ---- end #46
   ];
   const BY_ID: Record<string, PrebuiltDef> = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
