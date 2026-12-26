@@ -260,7 +260,7 @@ function drawFences(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
       const rise = (EYE - b.z1) * focal, near = horizon + rise / t1, y0 = Math.max(0, Math.ceil(horizon + rise / t2)), y1 = Math.min(H - 1, Math.floor(horizon + (EYE - b.z0) * focal / t1));
       if (y0 > y1) continue;
       const lx = vx + (turn ? fwX + sdX * camX : rdx) * (t1 - 0.04), ly = vy + (turn ? fwY + sdY * camX : rdy) * (t1 - 0.04), m0 = amb + 0.75 / (1 + t1 * t1 * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
-      const inv = Math.exp(-dens * t1), ar = fr * (1 - inv), ag = fg * (1 - inv), ab = fb * (1 - inv), mt = Math.min(1.15, m0) * inv * 256, ms = mt * (ny > nx ? 0.7 : 0.84);
+      const inv = Math.exp(-dens * t1), ar = fr * (1 - inv), ag = fg * (1 - inv), ab = fb * (1 - inv), mt = Math.min(1.15, m0) * inv * 256, ms = mt * (ny > nx ? 0.7 + 0.14 * s * s : 0.84 - 0.14 * s * s); // in the swing a face goes over from one shade to the other
       const along = ny > nx ? PX + rdx * t1 : PY + rdy * t1, far = small ? farMix(TS * t1 / focal) : 0;
       for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
         const top = y < near, t = top ? rise / (y - horizon) : t1;
