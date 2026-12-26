@@ -1089,7 +1089,8 @@ const Raycaster: RaycasterSelf = (() => {
     const e = hit.e;
     if (!levelLive()) return; // never record an edit against a level that is gone or was replaced (interact() reconciles first)
     if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
-    if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
+    // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
+    if (e.state === "open" && (hit.dist < RADIUS + 0.12 || Math.abs(e.side === "n" ? P.y - e.y : P.x - e.x) < RADIUS)) { say("Step clear of the doorway to close it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
     History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();

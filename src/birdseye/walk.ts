@@ -92,7 +92,8 @@ export function interact() {
   if (hit) {
     const d = hit.d;
     if (d.e.state === "locked") { say("Locked " + doorName(d.e) + "."); return; }
-    if (d.target && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
+    // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
+    if (d.target && (hit.dist < RADIUS + 0.12 || Math.abs(d.e.side === "n" ? state.P.z - d.e.y : state.P.x - d.e.x) < RADIUS)) { say("Step clear of the doorway to close it."); return; }
     d.target = d.target ? 0 : 1; d.e.state = d.target ? "open" : "closed";
     (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : d.low ? FENCE_EDGE : 1; if (lv.bake) lv.bake.dirty = true; return;
   }

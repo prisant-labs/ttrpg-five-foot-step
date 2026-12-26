@@ -1011,15 +1011,19 @@ const Editor: EditorSelf = (() => {
     const [a, b] = [...pointers.values()];
     return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   }
+  /** Takes back what a press began, with what was selected and measured before it: for a second finger, and for a touch that the system takes away. */
+  function callOff() {
+    const was = atPress;
+    cancelDrag();
+    if (was) { state.measure = was.measure; if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
+  }
   function onDown(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
     try { canvas!.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     const p = pos(ev);
     pointers.set(ev.pointerId, p);
     if (pointers.size === 2) { // two fingers: pan + pinch zoom
-      const was = atPress;
-      cancelDrag();
-      if (was) { state.measure = was.measure; if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
+      callOff(); zoomAnim = null; // a zoom button that still eases would pull against the fingers
       state.hover = null; // no preview of something that will not be placed
       pinch = twoFingers();
       return;
@@ -1189,6 +1193,7 @@ const Editor: EditorSelf = (() => {
     if (tap) { const at = tap; tap = null; if (ev.type === "pointerup" && state.hover) press(ev, at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
+    if (ev.type === "pointercancel" && d.type !== "pan") { callOff(); return; } // the system took the touch away, for a gesture of its own or a resting palm: half a stroke changes nothing
     state.drag = null;
     if (d.type === "measure") { const m = state.measure; if (m && m.x0 === m.x1 && m.y0 === m.y1) state.measure = null; } // a plain click measures nothing: clear it
     else if (d.type === "erase") { if (applyErase(eraseDragTargets(L, d))) changed(); }

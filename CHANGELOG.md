@@ -27,7 +27,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
-- With the Door tool, a second click on a door of the chosen kind now opens it, as the hover text always said. A locked door, a secret door and an archway stay as they are, and the hover text of those three cards now leaves that part out (#55).
+- With the Door tool, a second click on a door of the chosen kind now opens it, as the hover text always said. The cards Locked door, Secret door and Archway open and close nothing, and their hover text now leaves that part out. As before, a click on a locked door with another card replaces it, and then it is no longer locked (#55).
 - With the Wall tool, the line under the map now says what a click adds: a wall, a window, a fence or a secret door. Before, it always said "add a wall" (#55).
 - A map file can be dropped anywhere on the editor, also on the panel at the side. Before, only the map itself took it, and elsewhere the browser opened the file in a tab of its own. While a window is open, a dropped file is refused, and the browser no longer opens it (#44).
 - The object search now also finds the objects made for a setting by its name. "Sewer" finds the sluice wheel, the pump, the pipe and the silt, and "castle" finds the castle pieces. It also looks in the short description that shows when you point at an object, so "scry" finds the crystal ball (#46).
@@ -42,7 +42,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **A small town keeps its share link.** A small generated town, village or city with two or three levels often lost its link once you saved it and opened it again: Share said that no link could reproduce the map. Now Share finds the link, also for a town you saved with 0.8.0. Once in a while the same happened to a prison, and that is repaired too. Your maps and the links you already sent do not change (#81).
 - In the prebuilts **Keep great hall** and **Throne room**, the thrones now look into the room, and the great hall's fireplace opens towards it. Before, they faced the wall, on the map and in Bird's-eye. Only rooms that you stamp from now on change. In a room you already have, select the piece and turn it with R (#46).
 - With Sound in Walk on, the floors of the lighthouse tower sound like the coast. Before, every floor above the ground played the dripping of a cave (#96).
-- In Parchment a portcullis now looks like a gate: five pointed bars across the opening when it is closed or locked, and a gap in the wall with only the bars at its sides when it is open. Before, it looked like a piece of wall, open or closed. The other looks have not changed (#191).
+- In Parchment a portcullis now looks like a gate: five pointed bars across the opening when it is closed or locked, and a gap in the wall, with the bars at its sides and three dots for the raised ones, when it is open. Before, it looked like a piece of wall, open or closed. The other looks have not changed (#191).
 - A name or a note that you are still typing stays with the map you typed it for, when you drop or open another file at that moment. Before, the other map got it. A number that you have not finished typing, such as a level's width, is not kept and changes neither map. Before, a half-typed width could even cut the other map.
 - A creature that you cut and paste keeps its number: "Goblin 2" stays "Goblin 2", also on another level. It gets a new one only when another goblin there has that number by now, and then a message says so. A copy still gets the next number.
 - When an area with floor notes lands on a square that has a note, the message about what was removed now names the old note, such as "the note “Loose stone”". It names up to two notes. When there are more, it names one and counts the others. Before, the note was replaced without a word.
@@ -56,6 +56,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - On a touch screen, two fingers in Bird's-eye now move the map as well as zoom it. The map goes along with your fingers and does not turn (#301).
 - On a touch screen, the turn arrow beside a new object and the round handle of a selected one are easier to hit: a tap or a drag may start a little beside them. The mouse has to be as exact as before (#301).
 - On a touch screen, you can look around in Walk: drag one finger over the view, as you drag with the mouse. Your thumb may rest on the edge of the screen meanwhile. Walking and opening doors still need a keyboard (#301).
+- In Walk and in Bird's-eye, a door or a gate no longer closes on you when you stand in it and look to the side. Before, it could hold you fast until you opened it again.
+- When a tablet takes your touch away in the middle of a stroke, for a gesture of its own or because your palm rests on the glass, the half stroke changes nothing. Before, Erase or Brush kept it (#301).
+- A pinch right after a tap on a zoom button now follows your fingers (#301).
+- Walking in Bird's-eye, spiral stairs and the climbing rope are called by their names. Before, the line said "undefined".
+- The button **Turn (R)** beside a prebuilt with a long name stays on one line.
 
 ### For developers
 
@@ -73,6 +78,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `"dry"` in a setting's `ambience` keeps the drips out of its levels under a ceiling. Lighthouse has `["sea", "dry"]` (#96).
 - `recoverLink()` compared the floor plan of a map with the plan at normal density and normal hazards, and gave up when they differed. In a settlement with no building to stack a level on, `repair()` adds a house where the fewest objects stand, so the plan does depend on the options. The same holds for which secret doors `clearLandings()` reveals. `build()` now says in `planVaries` whether the plan can differ (nothing, only such doors, or anything), and `recoverLink()` tries all nine pairs when it can. It reads the level count from the ids, so it builds no map at all when the ids show an edit. In a run over 44,145 small and medium maps, 1,470 had lost their link, and now none does. The other 42,675 give the same link as before (#81).
 - `rubble_scatter` and `leaf_scatter` are new catalog rows. No setting's picks, generator or prebuilt uses them. The Abandoned theme got a new last rule, so its other pieces stay where they were for the same seed. The every-object map of Bird's-eye now holds 211 objects and draws 759 calls with Tactical and 760 with Parchment, up from 755 and 756. The limit stays 783. The editor's script grows from 712,452 to 714,195 bytes, `index.html` stays at 78,136, and the Bird's-eye script grows from 905,500 to 906,350. `tests/ground-decor.test.ts`, `e2e/editor-dress-room.cjs`, `e2e/editor-library-rows.cjs` and `e2e/birdseye-effects.cjs` cover them (#40).
+- A test of everything since 0.8.0 together found the last five repairs under Fixed. `useDoor()` and `interact()` also measure straight to the line of the door. `callOff()` in `src/editor/editor.ts` takes back a stroke for a second finger and for `pointercancel`. `tests/birdseye-names.test.ts` is new.
 
 ## [0.8.0] - 2026-12-25
 
