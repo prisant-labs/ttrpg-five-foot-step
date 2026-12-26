@@ -225,7 +225,7 @@ describe("share link: a small map that was saved and opened again", () => {
     const all = SETTINGS.filter((s) => G.hasGenerator(s.settingId)).flatMap((s) => (["sparse", "busy"] as const).map((density, i) =>
       params(s.settingId, { seed: "tiny", width: 9, height: 9, levels: Math.max(...G.levelChoices(s.settingId)), density, hazards: i ? "many" : "none" })));
     expect(lost(all)).toEqual([]);
-  });
+  }, 30_000); // every setting that generates maps, twice: about 2 seconds here, and over 5 on a busy computer
   it("finds a link where the furniture decides which secret doors a prison reveals", () => {
     const all = nine("prison", { seed: "m3", levels: 1, width: 18, height: 18 });
     expect(new Set(all.map((p) => plan(G.mapFromLink(p)))).size).toBeGreaterThan(1); // the reason this seed is here
