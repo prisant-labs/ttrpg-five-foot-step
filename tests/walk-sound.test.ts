@@ -8,8 +8,12 @@ import base from "./content/base.json";
 // The 42 settings of the day the list left the raycaster. A later setting is free to carry the field, so none is pinned here.
 const THEN = base.settings.concat(["lair", "manor", "cove", "sky_island", "giants_hall", "fey_glade", "prison", "lighthouse", "sunken"]);
 
-it("of the settings that existed then, gives the sea to Coast and Pirate cove and to no other", () => {
-  expect(SETTINGS.filter((s) => THEN.includes(s.settingId) && s.ambience?.includes("sea")).map((s) => s.settingId)).toEqual(["coast", "cove"]);
+it("of the settings that existed then, gives the sea to Coast, Pirate cove and Lighthouse and to no other", () => {
+  expect(SETTINGS.filter((s) => THEN.includes(s.settingId) && s.ambience?.includes("sea")).map((s) => s.settingId)).toEqual(["coast", "cove", "lighthouse"]);
+});
+
+it("keeps the drips of a cave out of the Lighthouse, and of no other setting that existed then", () => {
+  expect(SETTINGS.filter((s) => THEN.includes(s.settingId) && s.ambience?.includes("dry")).map((s) => s.settingId)).toEqual(["lighthouse"]);
 });
 
 it("chooses the sound beds without naming any setting", () => {

@@ -127,6 +127,19 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       await fixture(page, [['goblin', 1, 1, ''], ['goblin', 3, 1, ''], ['goblin', 5, 1, 'Grik'], ['goblin', 7, 1, '']]);
       const both = await ev(page, () => { const { Model, IO, Editor } = Gridwalk, L = Editor.level(); return { picture: Model.playerView(L, { creatures: true }).objects.map((o) => o.props.label).join(), tabs: IO.standeeItems(L, { goblin: 4 }).map((i) => 'Goblin ' + i.number).join() }; });
       report('2. Of four goblins of which one is named, the picture and the standees number all four, alike', both.picture === 'Goblin 1,Goblin 2,Goblin 3,Goblin 4' && both.tabs === both.picture, both);
+      // Two creatures with one name: only the square tells them apart, so the list says it for them, and for no other.
+      await fixture(page, [['goblin', 1, 1, 'Grik'], ['goblin', 7, 3, 'Grik '], ['ogre', 9, 5, 'Grik'], ['goblin', 5, 1, 'Snik'], ['goblin', 11, 1, 'The captain of the northern gate'], ['goblin', 12, 8, 'The captain of the northern gate']]); await file(page, '#btnStandees', '#sb-named');
+      await page.selectOption('#sb-named', 'number');
+      const same = [['Grik, square 1, 1', 'Goblin 1'], ['Grik, square 7, 3', 'Goblin 2'], ['Grik, square 9, 5', 'Ogre 1'], ['Snik', 'Goblin 3'], ['The captain of the northern gate, square 11, 1', 'Goblin 4'], ['The captain of the northern gate, square 12, 8', 'Goblin 5']];
+      const listed = async () => (await pairs()).map((p) => p.map((t) => t.replace(/\u00a0/g, ' ')));
+      report('2. When a name repeats, the standee window adds the square to it, and to no other name', JSON.stringify(await listed()) === JSON.stringify(same), await listed());
+      const wide = await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans" !important; }' });
+      for (const w of [1440, 390]) {
+        await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(150);
+        const bad = await ev(page, () => [...document.querySelectorAll('#sb-pairs > div')].filter((d) => { const dt = d.children[0], n = dt.firstChild, r = document.createRange(), line = (i) => { r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().top); }, end = n.data.length - 1; return d.scrollWidth > d.clientWidth || d.children[1].getBoundingClientRect().right > d.getBoundingClientRect().right + 1 || line(n.data.lastIndexOf('square') < 0 ? end : n.data.lastIndexOf('square')) !== line(end); }).map((d) => d.textContent));
+        report('2. and the square stays in one piece, in wide letters at ' + w + ' px', !bad.length, bad); await shot(page, 'standees-same-name-' + w);
+      }
+      await wide.evaluate((e) => e.remove()); await page.setViewportSize({ width: 1440, height: 800 }); await page.keyboard.press('Escape'); await closed(page);
       await fixture(page, [['goblin', 1, 1, 'Goblin 1']]); await file(page, '#btnStandees', '#sb-named');
       report('2. With no named creature there is no list', !(await page.locator('#sb-pairs').count()));
     });

@@ -199,8 +199,8 @@ export interface EditorApi {
   rotate(): void;
   deleteSelection(): void;
   duplicateSelection(): void;
-  /** The clipboard as JSON text, or null when nothing is selected. */
-  copySelection(): string | null;
+  /** The clipboard as JSON text, or null when nothing is selected. cut: the caller deletes the objects next, and the next paste brings the same ones back. */
+  copySelection(cut?: boolean): string | null;
   /** payload: objects copied in another tab (untrusted, checked before use); none means the editor's own clipboard. True when something was pasted. */
   paste(payload?: ClipboardPayload | null, nudge1?: boolean): boolean;
   selectAll(): void;

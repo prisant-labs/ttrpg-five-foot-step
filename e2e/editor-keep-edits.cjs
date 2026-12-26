@@ -288,6 +288,24 @@ function stopWrites() {
       report('2b. A name typed before Ctrl+O is kept with the map it belongs to', await until(async () => (await stored(page)).some((m) => m.name === 'First' && /"Zorbo"/.test(m.doc)), 2000), await brief(page));
     });
 
+    // What is typed belongs to the map it was typed for: a file that is dropped or opened at that moment keeps its own name, level and size.
+    for (const [what, id, text] of [['a map name', '#prop-map-name', 'Zorbo'], ['an emptied map name', '#prop-map-name', ''], ['a level name', '#prop-level-name', 'Zorbo'], ['a level width', '#prop-level-w', '7'], ['an elevation', '#prop-level-elev', '35'], ['a creature\'s name', '#prop-label', 'Zorbo']]) for (const how of ['dropped', 'opened with Ctrl+O']) {
+      add('2e. ' + what + ' while a file is ' + how, async () => {
+        const page = await tab(await context());
+        await create(page, 'First'); await selectGoblin(page); await recorded(page);
+        const other = (await now(page)).replace('"name":"First"', '"name":"Other"'), first = (await now(page)); // with the same ids, as a copy of the same file has
+        if (id !== '#prop-label') await ev(page, (tool) => { Gridwalk.Editor.select(null); document.getElementById('rail-' + tool).click(); }, /map/.test(id) ? 'map' : 'levels');
+        await page.click(id); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); if (text) await page.keyboard.type(text);
+        if (how === 'dropped') await ev(page, (doc) => { const dt = new DataTransfer(); dt.items.add(new File([doc], 'other.json', { type: 'application/json' })); for (const type of ['dragenter', 'dragover', 'drop']) document.getElementById('stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })); }, other);
+        else { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]); await chooser.setFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(other) }); }
+        await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Other');
+        await page.mouse.move(700, 400); await page.keyboard.press('Shift'); await ev(page, () => document.activeElement.blur()); await pause(150);
+        report('2e. The opened map stays as its file has it: ' + what + ', ' + how, (await now(page)) === other && (await undos(page)) === 0, [(await now(page)).slice(0, 160), await undos(page)]);
+        if (text === 'Zorbo') report('2e. The map it was typed for keeps it: ' + what + ', ' + how, await until(async () => (await stored(page)).some((m) => m.doc !== first && m.doc !== other && /"Zorbo"/.test(m.doc) && !/"Other"/.test(m.doc)), 2000), await brief(page));
+        else report('2e. The map it was typed for stays as it was: ' + what + ', ' + how, await until(async () => (await stored(page)).some((m) => m.doc === first), 2000), await brief(page));
+      });
+    }
+
     /** A map from 0.7.1 (its autosave, no note, no store) in a browser with this much room, continued here and edited with six rooms. */
     async function crowded(free) {
       const seed = await tab(await context());

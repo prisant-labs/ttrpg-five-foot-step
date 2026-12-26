@@ -391,7 +391,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); text-align: center; pointer-events: none; }
 #status { grid-area: status; height: 34px; display: flex; gap: 18px; align-items: center; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line);
   font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-#stHover { font-family: var(--font-mono); color: var(--text); min-width: 37ch; overflow: hidden; text-overflow: ellipsis; } /* room for the hint it shows off the map, so a short reading takes as much (renderStatus) */
+#stHover { font-family: var(--font-mono); color: var(--text); min-width: 35ch; overflow: hidden; text-overflow: ellipsis; } /* room for the hint it shows off the map, so a short reading takes as much (renderStatus) */
 /* A passing message floats over the readouts on the right, so it never takes width from the tool's keys on the left. */
 #status { position: relative; }
 #stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* fitFlash sets right and max-width */
@@ -801,7 +801,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <span id="mbChoice" class="mb-choice"></span>
     </span>
     <span id="stTool"></span>
-    <span id="stHover">Move over the map to read coordinates</span>
+    <span id="stHover">Move over the map to read a square</span>
     <span id="stZoom"></span>
     <span id="stSave"></span>
   </footer>

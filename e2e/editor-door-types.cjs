@@ -39,6 +39,29 @@ const path = require('path'), fs = require('fs');
     }, [style, ROW1, ROW2]));
   }
 
+  // 1b. Parchment draws a portcullis as a gate and not as a wall (#191): closed, bars stand out on both sides of the wall's line; open, the line has a gap. `bars` is the share of
+  // dark pixels beside the line, `line` the share on it, both between the two ends of the square, on the north side and on the west side.
+  for (const px of [27, 64]) {
+    const ink = await G((px) => {
+      const { Model, Render2D } = Gridwalk, W = 7, SPECS = { wall: ['wall'], window: ['window'], fence: ['window', 'fence'], closed: ['door', 'portcullis', 'closed'], open: ['door', 'portcullis', 'open'] }, out = {};
+      for (const side of ['n', 'w']) for (const k in SPECS) {
+        const map = Model.makeMap({ settingId: 'dungeon', width: W, height: W }), L = map.levels[0], [type, variant, state] = SPECS[k];
+        for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) L.cells[y][x] = Model.makeCell('stone');
+        for (let i = 0; i < W; i++) Model.setEdge(L, side === 'n' ? i : 3, side === 'n' ? 3 : i, side, { type: 'wall' });
+        Model.setEdge(L, 3, 3, side, { type, variant: variant || null, state: state || null });
+        const cv = Render2D.renderToCanvas(map, L, px, { styleId: 'parchment', showLight: false }), c = cv.getContext('2d'), m = (cv.width - W * px) / 2;
+        const share = (from, to) => { let n = 0, dark = 0; for (let v = Math.round(from * px); v <= Math.round(to * px); v++) for (let u = Math.round(0.12 * px); u < 0.88 * px; u++) { const at = m + 3 * px, p = side === 'n' ? c.getImageData(at + u, at + v, 1, 1).data : c.getImageData(at + v, at + u, 1, 1).data; n++; if (p[0] + p[1] + p[2] < 300) dark++; } return +(dark / n).toFixed(2); };
+        out[side + ' ' + k] = { bars: Math.min(share(-0.15, -0.12), share(0.12, 0.15)), line: share(-0.02, 0.02) };
+      }
+      return out;
+    }, px);
+    for (const side of ['n', 'w']) {
+      const o = (k) => ink[side + ' ' + k];
+      check('Parchment at ' + px + ' pixels, side ' + side + ': a closed portcullis has bars across the line, and a wall, a window and a fence have none', o('closed').bars > 0.2 && ['wall', 'window', 'fence', 'open'].every((k) => o(k).bars < o('closed').bars / 2), ink);
+      check('Parchment at ' + px + ' pixels, side ' + side + ': an open portcullis leaves a gap in the wall', o('wall').line > 0.6 && o('open').line < 0.4, ink);
+    }
+  }
+
   // 2. first person: a corridor, one edge in the middle, a torch on each side. Stand 1.5 cells from the edge, facing it.
   const corridor = (spec, thing) => G(([spec, thing]) => {
     const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 3 }), L = map.levels[0];
