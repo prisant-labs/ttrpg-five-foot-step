@@ -7,5 +7,6 @@ export * from "./generators";
 export * from "./area";
 export * from "./dress";
 export * from "./personal";
+export * from "./map-link";
 export * from "./types";
 export * from "./nav";
