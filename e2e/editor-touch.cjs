@@ -425,6 +425,47 @@ async function upright(t) {
         m = await map();
         check('two fingers with ' + tool + ' move the map with them and change nothing on it', Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1 && Math.abs(v.zoom - v0.zoom) < 0.01 && was.objects.length === (onBarrel ? 1 : 0) && ['floor', 'edges', 'objects', 'undo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k])), { v0, v, was, m });
       }
+      // The tools that work at a press wait for the finger to lift, because the first finger of a pinch comes down like any other. The second
+      // one lands at once or after a moment. The map has a step to undo and one to redo, and something is selected or measured: all of it must stay.
+      const placed = async () => { await fresh(); await furnish(); await G(() => { const E = Gridwalk.Editor; E.addObject(Gridwalk.Model.makeObject('crate', 11, 11)); E.addObject(Gridwalk.Model.makeObject('crate', 12, 11)); E.changed(); E.undo(); }); };
+      const wallType = (label) => page.locator('#left button', { hasText: label }).first();
+      for (const [what, tool, prepare, first] of [
+        ['Door', 'door', null, [6.5, 5.1]],
+        ['Objects', 'object', () => tap('#objectModes button >> nth=0'), [7.5, 7.5]],
+        ['Scatter', 'object', () => tap('#objectModes button >> nth=2'), [7.5, 7.5]],
+        ['Prebuilts', 'prefab', null, [6.5, 6.5]],
+        ['Fence', 'wall', async () => { await wallType('Fence').click(); }, [6.2, 9]],
+        ['Measure', 'measure', async () => { await drag(await at(3.5, 3.5), await at(8.5, 3.5)); }, [6.5, 6.5]],
+        ['Select on an object', 'select', async () => { await tapAt(await at(11.5, 11.5)); }, [4.5, 6.5]],
+      ]) for (const pause of [0, 400]) {
+        await placed();
+        await pick(tool);
+        if (prepare) await prepare();
+        const look = () => G(() => JSON.stringify([Gridwalk.Editor.state.measure, Gridwalk.Editor.state.selection])), had = await look();
+        const was = await map(), v0 = await view(), a = await at(...first), b = { x: a.x + 160, y: a.y + 40 };
+        await send('touchStart', [a]);
+        await page.waitForTimeout(pause);
+        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 });
+        const v = await view(), m = await map();
+        check('two fingers with ' + what + ', the second one ' + (pause ? 'after a moment' : 'at once') + ', move the map and change nothing', was.undo > 0 && was.redo > 0 && unchanged(m, was) && (await look()) === had && Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1, { was, m, had, now: await look(), v0, v });
+      }
+      await tap('#rail .ri[data-tool="object"]'); await tap('#objectModes button >> nth=0');
+      await fresh();
+      await tapAt(await at(7.5, 7.5));
+      const arrow = await G(() => { const b = Gridwalk.Editor.badge(), c = document.getElementById('cv').getBoundingClientRect(); return { x: c.x + b.x, y: c.y + b.y }; });
+      { const was = await map(); await twoFingers(arrow, { x: arrow.x + 150, y: arrow.y }, { x: arrow.x - 30, y: arrow.y }, { x: arrow.x + 180, y: arrow.y }); check('two fingers, the first one on the turn arrow, do not turn the object', was.objects.length === 1 && unchanged(await map(), was), await map()); }
+      // One finger: the preview is there as soon as it is down, a tremble does not move it, and past that it goes along and lands where the finger lifts.
+      const ghost = () => G(() => { const h = Gridwalk.Editor.state.hover; return h && h.cx + ',' + h.cy; });
+      await fresh();
+      { const p = await at(7.6, 7.5); await send('touchStart', [p]); await frames(); const down = await ghost(); await send('touchMove', [{ x: p.x - 8, y: p.y }]); await send('touchEnd', []); await frames(); m = await map(); check('a finger that trembles with Objects places on the square where it came down', down === '7,7' && m.objects.length === 1 && m.objects[0].x === 7 && m.objects[0].y === 7, { down, objects: m.objects }); }
+      await drag(await at(3.5, 3.5), await at(9.5, 4.5));
+      m = await map();
+      check('a finger that slides with Objects places one, where it lifts', m.objects.length === 2 && m.objects[1].x === 9 && m.objects[1].y === 4 && m.undo === 2, m.objects);
+      await drag(await at(3.5, 3.5), { x: (await at(0, 3.5)).x - 30, y: (await at(0, 3.5)).y });
+      check('and one that slides off the map places nothing', (await map()).objects.length === 2, (await map()).objects);
+      await send('touchStart', [await at(4.5, 9.5)]); await frames(); await send('touchCancel', []); await frames();
+      check('a touch that the system cancels places nothing', (await map()).objects.length === 2, (await map()).objects);
+
       // A hand that rests on the glass is a third finger. When any of the three lifts, the two that stay go on from where they are.
       for (const gone of [0, 1, 2]) {
         await fresh();

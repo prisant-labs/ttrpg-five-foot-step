@@ -104,9 +104,11 @@ const Editor: EditorSelf = (() => {
   const twice = (last: { px: number; py: number; t: number }, h: Hover, samePlace: boolean) => performance.now() - last.t < TWICE_MS && (samePlace || Math.hypot(h.px - last.px, h.py - last.py) <= TWICE_PX);
   // The same for the Prebuilts tool's last stamp, as long as it is still the newest step. t is when it was done, because a large one takes a moment.
   let stamped: { what: string; x: number; y: number; px: number; py: number; t: number; step: Op | null } | null = null;
-  // With Dress a room, a finger fills the room when it lifts: the first finger of a pinch comes down in a room too. This is the press that waits for that.
+  // A door, an object, a prebuilt or a dressed room is there at the press. A finger does it when it lifts, because the first finger of a pinch comes down like any other. This is the press that waits for that.
   const TAP_PX = 12;
-  let tap: Hover | null = null;
+  let tap: Hover | null = null, slid = false; // slid: the finger went further than a tremble
+  /** What was selected and measured before the press, for a second finger to put back. */
+  let atPress: Pick<EditorState, "selection" | "measure"> | null = null;
   let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
   const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 
@@ -785,7 +787,7 @@ const Editor: EditorSelf = (() => {
   }
   /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
-    tap = null;
+    tap = atPress = null;
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
@@ -983,11 +985,15 @@ const Editor: EditorSelf = (() => {
     const p = pos(ev);
     pointers.set(ev.pointerId, p);
     if (pointers.size === 2) { // two fingers: pan + pinch zoom
+      const was = atPress;
       cancelDrag();
+      if (was) { state.measure = was.measure; if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
+      state.hover = null; // no preview of something that will not be placed
       pinch = startPinch();
       return;
     }
     if (pointers.size > 2) return;
+    atPress = { selection: state.selection, measure: state.measure };
     state.altDown = ev.altKey;
     if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && state.spaceDown)) {
       zoomAnim = null;
@@ -995,7 +1001,13 @@ const Editor: EditorSelf = (() => {
       updateCursor(); ev.preventDefault(); return;
     }
     if (ev.button !== 0) return;
-    const L = level(), h = updateHover(p), erase = ev.altKey;
+    const h = updateHover(p);
+    if (ev.pointerType === "touch" && (state.tool === "door" || state.tool === "prefab" || (state.tool === "object" && state.objectMode !== "scatter"))) { tap = h; slid = false; state.badgeHover = overBadge(h, ev.altKey); invalidate(); Bus.emit("hover"); return; }
+    press(ev, h);
+  }
+  /** What the tool does at h: when the button or the pen goes down, or a finger. For the tools of `tap`, when that finger lifts. */
+  function press(ev: PointerEvent, h: Hover) {
+    const L = level(), erase = ev.altKey;
     if (state.tool === "object" && overBadge(h, ev.altKey)) { // a click on the badge turns the object and never places one; Shift turns it the other way
       const id = state.justPlaced!.id;
       if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
@@ -1027,7 +1039,7 @@ const Editor: EditorSelf = (() => {
         break;
       case "object":
         if (state.objectMode === "scatter") state.drag = dress.start(h, erase);
-        else if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (state.objectMode === "dress") { if (ev.pointerType === "touch") tap = h; else dress.fill(h); }
+        else if (erase) { const o = objectAt(L, h.cx, h.cy); if (o) { removeObject(o.id); changed(); } } else if (state.objectMode === "dress") { dress.fill(h); }
         else if (h.inside) {
           const g = ghostPlacement(), last = putDown && findObject(L, putDown.id), now = performance.now(), creature = !!g && !!CATALOG_BY_ID[g.typeId]?.creature;
           if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && twice(putDown!, h, last.x === g.x && last.y === g.y)) {
@@ -1099,8 +1111,13 @@ const Editor: EditorSelf = (() => {
     state.altDown = ev.altKey;
     const d = state.drag, L = level();
     if (d && d.type === "pan") { state.view.ox = d.ox + (p.x - d.px); state.view.oy = d.oy + (p.y - d.py); invalidate(); return; }
-    const h = updateHover(p);
-    if (tap && Math.hypot(h.px - tap.px, h.py - tap.py) > TAP_PX) tap = null; // a drag, also when it comes back
+    if (ev.pointerType === "touch" && !d && !tap) return; // the finger that stays after a pinch, or one that was called off
+    let h = updateHover(p);
+    if (tap) { // the preview is under the finger: a tremble leaves it where it is, and past that it goes along and lands where the finger lifts
+      if (!slid && Math.hypot(h.px - tap.px, h.py - tap.py) <= TAP_PX) h = state.hover = tap;
+      else if (state.objectMode === "dress" && state.tool === "object" || overBadge(tap, false)) { tap = null; state.hover = null; state.badgeHover = false; invalidate(); Bus.emit("hover"); return; } // a room and the turn arrow take a tap only
+      else { if (!slid) clearJustPlaced(); slid = true; tap = h; }
+    }
     if (d) {
       if (d.type === "paint") {
         if (h.cx !== d.lastX || h.cy !== d.lastY) { edit(() => stampLine(d.lastX, d.lastY, h.cx, h.cy, d.erase)); d.lastX = h.cx; d.lastY = h.cy; }
@@ -1143,7 +1160,7 @@ const Editor: EditorSelf = (() => {
     pointers.delete(ev.pointerId);
     try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     if (pinch) { pinch = pointers.size < 2 ? null : startPinch(); return; } // a third finger lifted: the two that stay go on from where they are
-    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") dress.fill(at); return; }
+    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") press(ev, state.hover = at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
     state.drag = null;

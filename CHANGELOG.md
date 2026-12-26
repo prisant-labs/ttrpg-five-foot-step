@@ -45,6 +45,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - On a tablet, a pinch in Walk no longer zooms the whole page, which then stayed zoomed on the map too. Two fingers can still zoom the texts in the panels and windows (#301).
 - On a touch screen, a tap beside an open window or menu now only closes it. Before, the same tap also pressed the button that lay under your finger, such as Undo (#301).
 - With three fingers on the map, for example when your hand rests on the tablet, the map no longer jumps when one of them lifts. The other two go on moving it from where they are (#301).
+- **Two fingers only move and zoom the map**, whatever tool you hold. Before, with Door, Objects or Prebuilts the first finger also placed one, with Prebuilts a whole room, and with Measure it left a line. What you had selected or measured now stays as well (#301).
 
 ### For developers
 
