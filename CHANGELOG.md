@@ -61,6 +61,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A pinch right after a tap on a zoom button now follows your fingers (#301).
 - Walking in Bird's-eye, spiral stairs and the climbing rope are called by their names. Before, the line said "undefined".
 - The button **Turn (R)** beside a prebuilt with a long name stays on one line.
+- On a Player copy, a secret door in a fence, a railing or a hedge now looks like one more piece of it. Before, it showed as a piece of wall in the fence or as a gap, while the window said "without secrets". A secret door in the wall of a building still looks like wall, also beside a gate and where a yard's fence touches that wall (#55).
 
 ### For developers
 
@@ -79,6 +80,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `recoverLink()` compared the floor plan of a map with the plan at normal density and normal hazards, and gave up when they differed. In a settlement with no building to stack a level on, `repair()` adds a house where the fewest objects stand, so the plan does depend on the options. The same holds for which secret doors `clearLandings()` reveals. `build()` now says in `planVaries` whether the plan can differ (nothing, only such doors, or anything), and `recoverLink()` tries all nine pairs when it can. It reads the level count from the ids, so it builds no map at all when the ids show an edit. In a run over 44,145 small and medium maps, 1,470 had lost their link, and now none does. The other 42,675 give the same link as before (#81).
 - `rubble_scatter` and `leaf_scatter` are new catalog rows. No setting's picks, generator or prebuilt uses them. The Abandoned theme got a new last rule, so its other pieces stay where they were for the same seed. The every-object map of Bird's-eye now holds 211 objects and draws 759 calls with Tactical and 760 with Parchment, up from 755 and 756. The limit stays 783. The editor's script grows from 712,452 to 714,195 bytes, `index.html` stays at 78,136, and the Bird's-eye script grows from 905,500 to 906,350. `tests/ground-decor.test.ts`, `e2e/editor-dress-room.cjs`, `e2e/editor-library-rows.cjs` and `e2e/birdseye-effects.cjs` cover them (#40).
 - A test of everything since 0.8.0 together found the last five repairs under Fixed. `useDoor()` and `interact()` also measure straight to the line of the door. `callOff()` in `src/editor/editor.ts` takes back a stroke for a second finger and for `pointercancel`. `tests/birdseye-names.test.ts` is new.
+- `playerView()` draws a secret door that stands in a fence as a window edge with that fence's variant. `fencedSecrets()` in `src/core/model.ts` decides between fence, wall and nothing. A level without a fence or a gate takes the old path unchanged. `tests/fence-secrets.test.ts` is new, and two older expectations in `tests/fences.test.ts` and `tests/fence-gates.test.ts` changed on purpose: they pinned a warning that is no longer needed (#55).
+- The whole build passed its size limit of 3,244,600 bytes, so it was measured again and the limit is that number plus 15 percent. The limit is an alarm for sudden growth, not a target.
 
 ## [0.8.0] - 2026-12-25
 

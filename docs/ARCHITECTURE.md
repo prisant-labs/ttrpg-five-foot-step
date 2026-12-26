@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,624 tests in 61 files, all passing (2026-12-25) |
+| Unit tests | 1,643 tests in 62 files, all passing (2026-12-25) |
 | Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -184,7 +184,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `index.html` | 860 | 78,195 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 664 | 45,902 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `src/core/model.ts` (was `01-model.js`) | 746 | 54,979 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 376 | 31,717 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
@@ -203,7 +203,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/sprites.ts` (R1.9 X4) | 608 | 55,473 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 279 | 25,464 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 63 | 7,604 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,486 | 228,610 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,486 | 228,713 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 1,025 | 77,161 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 292 | 22,542 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
@@ -270,7 +270,7 @@ Points worth knowing:
 - **`canonical()` defines the one saved shape.** It fills defaults, drops invalid entries, clamps sizes and sorts edges. It keeps `props` keys it does not know.
 - **`migrate()` upgrades one version at a time** through `MIGRATIONS[n]`, then runs `canonical()`. It refuses a file that is not a map, and a save from a newer schema.
 - **The erase and measure functions are pure.** They report what to remove or how far, and never change the level.
-- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls. On an outline where no wall is drawn, it leaves the secret door out, because floor beside empty space is a wall already. `bareSecrets` decides this by following the outline of the door's own floor both ways. When neither way gives an answer, the door stays a wall in three cases only: the outline is drawn at both of its ends, by doors or windows too, a drawn wall of an outline touches it, or it would leave a gap in a line of drawn walls. A wall across the floor that only meets the door's end is not enough. `loneSecrets()` counts the secret doors between two floors that no drawn wall touches: these stay as a lone wall, and the picture and print windows say so.
+- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls. On an outline where no wall is drawn, it leaves the secret door out, because floor beside empty space is a wall already. `bareSecrets` decides this by following the outline of the door's own floor both ways. When neither way gives an answer, the door stays a wall in three cases only: the outline is drawn at both of its ends, by doors or windows too, a drawn wall of an outline touches it, or it would leave a gap in a line of drawn walls. A wall across the floor that only meets the door's end is not enough. `loneSecrets()` counts the secret doors between two floors that no drawn wall touches: these stay as a lone wall, and the picture and print windows say so. Where a fence or a gate is beside the door, `fencedSecrets` decides instead: a piece of that fence, a wall, or nothing. It looks at both ends of the door (`besideSecret`) and, where they do not settle it, at the other side of the same room (`facing`).
 - **`publicNumbers()` and `creatureLabel()` go together.** The first numbers the creatures the DM named, each within its own type, and with them the creatures of that type that have no label. The second skips those numbers, so that a new creature never moves one.
 
 ### `src/core/library.ts` (was `01b-library.js`)
