@@ -183,7 +183,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 860 | 78,195 | None | The page's HTML and CSS, and the one script tag. |
+| `index.html` | 862 | 78,388 | None | The page's HTML and CSS, and the one script tag. |
 | `src/core/model.ts` (was `01-model.js`) | 746 | 54,979 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
@@ -197,7 +197,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,244, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,250 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 2,892 | 265,611 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,475 | 123,988 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 608 | 55,473 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |

@@ -2,7 +2,7 @@
 // From the repository root: node e2e/birdseye-view-change.cjs [--only <letter>[,<letter>]]. FFS_E2E_PORT moves it off its default port, and FFS_E2E_ROOT serves another build
 // folder. On the build from before #178 every check fails except those marked "held before", all of section I (commit 26c1997 had fixed the message), and the D1 lines about the keyboard.
 // Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
-// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D, K the level that the editor names after stairs in Walk (it runs before I).
+// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
 //
 // Section B only approximates a slow computer. It hands the page its frames by hand, 200 or 125 ms apart, or no frames at all. A computer that really draws that slowly also
 // delays messages, timers and the browser's own fading. This script does not show that: only a recording of the screen does.
@@ -232,19 +232,6 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         check(reduced ? 'H2 the stairs put you on the other level in one frame' : 'H2 held before: with motion on the stairs glide, and arrive', s.going && s.end === 1 && s.y === s.lowY && (reduced ? s.one.level === 1 && !s.one.going : s.one.level === 0 && s.one.going), s);
         await e.ctx.close();
       }
-    });
-
-    await section('K', 'The stairs in Walk take the editor to the same level', async (use) => {
-      const e = await fresh(use, { reducedMotion: 'reduce' }); await e.page.click('#btnView3d'); const f = await e.ready(await e.frameOf()); await sleep(300);
-      const now = async () => ({ ...(await e.page.evaluate(() => ({ map: Gridwalk.Editor.level().name, button: document.getElementById('btnLevel').textContent }))), walker: await f.evaluate(() => Spike.world.levels[Spike.state.level].L.name), at: await f.evaluate(() => [Spike.state.P.x, Spike.state.P.z].join()) });
-      const both = (name) => (v) => v.walker === name && v.map === name && v.button.includes(name);
-      const climb = async () => { await f.evaluate(() => { const S = Spike.state, was = S.level; Object.assign(S.P, { x: 13.5, z: 6.5, vx: 0, vz: 0 }); Spike.interact(); window.__was = was; }); await f.waitForFunction(() => Spike.state.level !== window.__was, null, POLL); await sleep(300); return now(); };
-      const top = (await now()).walker; await f.evaluate(() => Spike.setMode('walk'));
-      let s = await climb(); check('K1 after the stairs the map and its level button name the level of the walker, who stays at the stairs', both('Cellar')(s) && s.at === '13.5,7', s);
-      s = await climb(); check('K2 and after the stairs back up they name the first level again', both(top)(s), s);
-      await climb(); await e.page.evaluate(() => Gridwalk.Editor.setLevel(0)); await sleep(300); s = await now(); check('K3 after the stairs, picking the first level takes the walker there', both(top)(s), s);
-      await climb(); await e.page.click('#btnView2d'); await e.page.waitForSelector('.view3d', { state: 'detached' }); const m = await e.page.evaluate(() => Gridwalk.Editor.level().name);
-      check('K4 the map then opens on the level where the walker was, with no page error', m === 'Cellar' && !e.errors.length, { m, errors: e.errors }); await e.ctx.close();
     });
 
     await section('I', 'The status message and the Fly through and Photo buttons', async (use) => {

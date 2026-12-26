@@ -2200,9 +2200,6 @@ const UI: UISelf = (() => {
   window.addEventListener("message", (ev) => {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.type === "ffs-close-3d") close3d();
-    // The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too, as after stairs in Walk. The view keeps its place unless the levels differ in size, as when the DM picks the level in the list.
-    // view3d.levelId first, or renderBirdBar would send the level back and put the walker at the start.
-    else if (ev.data.type === "ffs-level" && view3d && ev.source === view3d.frame.contentWindow) { const i = levelIds().indexOf(ev.data.id); if (i >= 0 && i !== S().levelIndex) { view3d.levelId = ev.data.id; Editor.setLevel(i); } }
     // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
     else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
   });
