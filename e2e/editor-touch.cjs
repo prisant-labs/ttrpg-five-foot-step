@@ -546,6 +546,17 @@ async function upright(t) {
       check('and one that slides off the map places nothing', (await map()).objects.length === 2, (await map()).objects);
       await send('touchStart', [await at(4.5, 9.5)]); await frames(); await send('touchCancel', []); await frames();
       check('a touch that the system cancels places nothing', (await map()).objects.length === 2, (await map()).objects);
+      // The same for a stroke that is half done: a tablet takes the touch away for a gesture of its own, or when it finds that a palm rests on the glass.
+      for (const [tool, a, b] of [['brush', [4.5, 10.5], [9.5, 11.5]], ['room', [4.5, 9.5], [8.5, 12.5]], ['wall', [4.5, 10.02], [8.5, 10.02]], ['erase', [3.5, 5.5], [7.5, 7.5]], ['select', [4.5, 6.5], [8.5, 7.5]], ['measure', [3.5, 5.5], [8.5, 8.5]]]) {
+        await fresh(); await furnish(); await pick(tool); const was = await map(), p = await at(...a), q = await at(...b);
+        await send('touchStart', [p]); await slide(p, q); await frames(); const under = await G(() => Gridwalk.Editor.state.drag && Gridwalk.Editor.state.drag.type); await send('touchCancel', []); await frames();
+        check('a stroke of ' + tool + ' that the system cancels changes nothing', !!under && unchanged(await map(), was) && !(await G(() => Gridwalk.Editor.state.drag || Gridwalk.Editor.state.measure)), { under, now: await map() });
+      }
+      // Two fingers straight after a zoom button, while the view still eases to its new size.
+      await page.emulateMedia({ reducedMotion: 'no-preference' }); await fresh(); await pick('select');
+      { const b = await page.locator('#btnZoomIn').boundingBox(), c = await at(7, 7); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(40);
+        await twoFingers({ x: c.x - 60, y: c.y }, { x: c.x + 60, y: c.y }, { x: c.x - 120, y: c.y }, { x: c.x + 120, y: c.y }, null, 12); await page.waitForTimeout(500); const z = (await view()).zoom; check('a pinch right after a zoom button follows the fingers', z > 75, z); }
+      await page.emulateMedia({ reducedMotion: 'reduce' }); await fresh(); await pick('object');
       // A zoomed-in map goes on under the panel, the bars and the buttons that lie on it. A piece placed there would be out of sight.
       const huge = async () => {
         await G(() => { const { Model, Editor } = Gridwalk; Editor.setMap(Model.makeMap({ settingId: 'dungeon', width: 60, height: 60 })); });

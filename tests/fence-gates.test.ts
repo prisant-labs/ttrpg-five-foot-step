@@ -71,6 +71,20 @@ describe("a gate and the fence beside it", () => {
     const { L } = field(); setEdge(L, 2, 5, "n", { type: "wall" }); setEdge(L, 3, 5, "n", gate("locked")); setEdge(L, 4, 5, "n", { type: "secret" }); setEdge(L, 5, 5, "n", gate("open")); setEdge(L, 6, 5, "n", { type: "wall" });
     expect(getEdge(playerView(L), 3, 5, "n")).toMatchObject({ type: "door", variant: "gate", state: "locked" }); expect(loneSecrets(L)).toBe(1);
   });
+  it("gives away a secret door in its fence at the edge of the floor, and the Player copy says so", () => {
+    // a floor of 5 by 4 with nothing round it, and one kind of edge on some of its sides
+    const plot = (kind: string, sides: string) => {
+      const L = makeMap({ width: 11, height: 10 }).levels[0], edge = kind === "wall" ? { type: "wall" as const } : { type: "window" as const, variant: kind === "window" ? null : kind };
+      for (let y = 3; y < 7; y++) for (let x = 3; x < 8; x++) L.cells[y][x] = makeCell("grass");
+      for (let x = 3; x < 8; x++) for (const [y, s] of [[3, "n"], [7, "s"]] as const) if (sides.includes(s)) setEdge(L, x, y, "n", edge);
+      for (let y = 3; y < 7; y++) for (const [x, s] of [[3, "w"], [8, "e"]] as const) if (sides.includes(s)) setEdge(L, x, y, "w", edge);
+      setEdge(L, 8, 5, "w", { type: "secret" }); return L;
+    };
+    for (const kind of Object.keys(FENCES)) { expect(loneSecrets(plot(kind, "nesw")), kind + " all round").toBe(1); expect(loneSecrets(plot(kind, "e")), kind + " on one side").toBe(1); }
+    for (const kind of ["wall", "window"]) for (const sides of ["nesw", ""]) expect(loneSecrets(plot(kind, sides)), kind + " " + sides).toBe(0);
+    const L = plot("fence", ""); setEdge(L, 8, 4, "w", gate("closed")); setEdge(L, 8, 6, "w", gate("open")); expect(loneSecrets(L)).toBe(1);
+    setEdge(L, 8, 4, "w", { type: "wall" }); expect(loneSecrets(L)).toBe(0); // a wall beside it hides it
+  });
   it("ends the room that Dress a room fills, and nothing stands in its way", () => {
     const { map, L } = yard(), room = roomAt(L, 3, 3); expect(room.cells).toHaveLength(12);
     for (let seed = 0; seed < 20; seed++) for (const o of dressRoom(map, L.id, 3, 3, "storeroom", seed).objects) expect([o.x, o.y, CATALOG_BY_ID[o.typeId].blocksMovement]).not.toEqual([4, 4, true]);

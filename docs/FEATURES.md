@@ -45,8 +45,8 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
 | Catalog entries | 299 | Counted again on 2026-12-25, with the gate, loose rubble and fallen leaves: doors 10, hazards 19, furniture 64, decor 22, structures 38, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
-| Light sources | 21 | Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 76 | Rooms 15, Dungeon 19, Buildings 14, Outdoors 14, Nature 14. |
+| Light sources | 24 | Counted again on 2026-12-25. Catalog entries that give light, across several kinds. |
+| Prebuilt rooms and scenes | 85 | Counted again on 2026-12-25: Rooms 18, Dungeon 22, Buildings 17, Outdoors 14, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -183,7 +183,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
 | Room | M | Builds one square of floor with a wall on each side. | Lays a rectangle of floor and walls its outside edges. | None. |
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
-| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. A locked door, a secret door and an archway stay as they are. | Nothing. | Alt+click removes the door. |
+| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. The cards Locked door, Secret door and Archway open and close nothing. A click on a locked door with any other card replaces it, so it is no longer locked. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
 | Object, with Dress a room **(new in v0.8.0)** | O | Fills the room under the pointer. | Nothing. | R gives another arrangement. Alt+click removes an object. |
 | Object, with Scatter **(new in v0.8.0)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
@@ -212,7 +212,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 ### How the tools behave
 
 - **Room** adds a wall only on an outside edge that has nothing on it already.
-- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. It keeps the notes on squares it covers. A double click stamps once **(new in v0.8.0)**. To stamp again on the same place, wait a moment or turn it first.
+- **Prebuilt** stamping is one undo step. It replaces the floor it covers and removes objects in its way. Walls, doors and fences that you drew there stay where the prebuilt has nothing on that line. A prebuilt of your own removes them. It keeps the notes on squares it covers. A double click stamps once **(new in v0.8.0)**. To stamp again on the same place, wait a moment or turn it first.
 - **Erase, Everything** removes floor and objects. It also removes any wall or door left with no floor beside it.
 - **Measure** counts every square as 5 ft, diagonals included. The measurement is not saved and is not exported.
 - **The turn arrow (new in v0.6.0).** After you place an object, a small arrow sits by its top-right corner for about eight seconds. A click turns the object clockwise. Shift+click turns it the other way. Creatures and prebuilts get no arrow. The arrow keeps off the middle of the squares next to a small object, so a click there places **(new in v0.8.0)**. Up to 24 pixels a square it stays off those squares altogether. Zoomed in further, it can cover a part of the diagonal one.
@@ -270,6 +270,7 @@ An archway has no state, because it is always open.
 
 - **Each of these is one undo step.** Undo and Redo take the outline along.
 - **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit. So does a reload of the page, or opening the map again: what the area lies on then does not come back.
+- **The outer line of the area stays behind** where there is floor on its other side, and the area takes a copy along. So a fenced yard that you move leaves its fence round the empty place. Erase it if you do not need it.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
 - **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
 - **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". It also names a floor note that a note of the area replaces, such as "the note “Loose stone”" **(unreleased)**. It names up to two notes. When there are more, it names one and counts the others. An old note stays when the new floor has none of its own. The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
@@ -791,7 +792,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
-One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. A fence at its end is not a wall. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
+One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. A fence at its end is not a wall. Leaving it out would open the way, so the Player copy draws it as a lone wall. A secret door in a fence shows at the outer edge of a floor too: as a piece of wall, or as a gap in the fence. The line beside the button then says so. Draw walls beside the door to hide it.
 
 A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 
