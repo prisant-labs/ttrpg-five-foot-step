@@ -46,6 +46,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - On a touch screen, a tap beside an open window or menu now only closes it. Before, the same tap also pressed the button that lay under your finger, such as Undo (#301).
 - With three fingers on the map, for example when your hand rests on the tablet, the map no longer jumps when one of them lifts. The other two go on moving it from where they are (#301).
 - **Two fingers only move and zoom the map**, whatever tool you hold. Before, with Door, Objects or Prebuilts the first finger also placed one, with Prebuilts a whole room, and with Measure it left a line. What you had selected or measured now stays as well (#301).
+- On a touch screen, two fingers in Bird's-eye now move the map as well as zoom it. The map goes along with your fingers and does not turn (#301).
 
 ### For developers
 

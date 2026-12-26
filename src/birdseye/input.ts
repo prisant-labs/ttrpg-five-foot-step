@@ -3,25 +3,41 @@
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
 import { $, handSnapshot, showLevels, takeMessages } from "./page.js";
-import { canvas } from "./renderer.js";
+import { camera, canvas } from "./renderer.js";
 import { FX } from "./materials.js";
 import { setFX, syncFX } from "./effects.js";
 import { interact, layout, setMode, spawn, state } from "./walk.js";
 import { endLift, leaveLift, lifting } from "./lift.js";
 
 /* ---------------- input ---------------- */
-const ptrs = new Map<Loose, Loose>(); let pinch = 0;
-canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk" && platform.pointerLock.supported) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+const ptrs = new Map<Loose, Loose>(); let pinch: { x: number; y: number; d: number } | null = null;
+/** The first two fingers: the point between them, and how far apart they are. */
+const two = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+/** The place on the ground under a point of the view, seen from the target: how far to the right, and how far away from the camera. Toward the horizon it is held back, where a finger would cover half the map. */
+function ground(at: { x: number; y: number }) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, k = 2 * Math.tan(camera.fov * Math.PI / 360) / h, x = (at.x - w / 2) * k, y = (h / 2 - at.y) * k, sp = Math.sin(state.pitch);
+  const s = state.dist * (state.explode > 1 ? 1.75 : 1) / Math.max(0.25, sp - Math.cos(state.pitch) * y); // 1.75: as the camera stands in src/birdseye/frame.ts
+  return { right: s * sp * x, far: s * y };
+}
+canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk" && platform.pointerLock.supported) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) pinch = two(); });
 canvas.addEventListener("pointermove", (ev: Loose) => {
   const p = ptrs.get(ev.pointerId), lockedNow = document.pointerLockElement === canvas, dx = lockedNow ? ev.movementX : p ? ev.clientX - p.x : 0, dy = lockedNow ? ev.movementY : p ? ev.clientY - p.y : 0;
   if (p) { p.x = ev.clientX; p.y = ev.clientY; }
   if (state.mode === "walk") { if (lockedNow || p) { state.P.a += dx * 0.0026; state.P.pitch = Math.max(-1.2, Math.min(1.2, state.P.pitch - dy * 0.0022)); } return; }
   if (!p) return;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) state.dist = Math.max(4, Math.min(120, state.dist * pinch / d)); pinch = d; return; }
+  if (ptrs.size >= 2) { // two fingers move and zoom, and never turn: the ground under the point between them goes along
+    const now = two();
+    if (pinch) {
+      const a = ground(pinch); state.dist = Math.max(4, Math.min(120, state.dist * pinch.d / now.d));
+      const b = ground(now), r = a.right - b.right, f = a.far - b.far, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      state.target.x += sy * r - cy * f; state.target.z += -cy * r - sy * f;
+    }
+    pinch = now; return;
+  }
   if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }
   else { state.yaw += dx * 0.006; state.pitch = Math.max(0.12, Math.min(1.5, state.pitch + dy * 0.005)); }
 });
-const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = 0; };
+const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = ptrs.size > 1 ? two() : null; };
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
 canvas.addEventListener("contextmenu", (ev: Loose) => ev.preventDefault());

@@ -516,7 +516,7 @@ const UI: UISelf = (() => {
     $("mbTool").append(h("span", { text: "Bird's-eye" }));
     $("mbTool").title = "Bird's-eye: the whole map in 3D, as it was when the view opened. Refresh shows your latest edits.";
     $("mbKeys").replaceChildren(...BIRD_KEYS.map(keyChip));
-    $("mbKeys").title = "Drag to turn the view, right-drag to pan, and the wheel (or a pinch) to zoom. To walk inside the 3D view, click it, then press Tab. Esc or the Map button goes back to the map.";
+    $("mbKeys").title = "Drag to turn the view, right-drag (or two fingers) to pan, and the wheel (or a pinch) to zoom. To walk inside the 3D view, click it, then press Tab. Esc or the Map button goes back to the map.";
     const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
     g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
     [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });

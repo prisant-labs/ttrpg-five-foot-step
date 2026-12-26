@@ -801,7 +801,7 @@ async function upright(t) {
     if (!webgl) E2E.skip("one-finger turn and pinch zoom in Bird's-eye", 'the browser has no WebGL context');
     else {
       await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'), w = f && f.contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
-      const bird = () => G(() => { const S = document.querySelector('.view3d-frame').contentWindow.Spike.state; return { yaw: S.yaw, pitch: S.pitch, dist: S.dist, mode: S.mode }; });
+      const bird = () => G(() => { const S = document.querySelector('.view3d-frame').contentWindow.Spike.state; return { yaw: S.yaw, pitch: S.pitch, dist: S.dist, mode: S.mode, x: S.target.x, z: S.target.z }; });
       await page.screenshot({ path: 'e2e/out/x-touch-birdseye.png' });
       if (cdp) {
         const b = await page.locator('.view3d-frame').boundingBox(), P = (x, y) => ({ x: b.x + b.width * x, y: b.y + b.height * y });
@@ -818,6 +818,34 @@ async function upright(t) {
         await twoFingers(P(0.3, 0.5), P(0.7, 0.5), P(0.45, 0.5), P(0.55, 0.5), undefined, 2);
         now = await bird();
         check("a pinch inward in Bird's-eye moves away", now.dist > was.dist * 1.2, { was, now });
+        /** Where a place on the ground shows in the view, with the camera where src/birdseye/frame.ts puts it: on a ball round the target, 70 degrees high. */
+        const seen = (s, [x, z]) => {
+          const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), v = [x - s.x - s.dist * cp * cy, -s.dist * sp, z - s.z - s.dist * cp * sy];
+          const along = (a) => v[0] * a[0] + v[1] * a[1] + v[2] * a[2], deep = along([-cp * cy, -sp, -cp * sy]), k = b.height / 2 / Math.tan(35 * Math.PI / 180);
+          return { x: b.width / 2 + along([sy, 0, -cy]) / deep * k, y: b.height / 2 - along([-sp * cy, cp, -sp * sy]) / deep * k };
+        };
+        const turned = (a, c) => a.yaw !== c.yaw || a.pitch !== c.pitch, near = (p, x, y) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
+        was = now;
+        await twoFingers(P(0.4, 0.5), P(0.6, 0.5), P(0.5, 0.6), P(0.7, 0.6), undefined, 2);
+        now = await bird();
+        let middle = seen(now, [was.x, was.z]); // the target was in the middle of the view, which is also the middle between the fingers
+        check("two fingers in Bird's-eye take the ground along, as far and the same way, and do not turn or zoom it", near(middle, b.width * 0.6, b.height * 0.6) && !turned(was, now) && Math.abs(now.dist / was.dist - 1) < 0.01, { was, now, middle, view: b });
+        was = now;
+        await twoFingers(P(0.4, 0.5), P(0.6, 0.5), P(0.2, 0.45), P(0.6, 0.45), undefined, 2);
+        now = await bird();
+        middle = seen(now, [was.x, was.z]);
+        check("and they move and zoom it in one gesture", near(middle, b.width * 0.4, b.height * 0.45) && !turned(was, now) && Math.abs(was.dist / now.dist - 2) < 0.1, { was, now, middle, view: b });
+        // A third finger rests on the glass, away from the two: it changes nothing, also when it lifts.
+        was = now;
+        const one = Object.assign({ id: 1 }, P(0.4, 0.5)), two = Object.assign({ id: 2 }, P(0.6, 0.5)), third = Object.assign({ id: 3 }, P(0.5, 0.9)), right = (p) => ({ x: p.x + 60, y: p.y, id: p.id });
+        for (const n of [1, 2, 3]) await send('touchStart', [one, two, third].slice(0, n));
+        await send('touchEnd', [third]);
+        await rest([right(one), right(two)]);
+        await send('touchEnd', []);
+        await frames();
+        now = await bird();
+        middle = seen(now, [was.x, was.z]);
+        check("a third finger that lifts in Bird's-eye does not turn the view or make it jump", near(middle, b.width / 2 + 60, b.height / 2) && !turned(was, now), { was, now, middle, view: b });
       }
     }
     await tap('#btnView2d');
