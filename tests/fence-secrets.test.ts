@@ -109,6 +109,16 @@ describe("a secret door in a fence, on the Player copy", () => {
     const at = ring(4, 4, 4, 4).filter(([x, , side]) => !(x === 5 && side === "w"));
     for (const e of at) { const L = level(); paint(L, 0, 0, 11, 9); lay(L, [2, 3, 4, 5, 6].map((y) => [5, y, "w"]), "wall"); lay(L, at, "fence"); put(L, e, "secret"); expect(shows(L, e)).toBe("fence"); expect(loneSecrets(L)).toBe(0); }
   });
+  it("is a wall in the side of a building with an open front, where a railing turns the corner: one square deep, a porch, beside a window and beside a door", () => {
+    const row = (y: number, from: number, to: number, what: string): [E, string][] => { const out: [E, string][] = []; for (let x = from; x <= to; x++) out.push([[x, y, "n"], what]); return out; };
+    for (const low of ["railing", "hedge", "fence"]) for (const depth of [1, 2, 3]) for (const beside of ["wall", "window", "door"]) for (const cells of [1, 2, 3]) for (const floor of ["inside", "all round"]) {
+      const L = level(12, 9); if (floor === "inside") paint(L, 3, 2, 2 + cells, 1 + depth); else paint(L, 0, 0, 11, 8);
+      for (const [e, w] of [...row(2, 3, 2 + cells, "wall"), ...row(2 + depth, 3, 2 + cells, low)]) put(L, e, w);
+      for (let x = 3; x <= 3 + cells; x++) for (let y = 2; y < 2 + depth; y++) put(L, [x, y, "w"], "wall");
+      const front = 1 + depth; if (depth > 1) put(L, [3, front - 1, "w"], beside);
+      for (let x = 3; x <= 3 + cells; x++) { put(L, [x, front, "w"], "secret"); expect(shows(L, [x, front, "w"]), [low, depth, beside, cells, floor, x].join(" ")).toBe("wall"); put(L, [x, front, "w"], "wall"); }
+    }
+  });
   it("is a wall in a closet of one square, also when a fence touches its corner and most of its sides are secret doors", () => {
     const at = ring(5, 5, 5, 5);
     for (const fence of [[6, 5, "n"], [6, 4, "w"], [4, 5, "n"], [5, 6, "w"]] as E[]) for (let set = 0; set < 15; set++) {
@@ -147,7 +157,9 @@ describe("a secret door in a fence, on the Player copy", () => {
         counts[got] = (counts[got] || 0) + 1;
         // the gap at the back of a stall is meant: on the outline, with fences that only cross the floor. A wall in line stops at the corner of a building, where a wall or a window turns or crosses
         const outline = [...ends[0], ...ends[1]].some((e, i) => laid[i] && floors(L, e) === 1), goesOn = (end: string[]) => end[0] === "wall" && !wallish(end.slice(1));
-        const wrong = got === "wall" && !laid.includes("wall") && !(wallish(a) && wallish(b)) ? "a wall that no wall touches"
+        // a window is part of a wall: from one of them to a fence that runs straight across, as between two cells with a railing in front, the piece between is wall too
+        const cell = (end: string[], front: string[]) => wallish(end) && !front[0] && !!front[1] && !!front[2];
+        const wrong = got === "wall" && !laid.includes("wall") && !(wallish(a) && wallish(b)) && !cell(a, b) && !cell(b, a) ? "a wall that no wall touches"
           : got === "none" && ((drawn(a) && drawn(b) && (sides !== 1 || outline)) || sides === 2) ? "a gap"
           : got !== "wall" && got !== "none" && (goesOn(a) || goesOn(b) || (wallish(a) && wallish(b))) ? "a fence in a line of walls"
           : got !== "wall" && got !== "none" && got !== (laid.includes("hedge") ? "hedge" : "fence") ? "the wrong kind"

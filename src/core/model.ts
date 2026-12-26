@@ -622,14 +622,14 @@ function bareSecrets(level: Level): Set<Edge> {
   }));
 }
 /** What stands at one end of a secret door, looked for past other secret doors, ordinary doors and gates, in line and round corners. A gate or a door says nothing about the line it stands in: what comes after it does.
-    drawn: an edge that is no secret door touches that end. outline: such an edge runs along the outline of a floor. wall: a wall touches that end, with no door or gate between. walled: a wall or a plain window comes there, because a window is part of a wall.
+    drawn: an edge that is no secret door touches that end. outline: such an edge runs along the outline of a floor. wall: a wall touches that end, with no door or gate between. built: a wall, a plain window or an ordinary door does. walled: a wall or a plain window comes there, because a window is part of a wall.
     low: a fence or a gate does. fence: the kind of the nearest one, by how well it fits: [0] a fence in the door's own line, [1] a fence round a corner, [2] and [3] the same for a gate, which names the kind as in fenceNear.
     inLine: a wall goes on in the door's own line, with nothing but secret doors and windows between, and no other wall, window or door turns or crosses before it. Where one does, a building has its corner there, and the door stands outside of it.
-    across: the door's own line ends, after any secret doors in it, at a line that runs straight across it.
+    across: the door's own line ends, after any secret doors in it, at a line that runs straight across it. turn: that line runs to one side only, -1 up or left, 1 down or right; else 0.
     doors: the secret doors that touch that end themselves. A work list, not recursion, as in outlineAtEnd. */
-interface Beside { drawn: boolean; outline: boolean; wall: boolean; walled: boolean; inLine: boolean; across: boolean; low: boolean; fence: (string | null)[]; doors: Edge[] }
+interface Beside { drawn: boolean; outline: boolean; wall: boolean; built: boolean; walled: boolean; inLine: boolean; across: boolean; turn: -1 | 0 | 1; low: boolean; fence: (string | null)[]; doors: Edge[] }
 function besideSecret(L: Level, e: Edge, end: 0 | 1): Beside {
-  const out: Beside = { drawn: false, outline: false, wall: false, walled: false, inLine: false, across: false, low: false, fence: [null, null, null, null], doors: [] };
+  const out: Beside = { drawn: false, outline: false, wall: false, built: false, walled: false, inLine: false, across: false, turn: 0, low: false, fence: [null, null, null, null], doors: [] };
   const seen = new Set([e]), work: [Edge, 0 | 1, boolean, boolean][] = [[e, end, true, true]]; // an edge, its far end, whether the way there ran straight, and whether it met no door or gate
   for (let i = 0; i < work.length; i++) {
     const [at, atEnd, straight, close] = work[i], x = at.x + (at.side === "n" ? atEnd : 0), y = at.y + (at.side === "n" ? 0 : atEnd);
@@ -638,6 +638,7 @@ function besideSecret(L: Level, e: Edge, end: 0 | 1): Beside {
       seen.add(o); const line = straight && side === e.side;
       if (o.type !== "secret") { out.drawn = true; if (at === e && floorSides(L, ex, ey, side) === 1) out.outline = true; } else if (at === e) out.doors.push(o);
       if (isLow(o)) { out.low = true; out.fence[(isGate(o) ? 2 : 0) + (line ? 0 : 1)] ||= isFence(o) ? o.variant : o.variant === "iron_gate" ? "railing" : "fence"; if (isFence(o)) continue; }
+      if (close && o.type !== "secret" && !isLow(o)) out.built = true;
       if (o.type === "wall" || o.type === "window") { out.walled = true; if (o.type === "wall" && close) out.wall = true; }
       else work.push([o, ex === x && ey === y ? 1 : 0, line, close && o.type === "secret"]);
     }
@@ -646,18 +647,29 @@ function besideSecret(L: Level, e: Edge, end: 0 | 1): Beside {
   for (let i = step, row = true; ; i += step) { // row: only secret doors so far
     const x = e.x + (n ? i : 0), y = e.y + (n ? 0 : i), vx = n && !end ? x + 1 : x, vy = !n && !end ? y + 1 : y; // the next edge in line, and the corner of the squares before it
     const o = getEdge(L, x, y, e.side), turns = n ? [getEdge(L, vx, vy - 1, "w"), getEdge(L, vx, vy, "w")] : [getEdge(L, vx - 1, vy, "n"), getEdge(L, vx, vy, "n")];
-    if (row && (turns.some(Boolean) || o?.type !== "secret")) { out.across = turns.every(Boolean); row = false; }
+    if (row && (turns.some(Boolean) || o?.type !== "secret")) { out.across = turns.every(Boolean); out.turn = out.across || !turns.some(Boolean) ? 0 : turns[0] ? -1 : 1; row = false; }
     if (turns.some((t) => t && !isLow(t))) return out;
     if (o && (o.type === "secret" || (o.type === "window" && !isLow(o)))) continue;
     out.inLine = o?.type === "wall"; return out;
   }
 }
+/** The other side of the room or pen that lies beside an edge: the first edge drawn straight across its floor, or null. way: which side of the edge to look at, as Beside.turn. */
+function facing(L: Level, e: Edge, way: -1 | 0 | 1): Edge | null {
+  const n = e.side === "n";
+  for (let i = way; way; i += way) {
+    const back = way < 0 ? i : i - 1, o = getEdge(L, e.x + (n ? 0 : i), e.y + (n ? i : 0), e.side); // back: the square to cross to reach that edge
+    if (!getCell(L, e.x + (n ? 0 : back), e.y + (n ? back : 0))) return null;
+    if (o && o.type !== "secret") return o;
+  }
+  return null;
+}
 /** What a Player copy draws for each secret door that has a fence or a gate beside it: the kind of fence, "wall", or null for nothing. A secret door that is not in the answer has none beside it, and bareSecrets alone decides.
     A piece of wall in a fence, a piece of fence in a wall, or a gap in either would show where the door is. Beside means at one of its ends, past other secret doors, ordinary doors and gates (besideSecret). In this order:
     1. Nothing: bareSecrets leaves the door out, so it does not divide two squares of floor, and the drawing goes on at one of its ends at most, where another secret door that gets a piece counts as drawn. The fence simply ends there, and no gap shows.
        On the outline of a floor, one of the two ends must also be drawn along the outline. Fences that only cross the floor, such as those between the stalls of a stable, leave the outline undrawn, and a piece at the back of one stall would show the door.
-    2. A wall, because the door stands in a wall. Walls or windows come at both of its ends. Or a wall goes on in its own line. Or a wall touches one end, and at the other no fence comes, or the fence there runs straight across and none is in the
-       door's own line: the wall between two cells with a railing in front. So a fence or a gate beside the wall of a building changes nothing in that wall.
+    2. A wall, because the door stands in a wall. Walls or windows come at both of its ends. Or a wall goes on in its own line. Or a wall touches one end, and at the other no fence comes. Or a wall,
+       a window or a door touches one end, and at the other comes a fence that is not in the door's own line. That fence may run straight across: the wall between two cells with a railing in front. Or it turns to one side only, and then the other side
+       of what it closes off tells (facing): the side wall of a porch faces a wall, the side of a pen faces a fence. Where nothing is drawn there, only a wall at the first end makes it a wall. So a fence or a gate beside the wall of a building changes nothing in that wall.
     3. A piece of fence: all that is left. A fence in the door's own line gives the kind first, then one round a corner, then a gate. This is also the last square of a fence before a building, whether it meets the side of it or runs on in line with its front. */
 function fencedSecrets(level: Level, bare: Set<Edge>): Map<Edge, string | null> {
   const out = new Map<Edge, string | null>(); if (!level.edges.some(isLow)) return out;
@@ -673,8 +685,13 @@ function fencedSecrets(level: Level, bare: Set<Edge>): Map<Edge, string | null> 
     for (const e of left) { const ends = near.get(e)!; if (ends.every((end) => end.drawn || end.doors.some(stays)) && (sides(e) !== 1 || ends.some((end) => end.outline || end.doors.some((d) => stays(d) && sides(d) === 1)))) left.delete(e); }
   }
   /** Whether a wall at end a decides, whatever comes at end b. */
-  const holds = (a: Beside, b: Beside) => a.inLine || (a.wall && (!b.low || (b.across && !b.fence[0] && !b.fence[2])));
-  for (const [e, [a, b]] of near) out.set(e, left.has(e) ? null : (a.walled && b.walled) || holds(a, b) || holds(b, a) ? "wall" : [0, 1, 2, 3].map((fit) => a.fence[fit] || b.fence[fit]).find(Boolean)!);
+  const holds = (e: Edge, a: Beside, b: Beside) => {
+    if (a.inLine || (a.wall && !b.low)) return true;
+    if (!a.built || !b.low || b.fence[0] || b.fence[2]) return false;
+    const other = facing(level, e, b.turn);
+    return other ? !isLow(other) : a.wall || b.across;
+  };
+  for (const [e, [a, b]] of near) out.set(e, left.has(e) ? null : (a.walled && b.walled) || holds(e, a, b) || holds(e, b, a) ? "wall" : [0, 1, 2, 3].map((fit) => a.fence[fit] || b.fence[fit]).find(Boolean)!);
   return out;
 }
 /** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way.
