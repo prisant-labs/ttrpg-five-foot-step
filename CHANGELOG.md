@@ -43,6 +43,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The window for paper standees tells two creatures with the same name apart: it adds the square, such as "Grik, square 7, 3".
 - On a tablet, a swipe to the right in Walk no longer takes you back to the page you had open before the editor (#301).
 - On a tablet, a pinch in Walk no longer zooms the whole page, which then stayed zoomed on the map too. Two fingers can still zoom the texts in the panels and windows (#301).
+- On a touch screen, a tap beside an open window or menu now only closes it. Before, the same tap also pressed the button that lay under your finger, such as Undo (#301).
 
 ### For developers
 

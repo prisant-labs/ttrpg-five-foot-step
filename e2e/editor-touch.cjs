@@ -609,13 +609,39 @@ async function upright(t) {
     await tap('#btnHelp');
     check('a tap on ? opens the help window', await G(() => !document.getElementById('modalRoot').hidden));
     await afterWindow();
-    // Over the map: a tap outside a window also presses a button that lies under that spot, which is a known fault and not checked here.
     await tapAt(outside);
     m = await map();
     check('a tap outside the window, over the map, closes it and paints nothing', (await G(() => document.getElementById('modalRoot').hidden)) && m.floor.length === 0 && m.undo === 0, m);
     await afterWindow();
     await tapAt(outside);
     check('the next tap on that spot paints the square there', JSON.stringify((await map()).floor) === '["10,6"]', (await map()).floor);
+    // Over a button and over a field, the tap that closes the window or the menu does that one thing: no Undo, and no cursor in the field.
+    const front = () => G(() => ({ undo: Gridwalk.History.sizes().undo, open: !document.getElementById('modalRoot').hidden || [...document.querySelectorAll('.menu')].some((el) => !el.hidden), field: /INPUT|TEXTAREA/.test(document.activeElement.tagName) }));
+    await pick('object');
+    for (const [what, button] of [['Preferences', '#btnPrefs'], ['the File menu', '#btnFile'], ['the list of levels', '#btnLevel']]) for (const [over, selector] of [['Undo', '#btnUndo'], ['the search field', '#left input[type="search"]']]) {
+      const p = await spot(selector);
+      await tap(button);
+      const open = (await front()).open;
+      await afterWindow();
+      await tapAt(p);
+      await page.waitForTimeout(100);
+      const now = await front();
+      check('a tap beside ' + what + ', over ' + over + ', closes it and does nothing else', open && !now.open && now.undo === 1 && !now.field, { open, now });
+      await afterWindow();
+    }
+    if (cdp) {
+      await pick('brush');
+      for (const [what, button] of [['Preferences', '#btnPrefs'], ['the File menu', '#btnFile']]) {
+        await tap(button);
+        await afterWindow();
+        const was = await map(), a = { x: 1000, y: 600 }, b = { x: 1120, y: 600 };
+        await twoFingers(a, b, { x: a.x - 40, y: a.y }, { x: b.x + 30, y: b.y });
+        check('two fingers beside ' + what + ' close it and paint nothing', !(await front()).open && unchanged(await map(), was), { front: await front(), m: await map() });
+        await afterWindow();
+      }
+    }
+    await tap('#btnUndo');
+    check('and the next tap on Undo undoes', (await front()).undo === 0, await front());
     await tap('#btnPrefs');
     await afterWindow();
     await tap('#modalRoot button:text-is("Close")');
