@@ -167,22 +167,22 @@ function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
 /* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
 const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred" && !isGate(e)));
 const edgeBlocksMove = (e: Edge | null): boolean => !!e && (e.type !== "door" || e.state !== "open");
-/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
+/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. On a level with open edges empty space lets it pass, and only the border of the map ends it: nothing beyond it can be lit. */
 function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
   let cx = Math.floor(ox), cy = Math.floor(oy);
   if (!getCell(level, cx, cy)) return 0;
-  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const over = level.lighting?.openEdges === true, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
   const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
   let tx = dx !== 0 ? (dx > 0 ? cx + 1 - ox : ox - cx) * tdx : Infinity;
   let ty = dy !== 0 ? (dy > 0 ? cy + 1 - oy : oy - cy) * tdy : Infinity;
   for (let i = 0; i < 80; i++) {
     if (tx < ty) {
       if (tx >= maxDist) return maxDist;
-      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || !getCell(level, cx + sx, cy)) return tx;
+      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || (over ? cx + sx < 0 || cx + sx >= level.width : !getCell(level, cx + sx, cy))) return tx;
       cx += sx; tx += tdx;
     } else {
       if (ty >= maxDist) return maxDist;
-      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || !getCell(level, cx, cy + sy)) return ty;
+      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || (over ? cy + sy < 0 || cy + sy >= level.height : !getCell(level, cx, cy + sy))) return ty;
       cy += sy; ty += tdy;
     }
   }
@@ -416,6 +416,7 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
         fogColor: L.lighting && typeof L.lighting.fogColor === "string" ? L.lighting.fogColor : null,
         fogDensity: numOrNull(L.lighting && L.lighting.fogDensity),
         openSky: L.lighting && typeof L.lighting.openSky === "boolean" ? L.lighting.openSky : null,
+        ...(L.lighting && L.lighting.openEdges === true ? { openEdges: true as const } : {}), // written only when it is on, so a map without it saves as it always did
       },
     };
     for (let y = 0; y < height; y++) {
