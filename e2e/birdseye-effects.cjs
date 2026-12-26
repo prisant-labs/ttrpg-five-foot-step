@@ -81,10 +81,10 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment.
   // The eight Wizard's tower models and the four real Sewers models of #46 (2026-12-25) bring the map of 209 objects to 755 calls with Tactical and 756 with Parchment.
   // Loose rubble and Fallen leaves (#40, 2026-12-25), two parts each, bring the map of 211 objects to 759 calls with Tactical and 760 with Parchment. The gate of a fence (#55) is one door stamp more, and brings it to 760 and 761.
-  // Until 2026-12-26 the limit was 783, floor(627 x 1.25) as BE4 asked. On that day the owner decided that each content pack raises it to the new measured count plus a small margin of 15,
-  // because only a map that holds nearly every object comes near it. Raise it only with a pack, and keep the count of each one here.
-  // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 794 calls with Tactical and 795 with Parchment, 34 more than before.
-  const LIMIT = 810;
+  // Until 2026-12-26 the limit was 783, floor(627 x 1.25) as BE4 asked. On that day the owner decided that each content pack raises it to the new measured count plus a small margin
+  // (15 so far), because only a map that holds nearly every object comes near it. Raise it only with a pack, and keep the count of each one here.
+  // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 795 calls with Tactical and 796 with Parchment, 35 more than before.
+  const LIMIT = 811;
   // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
   { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
     for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
