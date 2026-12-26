@@ -833,6 +833,40 @@ async function upright(t) {
     await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
     await tap('#btnViewFp');
     check('a tap on Walk opens first person', await until(() => Gridwalk.Editor.state.mode === 'fp'));
+    const walker = () => G(() => { const d = Gridwalk.Raycaster.debug(); return { a: d.a, x: d.x, y: d.y, hint: !document.getElementById('fpMouse').hidden, locked: !!document.pointerLockElement }; });
+    const eye = await page.locator('#fp').boundingBox(), E = (x, y) => ({ x: eye.x + eye.width * x, y: eye.y + eye.height * y });
+    let w = await walker();
+    for (const mode of ['drag', 'lock']) {
+      await G((m) => Gridwalk.Raycaster.setMouseMode(m), mode);
+      await tapAt(E(0.6, 0.4));
+      await page.waitForTimeout(150); // a pointer lock comes a moment later
+      check('in Walk with the mouse on ' + mode + ', a tap on the view does nothing', JSON.stringify(await walker()) === JSON.stringify(w) && w.hint && !w.locked, { was: w, now: await walker() });
+    }
+    await G(() => Gridwalk.Raycaster.setMouseMode('drag'));
+    if (cdp) {
+      await drag(E(0.4, 0.5), { x: E(0.4, 0.5).x + 5, y: E(0.4, 0.5).y });
+      check('nor does a finger that trembles', (await walker()).a === w.a, { was: w, now: await walker() });
+      await drag(E(0.4, 0.5), { x: E(0.4, 0.5).x + 200, y: E(0.4, 0.5).y }, 8);
+      let now = await walker();
+      const turned = now.a - w.a;
+      check('one finger that drags to the right looks to the right, as a mouse drag does, and the hint goes away', turned > 0.35 && turned < 0.55 && !now.hint && now.x === w.x && now.y === w.y, { was: w, now });
+      w = now;
+      await drag(E(0.6, 0.5), { x: E(0.6, 0.5).x - 200, y: E(0.6, 0.5).y }, 8);
+      now = await walker();
+      check('and to the left looks back', Math.abs(w.a - now.a - turned) < 0.03, { was: w, now });
+      // Up and down has no reading of its own, so the picture is compared: the mouse, dragged up as far as the finger went down, has to bring the same one back.
+      // The finger's first 12.5 pixels only tell a drag from a tap.
+      await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+      await until(() => Gridwalk.Raycaster.debug().fade === 0);
+      const picture = async () => { await frames(); return G(() => document.getElementById('fp').toDataURL()); }, level = await picture(), p = E(0.5, 0.4);
+      await drag(p, { x: p.x, y: p.y + 100 }, 8);
+      const down = await picture();
+      await page.mouse.move(p.x, p.y + 87.5); await page.mouse.down(); await page.mouse.move(p.x, p.y); await page.mouse.up();
+      check('a finger that drags down looks down, as far as the mouse does', down !== level && (await picture()) === level);
+      w = await walker();
+      await twoFingers(E(0.3, 0.5), E(0.6, 0.5), E(0.3, 0.5), E(0.8, 0.5));
+      check('a second finger does not turn the view', (await walker()).a === w.a, { was: w, now: await walker() });
+    }
     await tap('#btnView2d');
     check('a tap on Map leaves it', await until(() => Gridwalk.Editor.state.mode === '2d'));
 

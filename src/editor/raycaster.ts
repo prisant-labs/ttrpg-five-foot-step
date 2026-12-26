@@ -1282,6 +1282,14 @@ const Raycaster: RaycasterSelf = (() => {
     hudHelp = wrap.querySelector("#fpHelp") as HTMLDivElement; applyMouseText();
     cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
+    // One finger that drags looks around, as a held mouse button does. A tap does nothing: the mouse press that browsers make of it is called off here.
+    let from = { x: 0, y: 0 };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) cv.addEventListener(type, (ev) => {
+      if (ev.pointerType !== "touch" || !ev.isPrimary) return;
+      const at = { x: ev.clientX, y: ev.clientY };
+      if (type === "pointerdown") { ev.preventDefault(); from = at; } else if (type !== "pointermove") dragLook = null;
+      else if (dragLook) onMouseMove(ev); else if (Math.hypot(at.x - from.x, at.y - from.y) > 8) dragLook = at;
+    });
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onLockChange);
     window.addEventListener("resize", () => { if (active) setResolution(); });
