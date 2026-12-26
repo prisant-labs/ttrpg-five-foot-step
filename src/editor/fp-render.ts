@@ -85,7 +85,7 @@ function render() {
   const small = lv!.small, far = small && [ftex, small[1], small[2]]; // High only: the smaller copies a far floor row, ceiling row or wall column draws from (farMix)
   if (far && ftex !== tex) for (let q = 1; q < 3; q++) { far[q] = far[q].slice(); lv!.rip!.forEach((r, n) => { far[q][r.idx] = lv!.ripSmall![q][n][rippleNow()]; }); }
   const sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
-  const below = sky ? sky[1] : lv!.fog, void_ = 0xff000000 | (below[2] << 16) | (below[1] << 8) | below[0]; // what a drop is lost in: under an open sky the colour of the sky at the horizon, and under a ceiling the fog
+  const below = sky ? sky[1] : lv!.fog, dropPix = 0xff000000 | (below[2] << 16) | (below[1] << 8) | below[0]; // what a drop is lost in: under an open sky the colour of the sky at the horizon, and under a ceiling the fog
   // floor and ceiling, one screen row at a time
   for (let y = 0; y < H; y++) {
     const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
@@ -93,7 +93,7 @@ function render() {
     if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
     const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
     const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[p & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
-    const none = open ? void_ : 0xff000000 | (ab << 16) | (ag << 8) | ar; // a square without floor: a drop looks the same however near it is
+    const none = open ? dropPix : 0xff000000 | (ab << 16) | (ag << 8) | ar; // a square without floor: a drop looks the same however near it is
     let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
     const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
     for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
