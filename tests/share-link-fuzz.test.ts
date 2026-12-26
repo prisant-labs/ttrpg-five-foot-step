@@ -154,7 +154,7 @@ describe("map link fuzzing", () => {
       const r = await decodeMapLink(await linkOf(m));
       expect(r.ok && placed(r.map)).toBe(placed(m));
     }), { numRuns: 200 });
-  });
+  }, 20_000); // 200 maps: near the usual 5 seconds on a busy computer
   it("writes a players' link for any level of any map, with one level and nothing for the game master", async () => {
     await fc.assert(fc.asyncProperty(anyMap, fc.nat(), async (m, n) => {
       const r = await decodeMapLink(await linkOf(linkPlayerCopy(m, n % m.levels.length)));
@@ -171,7 +171,7 @@ describe("map link fuzzing", () => {
         expect([undefined, "cherry", "marble"]).toContain(variant);
       }
     }), { numRuns: 200 });
-  });
+  }, 20_000); // 200 maps: near the usual 5 seconds on a busy computer
   it("never throws on arbitrary text", async () => {
     const text = fc.oneof(anyText(60), fc.string({ unit: fc.constantFrom(..."ABCxyz019-_=. %#"), maxLength: 120 }).map((s) => "map=1." + s), anyText(20).map((s) => "map=" + s));
     await fc.assert(fc.asyncProperty(text, checkOpen), { numRuns: 300 });
