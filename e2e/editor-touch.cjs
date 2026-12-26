@@ -542,6 +542,35 @@ async function upright(t) {
       await huge();
       await pick('object');
       { const from = await middle(), over = await spot('#btnZoomIn'), to = { x: from.x - 80, y: from.y }; await send('touchStart', [from]); await slide(from, over); await slide(over, to); await rest([to]); await send('touchEnd', []); await frames(); m = await map(); const p = await at(m.objects[0] ? m.objects[0].x : 0, m.objects[0] ? m.objects[0].y : 0); check('and one that comes back onto the map places the piece where it lifts', m.objects.length === 1 && Math.abs(p.x - to.x) <= 40 && Math.abs(p.y - to.y) <= 40, { p, to, objects: m.objects }); }
+      // A second finger that lands on a button of the map means a pinch as well, so the first one places nothing.
+      for (const tool of ['object', 'door', 'prefab']) for (const [what, selector] of [['Select, Measure and Erase', '#quickTools'], ['a zoom button', '#btnZoomIn'], ['the level button', '#btnLevel']]) {
+        await fresh();
+        await pick(tool);
+        const a = await at(7.5, 7.4), b = await page.locator(selector).boundingBox();
+        await twoFingers(a, { x: b.x + b.width / 2, y: b.y + b.height / 2 }, { x: a.x + 50, y: a.y }, { x: b.x + b.width / 2 + 50, y: b.y + b.height / 2 });
+        m = await map();
+        check('two fingers with ' + tool + ', the second one on ' + what + ', place nothing', m.undo === 0 && m.objects.length === 0 && m.edges.length === 0, { objects: m.objects, edges: m.edges });
+        await page.keyboard.press('Escape'); await afterWindow();
+      }
+      // The preview under the finger is what Undo takes back, not the piece before it, and Ctrl+A leaves no drag behind.
+      await fresh();
+      await pick('object');
+      await tapAt(await at(3.5, 3.5));
+      await send('touchStart', [await at(9.5, 9.5)]); await frames();
+      await page.keyboard.press('Control+z');
+      const shown = await ghost();
+      await send('touchEnd', []); await frames();
+      m = await map();
+      check('Undo while a finger holds a preview takes only the preview away', shown === null && m.objects.length === 1 && m.undo === 1 && m.redo === 0, { shown, m });
+      await page.keyboard.press('Control+z');
+      check('and the next Undo takes the piece before it', (await map()).objects.length === 0);
+      await page.keyboard.press('Control+Shift+z');
+      await send('touchStart', [await at(9.5, 9.5)]); await frames();
+      await page.keyboard.press('Control+a');
+      await send('touchMove', [await at(10.5, 10.5)]);
+      await send('touchEnd', []); await frames();
+      m = await map();
+      check('Ctrl+A while a finger holds a preview selects everything, places nothing and leaves no selection box open', m.tool === 'select' && m.objects.length === 1 && m.selected.length === 1 && (await G(() => Gridwalk.Editor.state.drag)) === null, { m, drag: await G(() => Gridwalk.Editor.state.drag) });
 
       // A hand that rests on the glass is a third finger. When any of the three lifts, the two that stay go on from where they are.
       for (const gone of [0, 1, 2]) {

@@ -753,8 +753,9 @@ const Editor: EditorSelf = (() => {
   }
   function duplicateSelection() { if (area.current()) area.duplicate(); else if (copySelection()) paste(null, true); }
   function selectAll() {
+    if (tap || state.selectArea) cancelDrag();
     if (state.tool !== "select") { state.tool = "select"; Bus.emit("tool"); }
-    if (state.selectArea) { cancelDrag(); area.markAll(); return; }
+    if (state.selectArea) { area.markAll(); return; }
     const ids = level().objects.map((o) => o.id);
     select(ids.length ? { kind: "object", ids } : null);
   }
@@ -795,7 +796,9 @@ const Editor: EditorSelf = (() => {
   }
   /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
+    const waited = tap;
     tap = atPress = null;
+    if (waited) { state.hover = null; invalidate(); return { back: true }; } // the preview under a finger: nothing was placed yet
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
@@ -1220,6 +1223,7 @@ const Editor: EditorSelf = (() => {
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; state.badgeHover = false; updateCursor(); invalidate(); Bus.emit("hover"); } });
+    window.addEventListener("pointerdown", () => tap && cancelDrag(), true); // a second finger, also on a button that lies on the map: the first one no longer places
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
     // On Linux, letting go of the middle button also pastes the text selected last, wherever the keyboard is. On the map that button only moves the view, so that one paste is turned away. (No mouseup comes here: onDown cancels it.)
