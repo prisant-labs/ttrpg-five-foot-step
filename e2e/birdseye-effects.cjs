@@ -92,6 +92,9 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
+  // Loose rubble and Fallen leaves (#40) have models of their own, not the plain box or plate: the stones reach into the floor and the leaves lie at their layer (LAYER.leaves, 0.055).
+  const ground = await page.evaluate(() => [Spike.lowest('rubble_scatter', 1, 1), Spike.lowest('leaf_scatter', 1, 1)]);
+  check('the rubble and the leaves have models of their own (lowest points ' + JSON.stringify(ground) + ')', ground[0] !== null && ground[0] <= 0.02 && ground[1] !== null && Math.abs(ground[1] - 0.055) < 0.001);
   { // a soft shadow is see-through and two-sided, which three.js 0.187 draws twice (back faces, then front) unless the material sets forceSinglePass (#341): each shadow mesh must cost one call
     const n = await page.evaluate(async () => {
       const drawn = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.info().calls; };
