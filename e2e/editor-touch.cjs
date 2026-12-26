@@ -13,7 +13,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
 
 /** A shorter list on the tablet held upright, where the panel starts closed and the top bar is narrow. `t` is a tablet() of the run below. */
 async function upright(t) {
-  const { G, afterWindow, tapAt, tap, cdp, drag, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = t;
+  const { viewport, G, afterWindow, tapAt, tap, cdp, drag, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = t;
   await tap('#new-blank'); await tap('#new-create');
   await afterWindow();
   // Held upright, the panel lies over the left of the map and over Select, Measure and Erase. A tap on a rail tool opens it, so the list closes it again.
@@ -25,8 +25,10 @@ async function upright(t) {
   check('upright: the panel starts closed, opens and closes', first === 0 && wide > 200 && (await panelWidth()) === 0, { first, wide, now: await panelWidth() });
   const use = async (tool) => { await pick(tool); if (await panelWidth()) await tap('#btnLeft'); };
   await fresh();
-  const fits = await G(() => { const c = document.getElementById('cv'); return innerHeight > innerWidth && 170 + 14 * 40 <= c.clientWidth && document.documentElement.scrollWidth <= innerWidth; });
-  check('upright: a new map by touch, and the page is no wider than the screen', fits && (await G(() => document.getElementById('modalRoot').hidden)));
+  check('upright: a new map by touch, and the map under the finger fits on the canvas', await G(() => 170 + 14 * 40 <= document.getElementById('cv').clientWidth && document.getElementById('modalRoot').hidden));
+  // Compared with the size the tablet was given. innerWidth would not do: on a mobile page Chromium lets it grow with whatever sticks out.
+  const pageWidth = await G(() => document.documentElement.scrollWidth);
+  check('upright: the page is no wider than the screen', pageWidth <= viewport.width, { pageWidth, screen: viewport.width });
   await use('brush');
   await tapAt(await at(2.5, 2.5));
   let m = await map();
@@ -165,7 +167,7 @@ async function upright(t) {
         return {
           floor: floor.sort(), edges: L.edges.map((e) => e.x + ',' + e.y + ',' + e.side + ':' + e.type).sort(),
           objects: L.objects.map((o) => ({ id: o.id, type: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation })),
-          undo: History.sizes().undo, redo: History.sizes().redo, selected: Editor.selIds(), tool: Editor.state.tool,
+          undo: History.sizes().undo, redo: History.sizes().redo, selected: Editor.selIds(), selection: Editor.state.selection, tool: Editor.state.tool,
         };
       });
       const unchanged = (m, was) => ['floor', 'edges', 'objects', 'undo', 'redo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k]));
@@ -193,7 +195,7 @@ async function upright(t) {
         await frames();
         return started;
       };
-      return { ctx, page, G, frames, until, afterWindow, tapAt, spot, tap, cdp, send, rest, slide, drag, hold, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick };
+      return { viewport, page, G, frames, until, afterWindow, tapAt, spot, tap, cdp, send, rest, slide, drag, hold, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick };
     }
 
     const { page, G, frames, until, afterWindow, tapAt, spot, tap, cdp, send, rest, slide, drag, hold, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = await tablet({ width: 1180, height: 820 });
@@ -405,11 +407,11 @@ async function upright(t) {
 
       /* ---- 4a. A second finger that lands during a stroke (Chromium) ---- */
       const dragging = (type) => () => G((t) => !!Gridwalk.Editor.state.drag && Gridwalk.Editor.state.drag.type === t, type);
-      /** Runs one cut-short stroke and checks that the map is as it was, and that the two fingers then moved the view. */
+      /** Runs one cut-short stroke and checks that the map and the selection are as they were, and that the two fingers then moved the view. */
       const cut = async (what, a, b, under, lift) => {
         const was = await map(), v0 = await view(), started = await cutShort(a, b, under, lift);
         const m = await map(), v = await view();
-        check('a second finger during ' + what + ' takes it back and moves the map', started && unchanged(m, was) && Math.abs(v.ox - v0.ox - 30) < 1 && Math.abs(v.oy - v0.oy - 20) < 1, { started, was, m, v0, v });
+        check('a second finger during ' + what + ' takes it back and moves the map', started && unchanged(m, was) && JSON.stringify(m.selection) === JSON.stringify(was.selection) && Math.abs(v.ox - v0.ox - 30) < 1 && Math.abs(v.oy - v0.oy - 20) < 1, { started, was, m, v0, v });
       };
       // Brush paints while the finger moves, so this is the stroke that leaves marks to take back. There is a step to redo, which must survive.
       await fresh();
@@ -436,13 +438,35 @@ async function upright(t) {
         await furnish();
         await cut(what, await at(...from), await at(...to), dragging(type));
       }
-      for (const [what, from, to, started] of [['the move of an object', () => at(4.5, 6.5), () => at(8.5, 7.5), (o) => o.x === 8], ['a pull on the resize handle', async () => { const p = await at(5, 7); return { x: p.x + 4, y: p.y + 4 }; }, () => at(7.5, 6.5), (o) => o.w > 1]]) {
+      for (const [what, from, to, started] of [
+        ['the move of an object', () => at(4.5, 6.5), () => at(8.5, 7.5), (o) => o.x === 8],
+        ['a pull on the resize handle', () => handle('resize'), () => at(7.5, 6.5), (o) => o.w > 1],
+        ['a pull on the turn handle', () => handle('rotate'), () => at(8.5, 6.5), (o) => o.rotation === 90],
+      ]) {
         await fresh();
         await pick('select');
         await furnish();
-        if (what !== 'the move of an object') await tapAt(await at(4.5, 6.5)); // the handles show once it is selected
+        await tapAt(await at(4.5, 6.5)); // selected first: that shows the handles, and the drag itself then selects nothing
         await cut(what, await from(), await to(), async () => started((await map()).objects[0]));
       }
+      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end. Measure is not here: it leaves its line (docs/TESTING.md, "Touch").
+      await fresh();
+      await furnish();
+      await cut('a box-select drag', await at(2.5, 4.5), await at(6.5, 8.5), dragging('marquee'));
+      await tap('#mbSelect button >> nth=1');
+      await cut('marking an area', await at(3.5, 5.5), await at(5.5, 7.5), dragging('mark'));
+      await fresh();
+      await furnish();
+      await drag(await at(3.5, 5.5), await at(5.5, 7.5));
+      check('an area is marked before the next check moves it', ((await map()).selection || {}).kind === 'area', (await map()).selection);
+      await cut('the move of an area', await at(4.5, 6.5), await at(8.5, 9.5), dragging('area'));
+      await tap('#mbSelect button >> nth=0');
+      await fresh();
+      await pick('object');
+      await furnish();
+      await tap('#objectModes button >> nth=2');
+      await cut('a Scatter drag', await at(3.5, 7.5), await at(9.5, 7.5), dragging('scatter'));
+      await tap('#objectModes button >> nth=0');
 
       /* ---- 4c. A finger held still (Chromium) ---- */
       await fresh();
@@ -609,10 +633,13 @@ async function upright(t) {
     }
     await tap('#tv-done');
     if (cdp) {
-      const shown = () => G(() => document.getElementById('tv-map').toDataURL());
-      const c = await spot('#tv-map'), before = await shown();
+      // A piece of the picture, 120 pixels square, `dx` and `dy` away from the middle. After the drag the piece from the middle has to lie where the finger went.
+      const piece = ([dx, dy]) => { const cv = document.getElementById('tv-map'), k = devicePixelRatio, to = document.createElement('canvas'); to.width = to.height = 120; to.getContext('2d').drawImage(cv, cv.width / 2 + dx * k - 60, cv.height / 2 + dy * k - 60, 120, 120, 0, 0, 120, 120); return to.toDataURL(); };
+      const c = await spot('#tv-map'), middle = await G(piece, [0, 0]), other = await G(piece, [200, 100]);
       await drag(c, { x: c.x + 200, y: c.y + 100 });
-      check('a finger dragged in TV mode moves the picture', await until((b) => document.getElementById('tv-map').toDataURL() !== b, before));
+      let there = '';
+      for (let i = 0; i < 50 && there !== middle; i++) { there = await G(piece, [200, 100]); if (there !== middle) await page.waitForTimeout(100); }
+      check('a finger dragged in TV mode takes the picture along, as far and the same way', middle !== other && there === middle, { unlike: middle !== other, moved: there !== other });
       await tapAt(c); // wakes the buttons
     }
     await tap('#tv-close');
@@ -641,7 +668,8 @@ async function upright(t) {
         let was = await bird();
         await drag(P(0.4, 0.5), P(0.6, 0.6), 2); // two steps: each event waits for a frame, and software frames are slow
         let now = await bird();
-        check("one finger dragged in Bird's-eye turns and tilts the view", Math.abs(now.yaw - was.yaw) > 0.3 && now.pitch - was.pitch > 0.1, { was, now });
+        // To the right and down: the view turns one way and tilts one way (src/birdseye/input.ts), and a sign that flips is a fault.
+        check("one finger dragged to the right and down in Bird's-eye turns and tilts the view the right way", now.yaw - was.yaw > 0.3 && now.pitch - was.pitch > 0.1, { was, now });
         was = now;
         await twoFingers(P(0.45, 0.5), P(0.55, 0.5), P(0.3, 0.5), P(0.7, 0.5), undefined, 2);
         now = await bird();
