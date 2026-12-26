@@ -1123,6 +1123,7 @@ const Editor: EditorSelf = (() => {
       else if (/objectd/.test(state.tool + state.objectMode) || overBadge(tap, ev)) tap = state.hover = null; // a room and the turn arrow take a tap only
       else {
         clearJustPlaced(); slid = true; tap = h;
+        if (document.elementFromPoint(ev.clientX, ev.clientY) !== canvas) state.hover = null; // over the panel, a bar or a button on the map: no preview, and nothing is placed there
       }
     }
     if (d) {
@@ -1167,7 +1168,7 @@ const Editor: EditorSelf = (() => {
     pointers.delete(ev.pointerId);
     try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
     if (pinch) { pinch = pointers.size < 2 ? null : twoFingers(); return; } // a third finger lifted: the two that stay go on from where they are
-    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") press(ev, state.hover = at); return; }
+    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup" && state.hover) press(ev, at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
     state.drag = null;

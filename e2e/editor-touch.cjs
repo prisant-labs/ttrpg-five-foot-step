@@ -464,6 +464,7 @@ async function upright(t) {
       await tap('#mbSelect button >> nth=0');
 
       /* ---- 4. Two fingers on the map (Chromium) ---- */
+      const ghost = () => G(() => { const h = Gridwalk.Editor.state.hover; return h && h.cx + ',' + h.cy; });
       for (const tool of ['brush', 'room', 'wall', 'erase', 'select']) {
         await fresh();
         await pick(tool);
@@ -507,7 +508,6 @@ async function upright(t) {
       const arrow = await G(() => { const b = Gridwalk.Editor.badge(), c = document.getElementById('cv').getBoundingClientRect(); return { x: c.x + b.x, y: c.y + b.y }; });
       { const was = await map(); await twoFingers(arrow, { x: arrow.x + 150, y: arrow.y }, { x: arrow.x - 30, y: arrow.y }, { x: arrow.x + 180, y: arrow.y }); check('two fingers, the first one on the turn arrow, do not turn the object', was.objects.length === 1 && unchanged(await map(), was), await map()); }
       // One finger: the preview is there as soon as it is down, a tremble does not move it, and past that it goes along and lands where the finger lifts.
-      const ghost = () => G(() => { const h = Gridwalk.Editor.state.hover; return h && h.cx + ',' + h.cy; });
       await fresh();
       { const p = await at(7.6, 7.5); await send('touchStart', [p]); await frames(); const down = await ghost(); await send('touchMove', [{ x: p.x - 8, y: p.y }]); await send('touchEnd', []); await frames(); m = await map(); check('a finger that trembles with Objects places on the square where it came down', down === '7,7' && m.objects.length === 1 && m.objects[0].x === 7 && m.objects[0].y === 7, { down, objects: m.objects }); }
       await drag(await at(3.5, 3.5), await at(9.5, 4.5));
@@ -517,6 +517,31 @@ async function upright(t) {
       check('and one that slides off the map places nothing', (await map()).objects.length === 2, (await map()).objects);
       await send('touchStart', [await at(4.5, 9.5)]); await frames(); await send('touchCancel', []); await frames();
       check('a touch that the system cancels places nothing', (await map()).objects.length === 2, (await map()).objects);
+      // A zoomed-in map goes on under the panel, the bars and the buttons that lie on it. A piece placed there would be out of sight.
+      const huge = async () => {
+        await G(() => { const { Model, Editor } = Gridwalk; Editor.setMap(Model.makeMap({ settingId: 'dungeon', width: 60, height: 60 })); });
+        await frames();
+        await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 40; v.ox = -600; v.oy = -400; Gridwalk.Editor.invalidate(); });
+        await frames();
+      };
+      const middle = async () => { const b = await page.locator('#cv').boundingBox(); return { x: b.x + b.width / 2 + 7, y: b.y + b.height / 2 + 9 }; };
+      for (const tool of ['object', 'door', 'prefab']) for (const [what, selector] of [['the panel', '#left'], ['the top bar', '#topbar'], ['the line under the map', '#status'], ['Select, Measure and Erase', '#quickTools'], ['the zoom buttons', '#btnZoomIn']]) {
+        await huge();
+        await pick(tool);
+        const from = await middle(), box = await page.locator(selector).boundingBox(), to = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 300) };
+        await send('touchStart', [from]);
+        await slide(from, to);
+        await frames();
+        const over = await ghost();
+        await rest([to]);
+        await send('touchEnd', []);
+        await frames();
+        m = await map();
+        check('a finger with ' + tool + ' that slides from the map onto ' + what + ' shows no preview there and places nothing', over === null && m.undo === 0 && m.objects.length === 0 && m.edges.length === 0, { over, objects: m.objects, edges: m.edges });
+      }
+      await huge();
+      await pick('object');
+      { const from = await middle(), over = await spot('#btnZoomIn'), to = { x: from.x - 80, y: from.y }; await send('touchStart', [from]); await slide(from, over); await slide(over, to); await rest([to]); await send('touchEnd', []); await frames(); m = await map(); const p = await at(m.objects[0] ? m.objects[0].x : 0, m.objects[0] ? m.objects[0].y : 0); check('and one that comes back onto the map places the piece where it lifts', m.objects.length === 1 && Math.abs(p.x - to.x) <= 40 && Math.abs(p.y - to.y) <= 40, { p, to, objects: m.objects }); }
 
       // A hand that rests on the glass is a third finger. When any of the three lifts, the two that stay go on from where they are.
       for (const gone of [0, 1, 2]) {
