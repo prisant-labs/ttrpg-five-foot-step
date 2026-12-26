@@ -15,6 +15,8 @@ const isGate = (e: Pick<Edge, "type" | "variant"> | null | undefined): boolean =
 const gateFor = (fence: string | null | undefined): string => (fence === "railing" ? "iron_gate" : "gate");
 /** A fence or a gate: it stands low and free, so no wall is on this edge and everyone sees over it. */
 const isLow = (e: Pick<Edge, "type" | "variant"> | null | undefined): boolean => isFence(e) || isGate(e);
+/** The name of a fence or a gate, and "" for any other edge, also for one whose variant is a word that every object knows, such as "constructor". */
+const lowName = (e: Pick<Edge, "type" | "variant"> | null | undefined): string => (isLow(e) ? FENCES[e!.variant!] || GATES[e!.variant!] : "");
 
 /** One solid piece of a fence: x and y on the map in squares, z up from the floor as a share of a wall's height. up: an upright piece, whose grain runs up. */
 interface FenceBox { kind: string; x0: number; y0: number; x1: number; y1: number; z0: number; z1: number; up: boolean; /** The edge of the gate that this is a piece of the leaf of. */ gate?: LowEdge }
@@ -82,4 +84,4 @@ function fenceBoxes(edges: Iterable<LowEdge>): FenceBox[] {
   return out;
 }
 
-export { FENCES, fenceBoxes, GATE_AT, gateFor, GATES, gateLeaf, isFence, isGate, isLow };
+export { FENCES, fenceBoxes, GATE_AT, gateFor, GATES, gateLeaf, isFence, isGate, isLow, lowName };

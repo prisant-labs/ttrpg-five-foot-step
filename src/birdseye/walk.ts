@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
 import { $ } from "./page.js";
-import { GATES } from "../core/fences.js";
+import { lowName } from "../core/fences.js";
 import { FENCE_EDGE, NAMES, RADIUS, WALL_H } from "./data.js";
 import { LIGHT_UNITS, POOL, REACH, TUNE, camera, canvas, fill, hand, hemi, rawColor, scene, sun } from "./renderer.js";
 import { HANG_CUE } from "./geometry.js";
@@ -85,7 +85,7 @@ export function doorAhead() {
   }
   return null;
 }
-const doorName = (e?: Loose) => (GATES[e.variant]?.toLowerCase() || (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door"));
+const doorName = (e?: Loose) => (lowName(e).toLowerCase() || (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door"));
 const say = (s?: Loose) => { state.note = s; state.noteUntil = performance.now() + 1800; };
 export function interact() {
   const lv = S.world.levels[state.level], hit = doorAhead();

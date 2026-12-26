@@ -102,7 +102,7 @@ const Editor: EditorSelf = (() => {
   // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it. A press with another turn, or 0.7 seconds after the first, does.
   const TWICE_MS = 700, TWICE_PX = 4;
   let putDown: { id: string; px: number; py: number; t: number } | null = null;
-  let putDoor: { id: string; x: number; y: number; side: EdgeSide; px: number; py: number; t: number; step: Op | null } | null = null; // the last door that a press put down, opened or closed
+  let putDoor: { id: string; x: number; y: number; side: EdgeSide; px: number; py: number; t: number; step: Op | null } | null = null; // the last door that a press put down, opened, closed or took away (id "")
   const twice = (last: { px: number; py: number; t: number }, h: Hover, samePlace: boolean) => performance.now() - last.t < TWICE_MS && (samePlace || Math.hypot(h.px - last.px, h.py - last.py) <= TWICE_PX);
   // The same for the Prebuilts tool's last stamp, as long as it is still the newest step. t is when it was done, because a large one takes a moment.
   let stamped: { what: string; x: number; y: number; px: number; py: number; t: number; step: Op | null } | null = null;
@@ -442,14 +442,14 @@ const Editor: EditorSelf = (() => {
   const leftBehind = (x: number, y: number, side: EdgeSide): EdgeSpec | null => { const kind = isGate(getEdge(level(), x, y, side)) && fenceNear(level(), x, y, side); return kind ? { type: "window", variant: kind } : null; };
   /** A press of the Door tool, or the tap of a finger. moved: that finger slid here, so it places a door but opens and closes none. */
   function pressDoor({ x, y, side }: EdgePos, h: Hover, erase: boolean, moved: boolean) {
-    const def = doorEdge(x, y, side), cur = getEdge(level(), x, y, side), again = !!putDoor && putDoor.id === state.doorTypeId && putDoor.x === x && putDoor.y === y && putDoor.side === side && putDoor.step === History.newest() && twice(putDoor, h, true);
-    if (!erase && (again || (moved && def.state === "closed" && cur && cur.type === "door" && cur.variant === def.variant))) return; // the second press of a double click does nothing
+    const id = erase ? "" : state.doorTypeId, def = doorEdge(x, y, side), cur = getEdge(level(), x, y, side), again = !!putDoor && putDoor.id === id && putDoor.x === x && putDoor.y === y && putDoor.side === side && putDoor.step === History.newest() && twice(putDoor, h, true);
+    if (again || (!erase && moved && def.state === "closed" && cur && cur.type === "door" && cur.variant === def.variant)) return; // the second press of a double click does nothing, so with Alt it leaves the fence of a gate
     // A click on a closed door of the chosen kind opens it, and the next one closes it.
     const opens = !erase && !!cur && cur.state === "closed" && edgesEqual(cur, makeEdge(x, y, side, def.type, def.state, def.variant));
     History.begin(erase ? "Remove door" : opens ? "Open door" : "Place door");
     putEdge(x, y, side, erase ? leftBehind(x, y, side) : opens ? { ...def, state: "open" } : def);
     if (History.commit()) changed();
-    putDoor = erase ? null : { id: state.doorTypeId, x, y, side, px: h.px, py: h.py, t: performance.now(), step: History.newest() };
+    putDoor = { id, x, y, side, px: h.px, py: h.py, t: performance.now(), step: History.newest() };
   }
   function putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined) {
     const L = level();

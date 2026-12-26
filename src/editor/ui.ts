@@ -1,4 +1,4 @@
-import { FENCES, gateFor, GATES, isFence, isGate } from "../core/fences";
+import { FENCES, gateFor, GATES, isFence, isGate, lowName } from "../core/fences";
 import { variantOf, variantsOf } from "../core/variants";
 import { fenceNear, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
@@ -960,7 +960,7 @@ const UI: UISelf = (() => {
         // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
         const b = catalogItem(e, st.map.settingId, false);
         b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
-        b.title = (e.typeId === "door_gate" ? "A low gate. In an iron railing it is an iron one. " : e.name + ". ") + "Click the line between two squares on the map to place it; click a door to open or close it.";
+        b.title = (e.typeId === "door_gate" ? "A low gate. In an iron railing it is an iron one. " : e.name + ". ") + "Click the line between two squares on the map to place it" + (e.edge!.state === "closed" ? "; click a door to open or close it." : "."); // a locked door, a secret door and an archway stay as they are
         return b;
       })));
     } else if (pt === "object") {
@@ -1319,11 +1319,11 @@ const UI: UISelf = (() => {
     } else if (s && s.kind === "edge") {
       const get = (): Partial<Edge> => getEdge(Editor.level(), s.x, s.y, s.side) || {}, up = (fn: (e: Edge) => void) => Editor.updateEdge(s.x, s.y, s.side, fn), isDoor = get().type === "door", fence = isFence(get() as Edge);
       const title = h("strong", { text: titleCase(get().type || "edge") });
-      const name = () => { title.textContent = FENCES[get().variant!] || GATES[get().variant!] || titleCase(get().type || "edge"); }; name(); binders.push(name); // the list keeps the keyboard when the kind changes, so only the name is written anew
+      const name = () => { title.textContent = lowName(get() as Edge) || titleCase(get().type || "edge"); }; name(); binders.push(name); // the list keeps the keyboard when the kind changes, so only the name is written anew
       body = h("section", {},
         h("h2", {}, "Edge"),
         h("div", { class: "prop-head" }, h("div", {}, title, h("small", { text: (s.side === "n" ? "North" : "West") + " side of square " + s.x + ", " + s.y }))),
-        fSelect("prop-edge-type", "Type", ["wall", "door", "window", "fence", "secret"].map((t) => [t, titleCase(t)]), () => (isFence(get() as Edge) ? "fence" : get().type), (v) => up((x) => { const kind = isFence(x) ? x.variant : null; x.variant = v === "fence" ? (isGate(x) && fenceNear(Editor.level(), s.x, s.y, s.side)) || S().fenceVariant : v === "door" && kind ? gateFor(kind) : null; x.type = v === "fence" ? "window" : v as EdgeType; })), // a fence is saved as a kind of window
+        fSelect("prop-edge-type", "Type", ["wall", "door", "window", "fence", "secret"].map((t) => [t, titleCase(t)]), () => (isFence(get() as Edge) ? "fence" : get().type), (v) => up((x) => { const kind = isFence(x) ? x.variant : null; x.variant = v === "fence" ? (isGate(x) && (fenceNear(Editor.level(), s.x, s.y, s.side) || (x.variant === "iron_gate" && "railing"))) || S().fenceVariant : v === "door" && kind ? gateFor(kind) : null; x.type = v === "fence" ? "window" : v as EdgeType; })), // a fence is saved as a kind of window
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, GATES[t] || titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
         isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v as DoorState; })) : null, // an archway has no door: it is always open
         fence ? fSelect("prop-edge-fence", "Fence", Object.keys(FENCES).map((v) => [v, FENCES[v]]), () => get().variant, (v) => up((x) => { x.variant = v; })) :

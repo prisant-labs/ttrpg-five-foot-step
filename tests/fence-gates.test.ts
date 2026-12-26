@@ -1,6 +1,6 @@
 // Gates in fences (#55): door edges with the variant "gate" or "iron_gate" (src/core/fences.ts).
 import { describe, expect, it } from "vitest";
-import { addPersonal, emptyLibrary, makePersonal, readLibraryFile, writeLibrary, CATALOG_BY_ID, DOOR_VARIANTS, FENCES, GATES, Generators, Library, SETTINGS, buildNav, canStand, castRay, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, fenceBoxes, fenceNear, gateFor, getEdge, isFence, isGate, loneSecrets, makeCell, makeEdge, makeMap, migrate, playerView, roomAt, serialize, setEdge, turnPiece, type DoorState, type Edge, type GridMap } from "../src/core";
+import { addPersonal, emptyLibrary, makePersonal, readLibraryFile, writeLibrary, CATALOG_BY_ID, DOOR_VARIANTS, FENCES, GATES, Generators, Library, SETTINGS, buildNav, canStand, castRay, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, fenceBoxes, fenceNear, gateFor, getEdge, isFence, isGate, loneSecrets, lowName, makeCell, makeEdge, makeMap, migrate, playerView, roomAt, serialize, setEdge, turnPiece, type DoorState, type Edge, type GridMap } from "../src/core";
 import { seesThrough } from "../src/birdseye/light";
 import { BLOCKS, EYE, E_GATE, IS_DOOR, OPAQUE, WALL_H } from "../src/editor/fp-shared";
 
@@ -21,6 +21,11 @@ describe("a gate as a kind of door edge", () => {
     for (const k of Object.keys(GATES)) { expect(DOOR_VARIANTS).toContain(k); for (const s of STATES) { expect(isGate(gate(s, k))).toBe(true); expect(gate(s, k).state).toBe(s); expect(isFence(gate(s, k))).toBe(false); } }
     for (const e of [makeEdge(0, 0, "n", "door", "closed"), makeEdge(0, 0, "n", "door", "closed", "toString"), makeEdge(0, 0, "n", "window", null, "gate"), null]) expect(isGate(e)).toBe(false);
     expect(CATALOG_BY_ID.door_gate).toMatchObject({ edge: { type: "door", variant: "gate", state: "closed" }, blocksSight: false, blocksMovement: true });
+  });
+  it("has a name, and an edge that is no fence and no gate has none, whatever word a hand-edited file calls it", () => {
+    expect(["gate", "iron_gate"].map((k) => lowName(gate("open", k)))).toEqual(["Wooden gate", "Iron gate"]); expect(Object.keys(FENCES).map((k) => lowName(makeEdge(0, 0, "n", "window", null, k)))).toEqual(["Wooden fence", "Iron railing", "Hedge"]);
+    for (const word of ["wood", "newthing", "constructor", "toString", "__proto__", "hasOwnProperty"]) for (const e of [gate("closed", word), makeEdge(0, 0, "n", "window", null, word)]) expect(lowName(e), word).toBe("");
+    for (const e of [makeEdge(0, 0, "n", "wall"), { type: "window" as const, variant: "gate" }, { type: "door" as const, variant: "fence" }, null]) expect(lowName(e)).toBe("");
   });
   it("stops walkers unless it is open, and never stops sight or light", () => {
     for (const k of Object.keys(GATES)) for (const s of STATES) { const e = gate(s, k); expect(edgeBlocksMove(e)).toBe(s !== "open"); expect(edgeBlocksSight(e)).toBe(false); expect(seesThrough(e)).toBe(true); }

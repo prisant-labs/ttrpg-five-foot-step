@@ -1,4 +1,4 @@
-import { fenceBoxes, GATE_AT, GATES, isFence, isGate } from "../core/fences";
+import { fenceBoxes, GATE_AT, isFence, isGate, lowName } from "../core/fences";
 import { variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
@@ -1082,7 +1082,7 @@ const Raycaster: RaycasterSelf = (() => {
     }
     return null;
   }
-  const doorName = (e: Pick<Edge, "variant">) => (GATES[e.variant!]?.toLowerCase() || (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door"));
+  const doorName = (e: Pick<Edge, "type" | "variant">) => (lowName(e).toLowerCase() || (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door"));
   function say(text: string) { note = text; noteUntil = performance.now() + 1800; }
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
   function useDoor(hit: { e: Edge; dist: number }) {
