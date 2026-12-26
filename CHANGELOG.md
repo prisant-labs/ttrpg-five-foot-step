@@ -61,7 +61,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A pinch right after a tap on a zoom button now follows your fingers (#301).
 - Walking in Bird's-eye, spiral stairs and the climbing rope are called by their names. Before, the line said "undefined".
 - The button **Turn (R)** beside a prebuilt with a long name stays on one line.
-- On a Player copy, a secret door in a fence, a railing or a hedge now looks like one more piece of it. Before, it showed as a piece of wall in the fence or as a gap, while the window said "without secrets". A secret door in the wall of a building still looks like wall, also beside a gate and where a yard's fence touches that wall (#55).
+- On a Player copy, a secret door in a fence, a railing or a hedge now looks like one more piece of it. Before, it showed as a piece of wall in the fence or as a gap, while the window said "without secrets". A secret door in the wall of a building still looks like wall, also beside a gate and where a yard's fence touches that wall. In a few tight places, such as between stalls one square deep, it can still show (#55).
 - In Bird's-eye with the Parchment look, the star map of the wizard's tower keeps its dark blue field on a map of any size, also in a photo. Before, pale patches tore it or it turned grey. On a computer that draws without a graphics card, a little floor can still show through it (#46).
 
 ### For developers
