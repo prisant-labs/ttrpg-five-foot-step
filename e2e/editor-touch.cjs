@@ -11,6 +11,41 @@ const E2E = require('./browser.cjs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
 
+/** A pinch on Walk and on what lies on it must not zoom the page. Texts in the panel and in windows can still be zoomed, for people who need it. */
+async function pagePinch({ page, G, until, send, frames, tap }) {
+  await tap('#new-blank'); await tap('#new-create');
+  await page.keyboard.press('Shift');
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  const scale = () => G(() => Math.round(visualViewport.scale * 100) / 100);
+  /** Two fingers start inside the element and go to 300 pixels apart; `back` is the pinch the other way. */
+  const pinch = async (selector, back) => {
+    const b = await page.locator(selector).first().boundingBox(), x = Math.min(b.x + b.width / 2, 1000), y = b.y + Math.min(b.height / 2, 60), near = Math.min(b.width * 0.35, 60);
+    const at = (d) => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }], [from, to] = back ? [150, near] : [near, 150];
+    await send('touchStart', at(from));
+    for (let i = 1; i <= 6; i++) { await send('touchMove', at(from + (to - from) * i / 6)); await page.waitForTimeout(16); }
+    await send('touchEnd', []);
+    await page.waitForTimeout(200);
+    await frames();
+  };
+  const before = await scale();
+  await page.locator('#btnViewFp').click();
+  await until(() => Gridwalk.Editor.state.mode === 'fp');
+  // The hint at a door, the warning and a message come and go, so they are kept on screen for this check.
+  await page.addStyleTag({ content: '#fpPrompt[hidden], #fpAlert[hidden] { display: block !important; min-width: 200px; min-height: 30px; }' });
+  await G(() => Gridwalk.UI.toast('A message over the view.', 'warn'));
+  for (const [what, selector] of [['the view', '#fp'], ['the small map', '#fpMini'], ['the line under the small map', '#fpTop'], ['the hint at a door', '#fpPrompt'], ['a warning', '#fpAlert'], ['a message', '#toasts .toast'], ['the level button', '#btnLevel']]) {
+    const was = await scale();
+    await pinch(selector);
+    check('in Walk a pinch on ' + what + ' does not zoom the page', was === 1 && (await scale()) === 1, { before, was, now: await scale() });
+    if ((await scale()) !== 1) await pinch(selector, true);
+  }
+  await page.locator('#btnView2d').click();
+  await until(() => Gridwalk.Editor.state.mode === '2d');
+  await page.locator('#rail-levels').click();
+  await pinch('#levelProps');
+  check('a pinch on the texts of the panel still zooms the page', before === 1 && (await scale()) > 1.5, await scale());
+}
+
 /** A swipe must not leave the editor. Chromium goes back a page when nothing on the page wants the swipe, so each one starts with an earlier page to go back to. */
 async function swipes({ page, G, until, send }) {
   const FROM = 'data:text/html,the page before the editor';
@@ -705,6 +740,7 @@ async function upright(t) {
 
     /* ---- 7. The same tablet held upright ---- */
     await upright(await tablet({ width: 820, height: 1180 }));
+    if (cdp) await pagePinch(await tablet({ width: 1180, height: 820 }));
     if (cdp) await swipes(await tablet({ width: 1180, height: 820 }));
 
     check('no page errors', errors.length === 0, errors);
