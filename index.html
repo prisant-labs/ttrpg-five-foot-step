@@ -29,7 +29,7 @@
 p, .tool-note, .hint { text-wrap: pretty; }
 /* A read-only value, such as a level's contents, wraps evenly so no word sits alone on its last line. */
 .field output { text-wrap: balance; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body { background: var(--ink); color: var(--text); font: 13px/1.4 var(--font-body); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -293,7 +293,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .view3d-out { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
 #cv:focus { outline: none; }
-#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 /* Select, Measure and Erase on the map's top left. Picking one leaves the panel as it was. Hidden in Walk and Bird's-eye. */
 #quickTools { position: absolute; left: 8px; top: 8px; z-index: 3; display: grid; gap: 2px; padding: 4px; background: rgba(24,32,36,.96); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 #quickTools button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 7px; background: none; border: 0; border-radius: 6px; font-size: 12.5px; color: var(--text); }
@@ -394,6 +394,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #stHover { font-family: var(--font-mono); color: var(--text); min-width: 35ch; overflow: hidden; text-overflow: ellipsis; } /* room for the hint it shows off the map, so a short reading takes as much (renderStatus) */
 /* A passing message floats over the readouts on the right, so it never takes width from the tool's keys on the left. */
 #status { position: relative; }
+#topbar, #rail, #status { touch-action: pan-x pan-y var(--z,); }
+#stage, #toasts, .tv-mode canvas { touch-action: var(--z, none); }
 #stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* fitFlash sets right and max-width */
 #stTool:empty { display: none; }
 #stTool.flash ~ #stHover, #stTool.flash ~ #stZoom { visibility: hidden; }
@@ -695,7 +697,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* TV mode: nothing but the map, on black (src/editor/tv-mode.ts). It covers the messages, which may name the map. The words and buttons keep off the rim that some TVs cut away. */
 #modalRoot:has(.tv-mode) { z-index: 40; }
 .modal.tv-mode { position: fixed; inset: 0; width: auto; height: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: #000; box-shadow: none; overflow: hidden; user-select: none; -webkit-user-select: none; font-size: 15px; }
-.tv-mode canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
+.tv-mode canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
 .tv-mode.idle { cursor: none; }
 .tv-mode.idle .tv-bar { visibility: hidden; }
 .tv-bar { position: absolute; inset: auto 0 6vh; width: min(780px, 90vw); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }

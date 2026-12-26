@@ -886,8 +886,8 @@ const UI: UISelf = (() => {
     erase: "Choose what a drag removes, then click one thing or drag over an area on the map.",
     brush: "Pick a size and a floor, then drag on the map to paint.",
     room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
-    wall: "Pick a wall type, then click the line between two squares, or drag along a grid line on the map.",
-    door: "Pick a door, then click the line between two squares on the map.",
+    wall: "Pick a wall type, then click the line between two squares, or drag along a grid line on the\u00a0map.",
+    door: "Pick a door, then click the line between two squares on the\u00a0map.",
     object: "Pick an object from the list below, then click the map to place it. A small turn arrow appears by the object you just placed. Click it to turn the object a quarter turn, or Shift+click to turn it the\u00a0other\u00a0way.",
     prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
   };
@@ -1456,13 +1456,15 @@ const UI: UISelf = (() => {
   window.addEventListener("keydown", () => { press.x = -99; }, true);
   for (const type of ["pointerdown", "click", "dblclick"] as const) window.addEventListener(type, (ev) => {
     if (type === "pointerdown") {
-      ignored = performance.now() - swappedAt < TWICE_MS && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < TWICE_PX;
+      ignored = (ignored && !(ev as PointerEvent).isPrimary) || performance.now() - swappedAt < TWICE_MS && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < TWICE_PX;
       if (!ignored) swappedAt = -TWICE_MS;
       press = { x: ev.clientX, y: ev.clientY };
     }
     if (ignored && (type === "pointerdown" || ev.detail)) { ev.preventDefault(); ev.stopImmediatePropagation(); } // detail 0: a click by the keyboard
   }, true);
   const guardTwice = () => { swappedAt = performance.now(); };
+  /** A finger that closed a window or a menu by tapping beside it has done its one thing. The browser sends its click only when it lifts, to whatever lies there by then, and a second finger may land meanwhile: both do nothing. A mouse and a pen are left as they are. */
+  const tapDone = (ev: PointerEvent) => { if (ev.pointerType === "touch") { ignored = true; ev.preventDefault(); ev.stopImmediatePropagation(); } };
   /** On opening, only the windows where a stray press loses work: in the others a second click at once is meant. A window opened from another window is
       guarded too, whatever it is, because the first one closes (closeModal). */
   const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
@@ -1473,7 +1475,7 @@ const UI: UISelf = (() => {
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
-    root.onpointerdown = (ev) => { if (ev.target === root) closeModal(); };
+    root.onpointerdown = (ev) => { if (ev.target === root && closeModal()) tapDone(ev); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
@@ -2365,7 +2367,10 @@ const UI: UISelf = (() => {
         map: st.map, levelIndex: st.levelIndex, at: { x: (cv.clientWidth / 2 - v.ox) / v.zoom, y: (cv.clientHeight / 2 - v.oy) / v.zoom }, styleId: st.styleId, showGrid: st.showGrid, showLight: st.showLight });
     });
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
-    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) closeMenu(); }, true);
+    document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) { closeMenu(); tapDone(ev); } }, true);
+    // Two fingers on the map or a 3D view belong to that view, so a page that was zoomed on a text could not be zoomed back from there. While it is zoomed, they move and zoom the page (--z in index.html).
+    const page = window.visualViewport!;
+    page.onresize = () => { document.body.style.setProperty("--z", page.scale > 1.01 ? "pinch-zoom" : ""); };
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); $("stHover").style.minWidth = ""; });
     hoverCard.init();
     // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.

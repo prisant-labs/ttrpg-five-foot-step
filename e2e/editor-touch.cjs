@@ -4,12 +4,94 @@
 // Taps run in Chromium, Firefox and WebKit. Drags, two-finger pan, pinch and swipes run in Chromium only: Playwright's touchscreen can only tap,
 // and the Chromium protocol (Input.dispatchTouchEvent) is what can hold, move and add fingers.
 // A green run is emulation: no real tablet, no iPad Safari, no palm, no fingertip size (every touch here lands on an exact point).
-// What has no check, because it does not work by touch today or was not tried, is listed in docs/TESTING.md ("Touch").
+// What has no check, because touch cannot do it today or it was not tried, is listed in docs/TESTING.md ("Touch").
 // Prints PASS/FAIL lines, writes a screenshot to e2e/out/, exits non-zero on any failure.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
+
+/** A pinch on Walk, on what lies on it and on the bars around it must not zoom the page. Texts in the panel and in windows can still be zoomed, for people who need it, and from there every view can be zoomed back. */
+async function pagePinch({ page, G, until, send, frames, tap, map, cdp }) {
+  await tap('#new-blank'); await tap('#new-create');
+  await page.keyboard.press('Shift');
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  const scale = () => G(() => Math.round(visualViewport.scale * 100) / 100);
+  /** After a check that failed the page is still zoomed, and the next ones would fail for that alone. */
+  const reset = async () => { await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 }); await until(() => visualViewport.scale === 1); };
+  /** Two fingers go from `from` to `to` pixels on either side of a point, beside it or above and below. */
+  const spread = async (x, y, from, to, upright) => {
+    const at = (d) => (upright ? [{ x, y: y - d, id: 1 }, { x, y: y + d, id: 2 }] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]);
+    await send('touchStart', at(from));
+    for (let i = 1; i <= 6; i++) { await send('touchMove', at(from + (to - from) * i / 6)); await page.waitForTimeout(16); }
+    await send('touchEnd', []);
+    await page.waitForTimeout(200);
+    await frames();
+  };
+  /** Two fingers start inside the element and go to 300 pixels apart. */
+  const pinch = async (selector) => {
+    const b = await page.locator(selector).first().boundingBox(), narrow = b.width < 100, x = Math.min(b.x + b.width / 2, 1000), y = b.y + (narrow ? 200 : Math.min(b.height / 2, 60)), near = narrow ? 60 : Math.min(b.width * 0.35, 60);
+    await spread(x, y, near, 150, narrow);
+  };
+  const before = await scale();
+  await page.locator('#btnViewFp').click();
+  await until(() => Gridwalk.Editor.state.mode === 'fp');
+  // The hint at a door, the warning and a message come and go, so they are kept on screen for this check.
+  await page.addStyleTag({ content: '#fpPrompt[hidden], #fpAlert[hidden] { display: block !important; min-width: 200px; min-height: 30px; }' });
+  await G(() => Gridwalk.UI.toast('A message over the view.', 'warn'));
+  for (const [what, selector] of [['the view', '#fp'], ['the small map', '#fpMini'], ['the line under the small map', '#fpTop'], ['the hint at a door', '#fpPrompt'], ['a warning', '#fpAlert'], ['a message', '#toasts .toast'], ['the level button', '#btnLevel'], ['the line under it', '#status'], ['the top bar', '#topbar'], ['the rail', '#rail']]) {
+    const was = await scale();
+    await pinch(selector);
+    check('in Walk a pinch on ' + what + ' does not zoom the page', was === 1 && (await scale()) === 1, { before, was, now: await scale() });
+    await reset();
+  }
+  await page.locator('#btnView2d').click();
+  await until(() => Gridwalk.Editor.state.mode === '2d');
+  await page.locator('#rail-levels').click();
+  await pinch('#levelProps');
+  check('a pinch on the texts of the panel still zooms the page', before === 1 && (await scale()) > 1.5, await scale());
+  // What is left of the page on the screen can be all map or all 3D view, so two fingers there have to bring the page back.
+  await reset();
+  for (const [what, button, selector] of [['the map', '#btnView2d', '#cv'], ['Walk', '#btnViewFp', '#fp'], ["Bird's-eye", '#btnView3d', '.view3d-frame']]) {
+    await page.locator(button).click();
+    await until((s) => { const el = document.querySelector(s); return !!el && el.getBoundingClientRect().width > 400; }, selector);
+    if (selector === '.view3d-frame') await page.waitForFunction(() => { const w = document.querySelector('.view3d-frame').contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
+    const first = await scale();
+    // The page zooms about the middle of the panel, so a part of the view stays on the screen.
+    const edge = await page.locator('#left').boundingBox();
+    await spread(edge.x + edge.width / 2, 560, 60, 100);
+    const zoomed = await scale(), was = await map();
+    /** The middle of the view's visible part, counted from the corner of what is visible, which is how the browser takes a finger's place while the page is zoomed. */
+    const place = () => G((s) => { const v = visualViewport, r = document.querySelector(s).getBoundingClientRect(), x0 = Math.max(r.left, v.offsetLeft), x1 = Math.min(r.right, v.offsetLeft + v.width), y0 = Math.max(r.top, v.offsetTop), y1 = Math.min(r.bottom, v.offsetTop + v.height), x = (x0 + x1) / 2, y = (y0 + y1) / 2; return { x: x - v.offsetLeft, y: y - v.offsetTop, half: (x1 - x0) * 0.4, on: [-0.4, 0.4].every((k) => document.elementFromPoint(x + (x1 - x0) * k, y) === document.querySelector(s)) }; }, selector);
+    const spot = await place();
+    for (let i = 0; i < 4 && (await scale()) > 1; i++) { const p = await place(); if (p.on) await spread(p.x, p.y, p.half, p.half / 12); }
+    check('a page that was zoomed on the panel is zoomed back by a pinch on ' + what + ', which changes nothing on the map', first === 1 && zoomed > 1.2 && spot.on && (await scale()) === 1 && (await map()).undo === was.undo, { first, zoomed, spot, now: await scale() });
+    await reset();
+  }
+}
+
+/** A swipe must not leave the editor. Chromium goes back a page when nothing on the page wants the swipe, so each one starts with an earlier page to go back to. */
+async function swipes({ page, G, until, send }) {
+  const FROM = 'data:text/html,the page before the editor';
+  for (const [where, open, selector] of [['the map', null, '#cv'], ['Walk', '#btnViewFp', '#fp'], ['the line under Walk', '#btnViewFp', '#status'], ["Bird's-eye", '#btnView3d', '.view3d-frame'], ["the bar of Bird's-eye in its own tab", 'tab', '#bar']]) {
+    await page.goto(FROM);
+    if (open === 'tab') await page.goto(await E2E.url('/birdseye/index.html'));
+    else {
+      await E2E.openEditor(page);
+      await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+      await page.keyboard.press('Shift');
+      if (await G(() => !document.getElementById('modalRoot').hidden)) await page.keyboard.press('Escape');
+      if (open) await page.locator(open).click();
+    }
+    const there = await until((s) => { const el = document.querySelector(s), box = document.getElementById('modalRoot'); return !!el && el.getBoundingClientRect().width > 400 && (!box || box.hidden); }, selector);
+    const b = await page.locator(selector).boundingBox(), y = b.y + b.height / 2, x = b.x + b.width * 0.2;
+    await send('touchStart', [{ x, y }]);
+    for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: x + b.width * 0.075 * i, y }]); await page.waitForTimeout(16); }
+    await send('touchEnd', []);
+    await page.waitForTimeout(600); // going back takes a moment, and there is nothing to wait for when it does not happen
+    check('a swipe to the right on ' + where + ' stays in the editor', there && page.url().startsWith('http'), { there, url: page.url().slice(0, 40) });
+  }
+}
 
 /** A shorter list on the tablet held upright, where the panel starts closed and the top bar is narrow. `t` is a tablet() of the run below. */
 async function upright(t) {
@@ -227,6 +309,16 @@ async function upright(t) {
     check('a tap on Redo paints it again', JSON.stringify((await map()).floor) === '["2,2"]');
     check('the map saw a finger, not a mouse', await G(() => window.__kinds.length > 0 && window.__kinds.every((k) => k === 'touch')), await G(() => window.__kinds));
 
+    // docs/FEATURES.md says what a click with Room does, so the mouse is asked too.
+    await pick('room');
+    for (const [who, press] of [['a tap', tapAt], ['a mouse click', async (p) => { await page.mouse.click(p.x, p.y); await frames(); }]]) {
+      await fresh();
+      await press(await at(5.5, 5.5));
+      m = await map();
+      check(who + ' with Room builds one square with four walls, as one undo step', JSON.stringify(m.floor) === '["5,5"]' && m.edges.length === 4 && m.edges.every((e) => e.endsWith(':wall')) && m.undo === 1, m);
+    }
+    await fresh();
+
     await pick('door');
     await tapAt(await at(5, 5.5));
     m = await map();
@@ -241,6 +333,26 @@ async function upright(t) {
     m = await map();
     check('a tap on the round turn arrow turns it, and places nothing', !!badge && m.objects.length === 1 && m.objects[0].rotation === 90, { badge, objects: m.objects });
 
+    // A fingertip seldom lands on the middle of the arrow. It reaches further than the mouse, but the middle of the next square still means that square.
+    const barrel = async () => { await fresh(); await pick('object'); await G(() => Gridwalk.Editor.pickCatalog('barrel')); await tapAt(await at(7.5, 7.5)); const b = await G(() => Gridwalk.Editor.badge()), c = await page.locator('#cv').boundingBox(); return { x: c.x + b.x, y: c.y + b.y }; };
+    for (const [dx, dy] of [[0, -15], [15, 0], [12, -14], [0, 11]]) {
+      const b = await barrel();
+      await tapAt({ x: b.x + dx, y: b.y + dy });
+      m = await map();
+      check('a tap ' + Math.round(Math.hypot(dx, dy)) + ' pixels beside the turn arrow (' + dx + ', ' + dy + ') still turns the object', m.objects.length === 1 && m.objects[0].rotation === 90, m.objects);
+    }
+    await barrel();
+    await tapAt(await at(8.5, 6.5));
+    m = await map();
+    check('a tap on the middle of the square under the turn arrow places there', m.objects.length === 2 && m.objects[1].x === 8 && m.objects[1].y === 6 && m.objects[0].rotation === 0, m.objects);
+    { const b = await barrel(); await page.mouse.click(b.x, b.y - 15); }
+    m = await map();
+    check('a mouse click 15 pixels beside the turn arrow places, as before', m.objects.length === 2 && m.objects[0].rotation === 0, m.objects);
+
+    await fresh();
+    await pick('object');
+    await tapAt(await at(7.5, 7.5));
+    await G(() => { const E = Gridwalk.Editor; E.rotateObject(E.level().objects[0].id, 1); });
     await pick('select');
     await tapAt(await at(7.5, 7.5));
     check('a tap with Select selects the object', (await map()).selected.length === 1);
@@ -320,6 +432,28 @@ async function upright(t) {
       const top = await handle('rotate');
       await drag(top, await at(m.objects[0].x + 4, m.objects[0].y + m.objects[0].h / 2));
       check('a drag on the round handle turns it', (await map()).objects[0].rotation === 90, (await map()).objects);
+      for (const [dx, dy] of [[0, -16], [16, 0], [-14, 14]]) {
+        await fresh();
+        await furnish();
+        await tapAt(await at(4.5, 6.5));
+        const h = await handle('rotate');
+        await drag({ x: h.x + dx, y: h.y + dy }, await at(8.5, 6.5));
+        m = await map();
+        check('a drag that starts ' + Math.round(Math.hypot(dx, dy)) + ' pixels beside the round handle (' + dx + ', ' + dy + ') turns the object', m.objects[0].rotation === 90 && m.undo === 1, m);
+      }
+      // The reach ends where something else is meant: the object itself, a neighbour, a wall.
+      await fresh();
+      await furnish();
+      await G(() => { const E = Gridwalk.Editor, L = E.level(); L.objects.push(Gridwalk.Model.makeObject('crate', 4, 5)); E.putEdge(3, 6, 'n', { type: 'wall' }); E.putEdge(4, 6, 'n', { type: 'wall' }); E.invalidate(); });
+      const ids = (await map()).objects.map((o) => o.id), turn = async () => { await tapAt(await at(2.5, 2.5)); await tapAt(await at(4.5, 6.5)); return handle('rotate'); };
+      let h = await turn();
+      await tapAt({ x: h.x, y: h.y - 13 });
+      check('a tap 13 pixels above the round handle, on an object that stands there, selects that object', (await map()).selected[0] === ids[1], { ids, m: await map() });
+      h = await turn();
+      await tapAt({ x: h.x + 6, y: h.y + 19 });
+      check('a tap on the wall between them selects the wall', ((await map()).selection || {}).kind === 'edge', (await map()).selection);
+      h = await turn();
+      { const was = await map(); await drag({ x: h.x, y: h.y + 32 }, await at(7.5, 6.3)); m = await map(); check('a drag from the top of the object still moves it', m.objects[0].x === 7 && m.objects[0].rotation === was.objects[0].rotation, m.objects); }
 
       await fresh();
       await pick('object');
@@ -357,6 +491,7 @@ async function upright(t) {
       await tap('#mbSelect button >> nth=0');
 
       /* ---- 4. Two fingers on the map (Chromium) ---- */
+      const ghost = () => G(() => { const h = Gridwalk.Editor.state.hover; return h && h.cx + ',' + h.cy; });
       for (const tool of ['brush', 'room', 'wall', 'erase', 'select']) {
         await fresh();
         await pick(tool);
@@ -365,11 +500,125 @@ async function upright(t) {
         if (onBarrel) await furnish();
         v0 = await view();
         const was = await map(), a = await at(4.5, y), b = await at(8.5, y);
-        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 });
+        let shown = 'not asked';
+        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 }, async () => { shown = await ghost(); });
         const v = await view();
         m = await map();
+        check('while two fingers are down with ' + tool + ', no preview is drawn', shown === null, shown);
         check('two fingers with ' + tool + ' move the map with them and change nothing on it', Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1 && Math.abs(v.zoom - v0.zoom) < 0.01 && was.objects.length === (onBarrel ? 1 : 0) && ['floor', 'edges', 'objects', 'undo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k])), { v0, v, was, m });
       }
+      // The tools that work at a press wait for the finger to lift, because the first finger of a pinch comes down like any other. The second
+      // one lands at once or after a moment. The map has a step to undo and one to redo, and something is selected or measured: all of it must stay.
+      const placed = async () => { await fresh(); await furnish(); await G(() => { const E = Gridwalk.Editor; E.addObject(Gridwalk.Model.makeObject('crate', 11, 11)); E.addObject(Gridwalk.Model.makeObject('crate', 12, 11)); E.changed(); E.undo(); }); };
+      const wallType = (label) => page.locator('#left button', { hasText: label }).first();
+      for (const [what, tool, prepare, first] of [
+        ['Door', 'door', null, [6.5, 5.1]],
+        ['Objects', 'object', () => tap('#objectModes button >> nth=0'), [7.5, 7.5]],
+        ['Scatter', 'object', () => tap('#objectModes button >> nth=2'), [7.5, 7.5]],
+        ['Prebuilts', 'prefab', null, [6.5, 6.5]],
+        ['Fence', 'wall', async () => { await wallType('Fence').click(); }, [6.2, 9]],
+        ['Measure', 'measure', async () => { await drag(await at(3.5, 3.5), await at(8.5, 3.5)); }, [6.5, 6.5]],
+        ['Select on an object', 'select', async () => { await tapAt(await at(11.5, 11.5)); }, [4.5, 6.5]],
+      ]) for (const pause of [0, 400]) {
+        await placed();
+        await pick(tool);
+        if (prepare) await prepare();
+        const look = () => G(() => JSON.stringify([Gridwalk.Editor.state.measure, Gridwalk.Editor.state.selection])), had = await look();
+        const was = await map(), v0 = await view(), a = await at(...first), b = { x: a.x + 160, y: a.y + 40 };
+        await send('touchStart', [a]);
+        await page.waitForTimeout(pause);
+        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 });
+        const v = await view(), m = await map();
+        check('two fingers with ' + what + ', the second one ' + (pause ? 'after a moment' : 'at once') + ', move the map and change nothing', was.undo > 0 && was.redo > 0 && unchanged(m, was) && (await look()) === had && Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1, { was, m, had, now: await look(), v0, v });
+      }
+      await tap('#rail .ri[data-tool="object"]'); await tap('#objectModes button >> nth=0');
+      await fresh();
+      await tapAt(await at(7.5, 7.5));
+      const arrow = await G(() => { const b = Gridwalk.Editor.badge(), c = document.getElementById('cv').getBoundingClientRect(); return { x: c.x + b.x, y: c.y + b.y }; });
+      { const was = await map(); await twoFingers(arrow, { x: arrow.x + 150, y: arrow.y }, { x: arrow.x - 30, y: arrow.y }, { x: arrow.x + 180, y: arrow.y }); check('two fingers, the first one on the turn arrow, do not turn the object', was.objects.length === 1 && unchanged(await map(), was), await map()); }
+      // One finger: the preview is there as soon as it is down, a tremble does not move it, and past that it goes along and lands where the finger lifts.
+      await fresh();
+      { const p = await at(7.6, 7.5); await send('touchStart', [p]); await frames(); const down = await ghost(); await send('touchMove', [{ x: p.x - 8, y: p.y }]); await send('touchEnd', []); await frames(); m = await map(); check('a finger that trembles with Objects places on the square where it came down', down === '7,7' && m.objects.length === 1 && m.objects[0].x === 7 && m.objects[0].y === 7, { down, objects: m.objects }); }
+      await drag(await at(3.5, 3.5), await at(9.5, 4.5));
+      m = await map();
+      check('a finger that slides with Objects places one, where it lifts', m.objects.length === 2 && m.objects[1].x === 9 && m.objects[1].y === 4 && m.undo === 2, m.objects);
+      await drag(await at(3.5, 3.5), { x: (await at(0, 3.5)).x - 30, y: (await at(0, 3.5)).y });
+      check('and one that slides off the map places nothing', (await map()).objects.length === 2, (await map()).objects);
+      await send('touchStart', [await at(4.5, 9.5)]); await frames(); await send('touchCancel', []); await frames();
+      check('a touch that the system cancels places nothing', (await map()).objects.length === 2, (await map()).objects);
+      // A zoomed-in map goes on under the panel, the bars and the buttons that lie on it. A piece placed there would be out of sight.
+      const huge = async () => {
+        await G(() => { const { Model, Editor } = Gridwalk; Editor.setMap(Model.makeMap({ settingId: 'dungeon', width: 60, height: 60 })); });
+        await frames();
+        await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 40; v.ox = -600; v.oy = -400; Gridwalk.Editor.invalidate(); });
+        await frames();
+      };
+      const middle = async () => { const b = await page.locator('#cv').boundingBox(); return { x: b.x + b.width / 2 + 7, y: b.y + b.height / 2 + 9 }; };
+      for (const tool of ['object', 'door', 'prefab']) for (const [what, selector] of [['the panel', '#left'], ['the top bar', '#topbar'], ['the line under the map', '#status'], ['Select, Measure and Erase', '#quickTools'], ['the zoom buttons', '#btnZoomIn']]) {
+        await huge();
+        await pick(tool);
+        const from = await middle(), box = await page.locator(selector).boundingBox(), to = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 300) };
+        await send('touchStart', [from]);
+        await slide(from, to);
+        await frames();
+        const over = await ghost();
+        await rest([to]);
+        await send('touchEnd', []);
+        await frames();
+        m = await map();
+        check('a finger with ' + tool + ' that slides from the map onto ' + what + ' shows no preview there and places nothing', over === null && m.undo === 0 && m.objects.length === 0 && m.edges.length === 0, { over, objects: m.objects, edges: m.edges });
+      }
+      await huge();
+      await pick('object');
+      { const from = await middle(), over = await spot('#btnZoomIn'), to = { x: from.x - 80, y: from.y }; await send('touchStart', [from]); await slide(from, over); await slide(over, to); await rest([to]); await send('touchEnd', []); await frames(); m = await map(); const p = await at(m.objects[0] ? m.objects[0].x : 0, m.objects[0] ? m.objects[0].y : 0); check('and one that comes back onto the map places the piece where it lifts', m.objects.length === 1 && Math.abs(p.x - to.x) <= 40 && Math.abs(p.y - to.y) <= 40, { p, to, objects: m.objects }); }
+      // A second finger that lands on a button of the map means a pinch as well, so the first one places nothing.
+      for (const tool of ['object', 'door', 'prefab']) for (const [what, selector] of [['Select, Measure and Erase', '#quickTools'], ['a zoom button', '#btnZoomIn'], ['the level button', '#btnLevel']]) {
+        await fresh();
+        await pick(tool);
+        const a = await at(7.5, 7.4), b = await page.locator(selector).boundingBox();
+        await twoFingers(a, { x: b.x + b.width / 2, y: b.y + b.height / 2 }, { x: a.x + 50, y: a.y }, { x: b.x + b.width / 2 + 50, y: b.y + b.height / 2 });
+        m = await map();
+        check('two fingers with ' + tool + ', the second one on ' + what + ', place nothing', m.undo === 0 && m.objects.length === 0 && m.edges.length === 0, { objects: m.objects, edges: m.edges });
+        await page.keyboard.press('Escape'); await afterWindow();
+      }
+      // The preview under the finger is what Undo takes back, not the piece before it, and Ctrl+A leaves no drag behind.
+      await fresh();
+      await pick('object');
+      await tapAt(await at(3.5, 3.5));
+      await send('touchStart', [await at(9.5, 9.5)]); await frames();
+      await page.keyboard.press('Control+z');
+      const shown = await ghost();
+      await send('touchEnd', []); await frames();
+      m = await map();
+      check('Undo while a finger holds a preview takes only the preview away', shown === null && m.objects.length === 1 && m.undo === 1 && m.redo === 0, { shown, m });
+      await page.keyboard.press('Control+z');
+      check('and the next Undo takes the piece before it', (await map()).objects.length === 0);
+      await page.keyboard.press('Control+Shift+z');
+      await send('touchStart', [await at(9.5, 9.5)]); await frames();
+      await page.keyboard.press('Control+a');
+      await send('touchMove', [await at(10.5, 10.5)]);
+      await send('touchEnd', []); await frames();
+      m = await map();
+      check('Ctrl+A while a finger holds a preview selects everything, places nothing and leaves no selection box open', m.tool === 'select' && m.objects.length === 1 && m.selected.length === 1 && (await G(() => Gridwalk.Editor.state.drag)) === null, { m, drag: await G(() => Gridwalk.Editor.state.drag) });
+
+      // A hand that rests on the glass is a third finger. When any of the three lifts, the two that stay go on from where they are.
+      for (const gone of [0, 1, 2]) {
+        await fresh();
+        await pick('brush');
+        const three = [await at(3, 5), await at(6, 5), await at(9, 12)].map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })), stay = three.filter((_, i) => i !== gone), by = (p, k) => ({ x: p.x + 40 * k, y: p.y + 30 * k, id: p.id });
+        for (const n of [1, 2, 3]) await send('touchStart', three.slice(0, n));
+        const v0 = await view();
+        await send('touchEnd', [three[gone]]);
+        await frames();
+        const lifted = await view();
+        for (const k of [0.5, 1]) await send('touchMove', stay.map((p) => by(p, k)));
+        await frames();
+        const v = await view();
+        await send('touchEnd', []);
+        await frames();
+        check('with three fingers down, the ' + ['first', 'second', 'third'][gone] + ' one lifts and the other two move the map on from there', JSON.stringify(lifted) === JSON.stringify(v0) && Math.abs(v.zoom - 40) < 0.1 && Math.abs(v.ox - v0.ox - 40) < 1 && Math.abs(v.oy - v0.oy - 30) < 1 && (await map()).floor.length === 0, { v0, lifted, v });
+      }
+
       await fresh();
       await pick('brush');
       for (const [what, from, to, factor] of [['apart', 100, 200, 2], ['together', 200, 100, 0.5]]) {
@@ -388,7 +637,7 @@ async function upright(t) {
       const a = await at(3.5, 6.5), b = await at(8.5, 6.5);
       // Lift the second finger and keep moving the first: the leftover finger of a pinch must not start to paint.
       // A touchMove that leaves a finger out does not lift it, so it is lifted by name, and the check asks the page whether it saw that.
-      let seen = [];
+      let seen = [], left = 'not asked';
       await twoFingers(a, b, { x: a.x, y: a.y + 40 }, { x: b.x, y: b.y + 40 }, async (first, second) => {
         await frames();
         await G(() => { window.__fingers = window.__touches.filter((t) => t.type === 'pointerdown').slice(-2).map((t) => t.id); window.__touches = []; });
@@ -398,10 +647,11 @@ async function upright(t) {
         await send('touchMove', [{ x: first.x + 160, y: first.y, id: 1 }]);
         await frames();
         seen = await G(() => window.__touches.map((t) => t.type + ' ' + (window.__fingers.indexOf(t.id) + 1)));
+        left = await ghost();
       });
       check('after a pinch the second finger lifts and the first moves on alone', seen[0] === 'pointerup 2' && seen.length > 1 && seen.slice(1).every((t) => t === 'pointermove 1'), seen);
       m = await map();
-      check('the finger left on the glass after a pinch paints nothing', m.floor.length === 0 && m.undo === 0, m);
+      check('the finger left on the glass after a pinch paints nothing, and shows no preview', m.floor.length === 0 && m.undo === 0 && left === null, { m, left });
       await tapAt(await at(2.5, 2.5));
       check('and the next tap paints as usual', (await map()).floor.length === 1);
 
@@ -449,7 +699,7 @@ async function upright(t) {
         await tapAt(await at(4.5, 6.5)); // selected first: that shows the handles, and the drag itself then selects nothing
         await cut(what, await from(), await to(), async () => started((await map()).objects[0]));
       }
-      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end. Measure is not here: it leaves its line (docs/TESTING.md, "Touch").
+      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end.
       await fresh();
       await furnish();
       await cut('a box-select drag', await at(2.5, 4.5), await at(6.5, 8.5), dragging('marquee'));
@@ -554,13 +804,39 @@ async function upright(t) {
     await tap('#btnHelp');
     check('a tap on ? opens the help window', await G(() => !document.getElementById('modalRoot').hidden));
     await afterWindow();
-    // Over the map: a tap outside a window also presses a button that lies under that spot, which is a known fault and not checked here.
     await tapAt(outside);
     m = await map();
     check('a tap outside the window, over the map, closes it and paints nothing', (await G(() => document.getElementById('modalRoot').hidden)) && m.floor.length === 0 && m.undo === 0, m);
     await afterWindow();
     await tapAt(outside);
     check('the next tap on that spot paints the square there', JSON.stringify((await map()).floor) === '["10,6"]', (await map()).floor);
+    // Over a button and over a field, the tap that closes the window or the menu does that one thing: no Undo, and no cursor in the field.
+    const front = () => G(() => ({ undo: Gridwalk.History.sizes().undo, open: !document.getElementById('modalRoot').hidden || [...document.querySelectorAll('.menu')].some((el) => !el.hidden), field: /INPUT|TEXTAREA/.test(document.activeElement.tagName) }));
+    await pick('object');
+    for (const [what, button] of [['Preferences', '#btnPrefs'], ['the File menu', '#btnFile'], ['the list of levels', '#btnLevel']]) for (const [over, selector] of [['Undo', '#btnUndo'], ['the search field', '#left input[type="search"]']]) {
+      const p = await spot(selector);
+      await tap(button);
+      const open = (await front()).open;
+      await afterWindow();
+      await tapAt(p);
+      await page.waitForTimeout(100);
+      const now = await front();
+      check('a tap beside ' + what + ', over ' + over + ', closes it and does nothing else', open && !now.open && now.undo === 1 && !now.field, { open, now });
+      await afterWindow();
+    }
+    if (cdp) {
+      await pick('brush');
+      for (const [what, button] of [['Preferences', '#btnPrefs'], ['the File menu', '#btnFile']]) {
+        await tap(button);
+        await afterWindow();
+        const was = await map(), a = { x: 1000, y: 600 }, b = { x: 1120, y: 600 };
+        await twoFingers(a, b, { x: a.x - 40, y: a.y }, { x: b.x + 30, y: b.y });
+        check('two fingers beside ' + what + ' close it and paint nothing', !(await front()).open && unchanged(await map(), was), { front: await front(), m: await map() });
+        await afterWindow();
+      }
+    }
+    await tap('#btnUndo');
+    check('and the next tap on Undo undoes', (await front()).undo === 0, await front());
     await tap('#btnPrefs');
     await afterWindow();
     await tap('#modalRoot button:text-is("Close")');
@@ -651,6 +927,53 @@ async function upright(t) {
     await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
     await tap('#btnViewFp');
     check('a tap on Walk opens first person', await until(() => Gridwalk.Editor.state.mode === 'fp'));
+    const walker = () => G(() => { const d = Gridwalk.Raycaster.debug(); return { a: d.a, x: d.x, y: d.y, hint: !document.getElementById('fpMouse').hidden, locked: !!document.pointerLockElement }; });
+    const eye = await page.locator('#fp').boundingBox(), E = (x, y) => ({ x: eye.x + eye.width * x, y: eye.y + eye.height * y });
+    let w = await walker();
+    for (const mode of ['drag', 'lock']) {
+      await G((m) => Gridwalk.Raycaster.setMouseMode(m), mode);
+      await tapAt(E(0.6, 0.4));
+      await page.waitForTimeout(150); // a pointer lock comes a moment later
+      check('in Walk with the mouse on ' + mode + ', a tap on the view does nothing', JSON.stringify(await walker()) === JSON.stringify(w) && w.hint && !w.locked, { was: w, now: await walker() });
+    }
+    await G(() => Gridwalk.Raycaster.setMouseMode('drag'));
+    if (cdp) {
+      await drag(E(0.4, 0.5), { x: E(0.4, 0.5).x + 5, y: E(0.4, 0.5).y });
+      check('nor does a finger that trembles', (await walker()).a === w.a, { was: w, now: await walker() });
+      await drag(E(0.4, 0.5), { x: E(0.4, 0.5).x + 200, y: E(0.4, 0.5).y }, 8);
+      let now = await walker();
+      const turned = now.a - w.a;
+      check('one finger that drags to the right looks to the right, as a mouse drag does, and the hint goes away', turned > 0.35 && turned < 0.55 && !now.hint && now.x === w.x && now.y === w.y, { was: w, now });
+      w = now;
+      await drag(E(0.6, 0.5), { x: E(0.6, 0.5).x - 200, y: E(0.6, 0.5).y }, 8);
+      now = await walker();
+      check('and to the left looks back', Math.abs(w.a - now.a - turned) < 0.03, { was: w, now });
+      // Up and down has no reading of its own, so the picture is compared: the mouse, dragged up as far as the finger went down, has to bring the same one back.
+      // The finger's first 12.5 pixels only tell a drag from a tap.
+      await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
+      await until(() => Gridwalk.Raycaster.debug().fade === 0);
+      const picture = async () => { await frames(); return G(() => document.getElementById('fp').toDataURL()); }, level = await picture(), p = E(0.5, 0.4);
+      await drag(p, { x: p.x, y: p.y + 100 }, 8);
+      const down = await picture();
+      await page.mouse.move(p.x, p.y + 87.5); await page.mouse.down(); await page.mouse.move(p.x, p.y); await page.mouse.up();
+      check('a finger that drags down looks down, as far as the mouse does', down !== level && (await picture()) === level);
+      w = await walker();
+      await twoFingers(E(0.3, 0.5), E(0.6, 0.5), E(0.3, 0.5), E(0.8, 0.5));
+      check('a second finger does not turn the view', (await walker()).a === w.a, { was: w, now: await walker() });
+      // A thumb that holds the tablet by its edge is the first finger on the glass, but not the one that looks.
+      for (const [what, selector] of [['the panel', '#left'], ['the line under the view', '#status'], ['the rail', '#rail']]) {
+        w = await walker();
+        const b = await page.locator(selector).boundingBox(), thumb = { x: b.x + b.width / 2, y: b.y + b.height - 6, id: 1 }, p = Object.assign({ id: 2 }, E(0.4, 0.5));
+        await send('touchStart', [thumb]);
+        await send('touchStart', [thumb, p]);
+        for (let i = 1; i <= 8; i++) await send('touchMove', [thumb, { x: p.x + 25 * i, y: p.y, id: 2 }]);
+        await send('touchEnd', []);
+        await frames();
+        now = await walker();
+        check('a finger looks around while a thumb rests on ' + what, Math.abs(now.a - w.a - turned) < 0.03, { was: w, now });
+        await page.keyboard.press('Shift');
+      }
+    }
     await tap('#btnView2d');
     check('a tap on Map leaves it', await until(() => Gridwalk.Editor.state.mode === '2d'));
 
@@ -661,7 +984,7 @@ async function upright(t) {
     if (!webgl) E2E.skip("one-finger turn and pinch zoom in Bird's-eye", 'the browser has no WebGL context');
     else {
       await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'), w = f && f.contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
-      const bird = () => G(() => { const S = document.querySelector('.view3d-frame').contentWindow.Spike.state; return { yaw: S.yaw, pitch: S.pitch, dist: S.dist, mode: S.mode }; });
+      const bird = () => G(() => { const S = document.querySelector('.view3d-frame').contentWindow.Spike.state; return { yaw: S.yaw, pitch: S.pitch, dist: S.dist, mode: S.mode, x: S.target.x, z: S.target.z }; });
       await page.screenshot({ path: 'e2e/out/x-touch-birdseye.png' });
       if (cdp) {
         const b = await page.locator('.view3d-frame').boundingBox(), P = (x, y) => ({ x: b.x + b.width * x, y: b.y + b.height * y });
@@ -678,6 +1001,49 @@ async function upright(t) {
         await twoFingers(P(0.3, 0.5), P(0.7, 0.5), P(0.45, 0.5), P(0.55, 0.5), undefined, 2);
         now = await bird();
         check("a pinch inward in Bird's-eye moves away", now.dist > was.dist * 1.2, { was, now });
+        /** Where a place on the ground shows in the view, with the camera where src/birdseye/frame.ts puts it: on a ball round the target, 70 degrees high. */
+        const seen = (s, [x, z]) => {
+          const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), v = [x - s.x - s.dist * cp * cy, -s.dist * sp, z - s.z - s.dist * cp * sy];
+          const along = (a) => v[0] * a[0] + v[1] * a[1] + v[2] * a[2], deep = along([-cp * cy, -sp, -cp * sy]), k = b.height / 2 / Math.tan(35 * Math.PI / 180);
+          return { x: b.width / 2 + along([sy, 0, -cy]) / deep * k, y: b.height / 2 - along([-sp * cy, cp, -sp * sy]) / deep * k };
+        };
+        const turned = (a, c) => a.yaw !== c.yaw || a.pitch !== c.pitch, near = (p, x, y) => Math.abs(p.x - x) < 4 && Math.abs(p.y - y) < 4;
+        was = now;
+        await twoFingers(P(0.4, 0.5), P(0.6, 0.5), P(0.5, 0.6), P(0.7, 0.6), undefined, 2);
+        now = await bird();
+        let middle = seen(now, [was.x, was.z]); // the target was in the middle of the view, which is also the middle between the fingers
+        check("two fingers in Bird's-eye take the ground along, as far and the same way, and do not turn or zoom it", near(middle, b.width * 0.6, b.height * 0.6) && !turned(was, now) && Math.abs(now.dist / was.dist - 1) < 0.01, { was, now, middle, view: b });
+        was = now;
+        await twoFingers(P(0.4, 0.5), P(0.6, 0.5), P(0.2, 0.45), P(0.6, 0.45), undefined, 2);
+        now = await bird();
+        middle = seen(now, [was.x, was.z]);
+        check("and they move and zoom it in one gesture", near(middle, b.width * 0.4, b.height * 0.45) && !turned(was, now) && Math.abs(was.dist / now.dist - 2) < 0.1, { was, now, middle, view: b });
+        /** The place on the ground under a point of the view: seen() the other way round. */
+        const ground = (s, px, py) => {
+          const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), k = b.height / 2 / Math.tan(35 * Math.PI / 180), u = (px - b.width / 2) / k, v = (b.height / 2 - py) / k;
+          const dir = [-cp * cy + sy * u - sp * cy * v, -sp + cp * v, -cp * sy - cy * u - sp * sy * v], t = -s.dist * sp / dir[1];
+          return [s.x + s.dist * cp * cy + dir[0] * t, s.z + s.dist * cp * sy + dir[2] * t];
+        };
+        // A hand that rests on the glass is a third finger. It turns nothing while it is there, and when any of the three lifts, the two that stay go on from where they are.
+        for (const gone of [0, 1, 2]) {
+          const three = [P(0.4, 0.5), P(0.6, 0.55), P(0.45, 0.8)].map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })), right = (p, by) => ({ x: p.x + by, y: p.y, id: p.id });
+          was = await bird();
+          for (const n of [1, 2, 3]) await send('touchStart', three.slice(0, n));
+          await send('touchMove', three.map((p) => right(p, 20)));
+          await frames();
+          const held = await bird();
+          await send('touchEnd', [right(three[gone], 20)]);
+          await frames();
+          const lifted = await bird(), stay = three.filter((_, i) => i !== gone);
+          await rest(stay.map((p) => right(p, 80)));
+          await frames();
+          now = await bird();
+          await send('touchEnd', []);
+          await frames();
+          const x = (stay[0].x + stay[1].x) / 2 - b.x + 20, y = (stay[0].y + stay[1].y) / 2 - b.y;
+          middle = seen(now, ground(lifted, x, y));
+          check("with three fingers down in Bird's-eye, the " + ['first', 'second', 'third'][gone] + ' one lifts and the other two take the ground along from there', !turned(was, now) && Math.abs(held.dist / was.dist - 1) < 0.01 && JSON.stringify(lifted) === JSON.stringify(held) && Math.abs(now.dist / was.dist - 1) < 0.01 && near(middle, x + 60, y), { was, held, lifted, now, middle, x, y });
+        }
       }
     }
     await tap('#btnView2d');
@@ -685,6 +1051,8 @@ async function upright(t) {
 
     /* ---- 7. The same tablet held upright ---- */
     await upright(await tablet({ width: 820, height: 1180 }));
+    if (cdp) await pagePinch(await tablet({ width: 1180, height: 820 }));
+    if (cdp) await swipes(await tablet({ width: 1180, height: 820 }));
 
     check('no page errors', errors.length === 0, errors);
   } finally { await browser.close(); }

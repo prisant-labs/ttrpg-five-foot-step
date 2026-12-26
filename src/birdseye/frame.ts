@@ -45,6 +45,8 @@ let readings = readReadings();
 platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.readings" || key === null) readings = readReadings(); });
 export function frame(now?: Loose) {
   requestAnimationFrame(frame);
+  // While the page is zoomed, inside the editor the editor's page, two fingers move and zoom that page, or nobody could zoom it back from here. Read each time, because a listener on the editor would outlive this page.
+  try { canvas.style.touchAction = window.parent.visualViewport!.scale > 1.01 ? "pinch-zoom" : ""; } catch (e) { /* a page from elsewhere holds this one */ }
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; fps += (1 / dt - fps) * 0.06; frames++;
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
