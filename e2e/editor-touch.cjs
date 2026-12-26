@@ -1,4 +1,5 @@
 // Browser check of the editor under a finger (issue #301): what a DM does on a tablet, with a real touch context. Run `npm run build` first (npm run e2e does).
+// The tablet is held sideways (1180 by 820) for the whole list, and upright (820 by 1180) for a shorter one.
 // Every gesture goes in as touch input, so the browser applies touch-action and makes the pointer events itself. No check sends a made-up pointer event.
 // Taps run in Chromium, Firefox and WebKit. Drags, two-finger pan, pinch and swipes run in Chromium only: Playwright's touchscreen can only tap,
 // and the Chromium protocol (Input.dispatchTouchEvent) is what can hold, move and add fingers.
@@ -10,58 +11,194 @@ const E2E = require('./browser.cjs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
 
-(async () => {
-  const browser = await E2E.launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl']);
-  try {
-    // A tablet held sideways. isMobile is not offered by Firefox.
-    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1180, height: 820 }, hasTouch: true, reducedMotion: 'reduce' }, E2E.name === 'firefox' ? {} : { isMobile: true }));
-    const page = await ctx.newPage();
-    page.setDefaultTimeout(20000);
-    const errors = [];
-    page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); }); // Firefox on GitHub has no WebGL, and Bird's-eye says so to the user
-    await E2E.openEditor(page);
-    const G = (fn, arg) => page.evaluate(fn, arg);
-    const frames = () => G(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-    const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).then(() => true, () => false);
-    // The editor ignores a second press at the same place for 0.7 s after a window opens or closes, so a tap there waits that out.
-    const afterWindow = () => page.waitForTimeout(750);
+/** A shorter list on the tablet held upright, where the panel starts closed and the top bar is narrow. `t` is a tablet() of the run below. */
+async function upright(t) {
+  const { viewport, G, afterWindow, tapAt, tap, cdp, drag, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = t;
+  await tap('#new-blank'); await tap('#new-create');
+  await afterWindow();
+  // Held upright, the panel lies over the left of the map and over Select, Measure and Erase. A tap on a rail tool opens it, so the list closes it again.
+  const panelWidth = () => G(() => document.getElementById('left').getBoundingClientRect().width);
+  const first = await panelWidth();
+  await tap('#btnLeft');
+  const wide = await panelWidth();
+  await tap('#btnLeft');
+  check('upright: the panel starts closed, opens and closes', first === 0 && wide > 200 && (await panelWidth()) === 0, { first, wide, now: await panelWidth() });
+  const use = async (tool) => { await pick(tool); if (await panelWidth()) await tap('#btnLeft'); };
+  await fresh();
+  check('upright: a new map by touch, and the map under the finger fits on the canvas', await G(() => 170 + 14 * 40 <= document.getElementById('cv').clientWidth && document.getElementById('modalRoot').hidden));
+  // Compared with the size the tablet was given. innerWidth would not do: on a mobile page Chromium lets it grow with whatever sticks out.
+  const pageWidth = await G(() => document.documentElement.scrollWidth);
+  check('upright: the page is no wider than the screen', pageWidth <= viewport.width, { pageWidth, screen: viewport.width });
+  await use('brush');
+  await tapAt(await at(2.5, 2.5));
+  let m = await map();
+  const painted = JSON.stringify(m.floor) === '["2,2"]' && m.undo === 1;
+  await tap('#btnUndo');
+  check('upright: a tap paints a square and a tap on Undo takes it back', painted && (await map()).floor.length === 0, m);
+  await use('object');
+  await tapAt(await at(7.5, 7.5));
+  m = await map();
+  check('upright: a tap with Objects places the object', m.objects.length === 1 && m.objects[0].x === 7 && m.objects[0].y === 7, m.objects);
+  await tap('#btnHelp');
+  const open = await G(() => !document.getElementById('modalRoot').hidden);
+  await afterWindow();
+  await tap('#modalRoot button:text-is("Close")');
+  check('upright: a window opens and closes', open && (await G(() => document.getElementById('modalRoot').hidden)));
+  await afterWindow();
+  if (!cdp) return;
+  await fresh();
+  await use('wall');
+  await drag(await at(2.2, 3), await at(5.8, 3));
+  m = await map();
+  check('upright: a drag with Wall draws four walls', m.edges.length === 4 && m.undo === 1, m.edges);
+  await fresh();
+  await use('select');
+  await furnish();
+  await tapAt(await at(4.5, 6.5));
+  await drag(await at(4.5, 6.5), await at(8.5, 7.5));
+  m = await map();
+  check('upright: a tap selects an object and a drag moves it', m.selected.length === 1 && m.objects[0].x === 8 && m.objects[0].y === 7 && m.undo === 1, m);
+  await fresh();
+  await use('brush');
+  let v0 = await view();
+  let a = await at(4, 6), b = await at(8, 6);
+  await twoFingers(a, b, { x: a.x - 60, y: a.y }, { x: b.x + 60, y: b.y });
+  let v = await view();
+  check('upright: a pinch zooms and paints nothing', v.zoom > v0.zoom * 1.2 && (await map()).undo === 0 && (await map()).floor.length === 0, { v0, v });
+  await fresh();
+  v0 = await view();
+  a = await at(4, 6); b = await at(8, 6);
+  await twoFingers(a, b, { x: a.x + 50, y: a.y + 90 }, { x: b.x + 50, y: b.y + 90 });
+  v = await view();
+  check('upright: two fingers move the map and paint nothing', Math.abs(v.ox - v0.ox - 50) < 1 && Math.abs(v.oy - v0.oy - 90) < 1 && (await map()).undo === 0, { v0, v });
+  await fresh();
+  const was = await map(), started = await cutShort(await at(2.5, 2.5), await at(6.5, 2.5), () => G(() => Gridwalk.Editor.level().cells[2][4] !== null));
+  m = await map();
+  check('upright: a second finger during a Brush stroke takes it back', started && unchanged(m, was), { started, m });
+}
 
-    /* ---- the finger ---- */
-    const tapAt = async (p) => { await page.touchscreen.tap(p.x, p.y); await frames(); };
-    /** Taps the middle of an element, and only if a finger there would reach it: nothing lies over it. */
-    const tap = async (selector) => {
-      const el = page.locator(selector).first();
-      await el.waitFor({ state: 'visible' });
-      await el.scrollIntoViewIfNeeded();
-      const b = await el.boundingBox(), p = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      const over = await el.evaluate((e, p) => { const at = document.elementFromPoint(p.x, p.y); return at && (e === at || e.contains(at)) ? null : (at ? at.outerHTML.slice(0, 80) : 'nothing'); }, p);
-      if (over) throw new Error(selector + ' is covered by ' + over);
-      await tapAt(p);
-    };
-    const cdp = E2E.isChromium ? await ctx.newCDPSession(page) : null;
-    const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id || 1 })) });
-    const between = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, id: a.id });
-    // The fingers come to rest before they lift. A lift while still moving is a flick, and Chromium then takes the next tap as "stop", with no click.
-    const rest = async (points) => { await page.waitForTimeout(120); await send('touchMove', points); };
-    /** One finger down at `a`, moved to `b` in steps, lifted. */
-    const drag = async (a, b) => {
-      await send('touchStart', [a]);
-      for (let i = 1; i <= 8; i++) await send('touchMove', [between(a, b, i / 8)]);
-      await rest([b]);
-      await send('touchEnd', []);
-      await frames();
-    };
-    /** Two fingers, landing one after the other as they do, from a0 and b0 to a1 and b1. `after` runs while both are still down. */
-    const twoFingers = async (a0, b0, a1, b1, after) => {
-      const a = Object.assign({ id: 1 }, a0), b = Object.assign({ id: 2 }, b0);
-      await send('touchStart', [a]);
-      await send('touchStart', [a, b]);
-      for (let i = 1; i <= 8; i++) await send('touchMove', [between(a, a1, i / 8), between(b, b1, i / 8)]);
-      await rest([Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1)]);
-      if (after) await after(Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1));
-      await send('touchEnd', []);
-      await frames();
-    };
+(async () => {
+  // Not forced onto software drawing: the checks read the map and the view, not pixels, and a graphics card keeps the run short.
+  // A computer without one still gets a WebGL context from --enable-unsafe-swiftshader. Chromium without any WebGL fails here, so a
+  // runner that lost it cannot pass with the two Bird's-eye gestures silently left out.
+  const browser = await E2E.launch(['--enable-unsafe-swiftshader', '--enable-webgl']);
+  try {
+    const errors = [];
+    /** A tablet of this size: its own page, and what a finger does on it. */
+    async function tablet(viewport) {
+      // isMobile is not offered by Firefox.
+      const ctx = await browser.newContext(Object.assign({ viewport, hasTouch: true, reducedMotion: 'reduce' }, E2E.name === 'firefox' ? {} : { isMobile: true }));
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(20000);
+      page.on('pageerror', (e) => { if (!/Error creating WebGL context/.test(e.message)) errors.push('pageerror: ' + e.message); }); // Firefox on GitHub has no WebGL, and Bird's-eye says so to the user
+      await E2E.openEditor(page);
+      const G = (fn, arg) => page.evaluate(fn, arg);
+      const frames = () => G(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 10000 }).then(() => true, () => false);
+      // The editor ignores a second press at the same place for 0.7 s after a window opens or closes. A key in between ends that
+      // (src/editor/ui.ts), so the script presses Shift, which does nothing else, and does not wait.
+      const afterWindow = () => page.keyboard.press('Shift');
+
+      /* ---- the finger ---- */
+      const tapAt = async (p) => { await page.touchscreen.tap(p.x, p.y); await frames(); };
+      /** The middle of an element, and only if a finger there would reach it: nothing lies over it. */
+      const spot = async (selector) => {
+        const el = page.locator(selector).first();
+        await el.waitFor({ state: 'visible' });
+        await el.scrollIntoViewIfNeeded();
+        const b = await el.boundingBox(), p = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+        const over = await el.evaluate((e, p) => { const at = document.elementFromPoint(p.x, p.y); return at && (e === at || e.contains(at)) ? null : (at ? at.outerHTML.slice(0, 80) : 'nothing'); }, p);
+        if (over) throw new Error(selector + ' is covered by ' + over);
+        return p;
+      };
+      const tap = async (selector) => tapAt(await spot(selector));
+      const cdp = E2E.isChromium ? await ctx.newCDPSession(page) : null;
+      const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id || 1 })) });
+      const between = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, id: a.id });
+      // The fingers come to rest before they lift. A lift while still moving is a flick, and Chromium then takes the next tap as "stop", with no click.
+      const rest = async (points) => { await page.waitForTimeout(100); await send('touchMove', points); };
+      /** The finger that is down goes from `a` to `b` in steps. */
+      const slide = async (a, b, steps = 4) => { for (let i = 1; i <= steps; i++) await send('touchMove', [between(a, b, i / steps)]); };
+      /** One finger down at `a`, moved to `b`, lifted. */
+      const drag = async (a, b, steps) => {
+        await send('touchStart', [a]);
+        await slide(a, b, steps);
+        await rest([b]);
+        await send('touchEnd', []);
+        await frames();
+      };
+      /** A finger that stays where it is for `ms`, then lifts. */
+      const hold = async (p, ms) => { await send('touchStart', [p]); await page.waitForTimeout(ms); await send('touchEnd', []); await frames(); };
+      /** Two fingers, landing one after the other as they do, from a0 and b0 to a1 and b1. `after` runs while both are still down. */
+      const twoFingers = async (a0, b0, a1, b1, after, steps = 4) => {
+        const a = Object.assign({ id: 1 }, a0), b = Object.assign({ id: 2 }, b0);
+        await send('touchStart', [a]);
+        await send('touchStart', [a, b]);
+        for (let i = 1; i <= steps; i++) await send('touchMove', [between(a, a1, i / steps), between(b, b1, i / steps)]);
+        await rest([Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1)]);
+        if (after) await after(Object.assign({ id: 1 }, a1), Object.assign({ id: 2 }, b1));
+        await send('touchEnd', []);
+        await frames();
+      };
+
+      // The map under the finger: 14 by 14 empty squares at a known place, clear of the buttons that float over the map, at either size.
+      const fresh = async () => {
+        await G(() => { const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 14, height: 14 }); Editor.setMap(map); });
+        await frames();
+        await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 40; v.ox = 170; v.oy = 60; Gridwalk.Editor.invalidate(); });
+        await frames();
+      };
+      /** A patch of floor and a barrel on square 4,6, put straight into the map, so a gesture there has something to spoil and Undo starts empty. */
+      const furnish = async () => {
+        await G(() => {
+          const { Model, Editor } = Gridwalk, L = Editor.level();
+          for (let y = 5; y <= 8; y++) for (let x = 3; x <= 9; x++) L.cells[y][x] = Model.makeCell('stone');
+          L.objects.push(Model.makeObject('barrel', 4, 6));
+          Editor.invalidate();
+        });
+        await frames();
+      };
+      const view = () => G(() => Object.assign({}, Gridwalk.Editor.state.view));
+      /** The page point of a map position, given in squares. */
+      const at = async (x, y) => { const b = await page.locator('#cv').boundingBox(), v = await view(); return { x: b.x + v.ox + x * v.zoom, y: b.y + v.oy + y * v.zoom }; };
+      const map = () => G(() => {
+        const { Editor, History } = Gridwalk, L = Editor.level(), floor = [];
+        L.cells.forEach((row, y) => row.forEach((c, x) => { if (c) floor.push(x + ',' + y); }));
+        return {
+          floor: floor.sort(), edges: L.edges.map((e) => e.x + ',' + e.y + ',' + e.side + ':' + e.type).sort(),
+          objects: L.objects.map((o) => ({ id: o.id, type: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation })),
+          undo: History.sizes().undo, redo: History.sizes().redo, selected: Editor.selIds(), selection: Editor.state.selection, tool: Editor.state.tool,
+        };
+      });
+      const unchanged = (m, was) => ['floor', 'edges', 'objects', 'undo', 'redo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k]));
+      const pick = async (tool) => {
+        if ((await G(() => Gridwalk.Editor.state.tool)) !== tool) await tap((['select', 'measure', 'erase'].includes(tool) ? '#quickTools button' : '#rail .ri') + '[data-tool="' + tool + '"]');
+        await frames();
+        const now = await G(() => Gridwalk.Editor.state.tool);
+        // A check that went on with the wrong tool would prove nothing, so a tap that did not pick the tool fails here.
+        if (now !== tool) check('a tap picks the ' + tool + ' tool', false, now);
+        return now === tool;
+      };
+      /** One finger starts to draw at `a` and reaches `b`; then a second finger lands and both move by 30 and 20, then lift.
+          `under` says whether the stroke had started before the second finger came, so that the check cannot pass with no stroke at all. */
+      const cutShort = async (a, b, under, lift) => {
+        await send('touchStart', [a]);
+        await slide(a, b);
+        await frames();
+        const started = await under();
+        const one = { x: b.x, y: b.y, id: 1 }, two = { x: b.x + 60, y: b.y + 130, id: 2 }, by = (p) => ({ x: p.x + 30, y: p.y + 20, id: p.id });
+        await send('touchStart', [one, two]);
+        await send('touchMove', [by(one), by(two)]);
+        await rest([by(one), by(two)]);
+        if (lift) await lift(by(one), by(two));
+        await send('touchEnd', []);
+        await frames();
+        return started;
+      };
+      return { viewport, page, G, frames, until, afterWindow, tapAt, spot, tap, cdp, send, rest, slide, drag, hold, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick };
+    }
+
+    const { page, G, frames, until, afterWindow, tapAt, spot, tap, cdp, send, rest, slide, drag, hold, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = await tablet({ width: 1180, height: 820 });
 
     /* ---- 1. A new map, by touch, and the proof that the browser sees a finger ---- */
     await tap('#new-blank'); await tap('#new-create');
@@ -75,44 +212,6 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       cv.addEventListener('pointerdown', (e) => window.__kinds.push(e.pointerType), true);
       for (const type of ['pointerdown', 'pointermove', 'pointerup']) cv.addEventListener(type, (e) => window.__touches.push({ type, id: e.pointerId }), true);
     });
-
-    // The map under the finger: 14 by 14 empty squares at a known place, clear of the buttons that float over the map.
-    const fresh = async () => {
-      await G(() => { const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 14, height: 14 }); Editor.setMap(map); });
-      await frames();
-      await G(() => { const v = Gridwalk.Editor.state.view; v.zoom = 40; v.ox = 170; v.oy = 60; Gridwalk.Editor.invalidate(); });
-      await frames();
-    };
-    /** A patch of floor and a barrel on square 4,6, put straight into the map, so a gesture there has something to spoil and Undo starts empty. */
-    const furnish = async () => {
-      await G(() => {
-        const { Model, Editor } = Gridwalk, L = Editor.level();
-        for (let y = 5; y <= 8; y++) for (let x = 3; x <= 9; x++) L.cells[y][x] = Model.makeCell('stone');
-        L.objects.push(Model.makeObject('barrel', 4, 6));
-        Editor.invalidate();
-      });
-      await frames();
-    };
-    const view = () => G(() => Object.assign({}, Gridwalk.Editor.state.view));
-    /** The page point of a map position, given in squares. */
-    const at = async (x, y) => { const b = await page.locator('#cv').boundingBox(), v = await view(); return { x: b.x + v.ox + x * v.zoom, y: b.y + v.oy + y * v.zoom }; };
-    const map = () => G(() => {
-      const { Editor, History } = Gridwalk, L = Editor.level(), floor = [];
-      L.cells.forEach((row, y) => row.forEach((c, x) => { if (c) floor.push(x + ',' + y); }));
-      return {
-        floor: floor.sort(), edges: L.edges.map((e) => e.x + ',' + e.y + ',' + e.side + ':' + e.type).sort(),
-        objects: L.objects.map((o) => ({ id: o.id, type: o.typeId, x: o.x, y: o.y, w: o.w, h: o.h, rotation: o.rotation })),
-        undo: History.sizes().undo, selected: Editor.selIds(), tool: Editor.state.tool,
-      };
-    });
-    const pick = async (tool) => {
-      if ((await G(() => Gridwalk.Editor.state.tool)) !== tool) await tap((['select', 'measure', 'erase'].includes(tool) ? '#quickTools button' : '#rail .ri') + '[data-tool="' + tool + '"]');
-      await frames();
-      const now = await G(() => Gridwalk.Editor.state.tool);
-      // A check that went on with the wrong tool would prove nothing, so a tap that did not pick the tool fails here.
-      if (now !== tool) check('a tap picks the ' + tool + ' tool', false, now);
-      return now === tool;
-    };
 
     /* ---- 2. Tools and taps (every browser) ---- */
     await fresh();
@@ -178,7 +277,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('taps on zoom in and zoom out change the zoom, Fit brings the whole map back, and none of them paints', zoomed && back && cut && fitted && (await map()).undo === 0, { zoomed, back, cut, fitted, view: await view() });
 
     /* ---- 3. One finger dragged over the map (Chromium) ---- */
-    if (!cdp) E2E.skip('drags, two-finger pan, pinch and swipes by touch', 'Playwright can only tap here');
+    if (!cdp) E2E.skip('drags, two fingers, held fingers and swipes by touch', 'Playwright can only tap here');
     else {
       await fresh();
       await pick('brush');
@@ -245,6 +344,18 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       await tapAt(await at(9.5, 9.5));
       check('a drag with Measure measures, and a tap clears it', !!measured && measured.x0 === 2 && measured.x1 === 6 && (await G(() => Gridwalk.Editor.state.measure)) === null, measured);
 
+      await fresh();
+      await pick('room');
+      await drag(await at(2.5, 2.5), await at(4.5, 4.5));
+      await pick('select');
+      await tap('#mbSelect button >> nth=1');
+      await drag(await at(2.5, 2.5), await at(4.5, 4.5));
+      const marked = await G(() => Gridwalk.Editor.state.selection);
+      await drag(await at(3.5, 3.5), await at(7.5, 7.5));
+      m = await map();
+      check('with Area, a drag marks squares and a drag inside them moves them, as one more undo step', !!marked && marked.kind === 'area' && marked.x0 === 2 && marked.y1 === 4 && m.floor.length === 9 && m.floor.every((c) => c.split(',').every((n) => +n >= 6 && +n <= 8)) && m.edges.length === 12 && m.undo === 2, { marked, m });
+      await tap('#mbSelect button >> nth=0');
+
       /* ---- 4. Two fingers on the map (Chromium) ---- */
       for (const tool of ['brush', 'room', 'wall', 'erase', 'select']) {
         await fresh();
@@ -293,6 +404,91 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       check('the finger left on the glass after a pinch paints nothing', m.floor.length === 0 && m.undo === 0, m);
       await tapAt(await at(2.5, 2.5));
       check('and the next tap paints as usual', (await map()).floor.length === 1);
+
+      /* ---- 4a. A second finger that lands during a stroke (Chromium) ---- */
+      const dragging = (type) => () => G((t) => !!Gridwalk.Editor.state.drag && Gridwalk.Editor.state.drag.type === t, type);
+      /** Runs one cut-short stroke and checks that the map and the selection are as they were, and that the two fingers then moved the view. */
+      const cut = async (what, a, b, under, lift) => {
+        const was = await map(), v0 = await view(), started = await cutShort(a, b, under, lift);
+        const m = await map(), v = await view();
+        check('a second finger during ' + what + ' takes it back and moves the map', started && unchanged(m, was) && JSON.stringify(m.selection) === JSON.stringify(was.selection) && Math.abs(v.ox - v0.ox - 30) < 1 && Math.abs(v.oy - v0.oy - 20) < 1, { started, was, m, v0, v });
+      };
+      // Brush paints while the finger moves, so this is the stroke that leaves marks to take back. There is a step to redo, which must survive.
+      await fresh();
+      await pick('brush');
+      await tapAt(await at(12.5, 1.5));
+      await tap('#btnUndo');
+      await cut('a Brush stroke', await at(2.5, 2.5), await at(6.5, 2.5), () => G(() => Gridwalk.Editor.level().cells[2][4] !== null));
+      await tap('#btnRedo');
+      check('and Redo still brings back the step from before', JSON.stringify((await map()).floor) === '["12,1"]', (await map()).floor);
+      // The other order of lifting: the finger that drew goes first, and the second one, left on the glass, moves on.
+      await fresh();
+      await cut('a Brush stroke, the first finger lifted first', await at(2.5, 2.5), await at(6.5, 2.5), () => G(() => Gridwalk.Editor.level().cells[2][4] !== null), async (one, two) => {
+        await send('touchEnd', [one]);
+        await send('touchMove', [{ x: two.x - 200, y: two.y, id: 2 }]);
+        await frames();
+      });
+      await tapAt(await at(2.5, 2.5));
+      await tapAt(await at(3.5, 2.5));
+      await tap('#btnUndo');
+      check('after that each tap is its own undo step again', JSON.stringify((await map()).floor) === '["2,2"]' && (await map()).undo === 1, await map());
+      for (const [tool, what, from, to, type] of [['room', 'a Room drag', [2.5, 2.5], [5.5, 4.5], 'rect'], ['wall', 'a Wall drag', [2.2, 3], [6.8, 3], 'wall'], ['erase', 'an Erase drag', [3.5, 5.5], [8.5, 7.5], 'erase']]) {
+        await fresh();
+        await pick(tool);
+        await furnish();
+        await cut(what, await at(...from), await at(...to), dragging(type));
+      }
+      for (const [what, from, to, started] of [
+        ['the move of an object', () => at(4.5, 6.5), () => at(8.5, 7.5), (o) => o.x === 8],
+        ['a pull on the resize handle', () => handle('resize'), () => at(7.5, 6.5), (o) => o.w > 1],
+        ['a pull on the turn handle', () => handle('rotate'), () => at(8.5, 6.5), (o) => o.rotation === 90],
+      ]) {
+        await fresh();
+        await pick('select');
+        await furnish();
+        await tapAt(await at(4.5, 6.5)); // selected first: that shows the handles, and the drag itself then selects nothing
+        await cut(what, await from(), await to(), async () => started((await map()).objects[0]));
+      }
+      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end. Measure is not here: it leaves its line (docs/TESTING.md, "Touch").
+      await fresh();
+      await furnish();
+      await cut('a box-select drag', await at(2.5, 4.5), await at(6.5, 8.5), dragging('marquee'));
+      await tap('#mbSelect button >> nth=1');
+      await cut('marking an area', await at(3.5, 5.5), await at(5.5, 7.5), dragging('mark'));
+      await fresh();
+      await furnish();
+      await drag(await at(3.5, 5.5), await at(5.5, 7.5));
+      check('an area is marked before the next check moves it', ((await map()).selection || {}).kind === 'area', (await map()).selection);
+      await cut('the move of an area', await at(4.5, 6.5), await at(8.5, 9.5), dragging('area'));
+      await tap('#mbSelect button >> nth=0');
+      await fresh();
+      await pick('object');
+      await furnish();
+      await tap('#objectModes button >> nth=2');
+      await cut('a Scatter drag', await at(3.5, 7.5), await at(9.5, 7.5), dragging('scatter'));
+      await tap('#objectModes button >> nth=0');
+
+      /* ---- 4c. A finger held still (Chromium) ---- */
+      await fresh();
+      await pick('brush');
+      await hold(await at(2.5, 2.5), 600);
+      m = await map();
+      check('a held finger with Brush paints one square, as one undo step', JSON.stringify(m.floor) === '["2,2"]' && m.undo === 1, m);
+      await fresh();
+      await pick('object');
+      await hold(await at(7.5, 7.5), 600);
+      m = await map();
+      check('a held finger with Objects places one object', m.objects.length === 1 && m.undo === 1, m.objects);
+      await fresh();
+      await pick('select');
+      await furnish();
+      let was = await map();
+      await hold(await at(4.5, 6.5), 600);
+      m = await map();
+      check('a held finger with Select selects the object and moves nothing', m.selected.length === 1 && unchanged(m, was), m);
+      { const a = await at(4.5, 6.5), b = await at(8.5, 7.5); await send('touchStart', [a]); await page.waitForTimeout(600); await slide(a, b); await rest([b]); await send('touchEnd', []); await frames(); } // held, then dragged
+      m = await map();
+      check('held and then dragged, the object moves, as one undo step', m.objects[0].x === 8 && m.objects[0].y === 7 && m.undo === 1, m);
     }
 
     /* ---- 4b. Dress a room: a finger that lifts where it came down fills the room, and a pinch does not ---- */
@@ -371,6 +567,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('Preferences opens and its Close button closes it', await G(() => document.getElementById('modalRoot').hidden));
     await afterWindow();
 
+    const panelWidth = () => G(() => document.getElementById('left').getBoundingClientRect().width);
+    await tap('#btnLeft');
+    const shut = await panelWidth();
+    await tap('#btnLeft');
+    check('a tap on the panel button closes the panel, and another opens it', shut === 0 && (await panelWidth()) > 200, { shut, now: await panelWidth() });
     await tap('#rail-levels');
     check('a tap on Levels in the rail opens the Levels panel', await until(() => !document.getElementById('levelsSection').hidden), await G(() => ({ tool: Gridwalk.Editor.state.tool, shown: document.getElementById('left').innerText.slice(0, 80) })));
     await tap('#btnAddLevel');
@@ -378,6 +579,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const added = await levels();
     await tap('#btnLevel'); await tap('#levelPick .mi[data-i="0"]');
     check('a level is added by touch, and the level button switches back', added.n === 2 && added.on === 1 && (await levels()).on === 0, { added, now: await levels() });
+    await tap('#rail-levels');
+    const closed = await panelWidth();
+    await tap('#rail-levels');
+    check('a second tap on Levels in the rail closes the panel, and a third opens it', closed === 0 && (await panelWidth()) > 200, { closed, now: await panelWidth() });
     if (!E2E.isChromium) E2E.skip('two quick taps on a level open its name box', 'emulated taps here give no dblclick event, so the box does not open');
     else {
       await afterWindow();
@@ -406,6 +611,42 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('File, Home and a tap on a sample map open that map', await until(() => document.getElementById('modalRoot').hidden && Gridwalk.Editor.state.map.settingId === 'forest'), await G(() => Gridwalk.Editor.state.map.settingId));
     await afterWindow();
 
+    /* ---- 5b. TV mode: the card step has the one press-and-hold of the editor ---- */
+    await fresh();
+    await furnish();
+    let tvWas = await map();
+    const tvView = JSON.stringify(await view());
+    await tap('#btnFile'); await tap('#btnTvMode');
+    const card = () => G(() => parseFloat(document.getElementById('tv-card').style.width));
+    const w0 = await card();
+    await tap('#tv-more');
+    const w1 = await card();
+    check('TV mode opens, and a tap on + Larger makes the card outline one step larger', w1 > w0 && w1 - w0 < 1.5, { w0, w1 });
+    if (cdp) {
+      await hold(await spot('#tv-more'), 900);
+      const w2 = await card();
+      await page.waitForTimeout(200);
+      check('held down, + Larger goes on growing the outline, and stops when the finger lifts', w2 - w1 >= 4 && (await card()) === w2, { w1, w2, later: await card() });
+      const c = await spot('#tv-card');
+      await drag(c, { x: c.x - 40, y: c.y });
+      check('a finger dragged on the outline resizes it', Math.abs(w2 - (await card()) - 40) < 2, { w2, now: await card() });
+    }
+    await tap('#tv-done');
+    if (cdp) {
+      // A piece of the picture, 120 pixels square, `dx` and `dy` away from the middle. After the drag the piece from the middle has to lie where the finger went.
+      const piece = ([dx, dy]) => { const cv = document.getElementById('tv-map'), k = devicePixelRatio, to = document.createElement('canvas'); to.width = to.height = 120; to.getContext('2d').drawImage(cv, cv.width / 2 + dx * k - 60, cv.height / 2 + dy * k - 60, 120, 120, 0, 0, 120, 120); return to.toDataURL(); };
+      const c = await spot('#tv-map'), middle = await G(piece, [0, 0]), other = await G(piece, [200, 100]);
+      await drag(c, { x: c.x + 200, y: c.y + 100 });
+      let there = '';
+      for (let i = 0; i < 50 && there !== middle; i++) { there = await G(piece, [200, 100]); if (there !== middle) await page.waitForTimeout(100); }
+      check('a finger dragged in TV mode takes the picture along, as far and the same way', middle !== other && there === middle, { unlike: middle !== other, moved: there !== other });
+      await tapAt(c); // wakes the buttons
+    }
+    await tap('#tv-close');
+    m = await map();
+    check('a tap on Back to the editor leaves TV mode, with the map and the view as they were', (await G(() => !document.getElementById('tvMode') && document.getElementById('modalRoot').hidden)) && unchanged(m, tvWas) && JSON.stringify(await view()) === tvView, { m, view: await view() });
+    await afterWindow();
+
     /* ---- 6. Walk and Bird's-eye: in and out, and the gestures Bird's-eye has ---- */
     await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
     await tap('#btnViewFp');
@@ -416,6 +657,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const webgl = await G(() => { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
     await tap('#btnView3d');
     await page.waitForSelector('.view3d-frame');
+    if (E2E.isChromium) check("Chromium has WebGL, so Bird's-eye can be checked", webgl);
     if (!webgl) E2E.skip("one-finger turn and pinch zoom in Bird's-eye", 'the browser has no WebGL context');
     else {
       await page.waitForFunction(() => { const f = document.querySelector('.view3d-frame'), w = f && f.contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
@@ -424,21 +666,25 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       if (cdp) {
         const b = await page.locator('.view3d-frame').boundingBox(), P = (x, y) => ({ x: b.x + b.width * x, y: b.y + b.height * y });
         let was = await bird();
-        await drag(P(0.4, 0.5), P(0.6, 0.6));
+        await drag(P(0.4, 0.5), P(0.6, 0.6), 2); // two steps: each event waits for a frame, and software frames are slow
         let now = await bird();
-        check("one finger dragged in Bird's-eye turns and tilts the view", Math.abs(now.yaw - was.yaw) > 0.3 && now.pitch - was.pitch > 0.1, { was, now });
+        // To the right and down: the view turns one way and tilts one way (src/birdseye/input.ts), and a sign that flips is a fault.
+        check("one finger dragged to the right and down in Bird's-eye turns and tilts the view the right way", now.yaw - was.yaw > 0.3 && now.pitch - was.pitch > 0.1, { was, now });
         was = now;
-        await twoFingers(P(0.45, 0.5), P(0.55, 0.5), P(0.3, 0.5), P(0.7, 0.5));
+        await twoFingers(P(0.45, 0.5), P(0.55, 0.5), P(0.3, 0.5), P(0.7, 0.5), undefined, 2);
         now = await bird();
         check("a pinch outward in Bird's-eye comes closer, and does not turn the view", now.dist < was.dist * 0.8 && now.yaw === was.yaw && now.pitch === was.pitch, { was, now });
         was = now;
-        await twoFingers(P(0.3, 0.5), P(0.7, 0.5), P(0.45, 0.5), P(0.55, 0.5));
+        await twoFingers(P(0.3, 0.5), P(0.7, 0.5), P(0.45, 0.5), P(0.55, 0.5), undefined, 2);
         now = await bird();
         check("a pinch inward in Bird's-eye moves away", now.dist > was.dist * 1.2, { was, now });
       }
     }
     await tap('#btnView2d');
     check("a tap on Map leaves Bird's-eye", await until(() => !document.querySelector('.view3d-frame') && Gridwalk.Editor.state.mode === '2d'));
+
+    /* ---- 7. The same tablet held upright ---- */
+    await upright(await tablet({ width: 820, height: 1180 }));
 
     check('no page errors', errors.length === 0, errors);
   } finally { await browser.close(); }
