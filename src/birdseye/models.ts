@@ -4,10 +4,25 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { C, HAZ_TINT, LAYER, RAMP, TAU, WALL_H, lift } from "./data.js";
 import { GEO, HANG_CUE, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";
-import { mat, prng } from "./materials.js";
+import { mat as matOf, prng } from "./materials.js";
+import type { Variant } from "../core/variants.js";
 
 /* ---------------- props: every catalog type as a few primitives ---------------- */
-export function kit(g?: Loose) {
+/** Mixes two colours, t of the way from a to b. */
+const blend = (a: number, b: number, t: number) => [16, 8, 0].reduce((n, s) => n | Math.round((a >> s & 255) * (1 - t) + (b >> s & 255) * t) << s, 0);
+/** For each colour a model may use, the one that the DM's choice (src/core/variants.ts) puts in its place: those of C, and the tones of RAMP by the rule they were made with. */
+function paints(v: Variant) {
+  const to = new Map<Loose, number>();
+  for (const [name, hex] of Object.entries(v.paint!)) {
+    const k = parseInt(hex.slice(1), 16), ramp = (RAMP as Dict)[name];
+    if (ramp) [blend(k, 0xfff8e8, 0.6), blend(k, 0xfff3d6, 0.3), k, blend(k, 0x1d2238, 0.34), blend(k, 0x121320, 0.58)].forEach((c, i) => to.set(ramp[i], c));
+    to.set((C as Dict)[name], k);
+  }
+  return to;
+}
+/** v: the choice of colour or material of the object that is built. The materials are kept by colour, so objects that made the same choice share them and are batched together. */
+export function kit(g?: Loose, v?: Variant | null) {
+  const to = v && paints(v), mat = (col?: Loose, o?: Loose) => matOf(to?.get(col) ?? col, o);
   const add = (geo?: Loose, m?: Loose, x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, sh?: Loose) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.scale.set(sx, sy, sz); me.castShadow = sh !== false; me.receiveShadow = true; g.add(me); return me; };
   const k = {
     box: (x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, col?: Loose, o?: Loose) => add(GEO.box, mat(col, o), x + sx / 2, y + sy / 2, z + sz / 2, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),

@@ -1,4 +1,5 @@
 import { FENCES, isFence } from "../core/fences";
+import { variantOf, variantsOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
@@ -377,9 +378,46 @@ const UI: UISelf = (() => {
   /** The Select tool's line while a drag marks an area. */
   const AREA_HINT = "Drag to mark an area. Drag inside it to move it, R turns it, and Esc clears it. Shift+drag marks a new one.";
   const AREA_KEYS: [string, string][] = [["Drag", "mark an area"], ["Drag inside", "move it"], ["R", "turn"], ["Esc", "clear"]];
+  /** "Pine table": an object's name with the colour or material that was chosen for it, or its name alone for the default. */
+  const lookName = (e: CatalogEntry, variant?: string) => { const v = variantOf({ typeId: e.typeId, props: { variant } }); return v ? joined(v.name + " " + e.name.toLowerCase()) : e.name; };
+  /** The last two words stay together, so that no line ends the text with one word. */
+  const joined = (text: string) => text.replace(/ (?=\S+$)/, "\u00a0");
+  /** What the next object of this type gets, or undefined when nothing was chosen. */
+  const nextLook = (e: CatalogEntry): string | undefined => S().variants[variantsOf(e.typeId)?.id ?? ""];
+  /** The picture cards for the colour or material of an object (src/core/variants.ts), or nothing for an object that has no choice. current: what is chosen now, or null when several objects differ.
+      next: the cards are for the next ones placed, so the line above them says so, and they are small. The second value marks the current card again, so the cards stay where they are, and with them the keyboard, when a choice is made. */
+  function variantCards(e: CatalogEntry | undefined, current: () => string | null, pick: (id: string) => void, next = false): [HTMLElement[], () => void] {
+    const set = e && variantsOf(e.typeId);
+    if (!set) return [[], () => {}];
+    const label = next ? joined(set.label + " of the next " + e.name.toLowerCase()) : set.label;
+    const cards = set.list.map((v) => {
+      const pic = h("canvas", { width: 156, height: 156, "aria-hidden": "true", style: next ? "width:48px" : null }), name = v.name + " " + e.name.toLowerCase();
+      Render2D.thumb(pic, e, S().map.settingId, { variant: v.id });
+      return h("button", { type: "button", class: "cat-item", "data-variant": v.id, "aria-label": name, title: name, onclick: (ev) => { if (ev.detail < 2) pick(v.id); } }, pic, h("span", { text: v.name }));
+    });
+    const mark = () => { const now = current(); for (const b of cards) { const on = b.dataset.variant === now; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); } };
+    mark();
+    return [[h("span", { class: "opt-label above", text: label }), h("div", { class: "cat-grid", role: "group", "aria-label": label, style: next && cards.length < 5 ? "grid-template-columns:repeat(4,minmax(0,1fr))" : null }, cards)], mark];
+  }
+  /* The cards for the next objects placed stay in view at the bottom of the panel, over the end of the list. Coming and going there, they never move the list under the pointer, and a pick far down the list shows them too.
+     A card takes no second click of a double click: its first click may have been on an object that the cards then covered. */
+  const looks = h("div", { id: "looks", style: "position:sticky;bottom:0;z-index:2;margin:0 -12px -12px;padding:6px 12px 8px;background:var(--panel);border-top:1px solid var(--line)" });
+  let looksKey: string | null = null, markLook = () => {}, looksRoom = 0;
+  function renderLooks() {
+    const st = S(), e = panel === "object" ? CATALOG_BY_ID[st.objectTypeId] : undefined, set = e && variantsOf(e.typeId), key = set ? e.typeId + ":" + st.map.settingId : "";
+    looks.hidden = panel !== "object"; // the Prebuilts list has none
+    if (key === looksKey) { markLook(); return; }
+    looksKey = key;
+    const left = $("left"), at = left.scrollTop;
+    const [els, mark] = variantCards(e, () => nextLook(e!) || "", (v) => { if (S().tool !== "object") Editor.setTool("object"); Editor.setOption("variants", { ...S().variants, [set!.id]: v }); }, true);
+    markLook = mark; looks.replaceChildren(...els); looks.style.visibility = set ? "" : "hidden";
+    // The list keeps the same room below its last row, so that it does not slip down when it is scrolled to its end and the cards go.
+    const tall = looks.offsetHeight; looksRoom = Math.max(looksRoom, tall);
+    looks.style.marginTop = looksRoom - tall + "px"; left.scrollTop = at; // measuring lets the browser pull a list at its end down
+  }
   /** The tool's current choice for the right side of the bar, or null. key changes whenever what it shows changes. */
   function toolChoice(st: EditorState): ToolChoice | null {
-    const t = st.tool, thumb = (e: ThumbEntry) => { const cv = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }); Render2D.thumb(cv, e, st.map.settingId); return cv; };
+    const t = st.tool, thumb = (e: ThumbEntry, props?: Partial<ObjectProps>) => { const cv = h("canvas", { width: 40, height: 40, "aria-hidden": "true" }); Render2D.thumb(cv, e, st.map.settingId, props); return cv; };
     if (t === "brush" || t === "room") {
       if (st.terrainId === VOID_BRUSH) return { key: "void", label: "Floor", name: "Erase floor", icon: () => h("i", { class: "void" }) };
       const tr = TERRAIN_BY_ID[st.terrainId];
@@ -390,7 +428,7 @@ const UI: UISelf = (() => {
         icon: () => (st.wallType === "erase" ? h("i", { class: "void" }) : thumb({ placement: "edge", edge: { type: fence ? "window" : st.wallType as EdgeType, variant: wv || null } })) }; }
     if (t === "door") { const e = CATALOG_BY_ID[st.doorTypeId]; return e ? { key: "d:" + e.typeId + ":" + st.map.settingId, label: "Door", name: e.name, icon: () => thumb(e) } : null; }
     if (t === "object" && st.objectMode !== "one") return dressChoice(st);
-    if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; return e ? { key: "o:" + e.typeId + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: e.name + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e) } : null; }
+    if (t === "object") { const e = CATALOG_BY_ID[st.objectTypeId]; if (!e) return null; const variant = nextLook(e); return { key: "o:" + e.typeId + ":" + variant + ":" + st.placeRotation + ":" + st.map.settingId, label: "Object", name: lookName(e, variant) + (st.placeRotation ? ", " + st.placeRotation + "°" : ""), icon: () => thumb(e, { variant }) }; }
     if (t === "prefab") { const d = MyPrebuilts.find(st.prefabId); return d ? { key: "p:" + d.id + ":" + d.name, label: "Prebuilt", name: d.name, icon: () => { const s = h("span"); s.innerHTML = toolSvg("prefab"); return s.firstChild; } } : null; }
     if (t === "select") { // what a drag selects. With an area marked: its size, and Save as prebuilt
       const a = Editor.area.current(), marking = st.drag?.type === "mark", long = a && areaSize(a, st.map.gridFeetPerCell);
@@ -929,7 +967,7 @@ const UI: UISelf = (() => {
       const e = CATALOG_BY_ID[st.objectTypeId], kit: DressPanelKit = { h, seg, set: choose, setMode: (m) => use(() => Editor.setObjectMode(m))(), again: use(() => Editor.dress.again()), canAgain: Editor.dress.last() };
       kids.push(objectModes(kit, st));
       if (mode !== "one") kids.push(...dressPanel(kit, st)); else
-      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? e.name : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
+      kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (e ? lookName(e, nextLook(e)) : "Nothing") + ", " + st.placeRotation + "°" }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Rotate (R)" })));
     } else if (pt === "prefab") {
       const pf = MyPrebuilts.find(st.prefabId, st.prefabRot, "stone");
       kids.push(h("div", { class: "opt-row" }, h("span", { class: "opt-label", text: (pf ? pf.name + ", " + sizeText(pf) : "Nothing") }), h("button", { class: "btn small", type: "button", onclick: use(() => Editor.rotate()), text: "Turn (R)" })));
@@ -1125,6 +1163,7 @@ const UI: UISelf = (() => {
     // A folded row that holds the chosen object or prebuilt is outlined, so the choice can be found again.
     const chosen = panel === "prefab" ? st.prefabId : active;
     for (const b of $("catalog").querySelectorAll<HTMLElement>(".sub-head:not(.open)")) b.classList.toggle("has-on", !!chosen && b.dataset.ids!.split(" ").includes(chosen));
+    renderLooks();
   }
 
   /* ---------------- properties panel ---------------- */
@@ -1189,6 +1228,19 @@ const UI: UISelf = (() => {
   const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
 
+  /** The catalog entry of the first of these objects when they all choose from the same colours or materials, such as a table and a round table; else undefined. */
+  function sameKind(ids: string[]): CatalogEntry | undefined {
+    const L = Editor.level(), sets = ids.map((id) => variantsOf(findObject(L, id)?.typeId ?? ""));
+    return sets[0] && sets.every((s) => s === sets[0]) ? CATALOG_BY_ID[findObject(L, ids[0])!.typeId] : undefined;
+  }
+  /** The cards for the selected objects. The selection is read anew each time, because the panel is not built again for the same number of the same kind. */
+  function variantField(e: CatalogEntry | undefined) {
+    // null for a value of a later version too: it is drawn as the default, but no card is marked, so a click on the default is a choice and not a slip that erases it
+    const chosen = () => { const all = new Set(Editor.selIds().map((id) => { const o = findObject(Editor.level(), id); return o ? variantOf(o)?.id ?? (o.props.variant === undefined ? "" : null) : ""; })); return all.size === 1 ? [...all][0] : null; };
+    const [els, mark] = variantCards(e, chosen, (v) => Editor.setVariant(Editor.selIds(), v));
+    binders.push(mark);
+    return els.length ? h("div", { style: "margin-bottom:10px" }, els) : null;
+  }
   function selectionKey() {
     const st = S(), s = st.selection, L = Editor.level();
     if (!s) return "none";
@@ -1198,7 +1250,7 @@ const UI: UISelf = (() => {
   function selKey(st: EditorState, s: Selection | null, L: Level) {
     if (!s) return "map:" + st.map.id + ":" + L.id + ":" + st.map.levels.length + ":" + st.levelIndex + ":" + st.map.settingId + ":" + L.width + "x" + L.height;
     if (s.kind === "object") {
-      if (s.ids.length > 1) return "objects:" + s.ids.length;
+      if (s.ids.length > 1) return "objects:" + s.ids.length + ":" + sameKind(s.ids)?.typeId;
       const o = findObject(L, s.ids[0]);
       return "object:" + s.ids[0] + ":" + (o ? o.typeId + ":" + o.props.linkedObjectId + ":" + linkLevelChoice + ":" + st.map.levels.length : "");
     }
@@ -1238,16 +1290,20 @@ const UI: UISelf = (() => {
     if (s && s.kind === "object" && s.ids.length > 1) {
       body = h("section", {}, h("h2", {}, "Selection"),
         h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: s.ids.length + " objects" }), h("small", { text: "Drag to move them together. Ctrl+C copies, Ctrl+V pastes at the pointer." }))),
+        variantField(sameKind(s.ids)),
         h("div", { class: "btn-row" }, btn("Rotate (R)", () => Editor.rotate()), btn("Duplicate", () => Editor.duplicateSelection()), btn("Delete", () => Editor.deleteSelection(), "danger")));
     } else if (s && s.kind === "object") {
       const id = s.ids[0], get = () => findObject(Editor.level(), id) || ({} as MapObject), props = () => get().props || ({} as ObjectProps);
       const o = get(), e = CATALOG_BY_ID[o.typeId];
-      const cv = h("canvas", { width: 144, height: 144 });
-      if (e) Render2D.thumb(cv, e, map.settingId);
+      const cv = h("canvas", { width: 144, height: 144 }), name = h("strong", { text: e ? "" : "Unknown: " + o.typeId });
+      let shown: string | null = null;
+      const look = () => { const v = variantOf(get())?.id ?? ""; if (e && v !== shown) { shown = v; name.textContent = lookName(e, v); Render2D.thumb(cv, e, map.settingId, { variant: v }); } }; // drawn again only when the choice changed
+      look(); binders.push(look);
       const up = (fn: (o: MapObject) => void) => Editor.updateObject(id, fn);
       body = h("section", {},
         h("h2", {}, "Object"),
-        h("div", { class: "prop-head" }, cv, h("div", {}, h("strong", { text: e ? e.name : "Unknown: " + o.typeId }), h("small", { text: e ? titleCase(e.category) + ", " + (e.footprint[0] * e.footprint[1] === 1 ? "1 square" : e.footprint.join(" x ") + " squares") : "Not in this build's catalog" }))),
+        h("div", { class: "prop-head" }, cv, h("div", {}, name, h("small", { text: e ? titleCase(e.category) + ", " + (e.footprint[0] * e.footprint[1] === 1 ? "1 square" : e.footprint.join(" x ") + " squares") : "Not in this build's catalog" }))),
+        variantField(e),
         fText("prop-label", "Label", () => props().label, (v) => up((x) => { x.props.label = v.trim(); })),
         e && e.creature ? fOut("Players see", () => playersSee(get(), publicNumbers(Editor.level(), namedPref()).get(get())), "prop-players") : null, // on a Player copy that shows creatures
         fPair("Position", tagged(numInput("prop-x", () => get().x, (v) => up((x) => { x.x = v; }), { min: 0, max: L.width - 1 }), "X"), tagged(numInput("prop-y", () => get().y, (v) => up((x) => { x.y = v; }), { min: 0, max: L.height - 1 }), "Y")),
@@ -2342,6 +2398,11 @@ const UI: UISelf = (() => {
     // The panel button in the top bar opens and closes the panel, as a click on the lit rail item does.
     $("btnLeft").onclick = () => setPanelOpen(!panelOpen());
     $("catalogSearch").addEventListener("input", () => renderCatalog());
+    $("catalogSection").append(looks);
+    $("catalogSection").addEventListener("focusin", (ev) => { // what the keyboard reaches in this section, from the search field to the last tile, stops above the cards
+      const el = ev.target as HTMLElement, over = el.getBoundingClientRect().bottom - looks.getBoundingClientRect().top;
+      if (over > 0 && looksKey && !looks.contains(el) && el.matches(":focus-visible")) $("left").scrollTop += over + 4;
+    });
     $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
     lastTool = S().tool; if (DRAW_TOOLS.includes(lastTool)) panel = lastTool;
     if (store.get("panel") === "closed") $("app").classList.add("hide-left");

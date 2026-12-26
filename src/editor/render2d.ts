@@ -1,6 +1,7 @@
-import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, Terrain } from "../core/types";
+import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, ObjectProps, Terrain } from "../core/types";
 import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
 import { isFence } from "../core/fences";
+import { repaint, variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
 /* ======================================================================
@@ -48,7 +49,7 @@ type PatternFn = (c: Ctx, x: number, y: number, k: string, k2: string) => void;
 type CreatureEntry = CatalogEntry & { creature: CreatureLook };
 type EdgeAt = Pick<Edge, "x" | "y" | "side">;
 // What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
-type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & Partial<Pick<MapObject, "props">>;
+type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & { props?: Partial<ObjectProps> };
 interface LabelBox { x: number; y: number; w: number; h: number }
 // What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
 type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
@@ -85,7 +86,7 @@ const Render2D: Render2DSelf = (() => {
   const TAU = Math.PI * 2, WALL_T = 0.16, SIGNAL = "#43d9e8", ERASE = "#ff6b57", LIGHT_REACH = 13;
   const DARK_INK = "#15161a";
   // Pen state for the shape helpers below. Set by usePen() before any drawing.
-  let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PRINT = false, PAPER = [233, 223, 198], SEED = 0;
+  let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PRINT = false, PAPER = [233, 223, 198], SEED = 0, TINT = 0.85; // TINT: how far Print fades a fill toward white
 
   /* ---- colour helpers ---- */
   const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -97,8 +98,9 @@ const Render2D: Render2DSelf = (() => {
   function printFill(v: string): string {
     if (v === INK || v === "#ffffff") return v;
     if (typeof v !== "string" || !/^#[0-9a-f]{6}$/i.test(v)) return "#f3f3f3";
-    if (!printFills.has(v)) printFills.set(v, mix(v, "#ffffff", 0.85));
-    return printFills.get(v)!;
+    const key = v + TINT;
+    if (!printFills.has(key)) printFills.set(key, mix(v, "#ffffff", TINT));
+    return printFills.get(key)!;
   }
   const muted = new Map<string, string>();
   /** In parchment mode every solid colour is pulled toward grey and toward the paper. */
@@ -2162,10 +2164,12 @@ const Render2D: Render2DSelf = (() => {
     if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
-    const icon = ICONS[name] || ICONS.unknown, seed = SEED;
-    const drawn = guarded(c, "object drawing failed: " + o.typeId, () => {
-      if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
-    });
+    const icon = ICONS[name] || ICONS.unknown, seed = SEED, v = variantOf(o);
+    if (v) TINT = 0.55; // a colour the DM chose has to show on white paper too
+    const drawn = guarded(c, "object drawing failed: " + o.typeId, () => repaint(MAT, v, tones, () => {
+      if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, v ? name + "~" + v.id : name, o); else icon(c, o.w, o.h); // each choice is a look of its own in the kit cache
+    }, { woodD: "woodDk" }));
+    TINT = 0.85;
     if (!drawn) { // the placeholder is drawn straight, so no copy of it is kept under this object's name
       objFails++; SEED = seed;
       guarded(c, "placeholder failed: " + o.typeId, () => ICONS.unknown(c, o.w, o.h));
@@ -2838,7 +2842,7 @@ const Render2D: Render2DSelf = (() => {
   }
 
   /** Draw one catalog entry into a small canvas for the palette (always tactical). */
-  function thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string) {
+  function thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string, props?: Partial<ObjectProps>) {
     const size = canvas.width, c = canvas.getContext("2d");
     if (!c) return;
     const pal = STYLES.tactical.palette(getSetting(settingId));
@@ -2852,7 +2856,7 @@ const Render2D: Render2DSelf = (() => {
     }
     const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
     c.setTransform(s, 0, 0, s, (size - w * s) / 2, (size - h * s) / 2);
-    const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0 };
+    const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0, props };
     kitDirect = true; // palette thumbnails are drawn once at their own sizes, so they must not fill the map's cache
     try { drawShadow(c, o); drawObject(c, o, 1); } finally { kitDirect = false; }
   }

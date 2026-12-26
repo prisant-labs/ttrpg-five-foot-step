@@ -13,7 +13,7 @@
 // and the raycaster reads the kit through `const KIT = Render2D.kit`.
 import type {
   Cell, CreatureLook, Edge, EdgeSide, EdgeType, EraseMode, EraseTargets, GeneratorsApi, GenOptions, GridMap, HistoryApi, Level, LibraryApi,
-  LinkParams, MapObject, NearestEdge, Op, Prebuilt, Setting,
+  LinkParams, MapObject, NearestEdge, ObjectProps, Op, Prebuilt, Setting,
 } from "../core/types";
 import type * as ModelModule from "../core/model";
 import type { NamedCreatures } from "../core/model";
@@ -138,6 +138,8 @@ export interface EditorState {
   /** One of FENCES (src/core/fences.ts); used when wallType is "fence". */
   fenceVariant: string;
   doorTypeId: string; objectTypeId: string; placeRotation: number; prefabId: string; prefabRot: number;
+  /** The colour or material that the next objects placed get, by the id of their set (src/core/variants.ts). A set that is not here gets the default. */
+  variants: Record<string, string>;
   eraseMode: EraseMode;
   objectMode: ObjectMode; dressThemeId: string; scatterKindId: string;
   /** How full, for a dressed room and for the scatter brush. */
@@ -210,6 +212,8 @@ export interface EditorApi {
   /** Esc: cancel a drag, then a measurement, then the selection. True if it did something. */
   escape(): boolean;
   updateObject(id: string, mutate: (o: MapObject) => void): void;
+  /** Give objects of the current level a colour or material ("" for the default), as one undo step. */
+  setVariant(ids: string[], variant: string): void;
   updateCell(x: number, y: number, mutate: (c: Cell) => void): void;
   updateEdge(x: number, y: number, side: EdgeSide, mutate: (e: Edge) => void): void;
   /** Set a property on the map (levelId null) or on a level. key may be a dotted path, such as "lighting.openSky". */
@@ -251,7 +255,7 @@ export interface MapStyle { name: string; sketch?: boolean; paint?: boolean; pri
 /** An object's 2D icon, drawn in cell units into a w x h box. */
 export type IconFn = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 /** The object the Object tool would place under the pointer (ghostPlacement). */
-export interface GhostObject { typeId: string; rotation: number; w: number; h: number; x: number; y: number }
+export interface GhostObject { typeId: string; rotation: number; w: number; h: number; x: number; y: number; props?: Partial<ObjectProps> }
 /** A prebuilt as findPrebuilt gives it. piece is there for one the DM saved. */
 export type AnyPrebuilt = Prebuilt & { piece?: Piece };
 /** The prebuilt the Prebuilt tool would stamp under the pointer, with its rendered preview (prefabGhost). */
@@ -332,8 +336,8 @@ export interface Render2DApi {
   createCache(): LevelCache;
   /** One level on a new canvas at a chosen scale (PNG export, minimap, previews). */
   renderToCanvas(map: RenderMap, level: Level, pxPerCell: number, opts?: RenderOptions): HTMLCanvasElement;
-  /** One catalog entry or edge into a small canvas (always Tactical). */
-  thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string): void;
+  /** One catalog entry or edge into a small canvas (always Tactical). props: those of the object whose choice of colour it shows. */
+  thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string, props?: Partial<ObjectProps>): void;
   /** An object top-down into any context (the raycaster's floor decals). */
   stamp(c: CanvasRenderingContext2D, o: MapObject): void;
   STYLES: Record<string, MapStyle>;
@@ -373,7 +377,7 @@ export interface RaycasterApi {
   /** volume: 0 to 100, as a number or the text of a range input; null or left out keeps the volume. */
   setAmbience(on: boolean, volume?: number | string | null): void;
   /** A sprite as a canvas: 64 px unless size asks for 128. */
-  spriteCanvas(typeId: string, size?: number): HTMLCanvasElement;
+  spriteCanvas(typeId: string, size?: number, props?: Partial<ObjectProps>): HTMLCanvasElement;
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left. */
   drawSprite(c: CanvasRenderingContext2D, typeId: string, pw: number, ph: number): void;
   hasSprite(typeId: string): boolean;
