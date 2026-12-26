@@ -886,8 +886,8 @@ const UI: UISelf = (() => {
     erase: "Choose what a drag removes, then click one thing or drag over an area on the map.",
     brush: "Pick a size and a floor, then drag on the map to paint.",
     room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
-    wall: "Pick a wall type, then click the line between two squares, or drag along a grid line on the map.",
-    door: "Pick a door, then click the line between two squares on the map.",
+    wall: "Pick a wall type, then click the line between two squares, or drag along a grid line on the\u00a0map.",
+    door: "Pick a door, then click the line between two squares on the\u00a0map.",
     object: "Pick an object from the list below, then click the map to place it. A small turn arrow appears by the object you just placed. Click it to turn the object a quarter turn, or Shift+click to turn it the\u00a0other\u00a0way.",
     prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
   };
