@@ -2,7 +2,7 @@
 // From the repository root: node e2e/birdseye-view-change.cjs [--only <letter>[,<letter>]]. FFS_E2E_PORT moves it off its default port, and FFS_E2E_ROOT serves another build
 // folder. On the build from before #178 every check fails except those marked "held before", all of section I (commit 26c1997 had fixed the message), and the D1 lines about the keyboard.
 // Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
-// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
+// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D, K the level that the editor names after stairs in Walk (it runs before I).
 //
 // Section B only approximates a slow computer. It hands the page its frames by hand, 200 or 125 ms apart, or no frames at all. A computer that really draws that slowly also
 // delays messages, timers and the browser's own fading. This script does not show that: only a recording of the screen does.
