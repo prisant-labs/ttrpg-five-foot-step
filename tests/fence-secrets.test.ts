@@ -16,6 +16,9 @@ const name = (e: Edge | null) => (!e ? "none" : isLow(e) ? e.variant! : e.type);
 /** What the Player copy has on these edges. */
 const shows = (L: Level, ...at: E[]) => { const P = playerView(L); return at.map(([x, y, side]) => name(getEdge(P, x, y, side))).join(); };
 
+/** How many of the two squares beside an edge have floor. */
+const floors = (L: Level, [x, y, side]: E) => Number(!!L.cells[y]?.[x]) + Number(!!(side === "n" ? L.cells[y - 1]?.[x] : L.cells[y]?.[x - 1]));
+
 describe("a secret door in a fence, on the Player copy", () => {
   /** The three grounds a fence can stand on: floor on both sides, floor inside only, and no floor. */
   const GROUNDS: [string, (L: Level) => void][] = [["between floor", (L) => paint(L, 0, 0, 11, 9)], ["at the edge of the floor", (L) => paint(L, 3, 3, 5, 4)], ["in empty space", () => {}]];
@@ -54,15 +57,57 @@ describe("a secret door in a fence, on the Player copy", () => {
     }
   });
   it("is a wall in the wall of a building, wherever a yard's fence touches it", () => {
-    // a building of 3 by 5, and a yard at its left whose upper fence meets the middle of the wall, and whose lower one runs on from the building's own
+    // a building of 3 by 5, and a yard at its left whose upper fence meets the middle of the wall, and whose lower one runs on in line with the building's own: the house ends at its corner, so that fence stays a fence up to it
     const house = ring(6, 2, 8, 6), yard = ring(3, 4, 5, 6).filter(([x, , side]) => !(x === 6 && side === "w")), all = [...house, ...yard];
     for (const outside of [false, true]) for (let i = 0; i < all.length; i++) for (let j = i; j < all.length; j++) {
       const L = level(); if (outside) paint(L, 0, 0, 11, 9); else { paint(L, 6, 2, 8, 6); paint(L, 3, 4, 5, 6); }
       lay(L, house, "wall"); lay(L, yard, "fence"); lay(L, [all[i], all[j]], "secret");
-      const flush = ([x, y]: E) => y === 7 && (x === 5 || (x === 4 && [all[i], all[j]].some(([a, b]) => a === 5 && b === 7))); // in line with the building's lower wall, which goes on over it
-      for (const e of [all[i], all[j]]) if (shows(L, e) !== (house.includes(e) || flush(e) ? "wall" : "fence")) expect([outside, all[i], all[j], e, shows(L, e)]).toBe("a wall in the house, a fence in the yard");
+      for (const e of [all[i], all[j]]) if (shows(L, e) !== (house.includes(e) ? "wall" : "fence")) expect([outside, all[i], all[j], e, shows(L, e)]).toBe("a wall in the house, a fence in the yard");
       if (loneSecrets(L)) expect([outside, all[i], all[j]]).toBe("no warning");
     }
+  });
+  it("is a wall in the wall of a building that has a gate, as it is beside an ordinary door: every gate, with every one or two of the other edges as secret doors", () => {
+    for (const outside of [false, true]) for (const [w, h] of [[1, 1], [2, 1], [2, 2], [3, 2], [4, 3]]) for (const gate of ["gate", "iron_gate", "door"]) for (const fence of [null, [3, 4, "n"], [3, 5, "n"], [4, 3, "w"]] as (E | null)[]) {
+      const at = ring(4, 4, 3 + w, 3 + h);
+      for (const g of at) for (let i = 0; i < at.length; i++) for (let j = i; j < at.length; j++) {
+        if (at[i] === g || at[j] === g) continue;
+        const L = level(); if (outside) paint(L, 0, 0, 11, 9); else paint(L, 4, 4, 3 + w, 3 + h);
+        lay(L, at, "wall"); if (fence) put(L, fence, "fence"); put(L, g, gate); lay(L, [at[i], at[j]], "secret");
+        if (shows(L, at[i], at[j]) !== "wall,wall" || (gate !== "door" && loneSecrets(L))) expect([outside, w, h, gate, fence, g, at[i], at[j], shows(L, at[i], at[j]), loneSecrets(L)]).toBe("walls, and no warning"); // with an ordinary door the warning is as it always was
+      }
+    }
+  });
+  it("is a fence in a yard with a gate that leans on a house, and a wall in the house", () => {
+    const house = ring(6, 2, 8, 5), yard = ring(3, 2, 5, 4).filter(([x, , side]) => !(x === 6 && side === "w")), all = [...house, ...yard]; // the upper fence is flush with the front of the house, the lower one meets the side of it
+    for (const outside of [false, true]) for (const g of yard) for (const e of all) {
+      if (e === g) continue;
+      const L = level(); if (outside) paint(L, 0, 0, 11, 9); else { paint(L, 6, 2, 8, 5); paint(L, 3, 2, 5, 4); }
+      lay(L, house, "wall"); lay(L, yard, "fence"); put(L, g, "gate"); put(L, e, "secret");
+      expect(shows(L, e), [outside, g, e].join()).toBe(house.includes(e) ? "wall" : "fence"); expect(loneSecrets(L)).toBe(0);
+    }
+  });
+  it("is a fence for a whole row of secret doors up to the corner of a house whose front is in line, and a wall from that corner on", () => {
+    for (const [, floor] of GROUNDS) for (const n of [1, 2, 3]) {
+      const L = level(); floor(L); lay(L, ring(7, 3, 9, 5), "wall"); lay(L, [[2, 3, "n"], [3, 3, "n"], [4, 3, "n"], [5, 3, "n"], [6, 3, "n"]], "fence");
+      const row: E[] = [6, 5, 4].slice(0, n).map((x) => [x, 3, "n"]); lay(L, row, "secret"); put(L, [7, 3, "n"], "secret");
+      expect(shows(L, ...row, [7, 3, "n"])).toBe(row.map(() => "fence").join() + ",wall"); expect(loneSecrets(L)).toBe(0);
+    }
+  });
+  it("is left out at the back of a stall, where fences only cross the floor and nothing is drawn along its outline", () => {
+    const L = level(); paint(L, 3, 3, 7, 6); for (const x of [4, 5, 6, 7]) lay(L, [[x, 3, "w"], [x, 4, "w"]], "fence");
+    for (const doors of [[[5, 3, "n"]], [[4, 3, "n"], [5, 3, "n"]], [[3, 3, "n"], [4, 3, "n"], [5, 3, "n"], [6, 3, "n"], [7, 3, "n"]]] as E[][]) {
+      lay(L, doors, "secret"); expect(shows(L, ...doors)).toBe(doors.map(() => "none").join()); expect(loneSecrets(L)).toBe(0); lay(L, doors, "");
+    }
+    lay(L, [[4, 3, "n"], [6, 3, "n"]], "fence"); put(L, [5, 3, "n"], "secret"); expect(shows(L, [5, 3, "n"])).toBe("fence"); // the other stalls are closed at the back
+    const P = level(); paint(P, 3, 4, 9, 4); for (let x = 3; x < 10; x++) lay(P, [[x, 4, "n"], [x, 5, "n"]], "hedge"); put(P, [10, 4, "w"], "secret"); expect(shows(P, [10, 4, "w"])).toBe("hedge"); // the end of a path between two hedges
+  });
+  it("is a wall between two cells with a railing in front, one square deep or two, and a fence in a pen against a wall", () => {
+    for (const deep of [1, 2]) {
+      const L = level(), first: E[] = [[4, 3, "w"], [4, 4, "w"]].slice(0, deep) as E[]; paint(L, 3, 3, 5, 7); lay(L, ring(3, 3, 5, 7), "wall"); for (let y = 3; y < 3 + deep; y++) lay(L, [[4, y, "w"], [5, y, "w"]], "wall");
+      lay(L, [[3, 3 + deep, "n"], [4, 3 + deep, "n"], [5, 3 + deep, "n"]], "railing"); lay(L, first, "secret"); expect(shows(L, ...first)).toBe(first.map(() => "wall").join()); expect(loneSecrets(L)).toBe(0);
+    }
+    const at = ring(4, 4, 4, 4).filter(([x, , side]) => !(x === 5 && side === "w"));
+    for (const e of at) { const L = level(); paint(L, 0, 0, 11, 9); lay(L, [2, 3, 4, 5, 6].map((y) => [5, y, "w"]), "wall"); lay(L, at, "fence"); put(L, e, "secret"); expect(shows(L, e)).toBe("fence"); expect(loneSecrets(L)).toBe(0); }
   });
   it("is a wall in a closet of one square, also when a fence touches its corner and most of its sides are secret doors", () => {
     const at = ring(5, 5, 5, 5);
@@ -100,9 +145,11 @@ describe("a secret door in a fence, on the Player copy", () => {
         const low = laid.some((w) => w === "hedge" || w === "gate"); if (!low) continue; // tests/player-copy.test.ts has the maps without a fence
         const a = laid.slice(0, 3), b = laid.slice(3), wallish = (end: string[]) => end.some((w) => w === "wall" || w === "window"), drawn = (end: string[]) => end.some(Boolean), got = shows(L, [2, 2, side]);
         counts[got] = (counts[got] || 0) + 1;
+        // the gap at the back of a stall is meant: on the outline, with fences that only cross the floor. A wall in line stops at the corner of a building, where a wall or a window turns or crosses
+        const outline = [...ends[0], ...ends[1]].some((e, i) => laid[i] && floors(L, e) === 1), goesOn = (end: string[]) => end[0] === "wall" && !wallish(end.slice(1));
         const wrong = got === "wall" && !laid.includes("wall") && !(wallish(a) && wallish(b)) ? "a wall that no wall touches"
-          : got === "none" && ((drawn(a) && drawn(b)) || sides === 2) ? "a gap"
-          : got !== "wall" && got !== "none" && (a[0] === "wall" || b[0] === "wall" || (wallish(a) && wallish(b))) ? "a fence in a line of walls"
+          : got === "none" && ((drawn(a) && drawn(b) && (sides !== 1 || outline)) || sides === 2) ? "a gap"
+          : got !== "wall" && got !== "none" && (goesOn(a) || goesOn(b) || (wallish(a) && wallish(b))) ? "a fence in a line of walls"
           : got !== "wall" && got !== "none" && got !== (laid.includes("hedge") ? "hedge" : "fence") ? "the wrong kind"
           : sides < 2 && !drawn(b) && !a.includes("wall") && got !== "none" ? "a piece after a fence that ends"
           : loneSecrets(L) ? "a warning" : "";
@@ -110,6 +157,11 @@ describe("a secret door in a fence, on the Player copy", () => {
       }
     }
     for (const got of ["none", "wall", "fence", "hedge"]) expect(counts[got], got).toBeGreaterThan(100);
+  });
+  it("counts one that is left as the only piece of wall, because the secret door that joined it to a wall is left out", () => {
+    const L = level(); paint(L, 3, 3, 7, 6); lay(L, [[6, 3, "w"], [6, 4, "w"]], "wall"); lay(L, [[4, 3, "w"], [4, 4, "w"]], "fence"); put(L, [5, 3, "n"], "secret"); put(L, [5, 3, "w"], "secret");
+    expect(shows(L, [5, 3, "n"], [5, 3, "w"])).toBe("none,wall"); expect(loneSecrets(L)).toBe(1);
+    put(L, [4, 3, "n"], "gate"); expect(shows(L, [5, 3, "n"], [5, 3, "w"]).split(",")).not.toContain("none"); expect(loneSecrets(L)).toBe(0);
   });
   it("still counts a secret door that stands alone, also when the one beside it is a piece of fence", () => {
     const L = level(); paint(L, 0, 0, 11, 9); put(L, [3, 3, "n"], "secret"); expect(shows(L, [3, 3, "n"])).toBe("wall"); expect(loneSecrets(L)).toBe(1);
