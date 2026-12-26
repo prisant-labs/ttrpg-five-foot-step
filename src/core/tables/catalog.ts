@@ -40,7 +40,7 @@ const cr = (typeId: string, name: string, size: CreatureSize, shape: string, ski
     { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
     { creature: { shape, size, skin, garb, feat } });
 };
-const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway", "gate"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId: string, name: string, type: EdgeType, variant: string | null, state: DoorState | null): CatalogEntry =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
@@ -290,6 +290,7 @@ const CATALOG: CatalogEntry[] = [
   // For the ground of any setting (#40)
   entry("rubble_scatter", "decor", "Loose rubble", 1, 1, false, false, { ...bb(0.15), w: 0.9 }, ALL, { hint: "Small stones to step over. Rocks stop the party, and a Rubble floor slows it." }),
   entry("leaf_scatter", "decor", "Fallen leaves", 1, 1, false, false, flat(), ALL, { hint: "A few dry leaves, on whatever floor is there. The Leaf litter floor covers whole squares." }),
+  door("door_gate", "Gate", "door", "gate", "closed"),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

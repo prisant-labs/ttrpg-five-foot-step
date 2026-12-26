@@ -206,7 +206,7 @@ async function main() {
       const expected = [], excluded = [];
       M.CATALOG.forEach((e, i) => {
         const x = i % 20, y = Math.floor(i / 20);
-        if (e.edge) { L.edges.push({ x, y, side: 'n', ...e.edge }); expected.push(e.typeId === 'door_locked' ? 'Locked wood door' : e.name); }
+        if (e.edge) { L.edges.push({ x, y, side: 'n', ...e.edge }); expected.push(e.typeId === 'door_locked' ? 'Locked wood door' : e.typeId === 'door_gate' ? 'Wooden gate' : e.name); }
         else { L.objects.push(M.makeObject(e.typeId, x, y)); (e.creature ? excluded : expected).push(e.name); }
       });
       M.TERRAINS.forEach((t, i) => { L.cells[Math.floor(i / 20)][i % 20] = M.makeCell(t.terrainId); });

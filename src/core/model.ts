@@ -7,7 +7,7 @@
      - canonical() / serialize() / migrate()
    ====================================================================== */
 
-import { FENCES, isFence } from "./fences";
+import { FENCES, isFence, isGate, isLow } from "./fences";
 import { CATALOG } from "./tables/catalog";
 import { SETTINGS, SETTING_GROUPS } from "./tables/settings";
 import { TERRAINS } from "./tables/terrains";
@@ -45,7 +45,7 @@ const CATEGORIES: Category[] = [
 /** What a connector usually pairs with on the other level. */
 const COUNTERPART: Record<string, string> = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
 const isConnector = (o: MapObject | null): boolean => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
-const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
+const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway", "gate", "iron_gate"];
 /** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window.
     Fences (fences.ts) are window types too, and have a list of their own because they do not look like windows. */
 const WINDOW_VARIANTS: string[] = ["slit", "stained"];
@@ -165,7 +165,7 @@ function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
 }
 
 /* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
-const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
+const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred" && !isGate(e)));
 const edgeBlocksMove = (e: Edge | null): boolean => !!e && (e.type !== "door" || e.state !== "open");
 /** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
 function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
@@ -552,9 +552,18 @@ function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boole
     const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
     if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall" && (!counts || counts(o)); })) return true;
     at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
-    if (at && (gone?.has(at) || isFence(at))) return false;
+    if (at && (gone?.has(at) || isLow(at))) return false;
   }
   return false;
+}
+/** The kind of fence that stands on an edge or touches one of its ends, or null. One in the edge's own line counts first. Where only another gate touches it, that gate names the kind: an iron one a railing, a wooden one a
+     wooden fence. A gate takes its kind from this, and leaves this fence behind when it is taken away. */
+function fenceNear(L: Level, x: number, y: number, side: EdgeSide): string | null {
+  const n = side === "n", [dx, dy] = n ? [1, 0] : [0, 1];
+  const at: [number, number, EdgeSide][] = [[x, y, side], [x - dx, y - dy, side], [x + dx, y + dy, side]];
+  for (const [vx, vy] of [[x, y], [x + dx, y + dy]]) at.push(n ? [vx, vy - 1, "w"] : [vx - 1, vy, "n"], n ? [vx, vy, "w"] : [vx, vy, "n"]);
+  const found = at.map(([ex, ey, s]) => getEdge(L, ex, ey, s)), fence = found.find(isFence), gate = found.slice(1).find(isGate); // the first one is the edge itself
+  return fence ? fence.variant : gate ? (gate.variant === "iron_gate" ? "railing" : "fence") : null;
 }
 /** Whether the outline of a floor is drawn at one end of an edge of it: a wall, a door or a window of an outline touches that end, also round the corner. A secret door says nothing itself,
     because the copy may leave it out too, so the outline is followed past it. A ring of secret doors only is drawn all round.
@@ -651,5 +660,5 @@ const Model = {
   edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, loneSecrets, publicNumbers, creatureLabel, isAutoLabel,
 };
 
-export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, LIBRARY_KIND, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export { fenceNear, canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, LIBRARY_KIND, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
 export type { NamedCreatures };

@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
 import { $ } from "./page.js";
-import { NAMES, RADIUS, WALL_H } from "./data.js";
+import { lowName } from "../core/fences.js";
+import { FENCE_EDGE, NAMES, RADIUS, WALL_H } from "./data.js";
 import { LIGHT_UNITS, POOL, REACH, TUNE, camera, canvas, fill, hand, hemi, rawColor, scene, sun } from "./renderer.js";
 import { HANG_CUE } from "./geometry.js";
 import { FX } from "./materials.js";
@@ -84,7 +85,7 @@ export function doorAhead() {
   }
   return null;
 }
-const doorName = (e?: Loose) => (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door");
+const doorName = (e?: Loose) => (lowName(e).toLowerCase() || (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door"));
 const say = (s?: Loose) => { state.note = s; state.noteUntil = performance.now() + 1800; };
 export function interact() {
   const lv = S.world.levels[state.level], hit = doorAhead();
@@ -93,7 +94,7 @@ export function interact() {
     if (d.e.state === "locked") { say("Locked " + doorName(d.e) + "."); return; }
     if (d.target && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
     d.target = d.target ? 0 : 1; d.e.state = d.target ? "open" : "closed";
-    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : 1; if (lv.bake) lv.bake.dirty = true; return;
+    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : d.low ? FENCE_EDGE : 1; if (lv.bake) lv.bake.dirty = true; return;
   }
   const o = lv.nav.conn.get(Math.floor(state.P.z) * lv.nav.w + Math.floor(state.P.x));
   if (!o || !o.props.linkedObjectId) return;

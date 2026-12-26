@@ -1,7 +1,7 @@
 // Building a level and loading a map.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
-import { fenceBoxes, isFence } from "../core/fences.js";
+import { fenceBoxes, isFence, isGate, isLow } from "../core/fences.js";
 import { variantOf } from "../core/variants.js";
 import { S } from "./context.js";
 import { $ } from "./page.js";
@@ -32,7 +32,8 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
   for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny) && !edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); }
-  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type) && !isFence(e))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it, nor a fence
+  const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type) && !isLow(e))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it, nor a fence
+  const gates = new Set(); // the frames of the gates
   const segs: Loose = [], glass: Loose = [], doors = new Map();
   // a piece of wall along an edge: from a to b along it, from y0 to y1 up. An end at a grid corner (past 0 or 1) goes only as far as the joint there lets it (wallEnd), and the last four numbers keep the wall picture in its place on what is left (wallCuts)
   const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => {
@@ -46,18 +47,19 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     else if (isFence(e)) blockIdx(e.variant === "hedge" ? HEDGE_EDGE : FENCE_EDGE); // drawn below, with the props
     else if (e.type === "window") { piece(e, -T / 2, 1 + T / 2, 0, 0.75); piece(e, -T / 2, 1 + T / 2, 1.4, WALL_H); piece(e, -T / 2, 0.12, 0.75, 1.4); piece(e, 0.88, 1 + T / 2, 0.75, 1.4); piece(e, 0.12, 0.88, 0.75, 1.4, glass); blockIdx(); }
     else if (e.type === "door") {
-      const DH = 1.5; piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H);
+      const DH = 1.5, low = isGate(e); if (!low) { piece(e, -T / 2, 0.12, 0, WALL_H); piece(e, 0.88, 1 + T / 2, 0, WALL_H); piece(e, 0.12, 0.88, DH, WALL_H); }
       if (e.variant === "archway") continue; // an archway is always open (the model keeps its state open): an opening framed by the wall, with no leaf, no doors entry and no prompt
       const frame = new THREE.Group(); frame.position.set(e.x, 0, e.y); if (e.side === "w") frame.rotation.y = -Math.PI / 2;
       const pivot = new THREE.Group(), port = e.variant === "portcullis", slide = e.variant === "curtain"; pivot.position.set(port ? 0.5 : 0.12, 0, 0); frame.add(pivot);
-      if (port) { const k = kit(pivot); for (let i = -2; i <= 2; i++) k.cyl(i * 0.16, 0, 0, 0.025, DH, C.iron); for (const yy of [0.25, 0.8, 1.3]) k.box(-0.38, yy, -0.02, 0.76, 0.04, 0.04, C.iron); }
+      if (low) { const iron = e.variant === "iron_gate", k = kit(pivot); k.mesh(iron ? GEO.gateIron : GEO.gateWood, iron ? C.iron : C.wood, 0, 0, 0, 1, 1, 1); if (e.state === "locked") k.box(0.3, 0.42, -0.05, 0.16, 0.18, 0.1, C.gold); gates.add(frame); } // the leaf; its posts are among the fences below
+      else if (port) { const k = kit(pivot); for (let i = -2; i <= 2; i++) k.cyl(i * 0.16, 0, 0, 0.025, DH, C.iron); for (const yy of [0.25, 0.8, 1.3]) k.box(-0.38, yy, -0.02, 0.76, 0.04, 0.04, C.iron); }
       else if (e.variant === "barred") { const k = kit(pivot); k.mesh(GEO.gate, C.iron, 0, 0, 0, 1, 1, 1); k.box(0.63, 0.62, -0.05, 0.1, 0.16, 0.1, C.gold, { small: true }); if (e.state === "locked") k.box(0.27, 0.6, 0.03, 0.16, 0.2, 0.03, C.gold); } // a grille on a hinge: you see through it, and so does the baked light (seesThrough in effects.ts)
       else if (slide) { const k = kit(pivot); k.mesh(GEO.drape, 0x8a2f3d, 0, 0, 0, 1, 1, 1, { ds: true }); kit(frame).rod(0.12, 1.42, 0, 0.88, 1.42, 0, 0.025, C.gold, { low: true, small: true }); if (e.state === "locked") k.box(0.3, 0.6, 0.05, 0.16, 0.2, 0.03, C.gold); } // cloth on a brass rod: it slides to the side instead of swinging (poseDoors in frame.ts)
       else { const col = e.variant === "iron" ? C.metal : new THREE.Color(set.door).getHex(), k = kit(pivot); k.box(0, 0, -0.035, e.variant === "double" ? 0.37 : 0.76, DH, 0.07, col); k.ball(e.variant === "double" ? 0.3 : 0.66, 0.75, 0.06, 0.035, C.gold); if (e.state === "locked") k.box(0.3, 0.6, 0.035, 0.16, 0.2, 0.03, C.gold);
         if (e.variant === "double") { const p2 = new THREE.Group(); p2.position.set(0.88, 0, 0); frame.add(p2); const k2 = kit(p2); k2.box(-0.37, 0, -0.035, 0.37, DH, 0.07, col); pivot.userData.twin = p2; } }
       g.add(frame);
-      const d = { e, pivot, port, slide, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
-      doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx();
+      const d = { e, pivot, low, port, slide, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
+      doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx(low ? FENCE_EDGE : 1);
     }
   }
   const inst = (list?: Loose, m?: Loose, cast?: Loose, geo?: Loose) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo || GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s?: Loose, i?: Loose) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
@@ -75,7 +77,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
     const em = EMBERS[o.typeId]; if (em) emit.push({ x: o.x + ew / 2, y: em[0], z: o.y + eh / 2, n: em[1], smoke: SMOKE[o.typeId] || 0 });
   }
-  const fences = fenceBoxes([...edges.values()].filter((e) => standing.has(ek(e.x, e.y, e.side)) || isFence(e)));
+  const fences = fenceBoxes([...edges.values()].filter((e) => standing.has(ek(e.x, e.y, e.side)) || isLow(e))).filter((b) => !b.gate);
   if (fences.length) { // the same pieces as in Walk (#55), in one group, so that the lift raises them and the batching joins them as it does the props
     const own = new THREE.Group(), k = kit(own), wood = [C.wood, C.woodD], iron = [C.iron, C.iron]; g.add(own); props.push(own);
     for (const b of fences) {
@@ -95,7 +97,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   // What the lift (#100) raises, all direct children of the level group, standing on its floor at y = 0. With the walls: the wall and window
   // pieces, the door frames and the soft shadow up the walls. With the objects: every prop (batched or not) and the particles. Floors, the
   // ceiling and the soft shadows on the floor stay put: they are the plan.
-  const rise: Loose = { walls: [], props: [] }, propSet = new Set(props);
+  const rise: Loose = { walls: [], props: [] }, propSet = new Set([...props, ...gates]); // a gate rises with the fence it stands in
   for (const c of g.children as Loose[]) {
     if (c.userData.terrain || c === ceiling) continue;
     if (c === ao) { for (const m of ao.children as Loose[]) if (m.userData.aoWall) rise.walls.push(m); continue; }

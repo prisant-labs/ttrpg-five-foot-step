@@ -32,6 +32,10 @@ describe("run-suite shards", () => {
     expect(declared).toContain("editor-fingerprints.cjs");
   });
 
+  it("ends no browser script inside finally, where an error would be lost and the run would count as passed", () => {
+    for (const s of fs.readdirSync("e2e").filter((f) => f.endsWith(".cjs"))) expect(/\}\s*finally\s*\{[^}]*process\.exit/.test(fs.readFileSync("e2e/" + s, "utf8")), s).toBe(false);
+  });
+
   for (const target of TARGETS) {
     it(`target ${target}: the whole list in order with no shard`, () => {
       expect(list(target)).toEqual(declared);

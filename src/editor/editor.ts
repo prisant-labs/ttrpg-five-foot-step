@@ -1,6 +1,7 @@
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, GRID_FEET, MAX_SIZE, SETTING_BY_ID, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, cellsEqual, clamp, clampObject, clone, creatureLabel, edgeValid, edgesEqual, effSize, eraseIsEmpty, eraseTargetAt, eraseTargets, findObject, getCell, getEdge, getSetting, inBounds, isAutoLabel, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeObject, nearestEdge, objectAt, uid } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, GRID_FEET, MAX_SIZE, SETTING_BY_ID, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, cellsEqual, clamp, clampObject, clone, creatureLabel, edgeValid, edgesEqual, effSize, eraseIsEmpty, eraseTargetAt, eraseTargets, fenceNear, findObject, getCell, getEdge, getSetting, inBounds, isAutoLabel, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeObject, nearestEdge, objectAt, uid } from "../core/model";
 import { variantsOf } from "../core/variants";
 import { stampArea, type Piece } from "../core/area";
+import { gateFor, isGate } from "../core/fences";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
@@ -70,7 +71,7 @@ const TOOLS: Tool[] = [
   { id: "wall", name: "Wall", key: "W", hint: "Click an edge, or drag along a grid line. Alt+drag\u00a0erases.",
     keys: [["Click edge", "add a wall"], ["Drag", "along the grid"], ["Alt+drag", "erase"]] },
   { id: "door", name: "Door", key: "D", hint: "Click the line between two squares to place the door. Alt+click removes it.",
-    keys: [["Click edge", "place"], ["Alt+click", "remove"]] },
+    keys: [["Click edge", "place or open"], ["Alt+click", "remove"]] },
   { id: "object", name: "Object", key: "O", hint: "Click to place. R rotates before placing, and the turn arrow beside the object you just placed turns it (Shift+click turns it the other way). Alt+click\u00a0removes.",
     keys: [["Click", "place"], ["R", "rotate"], ["Alt+click", "remove"]] },
   { id: "prefab", name: "Prebuilt", key: "P", hint: "Click to stamp a ready-made room or scene. R turns it. Everything it lays down stays\u00a0editable.",
@@ -101,6 +102,7 @@ const Editor: EditorSelf = (() => {
   // The Object tool's last press that put something down, so the second press of a double click does not put another one on top of it. A press with another turn, or 0.7 seconds after the first, does.
   const TWICE_MS = 700, TWICE_PX = 4;
   let putDown: { id: string; px: number; py: number; t: number } | null = null;
+  let putDoor: { id: string; x: number; y: number; side: EdgeSide; px: number; py: number; t: number; step: Op | null } | null = null; // the last door that a press put down, opened, closed or took away (id "")
   const twice = (last: { px: number; py: number; t: number }, h: Hover, samePlace: boolean) => performance.now() - last.t < TWICE_MS && (samePlace || Math.hypot(h.px - last.px, h.py - last.py) <= TWICE_PX);
   // The same for the Prebuilts tool's last stamp, as long as it is still the newest step. t is when it was done, because a large one takes a moment.
   let stamped: { what: string; x: number; y: number; px: number; py: number; t: number; step: Op | null } | null = null;
@@ -286,7 +288,7 @@ const Editor: EditorSelf = (() => {
       else if ((state.tool === "wall" || state.tool === "door") && h.edge) {
         ov.edges = [h.edge]; ov.erase = alt || (state.tool === "wall" && state.wallType === "erase");
         if (!ov.erase) { // preview the real thing, not just a line
-          const def: EdgeSpec = state.tool === "door" ? (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge! : wallEdge();
+          const def: EdgeSpec = state.tool === "door" ? doorEdge(h.edge.x, h.edge.y, h.edge.side) : wallEdge();
           ov.edgeGhosts = [makeEdge(h.edge.x, h.edge.y, h.edge.side, def.type, def.state, def.variant)];
         }
       } else if (state.tool === "object" && state.objectMode !== "one" && !(alt && state.objectMode === "dress")) dress.show(ov, h, null, alt);
@@ -439,6 +441,24 @@ const Editor: EditorSelf = (() => {
   }
   /** The edge that the Wall tool draws. A fence is saved as a kind of window (src/core/fences.ts). */
   const wallEdge = (): EdgeSpec => (state.wallType === "fence" ? { type: "window", variant: state.fenceVariant } : { type: state.wallType as EdgeType, variant: state.windowVariant });
+  /** The edge that the Door tool puts here. A gate is of the fence it stands in: iron in a railing, wooden in any other, and the gate that stands here already stays the kind it is. */
+  function doorEdge(x: number, y: number, side: EdgeSide): EdgeSpec {
+    const def: EdgeSpec = (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge!, cur = getEdge(level(), x, y, side);
+    return !isGate(def as Edge) ? def : { ...def, variant: isGate(cur) ? cur!.variant : gateFor(fenceNear(level(), x, y, side)) };
+  }
+  /** What stays when a door is taken away: nothing, or the fence that a gate stood in. */
+  const leftBehind = (x: number, y: number, side: EdgeSide): EdgeSpec | null => { const kind = isGate(getEdge(level(), x, y, side)) && fenceNear(level(), x, y, side); return kind ? { type: "window", variant: kind } : null; };
+  /** A press of the Door tool, or the tap of a finger. moved: that finger slid here, so it places a door but opens and closes none. */
+  function pressDoor({ x, y, side }: EdgePos, h: Hover, erase: boolean, moved: boolean) {
+    const id = erase ? "" : state.doorTypeId, def = doorEdge(x, y, side), cur = getEdge(level(), x, y, side), again = !!putDoor && putDoor.id === id && putDoor.x === x && putDoor.y === y && putDoor.side === side && putDoor.step === History.newest() && twice(putDoor, h, true);
+    if (again || (!erase && moved && def.state === "closed" && cur && cur.type === "door" && cur.variant === def.variant)) return; // the second press of a double click does nothing, so with Alt it leaves the fence of a gate
+    // A click on a closed door of the chosen kind opens it, and the next one closes it.
+    const opens = !erase && !!cur && cur.state === "closed" && edgesEqual(cur, makeEdge(x, y, side, def.type, def.state, def.variant));
+    History.begin(erase ? "Remove door" : opens ? "Open door" : "Place door");
+    putEdge(x, y, side, erase ? leftBehind(x, y, side) : opens ? { ...def, state: "open" } : def);
+    if (History.commit()) changed();
+    putDoor = { id, x, y, side, px: h.px, py: h.py, t: performance.now(), step: History.newest() };
+  }
   function putEdge(x: number, y: number, side: EdgeSide, edge: EdgeSpec | null | undefined) {
     const L = level();
     if (!edgeValid(L, x, y, side)) return;
@@ -706,7 +726,7 @@ const Editor: EditorSelf = (() => {
     if (s.kind === "area") { area.remove(); return; }
     edit(() => {
       if (s.kind === "object") inTx("Delete", () => s.ids.slice().forEach(removeObject));
-      else if (s.kind === "edge") putEdge(s.x, s.y, s.side, null);
+      else if (s.kind === "edge") putEdge(s.x, s.y, s.side, leftBehind(s.x, s.y, s.side));
       else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: Object.assign({}, cur), b: null }); }
     });
   }
@@ -1042,12 +1062,7 @@ const Editor: EditorSelf = (() => {
         state.drag = { type: "wall", wx0: h.wx, wy0: h.wy, start: h.edge, edges: h.edge ? [h.edge] : [], erase: erase || state.wallType === "erase" };
         break;
       case "door":
-        if (h.edge) {
-          const def = (CATALOG_BY_ID[state.doorTypeId] || CATALOG_BY_ID.door_wood).edge;
-          History.begin(erase ? "Remove door" : "Place door");
-          putEdge(h.edge.x, h.edge.y, h.edge.side, erase ? null : def);
-          if (History.commit()) changed();
-        }
+        if (h.edge) pressDoor(h.edge, h, erase, ev.type === "pointerup" && slid);
         break;
       case "object":
         if (state.objectMode === "scatter") state.drag = dress.start(h, erase);
