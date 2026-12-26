@@ -82,6 +82,7 @@ const DRESS_THEMES: DressTheme[] = [
     { at: "middle", ids: ["table"], every: 40, max: 2 },
     { at: "anywhere", ids: ["chair", "stool"], every: 16, min: 1, max: 5 },
     { at: "anywhere", ids: ["cobweb", "bones", "rocks", "tracks", "mushrooms", "bones"], every: 6, min: 2, max: 30 },
+    { at: "anywhere", ids: ["rubble_scatter", "rubble_scatter", "leaf_scatter"], every: 14, min: 1, max: 12 },
   ] },
   { id: "kitchen", name: "Kitchen", rules: [
     { at: "wall", ids: ["fireplace"], every: 30, min: 1, max: 1, place: "far", one: true },
@@ -154,9 +155,10 @@ const DRESS_THEMES: DressTheme[] = [
   ] },
 ];
 
-// Rubble and leaves are floor terrains, not objects, and the only stone object stops the party, so no kind sprinkles them.
 const SCATTER_KINDS: ScatterKind[] = [
   { id: "bones", name: "Bones", ids: ["bones"] },
+  { id: "rubble", name: "Rubble", ids: ["rubble_scatter"] },
+  { id: "leaves", name: "Leaves", ids: ["leaf_scatter"] },
   { id: "cobwebs", name: "Cobwebs", ids: ["cobweb"], walls: true },
   { id: "flowers", name: "Flowers", ids: ["flowers"] },
   { id: "blood", name: "Bloodstains", ids: ["bloodstain"] },

@@ -192,7 +192,7 @@ const faults = (page) => page.evaluate(() => {
 
     // ---- 6. Scatter.
     await p.mode(2);
-    check('Scatter shows a picture for each of its eight kinds', (await page.locator('[data-look] canvas').count()) === 8 && (await faults(page)).length === 0, await faults(page));
+    check('Scatter shows a picture for each of its ten kinds', (await page.locator('[data-look] canvas').count()) === 10 && (await faults(page)).length === 0, await faults(page));
     await page.screenshot({ path: 'e2e/out/dress-4-scatter-panel.png' });
     const stroke = async (o = {}) => { await p.move(3.5, 3.5); if (o.alt) await page.keyboard.down('Alt'); await page.mouse.down(); for (const q of [[9.5, 3.5], [9.5, 7.5], [3.5, 7.5]]) await page.mouse.move(...(await p.at(...q)), { steps: 3 }); await p.wait(); if (o.hold) return; await page.mouse.up(); if (o.alt) await page.keyboard.up('Alt'); await p.wait(); };
     await stroke({ hold: true });

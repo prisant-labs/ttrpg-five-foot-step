@@ -169,6 +169,12 @@ const siltHeap = (cx: number, cz: number, r: number, top: number) => {
 };
 GEO.siltWide = siltHeap(1, 0.92, 1, 0.25); GEO.siltWet = siltHeap(0.5, 0.66, 0.46, 0.29);
 GEO.cobweb = strips((() => { const L = [], P = (a?: Loose, r?: Loose) => [0.08 + Math.cos(a) * r, 0.08 + Math.sin(a) * r]; for (let i = 0; i <= 4; i++) L.push([P(i * Math.PI / 8, 0), P(i * Math.PI / 8, 0.84)]); for (const r of [0.28, 0.52, 0.76]) { const a = []; for (let i = 0; i <= 4; i++) a.push(P(i * Math.PI / 8, r)); L.push(a); } return L; })(), 0.03); // a web in the corner: five threads and three arcs, 34 triangles
+/* Small things for the ground (#40), at the places in their map icons: stones in two tones, and leaves in two colours, each folded along its middle. */
+const stonesOf = (l: Loose) => compose(l.map(([x, z, r]: Loose, i: Loose) => [GEO.rock, x, r * 0.5, z, r, r * 0.8, r * 0.85, i * 1.3 + 0.4]));
+GEO.rubble = stonesOf([[0.27, 0.54, 0.17], [0.62, 0.48, 0.09], [0.32, 0.87, 0.08], [0.21, 0.27, 0.04], [0.87, 0.61, 0.035]]); GEO.rubbleLight = stonesOf([[0.66, 0.74, 0.14], [0.48, 0.25, 0.11], [0.47, 0.67, 0.035], [0.76, 0.33, 0.03]]);
+const FOLD = new THREE.BufferGeometry(); FOLD.setAttribute("position", new THREE.Float32BufferAttribute([1, -1].flatMap((s) => [[-1.3, 0, 0], [-0.55, 1, 0.42 * s], [1, 0, 0], [-0.55, 1, 0.42 * s], [0.2, 1, 0.45 * s], [1, 0, 0]].flat()), 3)); // four triangles: a stalk, two sides that curl up and a tip
+const leavesOf = (l: Loose) => compose(l.map(([x, z, a, s]: Loose) => [FOLD, x, 0, z, s, 0.03, s, -a]));
+GEO.leavesRed = leavesOf([[0.27, 0.3, 0.5, 0.15], [0.52, 0.5, -0.4, 0.16], [0.79, 0.57, 1.1, 0.13], [0.47, 0.83, -0.2, 0.13]]); GEO.leavesGold = leavesOf([[0.64, 0.2, 2.5, 0.12], [0.2, 0.67, 1.9, 0.13]]);
 GEO.pad = flatShape([[0, 0], ...Array.from({ length: 10 }, (_, i) => { const a = 0.25 + i / 9 * (TAU - 0.5); return [Math.cos(a), Math.sin(a)]; })]); // a lily pad of radius 1 with a notch
 GEO.pads = compose([[GEO.pad, 0.34, 0, 0.36, 0.2, 1, 0.2, 0.4], [GEO.pad, 0.66, 0, 0.58, 0.17, 1, 0.17, 2.2], [GEO.pad, 0.36, 0, 0.72, 0.12, 1, 0.12, 4.1]]); // the icon's three pads
 const printCache = new Map();
