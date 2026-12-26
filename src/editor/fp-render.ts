@@ -85,6 +85,7 @@ function render() {
   const small = lv!.small, far = small && [ftex, small[1], small[2]]; // High only: the smaller copies a far floor row, ceiling row or wall column draws from (farMix)
   if (far && ftex !== tex) for (let q = 1; q < 3; q++) { far[q] = far[q].slice(); lv!.rip!.forEach((r, n) => { far[q][r.idx] = lv!.ripSmall![q][n][rippleNow()]; }); }
   const sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
+  const below = sky ? sky[1] : lv!.fog, void_ = 0xff000000 | (below[2] << 16) | (below[1] << 8) | below[0]; // what a drop is lost in: under an open sky the colour of the sky at the horizon, and under a ceiling the fog
   // floor and ceiling, one screen row at a time
   for (let y = 0; y < H; y++) {
     const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
@@ -92,7 +93,7 @@ function render() {
     if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
     const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
     const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[p & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
-    const none = open ? 0xff000000 | (fb << 16) | (fg << 8) | fr : 0xff000000 | (ab << 16) | (ag << 8) | ar; // a square without floor: a drop is lost in the fog, however near it is
+    const none = open ? void_ : 0xff000000 | (ab << 16) | (ag << 8) | ar; // a square without floor: a drop looks the same however near it is
     let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
     const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
     for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
@@ -123,7 +124,7 @@ function render() {
       let hu = u - Math.floor(u);
       if (open) { // before the edge itself is looked at: a wall that stands on the far edge has rock below it too
         const on = cx >= 0 && cy >= 0 && cx < w && cy < h && floor[cy * w + cx] >= 0;
-        if (on !== land) { land = on; if (on) drawRim(x, t, hu, side, P.x + rdx * (t - 0.04), P.y + rdy * (t - 0.04), brink, horizon, amb, dens); else brink = horizon + EYE * focal / t; }
+        if (on !== land) { land = on; if (on) drawRim(x, t, hu, side, P.x + rdx * (t - 0.04), P.y + rdy * (t - 0.04), brink, horizon, amb, dens, below); else brink = horizon + EYE * focal / t; }
       }
       if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
       if (code && code !== E_OPEN && code !== E_FENCE && code !== E_GATE) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
@@ -179,9 +180,9 @@ function render() {
   ctx.putImageData(img, 0, 0);
 }
 /** One column of the rock under the land that a ray comes to at distance t, on a level with open edges: from the floor's edge DROP squares down, in the light and fog of the wall pass, and more and more
-    of the fog's colour until nothing is left. The part from row brink on lies behind nearer land. It is drawn before the walls of its column and writes no depth. Nothing farther off can overlap it: all that
+    of the colour of the drop (below) until nothing is left. The part from row brink on lies behind nearer land. It is drawn before the walls of its column and writes no depth. Nothing farther off can overlap it: all that
     stands there stands on the floor or above it, and so ends above the row where this rock begins. Whatever overlaps it is nearer, and is drawn later. */
-function drawRim(x: number, t: number, hu: number, side: number, lx: number, ly: number, brink: number, horizon: number, amb: number, dens: number) {
+function drawRim(x: number, t: number, hu: number, side: number, lx: number, ly: number, brink: number, horizon: number, amb: number, dens: number, below: number[]) {
   t = Math.max(0.02, t);
   const top = horizon + EYE * focal / t, len = DROP * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(top + len), Math.ceil(brink) - 1);
   if (y0 > y1) return;
@@ -189,10 +190,10 @@ function drawRim(x: number, t: number, hu: number, side: number, lx: number, ly:
   const whole = (small ? small[q] : lv!.tex)[rim], glow = whole.glow, tx = f ? mixCol(whole, small![q + 1][rim], S, (hu * S) | 0, f) : whole, u = f ? 0 : (hu * S) | 0, sv = f ? 1 : S;
   let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * w * LR + ((lx * LR) | 0)] : 0);
   if (m > 1.15) m = 1.15; if (side) m *= 0.84;
-  const near = Math.exp(-dens * t) * 256, mr = m * tint[0], mg = m * tint[1], mb = m * tint[2];
+  const near = Math.exp(-dens * t) * 256, mr = m * tint[0], mg = m * tint[1], mb = m * tint[2], far = 256 - near, ar = fog[0] * far, ag = fog[1] * far, ab = fog[2] * far; // the rock takes the fog by its distance, as walls and floors do
   for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
-    const v = (y - top) / len, k = near * (1 - v * v), fk = 256 - k, c = tx[Math.min(S - 1, (v * S) | 0) * sv + u], gl = glow && c >>> 24 === 200;
-    let r = ((c & 255) * (gl ? k : k * mr) + fog[0] * fk) >> 8, g = (((c >> 8) & 255) * (gl ? k : k * mg) + fog[1] * fk) >> 8, b = (((c >> 16) & 255) * (gl ? k : k * mb) + fog[2] * fk) >> 8;
+    const v = (y - top) / len, k = 1 - v * v, lost = v * v, c = tx[Math.min(S - 1, (v * S) | 0) * sv + u], gl = glow && c >>> 24 === 200;
+    let r = (((c & 255) * (gl ? near : near * mr) + ar) * k + below[0] * 256 * lost) >> 8, g = ((((c >> 8) & 255) * (gl ? near : near * mg) + ag) * k + below[1] * 256 * lost) >> 8, b = ((((c >> 16) & 255) * (gl ? near : near * mb) + ab) * k + below[2] * 256 * lost) >> 8;
     if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
     pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
   }
