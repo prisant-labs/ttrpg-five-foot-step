@@ -443,7 +443,7 @@ const IO: IOSelf = (() => {
       if (getEdge(P, 2, 0, "n")) return "a secret door on the outline shows as the only wall drawn there";
       if (types !== "chest,lava,player_start") return "expected the chest, the lava and the player start to remain, got " + types;
       if (P.objects.some((o) => o.props.label)) return "a label survived";
-      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
+      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a note on a square survived";
         return true;
       });
     check("A share link reproduces its map", () => {

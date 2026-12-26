@@ -2,7 +2,7 @@ import { cutArea, eraseArea, leads, moveArea, pieceIsEmpty, stampArea, turnPiece
 import { History } from "../core/history";
 import { CATALOG_BY_ID, cellsEqual, clamp, edgeKey, edgesEqual, effSize, isAutoLabel } from "../core/model";
 import { makePersonal, PERSONAL_MAX_SIDE, readPiece, writeLibrary } from "../core/personal";
-import type { Level, MapObject, Op } from "../core/types";
+import type { Cell, Level, MapObject, Op } from "../core/types";
 import type { AreaClip, AreaTool, CellPos, Drag, EditorState, Hover, Selection } from "./types";
 
 /* ======================================================================
@@ -35,8 +35,10 @@ interface AreaKit {
   toast(message: string, kind?: "error" | "warn", holds?: () => boolean, again?: boolean): void;
   confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean): void;
 }
-/** An area in one place. ops: what brings it there. under: what it lies on that the DM would miss (missed). news: the message that names them, what was left out and which creatures got another number, or "". */
-interface Laid { ops: Op[]; under: MapObject[]; leftOut: Stamped["leftOut"]; news: string }
+/** A floor note, and the square it was on. */
+interface Note { text: string; at: string }
+/** An area in one place. ops: what brings it there. under: what it lies on that the DM would miss (missed). notes: the floor notes that its own notes replaced. news: the message that names them, what was left out and which creatures got another number, or "". */
+interface Laid { ops: Op[]; under: MapObject[]; notes: Note[]; leftOut: Stamped["leftOut"]; news: string }
 /** The steps made with one floating area. ops: what they changed all together. make: the same for another place, asked for while the map is as it was before them.
     want: where the DM put it, which a turn at the map's edge may not reach. Each step makes a new Run and leaves the old one as it is, because Undo goes back to it. */
 interface Run extends Laid { sel: AreaSelection; applied: number; turns: number; want: CellPos; pieces: Piece[]; stairs: MapObject[]; make(at: CellPos, turns: number): Laid }
@@ -64,17 +66,29 @@ function several(name: string): string {
   if (s.endsWith("folk")) return s;
   return s.startsWith("swarm of ") ? "swarms" + s.slice(5) : s.endsWith("wolf") ? s.slice(0, -1) + "ves" : s.replace(/([^aeiou])y$/, "$1ie") + "s";
 }
-/** Their names: the stairs, then up to three of the others, such as "Ladder, Grik the Sly, 3 goblins and 4 more". What the DM named goes first and by that name. Other creatures go by kind. */
-function missedNames(objects: MapObject[]): string {
+const short = (text: string) => (text.length > 24 ? text.slice(0, 23).trim() + "…" : text);
+/** The floor notes that are gone after the ops. A note that stays, or that the area moves or brings along again, is not gone. */
+function lostNotes(ops: Op[]): Note[] {
+  const read = (cell: Cell | null) => cell?.note.replace(/\s+/g, " ").trim() || "", old: Note[] = [], now: string[] = [];
+  for (const op of ops) if (op.t === "cell" && read(op.a) !== read(op.b)) { if (read(op.a)) old.push({ text: read(op.a), at: op.x + "," + op.y }); now.push(read(op.b)); }
+  return old.filter(({ text }) => { const i = now.indexOf(text); if (i >= 0) now.splice(i, 1); return i < 0; });
+}
+/** Their names: the stairs, then up to three of the others, such as "Ladder, Grik the Sly, 3 goblins and 4 more". What the DM named goes first and by that name. Other creatures go by kind.
+    The notes come after them: two by what they say, or one and the number of the others. */
+function missedNames(objects: MapObject[], notes: Note[]): string {
   const stairs = objects.filter(leads), groups = new Map<string, { own: boolean; n: number; one: string; many(n: number): string }>();
   for (const o of objects) {
     if (leads(o)) continue;
-    const label = o.props.label.trim(), own = !!label && !isAutoLabel(o.typeId, label), kind = CATALOG_BY_ID[o.typeId]?.name, name = own && label.length > 24 ? label.slice(0, 23).trim() + "…" : label || kind;
+    const label = o.props.label.trim(), own = !!label && !isAutoLabel(o.typeId, label), kind = CATALOG_BY_ID[o.typeId]?.name, name = own ? short(label) : label || kind;
     const key = own ? "own " + label : o.typeId, g = groups.get(key);
     if (g) g.n++; else groups.set(key, { own, n: 1, one: name, many: (n) => (own ? n + " x " + name : n + " " + several(kind)) });
   }
+  const said = new Map<string, number>();
+  for (const { text } of notes) said.set(text, (said.get(text) || 0) + 1);
+  const note = [...said].map(([text, n]) => (n > 1 ? n + " notes" : "the note") + " “" + short(text) + "”");
+  if (note.length > 2) note.splice(1, note.length, notes.length - said.get(notes[0].text)! + " other notes");
   const list = [...groups.values()].sort((a, b) => Number(b.own) - Number(a.own)), more = list.slice(3).reduce((n, g) => n + g.n, 0);
-  return andList([...(stairs.length ? [nameList(stairs)] : []), ...list.slice(0, 3).map((g) => (g.n > 1 ? g.many(g.n) : g.one))], more ? more + " more" : "");
+  return andList([...(stairs.length ? [nameList(stairs)] : []), ...list.slice(0, 3).map((g) => (g.n > 1 ? g.many(g.n) : g.one)), ...note], more ? more + " more" : "");
 }
 const like = (o: MapObject) => o.typeId + JSON.stringify(o.props);
 /** What a move or a stamp takes away that the DM would miss. Not what the area brings along again: a copy of a room, laid over that room, has the same chest. own: the area's own stairs, which the question has named. */
@@ -89,7 +103,7 @@ function missed({ removed, ops }: Stamped, own: MapObject[] = []): MapObject[] {
 }
 const idsOf = (objects: MapObject[]) => objects.map((o) => o.id).join();
 /** Whether the message about one place is true of the other as well. */
-const sameNews = (a: Laid, b: Laid) => a.news === b.news && idsOf(a.under) === idsOf(b.under);
+const sameNews = (a: Laid, b: Laid) => a.news === b.news && idsOf(a.under) === idsOf(b.under) && JSON.stringify(a.notes) === JSON.stringify(b.notes);
 /** "Goblin 1 is now Goblin 4, because the old number is taken." copy: the one with the old number is not gone. */
 function renamedSay(renamed: [string, string][], copy: boolean): string {
   const more = renamed.length - 3;
@@ -97,9 +111,9 @@ function renamedSay(renamed: [string, string][], copy: boolean): string {
 }
 /** own: the area's own stairs. numbers: the sentence about new numbers, or "". One message for it all: a second one would take the first one's place. */
 function laidBy(made: Stamped, own: MapObject[], numbers: string): Laid {
-  const { ops, leftOut } = made, under = missed(made, own);
-  const news = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", under.length ? "Removed where the area landed: " + missedNames(under) + ". Undo brings " + (under.length === 1 ? "it" : "them") + "\u00a0back." : "", numbers];
-  return { ops, under, leftOut, news: news.filter(Boolean).join(" ") };
+  const { ops, leftOut } = made, under = missed(made, own), notes = lostNotes(ops), gone = under.length + notes.length;
+  const news = [leftOut.length ? "Left out, because the level ends there: " + nameList(leftOut) + "." : "", gone ? "Removed where the area landed: " + missedNames(under, notes) + ". Undo brings " + (gone === 1 ? "it" : "them") + "\u00a0back." : "", numbers];
+  return { ops, under, notes, leftOut, news: news.filter(Boolean).join(" ") };
 }
 
 /** How far the objects of a piece stick out past it, on each side. */
@@ -165,7 +179,7 @@ function createAreaTool(kit: AreaKit): AreaTool {
     const now = floating();
     if (now) return now;
     const { piece, leftOut } = cutArea(level(), sel)!;
-    return (run = { sel, applied: kit.applied(), ops: [], under: [], leftOut: [], news: "", turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => laidBy(moveArea(state.map, level(), sel, at, turns), leftOut, "") });
+    return (run = { sel, applied: kit.applied(), ops: [], under: [], notes: [], leftOut: [], news: "", turns: 0, want: { x: sel.x0, y: sel.y0 }, pieces: [piece], stairs: leftOut, make: (at, turns) => laidBy(moveArea(state.map, level(), sel, at, turns), leftOut, "") });
   }
   /** The run's piece after so many quarter turns. */
   function turned(r: Run, turns: number): Piece {
@@ -333,4 +347,4 @@ function createAreaTool(kit: AreaKit): AreaTool {
   };
 }
 
-export { createAreaTool, nameList, overhang, roomFor, squares };
+export { createAreaTool, nameList, overhang, renamedSay, roomFor, squares };

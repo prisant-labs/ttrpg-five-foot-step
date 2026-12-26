@@ -72,6 +72,21 @@ describe("Castle keep pack (#46)", () => {
     }
   });
 
+  // A throne and a fireplace have a back at the north side at rotation 0, on the map and in Bird's-eye, and look south. (Walk turns every piece to the viewer.)
+  it.each([0, 1, 2, 3])("stands every throne and fireplace of the prebuilts with its back to the wall, facing the room (%i quarter turns)", (turns) => {
+    const front: [number, number][] = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // south, west, north, east: rotation 0, 90, 180, 270
+    let seen = 0;
+    for (const { id } of Library.PREFABS) {
+      const pf = Library.get(id, turns)!, wall = (x: number, y: number, dx: number, dy: number) => pf.edges.some((e) => e.type === "wall" && e.side === (dx ? "w" : "n") && e.x === x + (dx > 0 ? 1 : 0) && e.y === y + (dy > 0 ? 1 : 0));
+      for (const o of pf.objects.filter((q) => q.typeId === "throne" || q.typeId === "fireplace")) {
+        const [dx, dy] = front[o.rotation / 90], at = id + ": " + o.typeId + " at " + o.x + "," + o.y; seen++;
+        expect(wall(o.x, o.y, -dx, -dy), at + " has a wall behind it").toBe(true);
+        expect(wall(o.x, o.y, dx, dy), at + " has the room before it").toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
   // The squares of a stamped room that a walker reaches from its first door, by the rules of Walk (buildNav and canStand).
   const walk = (id: string, turns: number) => {
     const pf = Library.get(id, turns)!, L = Model.makeMap({ settingId: "castle", width: pf.w + 2, height: pf.h + 2 }).levels[0], key = (x: number, y: number) => x + "," + y;

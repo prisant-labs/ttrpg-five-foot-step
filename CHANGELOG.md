@@ -24,10 +24,19 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - You can leave out the apostrophe when you search for an object or a prebuilt: "wizards tower" finds the same as "wizard's tower" (#46).
 - In Bird's-eye, the four objects of the Sluice pump house now look like what they are: a red wheel on a post, a green pump with a long lever, a clay pipe and a low heap of brown silt. Before, they were plain boxes and a flat plate (#46).
 - The telescope is now offered in Wizard's tower maps too, under Everything else (#46).
+- The warhorse no longer looks like the riding horse. It wears a long red cloth with a cross and a high saddle, on the map, on standees, in Walk and in Bird's-eye (#177).
+- A square of the map is now called a square everywhere. Before, some panels, tips and windows called it a cell: the size of a built-in prebuilt, the size of a level, the zoom reading and the picture export, for example.
 
 ### Fixed
 
 - **A small town keeps its share link.** A small generated town, village or city with two or three levels often lost its link once you saved it and opened it again: Share said that no link could reproduce the map. Now Share finds the link, also for a town you saved with 0.8.0. Once in a while the same happened to a prison, and that is repaired too. Your maps and the links you already sent do not change (#81).
+- In the prebuilts **Keep great hall** and **Throne room**, the thrones now look into the room, and the great hall's fireplace opens towards it. Before, they faced the wall, on the map and in Bird's-eye. Only rooms that you stamp from now on change. In a room you already have, select the piece and turn it with R (#46).
+- With Sound in Walk on, the floors of the lighthouse tower sound like the coast. Before, every floor above the ground played the dripping of a cave (#96).
+- In Parchment a portcullis now looks like a gate: five pointed bars across the opening when it is closed or locked, and a gap in the wall with only the bars at its sides when it is open. Before, it looked like a piece of wall, open or closed. The other looks have not changed (#191).
+- A name or a note that you are still typing stays with the map you typed it for, when you drop or open another file at that moment. Before, the other map got it. A number that you have not finished typing, such as a level's width, is not kept and changes neither map. Before, a half-typed width could even cut the other map.
+- A creature that you cut and paste keeps its number: "Goblin 2" stays "Goblin 2", also on another level. It gets a new one only when another goblin there has that number by now, and then a message says so. A copy still gets the next number.
+- When an area with floor notes lands on a square that has a note, the message about what was removed now names the old note, such as "the note “Loose stone”". It names up to two notes. When there are more, it names one and counts the others. Before, the note was replaced without a word.
+- The window for paper standees tells two creatures with the same name apart: it adds the square, such as "Grik, square 7, 3".
 
 ### For developers
 
@@ -38,6 +47,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Two more browser checks: after twenty returns from Bird's-eye to the map, no more old 3D views, and no more of their pages, stay in memory than after one (#184). The turn arrow that was showing before a visit to Bird's-eye is the same straight after it (#185).
 - The Wizard's tower pack is in `tests/pack-wizards-tower.test.ts`. The every-object map of Bird's-eye now holds 209 objects and draws 755 calls with Tactical and 756 with Parchment, up from 716 and 717. The limit stays 783. The editor's script grows from 698,901 to 706,732 bytes, and the Bird's-eye script from 899,742 to 905,136 (#46).
 - `ROUND(floor)` in `src/core/library.ts` writes the shared outline of the three tower rooms. `homeOf()` in `src/editor/ui.ts` names the one setting an object is made for, for the search of objects and of prebuilts, and `plain()` takes the apostrophes out of both sides before they are compared. `LAYER.starMap` in `src/birdseye/data.ts` lies below the rug, because nothing else is free there (#46).
+- `"dry"` in a setting's `ambience` keeps the drips out of its levels under a ceiling. Lighthouse has `["sea", "dry"]` (#96).
 - `recoverLink()` compared the floor plan of a map with the plan at normal density and normal hazards, and gave up when they differed. In a settlement with no building to stack a level on, `repair()` adds a house where the fewest objects stand, so the plan does depend on the options. The same holds for which secret doors `clearLandings()` reveals. `build()` now says in `planVaries` whether the plan can differ (nothing, only such doors, or anything), and `recoverLink()` tries all nine pairs when it can. It reads the level count from the ids, so it builds no map at all when the ids show an edit. In a run over 44,145 small and medium maps, 1,470 had lost their link, and now none does. The other 42,675 give the same link as before (#81).
 
 ## [0.8.0] - 2026-12-25
