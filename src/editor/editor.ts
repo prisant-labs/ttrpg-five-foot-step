@@ -1,4 +1,5 @@
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, GRID_FEET, MAX_SIZE, SETTING_BY_ID, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, cellsEqual, clamp, clampObject, clone, creatureLabel, edgeValid, edgesEqual, effSize, eraseIsEmpty, eraseTargetAt, eraseTargets, findObject, getCell, getEdge, getSetting, inBounds, isAutoLabel, levelBelow, locateObject, makeCell, makeEdge, makeLevel, makeObject, nearestEdge, objectAt, uid } from "../core/model";
+import { variantsOf } from "../core/variants";
 import { stampArea, type Piece } from "../core/area";
 import { History } from "../core/history";
 import { Generators } from "../core/generators";
@@ -80,7 +81,7 @@ const Editor: EditorSelf = (() => {
   const state: EditorState = {
     map: null!, levelIndex: 0, levelId: null!, mode: "2d",
     tool: "brush", terrainId: "stone", brushSize: 1, wallType: "wall", windowVariant: null, fenceVariant: "fence", // windowVariant: null (plain), "slit" or "stained"; used when wallType is "window"
-    doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0,
+    doorTypeId: "door_wood", objectTypeId: "table", placeRotation: 0, prefabId: "campsite", prefabRot: 0, variants: {},
     objectMode: "one", dressThemeId: "storeroom", scatterKindId: "bones", dressDensity: "normal", scatterSize: 3, dressSeed: "", // the Object tool's Dress a room and Scatter
     eraseMode: "all",  // the Erase tool's drag: "all" | "floor" | "walls" | "objects" (see eraseTargets in the model)
     justPlaced: null,  // {id,levelId,t}: the object the Object tool just placed, which shows the rotate badge. Editor state only: never saved, never in History.
@@ -475,6 +476,10 @@ const Editor: EditorSelf = (() => {
       History.exec(state.map, { t: "obj", L: L.id, id, idx: j, a: clone(L.objects[j]), b: null });
     });
   }
+  /** Every object of the current level that has this id, in one undo step. */
+  function setVariant(ids: string[], variant: string) {
+    edit(() => inTx("Change look", () => ids.forEach((id) => execObjOn(level(), id, (o) => { if (variant) o.props.variant = variant; else delete o.props.variant; }))));
+  }
   function updateCell(x: number, y: number, mutate: (c: Cell) => void) {
     const L = level(), cur = getCell(L, x, y);
     if (!cur) return;
@@ -803,7 +808,8 @@ const Editor: EditorSelf = (() => {
   function ghostPlacement(): GhostObject | null {
     const e = CATALOG_BY_ID[state.objectTypeId], L = level(), h = state.hover;
     if (!e || !h) return null;
-    const o = { typeId: e.typeId, rotation: state.placeRotation, w: e.footprint[0], h: e.footprint[1], x: 0, y: 0 };
+    const o: GhostObject = { typeId: e.typeId, rotation: state.placeRotation, w: e.footprint[0], h: e.footprint[1], x: 0, y: 0 }, variant = state.variants[variantsOf(e.typeId)?.id ?? ""];
+    if (variant) o.props = { variant };
     const [ew, eh] = effSize(o);
     o.x = clamp(Math.round(h.wx - ew / 2), 0, Math.max(0, L.width - ew));
     o.y = clamp(Math.round(h.wy - eh / 2), 0, Math.max(0, L.height - eh));
@@ -1023,7 +1029,7 @@ const Editor: EditorSelf = (() => {
           if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && twice(putDown!, h, last.x === g.x && last.y === g.y)) {
             if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
           } else if (g) {
-            const n = makeObject(g.typeId, g.x, g.y, g.rotation);
+            const n = makeObject(g.typeId, g.x, g.y, g.rotation); Object.assign(n.props, g.props);
             if (creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
             addObject(n); changed(); putDown = { id: n.id, px: h.px, py: h.py, t: now };
             if (!creature) setJustPlaced(n.id);
@@ -1199,7 +1205,7 @@ const Editor: EditorSelf = (() => {
   return {
     state, area, setSelectArea, dress, setObjectMode, level, levelById, selIds, init, invalidate, changed, resize, fitView, setInsetTop, setInsetLeft, setCorner, centerOn, zoomBy, setMap, setSetting, setLevel,
     setTool, setOption, pickCatalog, pickPrefab, stampPrefab, select, rotate, deleteSelection, duplicateSelection, copySelection, paste, selectAll, nudge, undo, redo, escape,
-    badge, rotateObject, turnObject, updateObject, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
+    badge, rotateObject, turnObject, updateObject, setVariant, updateCell, updateEdge, setProp, fillEmptyCells, updateCursor, putEdge, addObject, removeObject,
     addLevel, duplicateLevel, deleteLevel, moveLevel, resizeLevel, linkObjects, unlinkObject, createCounterpart, gotoObject, generate,
     enterFirstPerson, leaveFirstPerson, walkStart, syncWalk, dirtyAll: () => { dirtyAll(); invalidate(); },
   };

@@ -51,6 +51,7 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
 | Kinds of fence **(unreleased)** | 3 | Wooden fence, iron railing and hedge. |
+| Objects with a choice of colour or material **(unreleased)** | 4 | Table and round table (four woods), banner (six colours), statue (four materials). |
 | Map styles | 3 | Tactical is the default. A fourth style, Print (a beta), merged after this count, in [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154). |
 
 ## New in v0.6.0 at a glance
@@ -302,6 +303,24 @@ A **Recent** row above them holds the last six objects used. Inside the larger g
 Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(unreleased)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
+
+### A colour or a material (unreleased)
+
+Four objects come in more than one look. Each one starts with the first look in its row.
+
+| Object | Looks |
+|---|---|
+| Table, Round table | Oak, Pine, Cherry, Ebony |
+| Banner | Red, Blue, Green, Yellow, Black, White |
+| Statue | Stone, Marble, Bronze, Obsidian |
+
+- **Before you place it.** Pick the object. A picture of each look shows at the bottom of the panel, wherever you are in the list, and the list itself does not move. The next ones you place get the look you choose, until you choose another or reload the page. The table and the round table share the choice, so that they match.
+- **After you placed it.** Select the object. The same pictures are in its panel. Each change is one undo step.
+- **Several at once.** Select several tables, several banners or several statues, and one click changes them all. Round tables and tables count as one kind.
+- **A look from a later version.** This version draws the first look, marks no picture, and keeps the saved look until you choose another.
+- **Where it shows.** The map in every style, Walk and Bird's-eye. Copies, your own prebuilts and their file, the Player copy, TV mode, prints and handouts keep it. The mat sheet names the object only, without its look.
+- **In Print** the colours are pale, to save ink. A marble statue then looks almost the same as a stone one, and a red banner is close to a white one. On a black and white printer several other colours are close to each other too.
+- Dress a room, Scatter, the generated maps and the built-in prebuilts always use the first look.
 
 ### Dress a room, and Scatter
 
@@ -926,7 +945,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| Colour and material choices per object | [#47 (object variants)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/47) |
 | A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |
 
 ## 20. What was checked, and what was not

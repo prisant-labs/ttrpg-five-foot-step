@@ -11,7 +11,9 @@ export type DoorState = "closed" | "open" | "locked";
 export interface Edge { x: number; y: number; side: EdgeSide; type: EdgeType; state: DoorState | null; variant: string | null }
 export interface ObjectProps { locked: boolean; trapDC: number | null; label: string; linkedLevelId: string | null; linkedObjectId: string | null;
   /** Creatures only. Absent means foe; any other stored value is drawn as a foe. */
-  side?: "ally" | "neutral"; [extra: string]: unknown }
+  side?: "ally" | "neutral";
+  /** The colour or material the DM chose, an id from VARIANTS (src/core/variants.ts). Absent means the default; any value that is not in the object's list is drawn as the default. */
+  variant?: string; [extra: string]: unknown }
 /** x,y = top-left cell of the occupied area; w,h are unrotated; 90/270 swaps them. */
 export interface MapObject { id: string; typeId: string; x: number; y: number; rotation: number; w: number; h: number; props: ObjectProps }
 export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null }

@@ -59,16 +59,27 @@ MapObject {
     linkedLevelId: string | null     // connectors: where this leads
     linkedObjectId: string | null    // connectors: the object at the other end
     side?: "ally" | "neutral"        // creatures only; absent means foe
+    variant?: string                 // the colour or material, for the objects in src/core/variants.ts; absent means the default
   }
 }
 ```
 
 `canonical()` keeps every props key it does not know, with its value. It has done so since the first commit, except for a key named `__proto__` (see below). That is why `side` needs no `SCHEMA_VERSION` bump: it is written only when it is not the default, so a map of foes saves the same bytes as before. A value other than `"ally"` or `"neutral"`, such as one written by a newer build, is kept and drawn as a foe. A creature's closing number, such as the 4 in "Goblin 4", is not a field: it is read from `label`.
 
+`variant` works the same way: it is written only when it is not the default, and a value this version does not know is kept and drawn as the default. The values are ids from the object's own list in `src/core/variants.ts`:
+
+| `typeId` | `variant` |
+|---|---|
+| `table`, `round_table` | absent is oak; `pine`, `cherry`, `ebony` |
+| `banner` | absent is red; `blue`, `green`, `yellow`, `black`, `white` |
+| `statue` | absent is stone; `marble`, `bronze`, `obsidian` |
+
+Versions 0.7.1 and 0.8.0 keep the field too, and draw the default. An object's `variant` is not the `variant` of an edge, which names the kind of a door, a window or a fence.
+
 **The order of the keys in `props` is fixed.**
 
 - The five keys that `canonical()` knows come first: `locked`, `trapDC`, `label`, `linkedLevelId`, `linkedObjectId`.
-- Every other key follows, `side` included, sorted by name in plain code-unit order. So `Zed` comes before `alpha`, and every computer writes the same text.
+- Every other key follows, `side` and `variant` included, sorted by name in plain code-unit order. So `Zed` comes before `alpha`, and every computer writes the same text.
 - A value that is an object is sorted the same way. A list keeps its order, and the objects inside it are sorted too.
 - Sorting goes 100 levels deep, and each object or list counts as one level. Anything deeper is kept in the order in which it arrived, so that a very deep value still loads.
 - A key that is a whole number from 0 to 4294967294, such as `7` or `10`, is the exception. JavaScript always lists it first, in number order, so it is written ahead of `locked`. Keys such as `01`, `-1` and `1.5` are ordinary names.
