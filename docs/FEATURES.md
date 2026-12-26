@@ -44,7 +44,7 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
-| Catalog entries | 274 | Doors 10, hazards 19, furniture 53, decor 17, structures 30, nature 29, light 11, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Catalog entries | 297 | Counted again on 2026-12-25, with the gate: doors 10, hazards 19, furniture 64, decor 20, structures 38, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
 | Light sources | 21 | Catalog entries that give light, across several kinds. |
 | Prebuilt rooms and scenes | 76 | Rooms 15, Dungeon 19, Buildings 14, Outdoors 14, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
