@@ -613,22 +613,73 @@ function inDrawnWall(L: Level, e: Edge): boolean {
   return ([0, 1] as const).some((end) => wallAtEnd(L, e, end, outline) || (wallAtEnd(L, e, end, inLine) && wallAtEnd(L, e, end ? 0 : 1)));
 }
 /** The secret doors a Player copy leaves out, because a wall drawn there would be the only one in the picture and show where the door is: those on the outline of a floor
-    that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. */
+    that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already.
+    Where a fence or a gate is beside the door, fencedSecrets has the last word. */
 function bareSecrets(level: Level): Set<Edge> {
   return new Set(level.edges.filter((e) => {
     const sides = e.type === "secret" ? floorSides(level, e.x, e.y, e.side) : 2;
     return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
   }));
 }
+/** What stands at one end of a secret door, looked for past other secret doors and past ordinary doors, in line and round corners.
+    drawn: an edge that is no secret door touches that end. wall: a wall does, with no ordinary door between. walled: a wall or a plain window does, because a window is part of a wall. inLine: a wall goes on in the door's own line, with nothing but secret doors and windows between.
+    low: a fence or a gate does. fence: the kind of the nearest one, by how well it fits: [0] a fence in the door's own line, [1] a fence round a corner, [2] and [3] the same for a gate, which names the kind as in fenceNear.
+    doors: the secret doors that touch that end themselves. A work list, not recursion, as in outlineAtEnd. */
+interface Beside { drawn: boolean; wall: boolean; walled: boolean; inLine: boolean; low: boolean; fence: (string | null)[]; doors: Edge[] }
+function besideSecret(L: Level, e: Edge, end: 0 | 1): Beside {
+  const out: Beside = { drawn: false, wall: false, walled: false, inLine: false, low: false, fence: [null, null, null, null], doors: [] };
+  const seen = new Set([e]), work: [Edge, 0 | 1, boolean, boolean][] = [[e, end, true, true]]; // an edge, its far end, whether the way there ran straight, and whether it met no ordinary door
+  for (let i = 0; i < work.length; i++) {
+    const [at, atEnd, straight, close] = work[i], x = at.x + (at.side === "n" ? atEnd : 0), y = at.y + (at.side === "n" ? 0 : atEnd);
+    for (const [ex, ey, side] of [[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]) {
+      const o = getEdge(L, ex, ey, side); if (!o || seen.has(o)) continue;
+      seen.add(o); const line = straight && side === e.side;
+      if (o.type !== "secret") out.drawn = true; else if (at === e) out.doors.push(o);
+      if (isLow(o)) { out.low = true; out.fence[(isGate(o) ? 2 : 0) + (line ? 0 : 1)] ||= isFence(o) ? o.variant : o.variant === "iron_gate" ? "railing" : "fence"; }
+      else if (o.type === "wall" || o.type === "window") { out.walled = true; if (o.type === "wall" && close) out.wall = true; }
+      else work.push([o, ex === x && ey === y ? 1 : 0, line, close && o.type === "secret"]);
+    }
+  }
+  const n = e.side === "n";
+  for (let i = end ? 1 : -1; ; i += end ? 1 : -1) {
+    const o = getEdge(L, e.x + (n ? i : 0), e.y + (n ? 0 : i), e.side);
+    if (o && (o.type === "secret" || (o.type === "window" && !isLow(o)))) continue;
+    out.inLine = o?.type === "wall"; return out;
+  }
+}
+/** What a Player copy draws for each secret door that has a fence or a gate beside it: the kind of fence, "wall", or null for nothing. A secret door that is not in the answer has none beside it, and bareSecrets alone decides.
+    A piece of wall in a fence, or a gap in it, would show where the door is. So the door becomes one more piece of that fence. Beside means at one of its ends, past other secret doors and ordinary doors (besideSecret). In this order:
+    1. Nothing: bareSecrets leaves the door out, so it does not divide two squares of floor, and nothing is drawn at one of its ends, not another secret door that gets a piece either. The fence simply ends there, and no gap shows.
+    2. A wall, because the door stands in a wall: a wall goes on in its own line, or walls or windows touch both of its ends, or a wall touches the only end where anything is drawn. A fence that runs up to the wall of a building changes nothing in that wall.
+    3. A piece of fence: all that is left. A fence in the door's own line gives the kind first, then one round a corner, then a gate. This is also the last square of a fence before it meets the side of a building. */
+function fencedSecrets(level: Level, bare: Set<Edge>): Map<Edge, string | null> {
+  const out = new Map<Edge, string | null>(); if (!level.edges.some(isLow)) return out;
+  const near = new Map<Edge, [Beside, Beside]>(), left = new Set<Edge>();
+  for (const e of level.edges) {
+    if (e.type !== "secret") continue;
+    const a = besideSecret(level, e, 0), b = besideSecret(level, e, 1); if (!a.low && !b.low) continue;
+    near.set(e, [a, b]); if (bare.has(e) && !(a.drawn && b.drawn)) left.add(e);
+  }
+  for (let before = -1; before !== left.size;) { // a door that gets a piece is itself something drawn beside the next one
+    before = left.size; for (const e of left) if (near.get(e)!.every((end) => end.drawn || end.doors.some((d) => !left.has(d)))) left.delete(e);
+  }
+  for (const [e, [a, b]] of near) {
+    const wall = a.inLine || b.inLine || (a.walled && b.walled) || (a.wall && !b.drawn) || (b.wall && !a.drawn);
+    out.set(e, left.has(e) ? null : wall ? "wall" : [0, 1, 2, 3].map((fit) => a.fence[fit] || b.fence[fit]).find(Boolean)!);
+  }
+  return out;
+}
 /** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way.
-    A secret door beside it that the copy leaves out joins it to nothing. */
+    A secret door beside it that the copy leaves out, or draws as a piece of fence, joins it to nothing. A secret door with a fence or a gate beside it never counts: the copy draws it as a piece of that fence, or it stands in a wall (fencedSecrets). */
 function loneSecrets(level: Level): number {
-  const gone = bareSecrets(level), wall = (e: Edge, end: 0 | 1) => wallAtEnd(level, e, end, undefined, gone);
-  return level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wall(e, 0) && !wall(e, 1)).length;
+  const gone = bareSecrets(level), fenced = fencedSecrets(level, gone);
+  for (const [e, look] of fenced) if (look === "wall") gone.delete(e); else gone.add(e);
+  const wall = (e: Edge, end: 0 | 1) => wallAtEnd(level, e, end, undefined, gone);
+  return level.edges.filter((e) => e.type === "secret" && !fenced.has(e) && floorSides(level, e.x, e.y, e.side) === 2 && !wall(e, 0) && !wall(e, 1)).length;
 }
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
-    drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
+    drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay), or drawn as a piece of the fence they stand in (fencedSecrets). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
     named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
 function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
   const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
@@ -640,8 +691,12 @@ function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCre
     if (n) label = ce.name + " " + n;
     objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
-  const bare = bareSecrets(level);
-  const edges = level.edges.filter((e) => !bare.has(e)).map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
+  const bare = bareSecrets(level), fenced = fencedSecrets(level, bare), edges: Edge[] = [];
+  for (const e of level.edges) {
+    if (e.type !== "secret") { edges.push(Object.assign({}, e)); continue; }
+    const look = fenced.has(e) ? fenced.get(e) : bare.has(e) ? null : "wall";
+    if (look) edges.push(look === "wall" ? makeEdge(e.x, e.y, e.side, "wall") : makeEdge(e.x, e.y, e.side, "window", null, look));
+  }
   const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
   return Object.assign({}, level, { cells, edges, objects });
 }

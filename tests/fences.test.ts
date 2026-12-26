@@ -86,14 +86,14 @@ describe("a fence in the tools", () => {
     expect(theirs.library.prebuilts.map((p) => p.edges)).toEqual(mine.prebuilts.map((p) => p.edges));
     expect(theirs.library.prebuilts.map((p) => p.edges.filter((e) => isFence(e as Edge)).length)).toEqual([14, 14, 14]);
   });
-  it("shows on a Player copy, and joins no wall there: a secret door between two fences still stands alone", () => {
+  it("shows on a Player copy, and a secret door between two fences is one more piece of it there, so it is no lone wall any more", () => {
     const { L } = open();
     for (const x of [3, 5]) setEdge(L, x, 5, "n", fence(x, 5, "n"));
     setEdge(L, 2, 5, "n", { type: "wall" }); setEdge(L, 6, 5, "n", { type: "wall" }); setEdge(L, 4, 5, "n", { type: "secret" });
     expect(getEdge(playerView(L), 3, 5, "n")).toMatchObject({ type: "window", variant: "fence" });
-    expect(loneSecrets(L)).toBe(1);
+    expect(getEdge(playerView(L), 4, 5, "n")).toMatchObject({ type: "window", variant: "fence" }); expect(loneSecrets(L)).toBe(0); // it was a wall, and counted as 1, before the copy drew it as fence
     for (const x of [3, 5]) setEdge(L, x, 5, "n", { type: "window" }); // a window is part of the wall
-    expect(loneSecrets(L)).toBe(0);
+    expect(getEdge(playerView(L), 4, 5, "n")?.type).toBe("wall"); expect(loneSecrets(L)).toBe(0);
   });
   it("ends the room that Dress a room fills, and holds no cobweb", () => {
     const { map, L } = yard(), room = roomAt(L, 3, 3);
