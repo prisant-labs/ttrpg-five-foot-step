@@ -19,15 +19,17 @@ import { LEAN_TALL, WALL_CELLS, batchProps, buildStand, creatureInfo, creaturePr
 
 /** The rock under a level's open edges, as one mesh of upright faces that look away from the floor. Each stands exactly on the grid line where the floor ends, so faces meet at their corners and none overlaps another: boxes
     would lie in one plane with their neighbours there and flicker (#179). It hangs under the floor from the water's height or the floor's own. The picture is that of boards: in the grey of a wall it reads as layers of rock,
-    and below a ship's deck as her hull. It is laid by the map's squares, so it runs on from face to face. Under the plaster walls of a town it takes the grey of plain rock. It casts no shadow, because the floor above it casts none either and a hollow ring of shadow would fall on the level below. rise.walls (in buildLevel) holds it, so in the lift it grows with the walls. */
-function rimMesh(rim: Loose, depth: number, set: Loose, settingId: string) {
-  const pos: number[] = [], uv: number[] = [], nor: number[] = [], wall = settingId === "town" || settingId === "village" ? ["#8a8782", "#55524d"] : set.wall;
-  for (const [x, z, nx, nz, top] of rim) {
+    and below a ship's deck as her hull. It is laid by the map's squares, so it runs on from face to face. Where the setting's walls are plaster, paper or leaves it takes the grey of plain rock, as in Walk (NO_ROCK in raycaster.ts; these are the
+    settings among those that have a look of their own here). Each face has its own depth: thin over a lower level, so that it hides little of it, and deep where nothing lies beneath. It casts no shadow, because the floor above it casts none either and a hollow ring of shadow would fall on the level below. rise.walls (in buildLevel) holds it, so in the lift it grows with the walls. */
+const PLAIN_ROCK = new Set(["town", "village", "manor", "fey_glade"]);
+function rimMesh(rim: Loose, set: Loose, settingId: string) {
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], wall = PLAIN_ROCK.has(settingId) ? ["#8a8782", "#55524d"] : set.wall;
+  for (const [x, z, nx, nz, top, depth] of rim) {
     const dx = Math.abs(nz), dz = Math.abs(nx), ends = nz > 0 || nx < 0 ? [0, 1] : [1, 0], at = (k: number, y: number) => { pos.push(x + dx * k, y, z + dz * k); uv.push((dx ? x : z) + k, y); nor.push(nx, 0, nz); };
     for (const [k, y] of [[ends[0], top], [ends[0], -depth], [ends[1], -depth], [ends[0], top], [ends[1], -depth], [ends[1], top]]) at(k, y);
   }
   const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  const me = new THREE.Mesh(geo, levelOwn(new THREE.MeshStandardMaterial({ map: tex("planks", wall[0], wall[1]), roughness: 0.95, side: THREE.DoubleSide }))); me.receiveShadow = true; me.userData.rim = depth; return me;
+  const me = new THREE.Mesh(geo, levelOwn(new THREE.MeshStandardMaterial({ map: tex("planks", wall[0], wall[1]), roughness: 0.95, side: THREE.DoubleSide }))); me.receiveShadow = true; me.userData.rim = { depths: rim.map((f: number[]) => f[5]), rock: wall }; return me;
 }
 export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const flames: Loose = []; S.flameSink = flames;
@@ -41,10 +43,10 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   let ceiling = null;
   if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), levelOwn(new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 }))); ceiling.receiveShadow = true; g.add(ceiling); }
   // edges: explicit ones from the file, plus an implicit wall wherever floor meets empty space. A level with open edges gets no such wall, but rock below every edge of its floor, also below a drawn wall there
-  const drop = !!L.lighting && L.lighting.openEdges === true, rim: Loose = [];
+  const drop = !!L.lighting && L.lighting.openEdges === true, rim: Loose = [], under = drop ? map.levels.filter((M: Loose) => M.elevation < L.elevation) : [];
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
   for (const e of L.edges) edges.set(ek(e.x, e.y, e.side), e);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny)) { if (drop) rim.push([ex, ey, +nx - x, +ny - y, L.cells[y][x].terrainId === "water" ? -0.04 : 0]); else if (!edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); } }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny)) { if (drop) rim.push([ex, ey, +nx - x, +ny - y, L.cells[y][x].terrainId === "water" ? -0.04 : 0, under.some((M: Loose) => cellOf(M, x, y) || cellOf(M, nx, ny)) ? 0.2 : 1.5]); else if (!edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); } }
   const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type) && !isLow(e))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it, nor a fence
   const gates = new Set(); // the frames of the gates
   const segs: Loose = [], glass: Loose = [], doors = new Map();
@@ -78,7 +80,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const inst = (list?: Loose, m?: Loose, cast?: Loose, geo?: Loose) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo || GEO.box, m, list.length), o3 = new THREE.Object3D(); list.forEach((s?: Loose, i?: Loose) => { o3.position.set(s[0], s[1], s[2]); o3.scale.set(s[3], s[4], s[5]); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); }); im.castShadow = cast; im.receiveShadow = true; g.add(im); };
   const wallGeo = levelOwn(GEO.box.clone()); wallGeo.setAttribute("wallCut", new THREE.InstancedBufferAttribute(Float32Array.from(segs.flatMap((s?: Loose) => s.slice(6))), 4));
   inst(segs, wallMat, true, wallGeo); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
-  if (rim.length) g.add(rimMesh(rim, map.levels.some((M: Loose) => M.elevation < L.elevation) ? 0.2 : 1.5, set, map.settingId)); // a thin rim over another level, so that it hides nothing there
+  if (rim.length) g.add(rimMesh(rim, set, map.settingId));
   // props
   const lights = [], emit = [], props = [], crList = [];
   for (const o of L.objects) {

@@ -48,25 +48,35 @@ const srv = birdseyeServer(PORT); // the Vite build: dist/birdseye/ and dist/ass
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });
 
-/** Open floor edges (#63): two pieces of land with a gap between them and one drawn wall on the far one, with walls and then open. With walls there is no rock and every outline edge has a wall.
-    Open, only the drawn wall stands, a rim of rock hangs under each level (deep under the lowest, thin over another), and the walker still stops at the edge. A failed check ends the run. */
+/** Open floor edges (#63): two pieces of land with a gap between them and one drawn wall on the far one, with walls and then open. Under it lies a level with the near piece and one square in the gap.
+    With walls there is no rock and every outline edge has a wall. Open, only the drawn wall stands, a rim of rock hangs under each level (thin where the lower level lies under it or beside it, deep elsewhere),
+    a setting with painted walls gets grey rock, and the walker still stops at the edge. A failed check ends the run. */
 async function openEdges(page) {
   const must = (name, ok, detail) => { if (!ok) throw new Error('open edges: ' + name + ' ' + JSON.stringify(detail)); console.log('open edges: ' + name); };
   const before = [], note = (e) => before.push(e.message); page.on('pageerror', note);
-  const level = (id, elevation, openEdges) => ({ id, name: id, elevation, width: 11, height: 5, objects: [], edges: [{ x: 10, y: 2, side: 'w', type: 'wall' }],
-    cells: Array.from({ length: 5 }, (_, y) => Array.from({ length: 11 }, (_, x) => (y > 0 && y < 4 && ((x > 0 && x < 5) || (x > 6 && x < 10)) ? { terrainId: 'stone', passable: true, difficult: false, note: '' } : null))),
+  const near = (x, y) => y > 0 && y < 4 && x > 0 && x < 5, far = (x, y) => y > 0 && y < 4 && x > 6 && x < 10;
+  const level = (id, elevation, openEdges, land, edges) => ({ id, name: id, elevation, width: 11, height: 5, objects: [], edges,
+    cells: Array.from({ length: 5 }, (_, y) => Array.from({ length: 11 }, (_, x) => (land(x, y) ? { terrainId: 'stone', passable: true, difficult: false, note: '' } : null))),
     lighting: Object.assign({ ambient: null, fogColor: null, fogDensity: null, openSky: null }, openEdges ? { openEdges: true } : {}) });
-  const load = async (name, open) => {
-    const map = { schemaVersion: 2, id: 'gap', name, settingId: 'sky_island', gridFeetPerCell: 5, seed: 'gap', levels: [level('ground', 0, open), level('above', 20, open)] };
+  const load = async (name, open, settingId) => {
+    const map = { schemaVersion: 2, id: 'gap', name, settingId: settingId || 'sky_island', gridFeetPerCell: 5, seed: 'gap',
+      levels: [level('ground', 0, open, (x, y) => near(x, y) || (x === 6 && y === 2), []), level('above', 20, open, (x, y) => near(x, y) || far(x, y), [{ x: 10, y: 2, side: 'w', type: 'wall' }])] };
     await page.setInputFiles('#file', { name: 'gap.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(map)) });
     await page.waitForFunction((n) => Spike.world.map.name === n, name, { timeout: 15000 }); await page.waitForTimeout(800);
-    return page.evaluate(() => Spike.world.levels.map((lv) => ({ walls: lv.group.children.filter((c) => c.isInstancedMesh && c.material === lv.wallMat).reduce((n, c) => n + c.count, 0), rim: lv.group.children.filter((c) => c.userData.rim).map((c) => [c.userData.rim, c.geometry.getAttribute('position').count / 6]) })));
+    return page.evaluate(() => Spike.world.levels.map((lv) => ({ walls: lv.group.children.filter((c) => c.isInstancedMesh && c.material === lv.wallMat).reduce((n, c) => n + c.count, 0), rim: lv.group.children.filter((c) => c.userData.rim).map((c) => {
+      const p = c.geometry.getAttribute('position'), deep = {}; // by the depth of the built faces, and not only by what build.ts says of them
+      for (let i = 0; i < p.count; i += 6) { let low = 9; for (let k = i; k < i + 6; k++) low = Math.min(low, p.getY(k)); const d = Math.round(-low * 100) / 100; deep[d] = (deep[d] || 0) + 1; }
+      return { thin: deep[0.2] || 0, deep: deep[1.5] || 0, faces: p.count / 6, rock: c.userData.rim.rock.join(' ') };
+    }) })));
   };
   const walls = await load('With walls', false);
-  must('with walls, the walls stand round both pieces of land and there is no rock', walls.every((l) => !l.rim.length && l.walls === 26), walls); // 26 sides of outline, and the drawn wall is one of them
-  const open = await load('Open drop', true);
-  must('open, only the drawn wall stands', open.every((l) => l.walls === 1), open);
-  must('a rim of 26 faces hangs under each level, 1.5 deep under the lowest and 0.2 over it', JSON.stringify(open.map((l) => l.rim)) === JSON.stringify([[[1.5, 26]], [[0.2, 26]]]), open);
+  must('with walls, the walls stand round all the land and there is no rock', walls.every((l) => !l.rim.length) && walls[0].walls === 18 && walls[1].walls === 26, walls); // the sides of each outline; the drawn wall is one of the 26
+  const rock = async (name, settingId) => (await load(name, true, settingId))[1].rim[0]?.rock, grey = '#8a8782 #55524d';
+  for (const id of ['town', 'manor', 'fey_glade']) { const got = await rock('Rock of ' + id, id); must('the rock of ' + id + ' is grey, not the paint or the leaves of its walls', got === grey, got); }
+  const open = await load('Open drop', true), shape = open.map((l) => l.rim.map((r) => [r.thin, r.deep, r.faces]));
+  must('open, only the drawn wall stands', open[0].walls === 0 && open[1].walls === 1, open);
+  must('under the lowest level every face is deep; above it, a face is thin where the lower level lies under it or beside it', JSON.stringify(shape) === JSON.stringify([[[0, 18, 18]], [[15, 11, 26]]]), open);
+  must('the rock of a sky island has the colours of its walls', open[1].rim[0].rock === '#9d9c99 #686e7a', open[1].rim[0]);
   await page.click('#bWalk'); await page.waitForFunction(() => Spike.state.mode === 'walk'); await page.waitForTimeout(800);
   await page.evaluate(() => Object.assign(Spike.state.P, { x: 3.5, z: 2.5, a: 0, pitch: -0.1, vx: 0, vz: 0 }));
   await page.keyboard.down('w'); await page.waitForFunction(() => Spike.state.P.x > 4.6, null, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(1200); await page.keyboard.up('w');
