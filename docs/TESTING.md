@@ -469,6 +469,8 @@ The version of the script before those repairs (116 checks in Chromium) passed 1
 - Held upright, the panel lies over the left of the map and over Select, Measure and Erase until it is closed. A narrow window does the same with a mouse.
 - Bird's-eye: the Walk button is not shown inside the editor's frame, so Walk there needs the Tab key, and Walk in its own tab can look but not move.
 - The resize handle has the mouse's reach, 8 pixels to each side.
+- Around the turn handle of a selected object a finger cannot pick an empty square of floor or start a selection box, within 22 pixels. At 40 pixels a square the squares beside it still answer at their middle. At 20 pixels a square, four of the six squares above the object do not.
+- Bird's-eye: when one of two fingers lifts and the other stays and moves on, the view turns, as with any one finger.
 - A pinch that begins beside an open window or menu closes it and does not zoom the map.
 - iPad Safari has a swipe of its own from the edge of the screen that goes back a page. A page cannot turn that off, and this emulation does not have it.
 - Emulated Firefox and WebKit give no double-click for two taps.
