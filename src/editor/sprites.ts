@@ -566,6 +566,11 @@ const SPRITES: Record<string, TexFn> = {
     kPg(c, k, [-26, 49, -4, 51, 16, 50, 34, 49, 34, 61, 16, 60, -4, 60, -26, 62], 2); kOrb(c, -26, 55, 8, k); kPg(c, k, [30, 47, 46, 46, 55, 50, 55, 60, 46, 63, 32, 63], 2); for (const y of [51, 55, 59]) ln(c, "#6b4a30", 1.5, [44, y, 54, y]);
     c.restore(); kGround(c);
   },
+  rubble_scatter(c) { // squeezed by height over width (0.225 / 0.9)
+    c.save(); c.translate(T / 2, 0); c.scale(0.25, 1);
+    for (const [k, p] of [[K.stoneD, [-30, 56, -20, 26, 6, 14, 26, 30, 30, 58]], [K.stone, [-106, 62, -96, 34, -70, 18, -46, 28, -38, 62]], [K.stone, [44, 60, 52, 26, 78, 20, 92, 60]], [K.sand, [8, 64, 14, 40, 40, 34, 56, 48, 58, 64]], [K.sand, [-50, 64, -44, 44, -22, 40, -10, 64]], [K.stoneD, [94, 64, 98, 48, 112, 46, 118, 64]], [K.stoneD, [-124, 64, -120, 52, -108, 52, -104, 64]]] as [string, number[]][]) kPg(c, k, p, 2);
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

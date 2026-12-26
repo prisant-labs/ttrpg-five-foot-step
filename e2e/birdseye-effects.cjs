@@ -80,6 +80,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
   // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment. The limit stays 783, so 66 calls of room are left. The next pack has to share materials between its parts, or trim an older model.
   // The eight Wizard's tower models and the four real Sewers models of #46 (2026-12-25) bring the map of 209 objects to 755 calls with Tactical and 756 with Parchment. The limit stays 783, so 27 calls of room are left.
+  // Loose rubble and Fallen leaves (#40, 2026-12-25), two parts each, bring the map of 211 objects to 759 calls with Tactical and 760 with Parchment. The limit stays 783, so 23 calls of room are left.
   // The limit is floor(measured x 1.25), as BE4 asks, and was set as floor(627 x 1.25) = 783. A later measurement does not raise it: floor(664 x 1.25) would be 830. BATCHED_CALLS is the Tactical measurement, as before.
   const BATCHED_CALLS = 664, LIMIT = Math.min(783, Math.floor(BATCHED_CALLS * 1.25));
   // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
@@ -92,6 +93,9 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
+  // Loose rubble and Fallen leaves (#40) have models of their own, not the plain box or plate: the stones reach into the floor and the leaves lie at their layer (LAYER.leaves, 0.055).
+  const ground = await page.evaluate(() => [Spike.lowest('rubble_scatter', 1, 1), Spike.lowest('leaf_scatter', 1, 1)]);
+  check('the rubble and the leaves have models of their own (lowest points ' + JSON.stringify(ground) + ')', ground[0] !== null && ground[0] <= 0.02 && ground[1] !== null && Math.abs(ground[1] - 0.055) < 0.001);
   { // a soft shadow is see-through and two-sided, which three.js 0.187 draws twice (back faces, then front) unless the material sets forceSinglePass (#341): each shadow mesh must cost one call
     const n = await page.evaluate(async () => {
       const drawn = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.info().calls; };
