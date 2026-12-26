@@ -67,9 +67,11 @@ describe("a gate and the fence beside it", () => {
     setEdge(L, 4, 4, "w", { type: "window", variant: "hedge" }); expect(fenceNear(L, 4, 4, "n")).toBe("hedge"); // round the corner, and still a fence
     const { L: one } = field(); for (const s of STATES) { setEdge(one, 4, 4, "n", gate(s)); expect(fenceNear(one, 4, 4, "n")).toBeNull(); } // a gate alone brings back nothing
   });
-  it("shows on a Player copy as it stands, and is no wall there", () => {
+  it("shows on a Player copy as it stands, and a secret door between two gates is a wall there in a line of walls and else a piece of fence, so it is no lone wall any more", () => {
     const { L } = field(); setEdge(L, 2, 5, "n", { type: "wall" }); setEdge(L, 3, 5, "n", gate("locked")); setEdge(L, 4, 5, "n", { type: "secret" }); setEdge(L, 5, 5, "n", gate("open")); setEdge(L, 6, 5, "n", { type: "wall" });
-    expect(getEdge(playerView(L), 3, 5, "n")).toMatchObject({ type: "door", variant: "gate", state: "locked" }); expect(loneSecrets(L)).toBe(1);
+    expect(getEdge(playerView(L), 3, 5, "n")).toMatchObject({ type: "door", variant: "gate", state: "locked" });
+    expect(getEdge(playerView(L), 4, 5, "n")).toMatchObject({ type: "wall" }); expect(loneSecrets(L)).toBe(0); // it counted as 1 before the copy looked past a gate
+    setEdge(L, 2, 5, "n", null); setEdge(L, 6, 5, "n", null); expect(getEdge(playerView(L), 4, 5, "n")).toMatchObject({ type: "window", variant: "fence" }); expect(loneSecrets(L)).toBe(0);
   });
   it("ends the room that Dress a room fills, and nothing stands in its way", () => {
     const { map, L } = yard(), room = roomAt(L, 3, 3); expect(room.cells).toHaveLength(12);

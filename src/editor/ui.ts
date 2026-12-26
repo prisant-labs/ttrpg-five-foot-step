@@ -341,12 +341,12 @@ const UI: UISelf = (() => {
   /** What a click on an edge does, by the Wall tool's card. */
   const WALL_CLICKS: Record<WallType, string> = { wall: "add a wall", window: "add a window", fence: "add a fence", secret: "add a secret door", erase: "take it away" };
   const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", fence: "Fence", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
-  // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
+  // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall, or in a fence as a piece of that fence (playerView).
   const WALL_HINTS: Record<WallType, string> = {
     wall: "A solid wall along the lines between squares that you drag over.",
     window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
     fence: "A low fence between two squares. Everyone can see over it, and nobody can walk through it. Pick the kind of fence below. For a gate, choose Door, then\u00a0Gate.",
-    secret: "A secret door. Player copies show it as a plain wall.",
+    secret: "A secret door. Player copies show it as a plain wall, or in a fence as more\u00a0fence.",
     erase: "Removes every wall, window, fence, door and secret door along your drag.",
   };
   const SHOW_OPTS: { key: "showGrid" | "showLight" | "showGhost"; name: string; k: string; tip: string; icon: string }[] = [
@@ -1988,7 +1988,7 @@ const UI: UISelf = (() => {
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
-      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
+      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall, or in a fence as more fence. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
