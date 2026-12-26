@@ -972,6 +972,11 @@ const Editor: EditorSelf = (() => {
     return any;
   }
 
+  /** The first two fingers move and zoom the map from where they are now. */
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, view: Object.assign({}, state.view) };
+  }
   function onDown(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
     try { canvas!.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
@@ -979,8 +984,7 @@ const Editor: EditorSelf = (() => {
     pointers.set(ev.pointerId, p);
     if (pointers.size === 2) { // two fingers: pan + pinch zoom
       cancelDrag();
-      const [a, b] = [...pointers.values()];
-      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, view: Object.assign({}, state.view) };
+      pinch = startPinch();
       return;
     }
     if (pointers.size > 2) return;
@@ -1138,7 +1142,7 @@ const Editor: EditorSelf = (() => {
   function onUp(ev: PointerEvent) {
     pointers.delete(ev.pointerId);
     try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
-    if (pinch) { if (pointers.size < 2) pinch = null; return; }
+    if (pinch) { pinch = pointers.size < 2 ? null : startPinch(); return; } // a third finger lifted: the two that stay go on from where they are
     if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") dress.fill(at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;

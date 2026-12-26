@@ -425,6 +425,24 @@ async function upright(t) {
         m = await map();
         check('two fingers with ' + tool + ' move the map with them and change nothing on it', Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1 && Math.abs(v.zoom - v0.zoom) < 0.01 && was.objects.length === (onBarrel ? 1 : 0) && ['floor', 'edges', 'objects', 'undo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k])), { v0, v, was, m });
       }
+      // A hand that rests on the glass is a third finger. When any of the three lifts, the two that stay go on from where they are.
+      for (const gone of [0, 1, 2]) {
+        await fresh();
+        await pick('brush');
+        const three = [await at(3, 5), await at(6, 5), await at(9, 12)].map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })), stay = three.filter((_, i) => i !== gone), by = (p, k) => ({ x: p.x + 40 * k, y: p.y + 30 * k, id: p.id });
+        for (const n of [1, 2, 3]) await send('touchStart', three.slice(0, n));
+        const v0 = await view();
+        await send('touchEnd', [three[gone]]);
+        await frames();
+        const lifted = await view();
+        for (const k of [0.5, 1]) await send('touchMove', stay.map((p) => by(p, k)));
+        await frames();
+        const v = await view();
+        await send('touchEnd', []);
+        await frames();
+        check('with three fingers down, the ' + ['first', 'second', 'third'][gone] + ' one lifts and the other two move the map on from there', JSON.stringify(lifted) === JSON.stringify(v0) && Math.abs(v.zoom - 40) < 0.1 && Math.abs(v.ox - v0.ox - 40) < 1 && Math.abs(v.oy - v0.oy - 30) < 1 && (await map()).floor.length === 0, { v0, lifted, v });
+      }
+
       await fresh();
       await pick('brush');
       for (const [what, from, to, factor] of [['apart', 100, 200, 2], ['together', 200, 100, 0.5]]) {
