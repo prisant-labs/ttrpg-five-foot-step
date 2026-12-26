@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,592 tests in 58 files, all passing (2026-12-25) |
+| Unit tests | 1,601 tests in 58 files, all passing (2026-12-25) |
 | Browser scripts | 36 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -190,7 +190,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/catalog.ts` (R1.9 X2) | 372 | 31,233 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 196 | 28,333 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,841 | 157,593 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,865 | 160,016 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 657 | 40,594 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
@@ -628,7 +628,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 | `encodeLink(params)` | Returns the text, or `null` when a value is out of range. |
 | `decodeLink(text)` | Returns the params and whether the version matches, or a plain-language reason. |
 | `mapFromLink(params)` | Generates the map. |
-| `recoverLink(map)` | Searches for params that reproduce an existing map. |
+| `recoverLink(map)` | Searches for params that reproduce an existing map. The ids give the level count. It tries the nine density and hazard pairs, and stops after the first map when the floor plan rules all of them out. |
 | `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
 
 `decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
