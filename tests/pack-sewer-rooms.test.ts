@@ -68,11 +68,11 @@ describe("Sewer pack: eight pieces (#46)", () => {
   });
 
   // Two flat surfaces on one square flicker when their tops meet, and a part that is higher than a stain hides it. So the whole grate, not only its black drop, stays below what a DM lays on it.
-  it("keeps every part of the grate's model under the webs, stains, tracks and bones laid on it", () => {
+  it("keeps every part of the grate's model under the runes, webs, stains, tracks and bones laid on it", () => {
     const tops: number[] = [];
     PROPS.floor_grate({ box: (_x: number, y: number, _z: number, _sx: number, sy: number) => tops.push(y + sy) });
     expect(tops.length).toBeGreaterThan(5);
-    const lowest = Math.min(...(["web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const).map((name) => LAYER[name]));
+    const lowest = Math.min(...(["glyphRune", "web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const).map((name) => LAYER[name]));
     expect(Math.max(...tops)).toBeLessThanOrEqual(lowest - 0.002 + 1e-9);
     expect(Math.min(...tops)).toBeCloseTo(LAYER.grate, 9); // the black drop is the lowest part, and the bars stand on it
   });

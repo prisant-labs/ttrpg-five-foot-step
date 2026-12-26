@@ -96,8 +96,8 @@ export const LAYER = {
   scorch: 0.031,      // #96 scorch mark: the soot patch, just above a ritual circle
   starMap: 0.001,     // #46 star map: below the rug, because nothing lower is free and everything a DM lays on it has to show. Half the usual gap. On a graphics card it holds in the overview, because the near plane moves out (fitNear), and in Walk to roughly 24 squares. Without one (3D drawn in software) the floor shows through in the overview of a large map, about 60 squares away. A polygon offset stops that, but then the star map also covers a rug that lies on it, so it has none
   grate: 0.012,       // #46 floor grate: the black drop under its bars. It shares the pit's height, because the two never share a square
-  grateBars: 0.018,   // #46 floor grate: the tops of the bars that run one way
-  grateTop: 0.022,    // #46 floor grate: the tops of the cross bar and of the stone frame. The whole grate stays under the web (0.026) and under every decal, so a web, a stain or tracks laid on it show whole
+  grateBars: 0.016,   // #46 floor grate: the tops of the bars that run one way
+  grateTop: 0.02,     // #46 floor grate: the tops of the cross bar and of the stone frame. The whole grate stays under a warding glyph's rune (0.022), a web and every decal, so what is laid on it shows whole
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   leaves: 0.055,      // #40 fallen leaves: their middles, above a creature's soft shadow and below its base disc. Their edges curl up to 0.03 higher, which is still under the top of that disc (0.088)
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it
