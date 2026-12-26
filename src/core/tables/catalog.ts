@@ -287,6 +287,9 @@ const CATALOG: CatalogEntry[] = [
   entry("specimen_tank", "furniture", "Specimen tank", 1, 1, true, false, bb(0.85), ["tower"], { light: { radius: 2, color: "#5fe0c0" }, hint: "A glass jar with something odd in it." }),
   entry("book_stacks", "decor", "Book stacks", 1, 1, false, false, bb(0.35), ["tower"], { hint: "Spellbooks and tomes piled on the floor." }),
   entry("unfinished_golem", "furniture", "Unfinished golem", 2, 2, true, false, { ...bb(0.55), w: 1.9 }, ["tower"], { hint: "A clay body on a workbench, one arm still to fix." }),
+  // For the ground of any setting (#40)
+  entry("rubble_scatter", "decor", "Loose rubble", 1, 1, false, false, { ...bb(0.15), w: 0.9 }, ALL, { hint: "Small stones to step over. Rocks stop the party, and a Rubble floor slows it." }),
+  entry("leaf_scatter", "decor", "Fallen leaves", 1, 1, false, false, flat(), ALL, { hint: "A few dry leaves, on whatever floor is there. The Leaf litter floor covers whole squares." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

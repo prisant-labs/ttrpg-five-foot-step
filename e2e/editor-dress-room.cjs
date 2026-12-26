@@ -192,7 +192,7 @@ const faults = (page) => page.evaluate(() => {
 
     // ---- 6. Scatter.
     await p.mode(2);
-    check('Scatter shows a picture for each of its eight kinds', (await page.locator('[data-look] canvas').count()) === 8 && (await faults(page)).length === 0, await faults(page));
+    check('Scatter shows a picture for each of its ten kinds', (await page.locator('[data-look] canvas').count()) === 10 && (await faults(page)).length === 0, await faults(page));
     await page.screenshot({ path: 'e2e/out/dress-4-scatter-panel.png' });
     const stroke = async (o = {}) => { await p.move(3.5, 3.5); if (o.alt) await page.keyboard.down('Alt'); await page.mouse.down(); for (const q of [[9.5, 3.5], [9.5, 7.5], [3.5, 7.5]]) await page.mouse.move(...(await p.at(...q)), { steps: 3 }); await p.wait(); if (o.hold) return; await page.mouse.up(); if (o.alt) await page.keyboard.up('Alt'); await p.wait(); };
     await stroke({ hold: true });
@@ -210,6 +210,33 @@ const faults = (page) => page.evaluate(() => {
     await p.press('['); await p.press('['); check('[ and ] change the scatter brush, not the floor brush', await G(() => Gridwalk.Editor.state.scatterSize === 1 && Gridwalk.Editor.state.brushSize === 1)); await p.press(']'); await p.press(']'); await p.press(']');
     check('and stop at three squares', await G(() => Gridwalk.Editor.state.scatterSize === 3 && Gridwalk.Editor.state.brushSize === 1));
     while (await p.undos()) await p.press('Control+z');
+
+    // The two small things for the ground (#40). Each card scatters its own, in one step with its own name in Undo. A doorway takes leaves and no rubble.
+    for (const [kind, id] of [['rubble', 'rubble_scatter'], ['leaves', 'leaf_scatter']]) {
+      await page.click('[data-look="' + kind + '"]'); await stroke();
+      const on = await p.objects(), label = await G(() => { const H = Gridwalk.History, m = Gridwalk.Editor.state.map, l = H.undo(m); H.redo(m); return l; });
+      check('the ' + kind + ' card scatters ' + kind + ' only, in one step named for them', on.length > 3 && on.every((o) => o.id === 'own' || o.t === id) && (await p.undos()) === 1 && label === 'Scatter ' + kind, [label, on]);
+      await p.press('Control+z'); await p.press('['); await p.press('['); await p.click(10.5, 5.5); // one square, the one beside the door
+      const there = (await p.objects()).filter((o) => o.x === 10 && o.y === 5).map((o) => o.t), told = await p.said();
+      if (kind === 'leaves') check('a doorway takes leaves', there.join() === id && (await p.undos()) === 1, [there, told]);
+      else check('a doorway takes no rubble, and says so', there.length === 0 && (await p.undos()) === 0 && /Nothing was scattered\. There is no room for.rubble.here/.test(told), [there, told]);
+      await p.hush(); await p.press(']'); await p.press(']'); while (await p.undos()) await p.press('Control+z');
+    }
+    await G(() => Gridwalk.Editor.setOption('scatterKindId', 'bones'));
+    // An Abandoned room gets some of both. One that was dressed before this version lacks them, and a click gives it some.
+    const ground = (list) => list.filter((o) => o.t === 'rubble_scatter' || o.t === 'leaf_scatter');
+    await p.mode(1); await page.click('[data-look="abandoned"]'); await p.click(13.5, 4.5); const left = await p.objects();
+    check('an Abandoned room gets rubble or leaves', ground(left).length > 0, left.map((o) => o.t));
+    for (const o of ground(left)) { await page.keyboard.down('Alt'); await p.click(o.x + 0.5, o.y + 0.5); await page.keyboard.up('Alt'); }
+    const older = await p.objects(); await p.wait(800); await p.click(13.5, 4.5); const again = await p.objects();
+    check('without them, a click on that room keeps what it holds and adds some', ground(older).length === 0 && older.length > 1 && older.every((o) => again.some((q) => q.id === o.id)) && ground(again).length > 0, [older.length, again.map((o) => o.t)]);
+    while (await p.undos()) await p.press('Control+z');
+    // What the two are drawn with: the map icon of the rubble is drawn once and reused, the flat leaves are not; in Walk the stones reach the floor, inside the sides of the picture.
+    const icons = await G(() => Gridwalk.Render2D.kit.cache.icons());
+    check('the rubble is a shaded kit icon and the flat leaves are not', icons.includes('rubble_scatter') && !icons.includes('leaf_scatter'));
+    const stones = await G(() => [64, 128].map((n) => { const d = Gridwalk.Raycaster.spriteCanvas('rubble_scatter', n).getContext('2d').getImageData(0, 0, n, n).data, on = (x, y) => d[(y * n + x) * 4 + 3] > 128, col = [...Array(n).keys()];
+      return { floor: col.filter((x) => on(x, n - 1) || on(x, n - 2)).length / n, sides: col.filter((y) => on(0, y) || on(n - 1, y)).length, all: col.reduce((s, y) => s + col.filter((x) => on(x, y)).length, 0) / (n * n) }; }));
+    check('the Walk picture of the rubble stands on the floor and stays inside its sides', stones.every((s) => s.floor > 0.4 && s.sides === 0 && s.all > 0.15 && s.all < 0.8) && !(await G(() => Gridwalk.Raycaster.hasSprite('leaf_scatter'))), stones);
 
     // ---- 7. One object at a time still works as it did, and the result is a map like any other.
     await p.mode(1); await p.click(13.5, 4.5); const saved = await G(() => { const t = Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); return t === Gridwalk.IO.toJSON(Gridwalk.Model.migrate(JSON.parse(t)).map || Gridwalk.Model.migrate(JSON.parse(t))); });

@@ -166,6 +166,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await things('wizard');
     const wrapped = await G(() => [...document.querySelectorAll('#catalog .cat-item[data-type-id] span')].filter((s) => { const r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1; }).map((s) => s.textContent));
     check('the name "Book stacks" fits on one line of its tile', !wrapped.includes('Book stacks') && !(await G(() => Gridwalk.Model.CATALOG_BY_ID.book_stacks.name.split(' ').length > 2)), wrapped);
+    // The two small things for the ground (#40) are found by the words a DM would try, and their names fit on one line.
+    for (const [q, id] of [['rubble', 'rubble_scatter'], ['stones', 'rubble_scatter'], ['leaves', 'leaf_scatter'], ['leaf litter', 'leaf_scatter']]) {
+      const got = await things(q), lines = await G(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#catalog .cat-item[data-type-id] span')); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
+      check('an object search for "' + q + '" finds ' + id + ', with its name on one line', JSON.stringify(got) === JSON.stringify([id]) && lines === 1, [got, lines]);
+    }
     const lair = await things("dragon's lair");
     check('an object search for "dragon\'s lair" finds the objects made for it', lair.length >= 1, lair);
     await same(things, ['dragons lair', 'dragon\u2019s lair'], lair);
