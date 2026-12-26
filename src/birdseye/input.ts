@@ -3,7 +3,7 @@
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
 import { $, handSnapshot, showLevels, takeMessages } from "./page.js";
-import { camera, canvas } from "./renderer.js";
+import { canvas } from "./renderer.js";
 import { FX } from "./materials.js";
 import { setFX, syncFX } from "./effects.js";
 import { interact, layout, setMode, spawn, state } from "./walk.js";
@@ -13,11 +13,12 @@ import { endLift, leaveLift, lifting } from "./lift.js";
 const ptrs = new Map<Loose, Loose>(); let pinch: { x: number; y: number; d: number } | null = null;
 /** The first two fingers: the point between them, and how far apart they are. */
 const two = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
-/** The place on the ground under a point of the view, seen from the target: how far to the right, and how far away from the camera. Toward the horizon it is held back, where a finger would cover half the map. */
-function ground(at: { x: number; y: number }) {
-  const w = canvas.clientWidth, h = canvas.clientHeight, k = 2 * Math.tan(camera.fov * Math.PI / 360) / h, x = (at.x - w / 2) * k, y = (h / 2 - at.y) * k, sp = Math.sin(state.pitch);
-  const s = state.dist * (state.explode > 1 ? 1.75 : 1) / Math.max(0.25, sp - Math.cos(state.pitch) * y); // 1.75: as the camera stands in src/birdseye/frame.ts
-  return { right: s * sp * x, far: s * y };
+/** Moves the target by `sign` times the way from it to the ground under a point of the view: r to the right, f away from the camera. Toward the horizon, where a finger would cover half the map, the way is held short. */
+function shift(at: { x: number; y: number }, sign: number) {
+  // 1.4: the height of what the camera sees at a distance of 1, at its 70 degrees (src/birdseye/renderer.ts). 1.75: as it stands when the levels lie side by side (src/birdseye/frame.ts).
+  const h = canvas.clientHeight, k = 1.4 / h, y = (h / 2 - at.y) * k, sp = Math.sin(state.pitch), cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+  const s = sign * state.dist * (state.explode > 1 ? 1.75 : 1) / Math.max(0.25, sp - Math.cos(state.pitch) * y), f = s * y, r = s * sp * (at.x - canvas.clientWidth / 2) * k;
+  state.target.x += sy * r - cy * f; state.target.z -= cy * r + sy * f;
 }
 canvas.addEventListener("pointerdown", (ev: Loose) => { if (state.mode === "walk" && platform.pointerLock.supported) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag look still works */ } } ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, b: ev.button }); try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* fine */ } if (ptrs.size === 2) pinch = two(); });
 canvas.addEventListener("pointermove", (ev: Loose) => {
@@ -27,11 +28,7 @@ canvas.addEventListener("pointermove", (ev: Loose) => {
   if (!p) return;
   if (ptrs.size >= 2) { // two fingers move and zoom, and never turn: the ground under the point between them goes along
     const now = two();
-    if (pinch) {
-      const a = ground(pinch); state.dist = Math.max(4, Math.min(120, state.dist * pinch.d / now.d));
-      const b = ground(now), r = a.right - b.right, f = a.far - b.far, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
-      state.target.x += sy * r - cy * f; state.target.z += -cy * r - sy * f;
-    }
+    if (pinch) { shift(pinch, 1); state.dist = Math.max(4, Math.min(120, state.dist * pinch.d / now.d)); shift(now, -1); }
     pinch = now; return;
   }
   if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }

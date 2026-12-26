@@ -287,7 +287,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .stat { font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin: 0; }
 
 /* ---- stage and status ---- */
-#stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: var(--ink); touch-action: none; } /* fingers work the view and what lies on it; the page itself does not zoom or scroll there */
+#stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: var(--ink); touch-action: none; } /* no page zoom here */
 .view3d { position: absolute; inset: 0; z-index: 4; background: var(--ink); }
 .view3d.lift { background: none; }
 .view3d-out { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
