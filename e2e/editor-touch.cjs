@@ -73,14 +73,17 @@ async function pagePinch({ page, G, until, send, frames, tap, map, cdp }) {
 /** A swipe must not leave the editor. Chromium goes back a page when nothing on the page wants the swipe, so each one starts with an earlier page to go back to. */
 async function swipes({ page, G, until, send }) {
   const FROM = 'data:text/html,the page before the editor';
-  for (const [where, open, selector] of [['the map', null, '#cv'], ['Walk', '#btnViewFp', '#fp'], ['the line under Walk', '#btnViewFp', '#status'], ["Bird's-eye", '#btnView3d', '.view3d-frame']]) {
+  for (const [where, open, selector] of [['the map', null, '#cv'], ['Walk', '#btnViewFp', '#fp'], ['the line under Walk', '#btnViewFp', '#status'], ["Bird's-eye", '#btnView3d', '.view3d-frame'], ["the bar of Bird's-eye in its own tab", 'tab', '#bar']]) {
     await page.goto(FROM);
-    await E2E.openEditor(page);
-    await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
-    await page.keyboard.press('Shift');
-    if (await G(() => !document.getElementById('modalRoot').hidden)) await page.keyboard.press('Escape');
-    if (open) await page.locator(open).click();
-    const there = await until((s) => { const el = document.querySelector(s); return !!el && el.getBoundingClientRect().width > 400 && document.getElementById('modalRoot').hidden; }, selector);
+    if (open === 'tab') await page.goto(await E2E.url('/birdseye/index.html'));
+    else {
+      await E2E.openEditor(page);
+      await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+      await page.keyboard.press('Shift');
+      if (await G(() => !document.getElementById('modalRoot').hidden)) await page.keyboard.press('Escape');
+      if (open) await page.locator(open).click();
+    }
+    const there = await until((s) => { const el = document.querySelector(s), box = document.getElementById('modalRoot'); return !!el && el.getBoundingClientRect().width > 400 && (!box || box.hidden); }, selector);
     const b = await page.locator(selector).boundingBox(), y = b.y + b.height / 2, x = b.x + b.width * 0.2;
     await send('touchStart', [{ x, y }]);
     for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: x + b.width * 0.075 * i, y }]); await page.waitForTimeout(16); }
@@ -497,9 +500,11 @@ async function upright(t) {
         if (onBarrel) await furnish();
         v0 = await view();
         const was = await map(), a = await at(4.5, y), b = await at(8.5, y);
-        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 });
+        let shown = 'not asked';
+        await twoFingers(a, b, { x: a.x + 60, y: a.y + 40 }, { x: b.x + 60, y: b.y + 40 }, async () => { shown = await ghost(); });
         const v = await view();
         m = await map();
+        check('while two fingers are down with ' + tool + ', no preview is drawn', shown === null, shown);
         check('two fingers with ' + tool + ' move the map with them and change nothing on it', Math.abs(v.ox - v0.ox - 60) < 1 && Math.abs(v.oy - v0.oy - 40) < 1 && Math.abs(v.zoom - v0.zoom) < 0.01 && was.objects.length === (onBarrel ? 1 : 0) && ['floor', 'edges', 'objects', 'undo'].every((k) => JSON.stringify(m[k]) === JSON.stringify(was[k])), { v0, v, was, m });
       }
       // The tools that work at a press wait for the finger to lift, because the first finger of a pinch comes down like any other. The second
@@ -632,7 +637,7 @@ async function upright(t) {
       const a = await at(3.5, 6.5), b = await at(8.5, 6.5);
       // Lift the second finger and keep moving the first: the leftover finger of a pinch must not start to paint.
       // A touchMove that leaves a finger out does not lift it, so it is lifted by name, and the check asks the page whether it saw that.
-      let seen = [];
+      let seen = [], left = 'not asked';
       await twoFingers(a, b, { x: a.x, y: a.y + 40 }, { x: b.x, y: b.y + 40 }, async (first, second) => {
         await frames();
         await G(() => { window.__fingers = window.__touches.filter((t) => t.type === 'pointerdown').slice(-2).map((t) => t.id); window.__touches = []; });
@@ -642,10 +647,11 @@ async function upright(t) {
         await send('touchMove', [{ x: first.x + 160, y: first.y, id: 1 }]);
         await frames();
         seen = await G(() => window.__touches.map((t) => t.type + ' ' + (window.__fingers.indexOf(t.id) + 1)));
+        left = await ghost();
       });
       check('after a pinch the second finger lifts and the first moves on alone', seen[0] === 'pointerup 2' && seen.length > 1 && seen.slice(1).every((t) => t === 'pointermove 1'), seen);
       m = await map();
-      check('the finger left on the glass after a pinch paints nothing', m.floor.length === 0 && m.undo === 0, m);
+      check('the finger left on the glass after a pinch paints nothing, and shows no preview', m.floor.length === 0 && m.undo === 0 && left === null, { m, left });
       await tapAt(await at(2.5, 2.5));
       check('and the next tap paints as usual', (await map()).floor.length === 1);
 
@@ -1012,17 +1018,32 @@ async function upright(t) {
         now = await bird();
         middle = seen(now, [was.x, was.z]);
         check("and they move and zoom it in one gesture", near(middle, b.width * 0.4, b.height * 0.45) && !turned(was, now) && Math.abs(was.dist / now.dist - 2) < 0.1, { was, now, middle, view: b });
-        // A third finger rests on the glass, away from the two: it changes nothing, also when it lifts.
-        was = now;
-        const one = Object.assign({ id: 1 }, P(0.4, 0.5)), two = Object.assign({ id: 2 }, P(0.6, 0.5)), third = Object.assign({ id: 3 }, P(0.5, 0.9)), right = (p) => ({ x: p.x + 60, y: p.y, id: p.id });
-        for (const n of [1, 2, 3]) await send('touchStart', [one, two, third].slice(0, n));
-        await send('touchEnd', [third]);
-        await rest([right(one), right(two)]);
-        await send('touchEnd', []);
-        await frames();
-        now = await bird();
-        middle = seen(now, [was.x, was.z]);
-        check("a third finger that lifts in Bird's-eye does not turn the view or make it jump", near(middle, b.width / 2 + 60, b.height / 2) && !turned(was, now), { was, now, middle, view: b });
+        /** The place on the ground under a point of the view: seen() the other way round. */
+        const ground = (s, px, py) => {
+          const cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), k = b.height / 2 / Math.tan(35 * Math.PI / 180), u = (px - b.width / 2) / k, v = (b.height / 2 - py) / k;
+          const dir = [-cp * cy + sy * u - sp * cy * v, -sp + cp * v, -cp * sy - cy * u - sp * sy * v], t = -s.dist * sp / dir[1];
+          return [s.x + s.dist * cp * cy + dir[0] * t, s.z + s.dist * cp * sy + dir[2] * t];
+        };
+        // A hand that rests on the glass is a third finger. It turns nothing while it is there, and when any of the three lifts, the two that stay go on from where they are.
+        for (const gone of [0, 1, 2]) {
+          const three = [P(0.4, 0.5), P(0.6, 0.55), P(0.45, 0.8)].map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })), right = (p, by) => ({ x: p.x + by, y: p.y, id: p.id });
+          was = await bird();
+          for (const n of [1, 2, 3]) await send('touchStart', three.slice(0, n));
+          await send('touchMove', three.map((p) => right(p, 20)));
+          await frames();
+          const held = await bird();
+          await send('touchEnd', [right(three[gone], 20)]);
+          await frames();
+          const lifted = await bird(), stay = three.filter((_, i) => i !== gone);
+          await rest(stay.map((p) => right(p, 80)));
+          await frames();
+          now = await bird();
+          await send('touchEnd', []);
+          await frames();
+          const x = (stay[0].x + stay[1].x) / 2 - b.x + 20, y = (stay[0].y + stay[1].y) / 2 - b.y;
+          middle = seen(now, ground(lifted, x, y));
+          check("with three fingers down in Bird's-eye, the " + ['first', 'second', 'third'][gone] + ' one lifts and the other two take the ground along from there', !turned(was, now) && Math.abs(held.dist / was.dist - 1) < 0.01 && JSON.stringify(lifted) === JSON.stringify(held) && Math.abs(now.dist / was.dist - 1) < 0.01 && near(middle, x + 60, y), { was, held, lifted, now, middle, x, y });
+        }
       }
     }
     await tap('#btnView2d');
