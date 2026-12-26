@@ -16,7 +16,7 @@ const two = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) /
 /** Moves the target by `sign` times the way from it to the ground under a point of the view: r to the right, f away from the camera. Toward the horizon, where a finger would cover half the map, the way is held short. */
 function shift(at: { x: number; y: number }, sign: number) {
   // 1.4: the height of what the camera sees at a distance of 1, at its 70 degrees (src/birdseye/renderer.ts). 1.75: as it stands when the levels lie side by side (src/birdseye/frame.ts).
-  const h = canvas.clientHeight, k = 1.4 / h, y = (h / 2 - at.y) * k, sp = Math.sin(state.pitch), cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+  const k = 1.4 / canvas.clientHeight, y = 0.7 - at.y * k, sp = Math.sin(state.pitch), cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
   const s = sign * state.dist * (state.explode > 1 ? 1.75 : 1) / Math.max(0.25, sp - Math.cos(state.pitch) * y), f = s * y, r = s * sp * (at.x - canvas.clientWidth / 2) * k;
   state.target.x += sy * r - cy * f; state.target.z -= cy * r + sy * f;
 }
@@ -28,7 +28,7 @@ canvas.addEventListener("pointermove", (ev: Loose) => {
   if (!p) return;
   if (ptrs.size >= 2) { // two fingers move and zoom, and never turn: the ground under the point between them goes along
     const now = two();
-    if (pinch) { shift(pinch, 1); state.dist = Math.max(4, Math.min(120, state.dist * pinch.d / now.d)); shift(now, -1); }
+    shift(pinch!, 1); state.dist = Math.max(4, Math.min(120, state.dist * pinch!.d / now.d)); shift(now, -1);
     pinch = now; return;
   }
   if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }
