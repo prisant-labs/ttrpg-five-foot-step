@@ -26,6 +26,8 @@ interface Prepared {
   /** High only (left out at 64 px): smaller copies of the textures this level draws, for far walls and floors. small[1] holds half-size copies and small[2] quarter-size ones, each
       indexed like tex; small[0] is tex itself. ripSmall holds the copies of the ripple frames the same way: ripSmall[step][n] are the frames of rip[n]. */
   small?: Tex[][]; ripSmall?: Tex[][][];
+  /** The texture of the rock under the land's edges on a level with open edges (openEdges in Lighting), or -1 on any other level, where floor that meets empty space has a wall. */
+  rim: number;
 }
 /** A door that is swinging, sliding or rising (startDoorAnim). o is how open it looks now. */
 interface Anim { key: string; level: string; x: number; y: number; side: EdgeSide; opening: boolean; from: number; to: number; t0: number; code: number; o: number; away: number }
@@ -35,6 +37,7 @@ interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; 
   // T is the 64-unit design grid every drawing below uses. The pixel size of the texture buffers (TS) and the light samples per square (LR) depend on
   // the detail level; each prepared level stores both (lv.ts, lv.lr), and everything that samples a texture or the light grid reads them from there.
   const T = 64, WALL_H = 1.5, EYE = 0.92, FOV = 72 * Math.PI / 180, RADIUS = 0.22, RES = [220, 300, 380, 460];
+  const DROP = 1.5; // how far down the rock under an open edge shows, in squares, before it is lost in the fog (drawRim)
   // edge codes: what a ray or the player meets on a cell edge
   const E_WALL = 1, E_WINDOW = 2, E_WOOD = 3, E_IRON = 4, E_DOUBLE = 5, E_PORT = 6, E_SECRET = 7, E_OPEN = 8, E_LOCKED = 10;
   const E_BARRED = 11, E_CURTAIN = 12, E_ARCH = 13, E_SLIT = 14, E_STAINED = 15; // added after the first ten so their numbers never moved
@@ -60,4 +63,4 @@ interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; 
   const mixc = (a: string, b: string, t: number) => Render2D.mix(a, b, t);
 
 export type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet, Anim, LeafSeg };
-export { BLOCKS, DOOR_MS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_GATE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix, mixc };
+export { BLOCKS, DOOR_MS, DROP, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_GATE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, EYE, FADE, FIRE, FLICKER, FOV, IS_DOOR, OPAQUE, PULL, RADIUS, RES, RIPPLE_IDS, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix, mixc };

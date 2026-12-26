@@ -821,6 +821,7 @@ const Raycaster: RaycasterSelf = (() => {
     railing(c) { const r = prng(43); c.fillStyle = "#59616c"; c.fillRect(0, 0, T, T); for (let i = 0; i < 40; i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.16)" : "rgba(255,255,255,.12)"; c.fillRect(r() * T, r() * T, 5 + r() * 14, 1); } },
     lock(c) { c.fillStyle = "#c9a227"; c.fillRect(0, 0, T, T); }, // on a locked gate
     hedge(c) { leafFace(c, 47, ["#1f4d27", "#2a6433", "#367a41", "#458b4e"], 620); },
+    rock(c, h) { genTex("cliff", ["#8a8782", "#55524d"], 11)(c, h); }, // no fence: the rock under an open edge (rim, in prepareAt)
     hedge_top(c) { leafFace(c, 53, ["#275f30", "#33773d", "#43894c", "#549b5b"], 620); },
   };
   /** Leaves in four greens, the darkest first, over a dark ground. A leaf that crosses the border is drawn again on the other side, so the texture joins itself. */
@@ -831,10 +832,12 @@ const Raycaster: RaycasterSelf = (() => {
       for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) if (x + ox > -4 && x + ox < T + 4 && y + oy > -4 && y + oy < T + 4) { c.beginPath(); c.ellipse(x + ox, y + oy, l, l * 0.55, a, 0, 7); c.fill(); }
     }
   }
+  /** Settings whose walls are not fit for the rock under an open edge: built of timber, papered, or trees. They get plain rock there, and any other setting its own wall. A ship keeps its planks, which make its hull. */
+  const NO_ROCK = new Set(["timber_frame", "planks_v", "wallpaper", "thicket"]);
   const fenceTexs = new Map<string, Tex>(); // keyed by name and pixel size
   function fenceTex(name: string, size: number): Tex {
     const key = name + "@" + size; let t = fenceTexs.get(key);
-    if (!t) { t = texFrom(FENCE_FACES[name], 10, 40 + name.length, null, size); fenceTexs.set(key, t); }
+    if (!t) { t = texFrom(FENCE_FACES[name], 10, 40 + name.length, null, size, name === "rock"); fenceTexs.set(key, t); }
     return t;
   }
 
@@ -870,15 +873,15 @@ const Raycaster: RaycasterSelf = (() => {
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
     const v: Prepared = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
-      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], fences: [], conn: new Map(), hazard: new Map(),
+      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], fences: [], conn: new Map(), hazard: new Map(), rim: -1,
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
     for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
     v.rip = []; for (const [idx, frames] of ts.ripple) if (v.floor.includes(idx)) v.rip.push({ idx, frames });
-    const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall
+    const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0, open = L.lighting.openEdges === true;
+    if (!open) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall, unless the level has open edges
       if (!isFloor(x, y)) continue;
       if (!isFloor(x, y - 1) && !v.eN[y * w + x]) v.eN[y * w + x] = E_WALL;
       if (!isFloor(x, y + 1) && !v.eN[(y + 1) * w + x]) v.eN[(y + 1) * w + x] = E_WALL;
@@ -922,7 +925,7 @@ const Raycaster: RaycasterSelf = (() => {
         const amt = FLICKER[o.typeId] || 0, fi: number[] | null = amt ? [] : null, fv: number[] | null = amt ? [] : null; // a flickering light keeps its own samples instead of going into the base
         for (let sy = Math.max(0, Math.floor((ly - r) * LR)); sy < Math.min(h * LR, Math.ceil((ly + r) * LR)); sy++) for (let sx = Math.max(0, Math.floor((lx - r) * LR)); sx < Math.min(lw, Math.ceil((lx + r) * LR)); sx++) {
           const px = (sx + 0.5) / LR, py = (sy + 0.5) / LR, dx = px - lx, dy = py - ly, d = Math.hypot(dx, dy);
-          if (d >= r || !isFloor(px | 0, py | 0)) continue;
+          if (d >= r || (!open && !isFloor(px | 0, py | 0))) continue; // with open edges the air over a drop is lit as well: the rock and the walls across it read their light there
           if (d > 0.3 && castRay(L, lx, ly, dx / d, dy / d, d) < d - 0.36) continue;
           const val = Math.pow(1 - d / r, 1.4) * 0.85;
           if (fi) { fi.push(sy * lw + sx); fv!.push(val); } else v.base[sy * lw + sx] += val;
@@ -933,6 +936,7 @@ const Raycaster: RaycasterSelf = (() => {
     const faces = new Map<string, number>(); // where each fence texture stands in v.tex
     const face = (name: string) => { let i = faces.get(name); if (i == null) { i = v.tex.push(fenceTex(name, TS)) - 1; faces.set(name, i); } return i; };
     for (const b of fenceBoxes(L.edges)) v.fences.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: b.z0 * WALL_H, z1: b.z1 * WALL_H, up: b.up, side: face(b.kind), top: face(b.kind === "hedge" ? "hedge_top" : b.kind), gate: b.gate && { n: b.gate.side === "n", ei: b.gate.side === "n" ? b.gate.y * w + b.gate.x : b.gate.y * (w + 1) + b.gate.x, x: b.gate.x + (b.gate.side === "n" ? GATE_AT : 0), y: b.gate.y + (b.gate.side === "n" ? 0 : GATE_AT), open: b.gate.state === "open" } });
+    if (open) v.rim = NO_ROCK.has(setting.textures3d.wall.gen) && setting.settingId !== "ship" ? face("rock") : ts.edge[E_WALL];
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
       const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor, ...faces.values()]);
       v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
