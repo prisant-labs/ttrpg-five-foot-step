@@ -109,9 +109,12 @@ const Editor: EditorSelf = (() => {
   // A door, an object, a prebuilt or a dressed room is there at the press. A finger does it when it lifts, because the first finger of a pinch comes down like any other. This is the press that waits for that.
   const TAP_PX = 12;
   let tap: Hover | null = null, slid = false; // slid: the finger went further than a tremble
-  /** What was selected and measured before the press, for a second finger to put back. */
-  let atPress: Pick<EditorState, "selection" | "measure"> | null = null;
-  let pinch: { dist: number; mx: number; my: number; view: { ox: number; oy: number; zoom: number } } | null = null;
+  const finger = (ev: PointerEvent) => ev.pointerType === "touch";
+  /** How far apart two places on the screen are, in CSS pixels. */
+  const apart = (a: { px: number; py: number }, b: { px: number; py: number }) => Math.hypot(a.px - b.px, a.py - b.py);
+  /** The state before the press, for a second finger to put back what was selected and measured. */
+  let atPress: EditorState | null = null;
+  let pinch: { dist: number; mx: number; my: number } | null = null;
   const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 
   const level = () => state.map.levels[state.levelIndex];
@@ -224,7 +227,12 @@ const Editor: EditorSelf = (() => {
     return { x, y: corner.w && x > cssW - corner.w - r && y > cssH - corner.h - r ? cssH - corner.h - r : y, id: o.id }; // never under the zoom buttons
   }
   // Alt+click removes, so the badge is out of the way while Alt is held
-  const overBadge = (h: Hover, alt: boolean) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  // A finger reaches further, as far as the arrow is nearer than the middle of the square under it: there a tap means the square.
+  const FINGER_HIT = 22;
+  const overBadge = (h: Hover, ev: PointerEvent) => {
+    const b = !ev.altKey && h && badge(), d = b ? Math.hypot(h.px - b.x, h.py - b.y) : 99;
+    return d <= BADGE_HIT || (finger(ev) && d <= FINGER_HIT && d < Math.hypot(h.wx - h.cx - 0.5, h.wy - h.cy - 0.5) * state.view.zoom);
+  };
   /* ---- turning at the map's edge ----
      A turn that would leave the map pushes the object inwards. Where it stood is kept, so that turning it back puts it there again.
      Editor state only: never saved, never in History. */
@@ -765,8 +773,9 @@ const Editor: EditorSelf = (() => {
   }
   function duplicateSelection() { if (area.current()) area.duplicate(); else if (copySelection()) paste(null, true); }
   function selectAll() {
+    if (tap || state.selectArea) cancelDrag();
     if (state.tool !== "select") { state.tool = "select"; Bus.emit("tool"); }
-    if (state.selectArea) { cancelDrag(); area.markAll(); return; }
+    if (state.selectArea) { area.markAll(); return; }
     const ids = level().objects.map((o) => o.id);
     select(ids.length ? { kind: "object", ids } : null);
   }
@@ -807,7 +816,9 @@ const Editor: EditorSelf = (() => {
   }
   /** Drop the drag in progress and put back what it had changed. False when there was none; back says that something on the map was put back. */
   function cancelDrag() {
+    const waited = tap;
     tap = atPress = null;
+    if (waited) { state.hover = null; invalidate(); return { back: true }; } // the preview under a finger: nothing was placed yet
     const d: DragWithBefore | null = state.drag;
     if (!d) return false;
     let back = false; // something is put back, and the text of the map with it
@@ -949,20 +960,21 @@ const Editor: EditorSelf = (() => {
   }
   /** An object this small on the screen is one that a press inside moves: the selected one, whose resize handle reaches 4 pixels into it, and another one, whose middle the handles of the selected one can cover. */
   const SMALL_PX = 16, SMALL_BESIDE_PX = 24;
-  /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. */
-  function hitTest(h: Hover): HitTarget | null {
+  /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. A finger also reaches the turn handle from around it, where nothing else is. */
+  function hitTest(h: Hover, touch = false): HitTarget | null {
     const L = level(), hd = handles(), o = objectAt(L, h.cx, h.cy);
+    const turn = (reach: number): HitTarget | null => hd && Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= reach ? { kind: "handle", which: "rotate", id: hd.o.id } : null;
     if (hd) {
       const small = (x: MapObject, px: number) => { const [w, d] = effSize(x); return Math.min(w, d) * state.view.zoom < px && h.cx >= x.x && h.cx < x.x + w && h.cy >= x.y && h.cy < x.y + d; };
       if (!small(hd.o, SMALL_PX) && !(o && o !== hd.o && small(o, SMALL_BESIDE_PX))) {
-        if (Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= 9) return { kind: "handle", which: "rotate", id: hd.o.id };
+        const t = turn(9); if (t) return t;
         if (Math.abs(h.px - hd.resize.x) <= 8 && Math.abs(h.py - hd.resize.y) <= 8) return { kind: "handle", which: "resize", id: hd.o.id };
       }
     }
     const e = h.edge && h.edge.dist < 0.17 ? getEdge(L, h.edge.x, h.edge.y, h.edge.side) : null;
     if (e) return { kind: "edge", x: e.x, y: e.y, side: e.side };
     if (o) return { kind: "object", id: o.id };
-    return h.inside ? { kind: "cell", x: h.cx, y: h.cy } : null;
+    return touch && turn(FINGER_HIT) || (h.inside ? { kind: "cell", x: h.cx, y: h.cy } : null);
   }
   function updateCursor() {
     if (!canvas) return;
@@ -994,10 +1006,10 @@ const Editor: EditorSelf = (() => {
     return any;
   }
 
-  /** The first two fingers move and zoom the map from where they are now. */
-  function startPinch() {
+  /** Where the first two fingers are: how far apart, and the point between them. */
+  function twoFingers() {
     const [a, b] = [...pointers.values()];
-    return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, view: Object.assign({}, state.view) };
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   }
   function onDown(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
@@ -1009,11 +1021,11 @@ const Editor: EditorSelf = (() => {
       cancelDrag();
       if (was) { state.measure = was.measure; if (state.selection !== was.selection) { select(was.selection); validateSelection(); } }
       state.hover = null; // no preview of something that will not be placed
-      pinch = startPinch();
+      pinch = twoFingers();
       return;
     }
     if (pointers.size > 2) return;
-    atPress = { selection: state.selection, measure: state.measure };
+    atPress = { ...state };
     state.altDown = ev.altKey;
     if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && state.spaceDown)) {
       zoomAnim = null;
@@ -1022,16 +1034,16 @@ const Editor: EditorSelf = (() => {
     }
     if (ev.button !== 0) return;
     const h = updateHover(p);
-    if (ev.pointerType === "touch" && (state.tool === "door" || state.tool === "prefab" || (state.tool === "object" && state.objectMode !== "scatter"))) { tap = h; slid = false; state.badgeHover = overBadge(h, ev.altKey); invalidate(); Bus.emit("hover"); return; }
-    press(ev, h);
+    if (finger(ev) && /door|prefab|object[od]/.test(state.tool + state.objectMode)) { tap = h; slid = false; onMove(ev); } // Objects with "one" or "dress"; "scatter" draws a stroke. onMove shows the preview
+    else press(ev, h);
   }
   /** What the tool does at h: when the button or the pen goes down, or a finger. For the tools of `tap`, when that finger lifts. */
   function press(ev: PointerEvent, h: Hover) {
     const L = level(), erase = ev.altKey;
-    if (state.tool === "object" && overBadge(h, ev.altKey)) { // a click on the badge turns the object and never places one; Shift turns it the other way
+    if (state.tool === "object" && overBadge(h, ev)) { // a click on the badge turns the object and never places one; Shift turns it the other way
       const id = state.justPlaced!.id;
       if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
-      state.badgeHover = overBadge(h, ev.altKey); updateCursor(); invalidate(); Bus.emit("hover"); return;
+      state.badgeHover = overBadge(h, ev); updateCursor(); invalidate(); Bus.emit("hover"); return;
     }
     clearJustPlaced();
     if (h.inside) state.anchor = { x: h.cx, y: h.cy };
@@ -1086,7 +1098,7 @@ const Editor: EditorSelf = (() => {
       }
       case "select": {
         if (state.selectArea) { state.drag = area.press(h, ev.shiftKey); break; }
-        const hit = hitTest(h), ids = selIds();
+        const hit = hitTest(h, finger(ev)), ids = selIds();
         if (hit && hit.kind === "handle") {
           const o = findObject(L, hit.id)!, [ew, eh] = effSize(o);
           const press: HandleDrag = { type: hit.which, ids: [o.id], before: [clone(o)], cx: o.x + ew / 2, cy: o.y + eh / 2, moved: false, px: h.px, py: h.py };
@@ -1108,30 +1120,29 @@ const Editor: EditorSelf = (() => {
 
   const HANDLE_SLOP = 4; // CSS px
   /** True once the pointer has left the press on a handle. The handles sit outside the object, so without this a twitch of the hand resized or turned it. After that the drag stays live, also back at the start. */
-  const pulled = (d: HandleDrag, h: Hover) => (d.moved = d.moved || Math.hypot(h.px - d.px, h.py - d.py) >= HANDLE_SLOP);
+  const pulled = (d: HandleDrag, h: Hover) => (d.moved = d.moved || apart(h, d) >= HANDLE_SLOP);
 
   function onMove(ev: PointerEvent) {
     if (!state.map || state.mode !== "2d") return;
     const p = pos(ev);
     if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, p);
-    if (pinch && pointers.size >= 2) {
-      const [a, b] = [...pointers.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      const z = clamp(pinch.view.zoom * dist / pinch.dist, ZOOM_MIN, ZOOM_MAX);
-      state.view.zoom = z;
-      state.view.ox = mx - (pinch.mx - pinch.view.ox) / pinch.view.zoom * z;
-      state.view.oy = my - (pinch.my - pinch.view.oy) / pinch.view.zoom * z;
-      markZooming(); invalidate(); Bus.emit("view"); return;
+    if (pinch) { // set while two fingers or more are down
+      const was = pinch; pinch = twoFingers();
+      state.view.ox += pinch.mx - was.mx; state.view.oy += pinch.my - was.my;
+      applyZoom(pinch.mx, pinch.my, state.view.zoom * pinch.dist / was.dist); return;
     }
     state.altDown = ev.altKey;
     const d = state.drag, L = level();
     if (d && d.type === "pan") { state.view.ox = d.ox + (p.x - d.px); state.view.oy = d.oy + (p.y - d.py); invalidate(); return; }
-    if (ev.pointerType === "touch" && !d && !tap) return; // the finger that stays after a pinch, or one that was called off
+    if (finger(ev) && !d && !tap) return; // the finger that stays after a pinch, or one that was called off
     let h = updateHover(p);
     if (tap) { // the preview is under the finger: a tremble leaves it where it is, and past that it goes along and lands where the finger lifts
-      if (!slid && Math.hypot(h.px - tap.px, h.py - tap.py) <= TAP_PX) h = state.hover = tap;
-      else if (state.objectMode === "dress" && state.tool === "object" || overBadge(tap, false)) { tap = null; state.hover = null; state.badgeHover = false; invalidate(); Bus.emit("hover"); return; } // a room and the turn arrow take a tap only
-      else { if (!slid) clearJustPlaced(); slid = true; tap = h; }
+      if (!slid && apart(h, tap) <= TAP_PX) h = state.hover = tap;
+      else if (/objectd/.test(state.tool + state.objectMode) || overBadge(tap, ev)) tap = state.hover = null; // a room and the turn arrow take a tap only
+      else {
+        clearJustPlaced(); slid = true; tap = h;
+        if (document.elementFromPoint(ev.clientX, ev.clientY) !== canvas) state.hover = null; // over the panel, a bar or a button on the map: no preview, and nothing is placed there
+      }
     }
     if (d) {
       if (d.type === "paint") {
@@ -1139,7 +1150,7 @@ const Editor: EditorSelf = (() => {
       } else if (d.type === "rect") { d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1); }
       else if (d.type === "erase") { // a wobble of a few pixels is still a click, even across a wall line; past that it is a drag
         d.x1 = clamp(h.cx, 0, L.width - 1); d.y1 = clamp(h.cy, 0, L.height - 1);
-        if (!d.moved && Math.hypot(h.px - d.px, h.py - d.py) > Math.max(6, 0.3 * state.view.zoom)) d.moved = true;
+        if (!d.moved && apart(h, d) > Math.max(6, 0.3 * state.view.zoom)) d.moved = true;
       }
       else if (d.type === "measure") { const m = state.measure; if (m) { m.x1 = clamp(h.cx, 0, L.width - 1); m.y1 = clamp(h.cy, 0, L.height - 1); m.radius = ev.shiftKey; } }
       else if (d.type === "wall") d.edges = wallRun(L, d, h.wx, h.wy);
@@ -1161,7 +1172,7 @@ const Editor: EditorSelf = (() => {
         })) Bus.emit("change");
       }
     } else if (state.tool === "object") {
-      const on = overBadge(h, ev.altKey);
+      const on = overBadge(h, ev);
       if (on !== state.badgeHover) { state.badgeHover = on; updateCursor(); }
     } else if (state.tool === "select" && state.selectArea) updateCursor();
     else if (state.tool === "select") {
@@ -1174,8 +1185,8 @@ const Editor: EditorSelf = (() => {
   function onUp(ev: PointerEvent) {
     pointers.delete(ev.pointerId);
     try { canvas!.releasePointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
-    if (pinch) { pinch = pointers.size < 2 ? null : startPinch(); return; } // a third finger lifted: the two that stay go on from where they are
-    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup") press(ev, state.hover = at); return; }
+    if (pinch) { pinch = pointers.size < 2 ? null : twoFingers(); return; } // a third finger lifted: the two that stay go on from where they are
+    if (tap) { const at = tap; tap = null; if (ev.type === "pointerup" && state.hover) press(ev, at); return; }
     const d = state.drag, L = state.map ? level() : null;
     if (!d || !L) return;
     state.drag = null;
@@ -1227,6 +1238,7 @@ const Editor: EditorSelf = (() => {
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("pointerleave", () => { if (!state.drag) { state.hover = null; state.hoverTarget = null; state.badgeHover = false; updateCursor(); invalidate(); Bus.emit("hover"); } });
+    window.addEventListener("pointerdown", () => tap && cancelDrag(), true); // a second finger, also on a button that lies on the map: the first one no longer places
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
     // On Linux, letting go of the middle button also pastes the text selected last, wherever the keyboard is. On the map that button only moves the view, so that one paste is turned away. (No mouseup comes here: onDown cancels it.)
