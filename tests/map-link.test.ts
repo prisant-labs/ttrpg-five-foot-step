@@ -1,11 +1,12 @@
 // Share links that carry a whole map (issue #81), src/core/map-link.ts: what a players' link leaves out, what a game master's link keeps, and what
 // is refused. Round trips of the samples are in share-link.test.ts, and generated input is in share-link-fuzz.test.ts.
+import { createHash } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_BY_ID, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_TEXT, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION,
-  MAP_LINK_WARN_CHARS, canonical, decodeMapLink, encodeMapLink, getEdge, isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, packMap, playerView,
-  setEdge, unpackMap, type GridMap, type MapLinkDecoded, type MapLinkEncoded,
+  CATALOG_BY_ID, COVERS, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS,
+  MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge, isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject,
+  mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap, type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
 } from "../src/core";
 
 /** The text of the link for a map. */
@@ -227,6 +228,8 @@ describe("map link: the players' link", () => {
 const packedLevel = (over: Record<number, unknown> = {}) => Object.assign(["Level 1", 0, 3, 2, [null, null, null, null], [["stone", 1, 0, ""]], [0, 6], [], []], over);
 const packedMap = (levels: unknown[] = [packedLevel()], over: Record<number, unknown> = {}) => Object.assign([1, 2, "A map", "dungeon", 5, null, levels], over);
 const object = (props?: unknown, typeId: unknown = "chest") => (props === undefined ? [typeId, 0, 0, 0, 1, 1] : [typeId, 0, 0, 0, 1, 1, props]);
+/** The steps of so many "n" walls on a level 200 squares wide, row by row from the first square: the last place of a row holds none. */
+const steps = (count: number) => Array.from({ length: count }, (_, i) => (i ? (i % 200 ? 2 : 4) : 0));
 
 describe("map link: a link from a stranger", () => {
   it("opens the smallest crafted link, so the refusals below fail for their own reason", async () => {
@@ -287,10 +290,11 @@ describe("map link: a link from a stranger", () => {
     expect(await encodeMapLink(m)).toEqual({ ok: false, reason: "the map holds something that a link cannot carry" });
   });
   it("refuses floor names and notes that the map would repeat past the limit, however short the link", async () => {
-    const big = packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "n".repeat(MAP_LINK_MAX_TEXT / 40000)]], 6: [0, 40000] });
+    const big = packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "n".repeat(500)]], 6: [0, 40000] });
     expect(await refusal(crafted(packedMap([big])))).toMatch(/too large/);
-    const edges = packedLevel({ 2: 200, 3: 200, 6: [-1, 40000], 7: [["window", null, "v".repeat(1000), Array.from({ length: 30000 }, (_, i) => (i ? 2 : 0))]] });
+    const edges = packedLevel({ 2: 200, 3: 200, 6: [-1, 40000], 7: [["window", null, "v".repeat(1000), steps(5000)]] });
     expect(await refusal(crafted(packedMap([edges])))).toMatch(/too large/);
+    expect(unpackMap(packedMap([edges]))).toEqual({ ok: false, reason: "the map is too large for a link" }); // before it is built
   });
   it.each(["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"])("never crashes or changes a prototype for the name %s", async (name) => {
     const before = Object.getOwnPropertyNames(Object.prototype).sort();
@@ -338,7 +342,7 @@ describe("map link: what gets no link", () => {
     let s = 7;
     const letter = () => String.fromCharCode(33 + ((s = (s * 48271) % 2147483647) % 90));
     const noisy = makeMap({ width: 100, height: 100 });
-    for (let i = 0; i < 100; i++) noisy.levels[0].cells[0][i] = makeCell("stone", Array.from({ length: 1200 }, letter).join(""));
+    for (let i = 0; i < 100; i++) noisy.levels[0].cells[0][i] = makeCell("stone", Array.from({ length: 3000 }, letter).join(""));
     expect(await why(noisy)).toMatch(/too large/);
   });
   it("says so where the browser has no compression", async () => {
@@ -350,7 +354,253 @@ describe("map link: what gets no link", () => {
     expect(await refusal(text)).toMatch(/too old/);
   });
   it("has the limits the Share dialog is to use", () => {
-    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_TEXT])
-      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 20000000]);
+    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_SAVED])
+      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 10000, 4500000]);
+  });
+});
+
+// A short link costs one click, so what it stands for has to stay small enough to draw and to keep.
+describe("map link: what the editor has to draw and keep", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const walls = (count: number) => packedMap([packedLevel({ 2: 200, 3: 200, 6: [0, 40000], 7: [["wall", null, null, steps(count)]] })]);
+  const why = async (m: GridMap) => { const r = await encodeMapLink(m); return r.ok ? "a link of " + r.text.length : r.reason; };
+
+  it("opens a level of 10,000 walls and refuses one more, when it reads and when it writes", async () => {
+    expect((await open(crafted(walls(MAP_LINK_MAX_EDGES)))).levels[0].edges).toHaveLength(10_000);
+    expect(await refusal(crafted(walls(MAP_LINK_MAX_EDGES + 1)))).toBe("a level of the map has more than 10000 walls, doors and windows");
+    const m = makeMap({ width: 200, height: 200 });
+    for (let i = 0; i <= MAP_LINK_MAX_EDGES; i++) m.levels[0].edges.push({ x: i % 200, y: Math.floor(i / 200), side: "n", type: "wall", state: null, variant: null });
+    expect(await why(m)).toBe("a level of the map has more than 10000 walls, doors and windows");
+    // The limit is for one level, over all the kinds of wall that it has.
+    const two = walls(MAP_LINK_MAX_EDGES) as any;
+    two[6][0][7].push(["door", "closed", "wood", [1]]);
+    expect(await refusal(crafted(two))).toMatch(/more than 10000 walls/);
+  });
+  it("refuses a short link for more squares than a map can be kept with, before it builds them", () => {
+    const full = packedLevel({ 2: 200, 3: 200, 6: [0, 40000] });
+    expect(unpackMap(packedMap(Array(20).fill(full)))).toEqual({ ok: false, reason: "the map is too large for a link" });
+    expect(unpackMap(packedMap(Array(2).fill(full)))).toEqual({ ok: false, reason: "the map is too large for a link" });
+    expect(unpackMap(packedMap([full])).ok).toBe(true);
+  });
+  it("measures the finished map too, because a saved map is longer than what its link says once", async () => {
+    // Each of these characters takes six in JSON, so the squares are well inside what can be counted before the map is built.
+    const level = packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "\u0001".repeat(40)]], 6: [0, 40000] });
+    expect(unpackMap(packedMap([level])).ok).toBe(true);
+    expect(await refusal(crafted(packedMap([level])))).toBe("the map is too large for a link");
+    const m = makeMap({ width: 200, height: 200 });
+    for (const row of m.levels[0].cells) row.fill(makeCell("stone", "\u0001".repeat(40)));
+    expect(await why(m)).toBe("the map is too large for a link");
+  });
+  it("opens a map that can be kept: at most 4,500,000 characters as the editor saves it", async () => {
+    const m = makeMap({ width: 200, height: 200 });
+    for (const row of m.levels[0].cells) row.fill(makeCell("stone"));
+    for (let i = 0; i < MAP_LINK_MAX_EDGES; i++) m.levels[0].edges.push({ x: i % 200, y: Math.floor(i / 200), side: "n", type: "wall", state: null, variant: null });
+    const back = await open(await linkOf(m));
+    expect(JSON.stringify(back).length).toBeGreaterThan(3_000_000);
+    expect(JSON.stringify(back).length).toBeLessThanOrEqual(MAP_LINK_MAX_SAVED);
+  });
+  it("feeds the inflate a small piece at a time and stops it at the limit", async () => {
+    const Real = DecompressionStream, sizes: number[] = [];
+    vi.stubGlobal("DecompressionStream", class {
+      readable: ReadableStream; writable: WritableStream;
+      constructor(format: CompressionFormat) {
+        const real = new Real(format), tap = new TransformStream({ transform(chunk, c) { sizes.push(chunk.length); c.enqueue(chunk); } });
+        this.writable = tap.writable;
+        this.readable = tap.readable.pipeThrough(real);
+      }
+    });
+    const cancelled = vi.spyOn(ReadableStreamDefaultReader.prototype, "cancel");
+    try {
+      expect(await refusal(written(Buffer.alloc(20_000_000, 32)))).toBe("the map is too large for a link");
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(1024);
+      expect(sizes.length).toBeGreaterThan(1);
+      expect(cancelled).toHaveBeenCalled();
+    } finally { cancelled.mockRestore(); }
+  });
+  it("says that a browser which can write but not read map links has none", () => {
+    vi.stubGlobal("DecompressionStream", undefined);
+    expect(mapLinksSupported()).toBe(false);
+  });
+});
+
+/** A room of 12 by 12 stone squares with these objects in this order, each as [type, x, y, rotation]. */
+function room(...list: [string, number, number, number?][]): GridMap {
+  const m = makeMap({ width: 12, height: 12 });
+  m.levels[0].cells = m.levels[0].cells.map((row) => row.map(() => makeCell("stone")));
+  for (const [typeId, x, y, rotation] of list) m.levels[0].objects.push(makeObject(typeId, x, y, rotation));
+  return m;
+}
+const inLink = (m: GridMap) => linkPlayerCopy(m, 0).levels[0].objects.map((o) => o.typeId);
+
+// The picture hides a piece that lies under a solid one. A link is a map that can be edited, so it must not hold what the picture hid.
+describe("map link: a piece that lies hidden under another", () => {
+  it.each([
+    ["a ladder under a rug", ["ladder", 3, 3], ["rug", 3, 2]],
+    ["a trapdoor under a rug's corner", ["trapdoor", 3, 2], ["rug", 3, 2]],
+    ["a trapdoor under a forge", ["trapdoor", 4, 4], ["forge", 3, 3]],
+    ["a trapdoor under a bridge", ["trapdoor", 3, 3], ["bridge", 3, 2]],
+    ["stairs under a bridge", ["stairs_down", 3, 2], ["bridge", 3, 2]],
+    ["a chest in the middle of a giant bed", ["chest", 4, 3], ["giant_bed", 3, 2]],
+    ["stairs under a giant bed", ["stairs_down", 4, 3], ["giant_bed", 3, 2]],
+    ["a chest under the middle of a star map", ["chest", 4, 4], ["star_map", 3, 3]],
+    ["stairs under a star map", ["stairs_down", 4, 4], ["star_map", 3, 3]],
+    ["a ladder under a rug that is turned", ["ladder", 5, 3], ["rug", 3, 2, 90]],
+    ["deep water under a bed, which is drawn above it although it was placed first", ["bed", 3, 3], ["deep_water", 3, 3]],
+  ] as [string, [string, number, number, number?], [string, number, number, number?]][])("is left out: %s", (_name, a, b) => {
+    const m = room(a, b), hidden = a[0] === "bed" ? b : a, over = a[0] === "bed" ? a : b;
+    expect(inLink(m)).toEqual([over[0]]);
+    expect(coveredPieces(playerView(m.levels[0])).map((o) => o.typeId)).toEqual([hidden[0]]);
+    expect(playerView(m.levels[0]).objects).toHaveLength(2); // the Player copy of the editor is as before
+  });
+  it.each([
+    ["a ladder on top of a rug", ["rug", 3, 2], ["ladder", 3, 3]],
+    ["a table with candles on it", ["table", 3, 3], ["candles", 3, 3]],
+    ["a chest under a cobweb, which hides almost nothing", ["chest", 3, 3], ["cobweb", 3, 3]],
+    ["a trapdoor under a barrel, which leaves much of it in view", ["trapdoor", 3, 3], ["barrel", 3, 3]],
+    ["a table that reaches out from under a bed", ["table", 3, 3], ["bed", 3, 3]],
+    ["a chest under the corner of a giant bed", ["chest", 3, 2], ["giant_bed", 3, 2]],
+    ["a chest under the corner of a star map", ["chest", 6, 6], ["star_map", 3, 3]],
+    ["a torch under a rug, because its light shows", ["torch", 3, 3], ["rug", 3, 2]],
+  ] as [string, [string, number, number], [string, number, number]][])("stays: %s", (_name, a, b) => {
+    const m = room(a, b);
+    expect(inLink(m)).toEqual([a[0], b[0]]);
+    expect(coveredPieces(playerView(m.levels[0]))).toEqual([]);
+  });
+  it("counts the squares that several pieces cover between them", () => {
+    expect(inLink(room(["table", 3, 3], ["crystal_ball", 3, 3]))).toEqual(["table", "crystal_ball"]);
+    expect(inLink(room(["table", 3, 3], ["crystal_ball", 3, 3], ["throne", 4, 3]))).toEqual(["crystal_ball", "throne"]);
+    // A hidden piece still hides what lies under it: the chest is under the lower rug only, and that rug is under the upper one.
+    expect(inLink(room(["chest", 3, 3], ["rug", 3, 2], ["rug", 3, 2]))).toEqual(["rug"]);
+  });
+  it("names only pieces that a players' link can hold", () => {
+    for (const id of COVERS) {
+      expect(Object.hasOwn(CATALOG_BY_ID, id), id).toBe(true);
+      expect(!!(CATALOG_BY_ID[id].dmOnly || CATALOG_BY_ID[id].creature || CATALOG_BY_ID[id].placement), id).toBe(false);
+    }
+  });
+});
+
+describe("map link: more of the players' link", () => {
+  it("marks no square as difficult that nobody can enter, because the picture does not", () => {
+    const m = room();
+    Object.assign(m.levels[0].cells[1][1]!, { passable: false, difficult: true });
+    Object.assign(m.levels[0].cells[1][2]!, { passable: true, difficult: true });
+    const cells = linkPlayerCopy(m, 0).levels[0].cells[1];
+    expect([cells[1]!.passable, cells[1]!.difficult, cells[2]!.difficult]).toEqual([false, false, true]);
+  });
+  it("leaves out an object that has a door's id, whose name would say that it is secret", () => {
+    const m = room(["door_secret", 1, 1], ["door_locked", 2, 2], ["door_wood", 3, 3], ["barrel", 4, 4]);
+    expect(inLink(m)).toEqual(["barrel"]);
+  });
+  it("takes the level settings by name and form, so that no key or word of the game master's goes through", () => {
+    const given = { ambient: 0.5, fogColor: "#102030", fogDensity: 0.1, openSky: false, openEdges: true, "the baron is the killer": 1, weather: "rain" };
+    expect(playerLighting(given as unknown as Lighting)).toEqual({ ambient: 0.5, fogColor: "#102030", fogDensity: 0.1, openSky: false, openEdges: true });
+    for (const openEdges of [false, 1, "true", null]) expect(Object.keys(playerLighting({ ...given, openEdges } as unknown as Lighting)), String(openEdges)).toEqual(["ambient", "fogColor", "fogDensity", "openSky"]);
+    expect(playerLighting({ ambient: "dim", fogColor: 5, fogDensity: Infinity, openSky: "yes" } as unknown as Lighting)).toEqual({ ambient: null, fogColor: null, fogDensity: null, openSky: null });
+    expect(linkPlayerCopy(room(), 0).levels[0].lighting).toEqual({ ambient: null, fogColor: null, fogDensity: null, openSky: null });
+  });
+  it("keeps every kind of fence and window that this version knows", () => {
+    const m = room(), L = m.levels[0];
+    ["fence", "railing", "hedge", "slit", "stained", null].forEach((variant, x) => setEdge(L, x, 3, "n", { type: "window", variant }));
+    ["gate", "iron_gate"].forEach((variant, x) => setEdge(L, x, 5, "n", { type: "door", variant }));
+    expect(linkPlayerCopy(m, 0).levels[0].edges.map((e) => [e.type, e.variant])).toEqual([["window", "fence"], ["window", "railing"], ["window", "hedge"], ["window", "slit"], ["window", "stained"], ["window", null], ["door", "gate"], ["door", "iron_gate"]]);
+  });
+  it("keeps the feet of a square, gives new ids, and reads the map as opening a file does", () => {
+    const m = room(["barrel", 2, 2]);
+    m.gridFeetPerCell = 10;
+    const copy = linkPlayerCopy(m, 0);
+    expect(copy.gridFeetPerCell).toBe(10);
+    expect([copy.id === m.id, copy.levels[0].id === m.levels[0].id, copy.levels[0].objects[0].id === m.levels[0].objects[0].id]).toEqual([false, false, false]);
+    m.levels[0].cells[3][3]!.terrainId = "constructor";
+    expect(linkPlayerCopy(m, 0).levels[0].cells[3][3]!.terrainId).toBe("stone");
+    Object.assign(m.levels[0].objects[0], { x: "2" });
+    delete (m.levels[0] as { lighting?: unknown }).lighting;
+    expect(linkPlayerCopy(m, 0).levels[0].objects[0].x).toBe(2);
+  });
+  it("says in plain words that a map cannot be read", () => {
+    const m = room(["barrel", 1, 1]);
+    m.levels[0].objects[0].typeId = "constructor"; // canonical() throws on it
+    expect(() => linkPlayerCopy(m, 0)).toThrow("The map holds something that a link cannot carry.");
+  });
+});
+
+describe("map link: a link that was changed on the way", () => {
+  it("opens with the spaces, line breaks and punctuation that an app put in or after it", async () => {
+    const link = await linkOf(twoLevels()), want = withoutIds(await open(link)), half = link.length >> 1;
+    const changed = [link + " ", link + "\n", "  " + link, "#" + link + "%20", link.slice(0, half) + "\r\n" + link.slice(half), link.slice(0, half) + "%0A" + link.slice(half), link.slice(0, half) + " \u200B" + link.slice(half),
+      link + ".", link + ")", link + ">.", link + "\u201D", link + "\u200B", link.replace("=", "%3D"), link + "&utm_source=chat"];
+    for (const text of changed) {
+      expect(isMapLink(text), JSON.stringify(text.slice(0, 12) + text.slice(-20))).toBe(true);
+      expect(withoutIds(await open(text))).toBe(want);
+    }
+  });
+  /** A link written for a map whose name differs with i, so that the letters and the end of the link differ too. */
+  const named = (i: number) => crafted(packedMap(undefined, { 2: createHash("sha256").update(String(i)).digest("hex") }));
+  it("takes away no - or _, which a link can end in", async () => {
+    const ending = (end: string) => { for (let i = 0; i < 5000; i++) if (named(i).endsWith(end)) return named(i); throw new Error("no link ends in " + end); };
+    for (const end of ["-", "_"]) expect((await open(ending(end) + ".")).name).toHaveLength(64);
+  });
+  it("says that a version it cannot have is damage, not a newer version", async () => {
+    for (const v of ["0", "01"]) expect(await refusal(crafted(packedMap()).replace("=1.", "=" + v + ".")), v).toMatch(/damaged/);
+    expect(await refusal("map=2.abc")).toMatch(/newer version/);
+  });
+  it("reads only the base64url alphabet", async () => {
+    let i = 0;
+    while (!named(i).slice(6).includes("-")) expect(++i).toBeLessThan(500);
+    expect((await open(named(i))).name).toHaveLength(64);
+    expect(await refusal(named(i).replace(/-/g, "+"))).toMatch(/damaged/);
+  });
+  it("takes text only", async () => {
+    expect((await decodeMapLink({ toString: () => "map=1.abc" } as unknown as string))).toEqual({ ok: false, reason: "this is not a Five Foot Step map link" });
+  });
+});
+
+// What the reader checks itself, before canonical() would mend it or a failure further on would catch it.
+describe("map link: what the reader checks itself", () => {
+  const read = (over: Record<number, unknown>) => unpackMap(packedMap([packedLevel(over)]));
+  it("takes the smallest level, so the refusals below fail for their own reason", () => {
+    expect(read({ 7: [["wall", null, null, [0]]], 8: [object({ extra: 1 })] }).ok).toBe(true);
+  });
+  it.each([
+    ["a north wall past the last column", { 7: [["wall", null, null, [6]]] }],
+    ["a west wall past the last row", { 7: [["wall", null, null, [17]]] }],
+    ["a step that is nothing", { 7: [["wall", null, null, [null]]] }],
+    ["a step that is true", { 7: [["wall", null, null, [true]]] }],
+    ["a number of an object written as text", { 8: [["chest", "0", 0, 0, 1, 1]] }],
+    ["props that are a number", { 8: [["chest", 0, 0, 0, 1, 1, 5]] }],
+    ["level settings that are text", { 4: "dark" }],
+    ["further level settings that are a number", { 4: [null, null, null, null, 5] }],
+    ["floors that are text", { 5: "stone" }],
+    ["a floor whose name is a number", { 5: [[5, 1, 0, ""]] }],
+    ["a floor whose note is a number", { 5: [["stone", 1, 0, 5]] }],
+  ] as [string, Record<number, unknown>][])("refuses %s", (_name, over) => {
+    expect(read(over)).toEqual({ ok: false, reason: "the link is damaged or was cut off" });
+  });
+  it("refuses a schema version before the first that had a link", () => {
+    expect(unpackMap(packedMap(undefined, { 1: 1 })).ok).toBe(false);
+  });
+  it("lets no further level setting replace one of the four", () => {
+    const r = read({ 4: [0.5, null, null, true, { ambient: 9, openSky: false }] });
+    expect(r.ok && (r.map as GridMap).levels[0].lighting).toEqual({ ambient: 0.5, fogColor: null, fogDensity: null, openSky: true });
+  });
+  it("makes every square its own", () => {
+    const r = read({});
+    const row = r.ok ? (r.map as GridMap).levels[0].cells[0] : [];
+    expect(row[0]).toEqual(row[1]);
+    expect(row[0]).not.toBe(row[1]);
+  });
+  it("writes the places of each kind of wall in order, whatever the order of the list", () => {
+    const m = makeMap({ width: 5, height: 5 });
+    for (const x of [4, 1, 3, 0]) m.levels[0].edges.push({ x, y: 0, side: "n", type: "wall", state: null, variant: null });
+    expect((packMap(m)[6] as unknown[][])[0][7]).toEqual([["wall", null, null, [0, 2, 4, 2]]]);
+  });
+  it("refuses a name that is not UTF-8", async () => {
+    const bytes = Buffer.from(JSON.stringify(packedMap(undefined, { 2: "A?B" })));
+    bytes[bytes.indexOf("?")] = 0xff;
+    expect(await refusal(written(bytes))).toMatch(/damaged/);
+  });
+  it("gives each warning once", async () => {
+    const r = await decodeMapLink(crafted(packedMap([packedLevel({ 8: [object(undefined, "from_later"), object(undefined, "from_later")] })])));
+    expect(r.ok && r.warnings.filter((w) => w.includes("from_later"))).toHaveLength(1);
   });
 });

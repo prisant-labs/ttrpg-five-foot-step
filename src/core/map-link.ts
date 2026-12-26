@@ -1,5 +1,5 @@
 import { FENCES } from "./fences";
-import { canonical, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, getSetting, makeEdge, MAX_SIZE, migrate, playerView, SCHEMA_VERSION, SETTING_BY_ID, TERRAIN_BY_ID, uid, WINDOW_VARIANTS } from "./model";
+import { canonical, CATALOG_BY_ID, DOOR_VARIANTS, EDGE_TYPES, effSize, getSetting, makeEdge, MAX_SIZE, migrate, objectLayer, playerView, SCHEMA_VERSION, SETTING_BY_ID, TERRAIN_BY_ID, uid, WINDOW_VARIANTS } from "./model";
 import type { Cell, Edge, GridMap, Level, Lighting, MapObject } from "./types";
 import { variantOf } from "./variants";
 
@@ -28,9 +28,12 @@ const MAP_LINK_READ_MAX_CHARS = 100_000;
 const MAP_LINK_MAX_BYTES = 2_000_000;
 const MAP_LINK_MAX_LEVELS = 20;
 const MAP_LINK_MAX_OBJECTS = 10_000;
-/** The most characters of floor names, notes and wall kinds in the map a link stands for, counted once for every square and edge that has them.
-    The link writes each only once, so without this a short link could stand for a map too large to hold. */
-const MAP_LINK_MAX_TEXT = 20_000_000;
+/** The most walls, doors and windows on one level. A link costs a click and can be very short, and a level with far more of them freezes the editor
+    while it draws. A generated level of 100 by 100 squares has under 4,000. */
+const MAP_LINK_MAX_EDGES = 10_000;
+/** The most characters of the map a link stands for, as the editor saves it (JSON). A link writes each kind of square and wall only once, so without
+    this a short link could stand for a map that fills the browser's storage, which holds about 5,000,000 characters, and stops autosave. */
+const MAP_LINK_MAX_SAVED = 4_500_000;
 
 /** The text of a link, without the "#", or why there is none. */
 type MapLinkEncoded = { ok: true; text: string } | { ok: false; reason: string };
@@ -117,11 +120,13 @@ const isWhole = (v: unknown, lo: number, hi: number): v is number => Number.isIn
 const isTaken = (id: string): boolean => id in Object.prototype;
 const textOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 
-/** What is left of MAP_LINK_MAX_TEXT, shared by all the levels of one link. */
-interface Budget { text: number }
+/** What is left of MAP_LINK_MAX_SAVED, shared by all the levels of one link. It is spent before anything is built, and only by what the saved map is
+    sure to hold: at least 5 characters for a square without a floor, 59 and the floor's name and note for one with a floor, and 60 and its texts for
+    a wall, door or window. So it never refuses a map that would fit. openPacked then measures the finished map. */
+interface Budget { left: number }
 function spend(budget: Budget, characters: number): void {
-  budget.text -= characters;
-  need(budget.text >= 0, TOO_LARGE);
+  budget.left -= characters;
+  need(budget.left >= 0, TOO_LARGE);
 }
 
 function readCells(floors: unknown, runs: unknown, width: number, height: number, budget: Budget): (Cell | null)[][] {
@@ -136,7 +141,7 @@ function readCells(floors: unknown, runs: unknown, width: number, height: number
     const n = runs[i], count = runs[i + 1];
     need(isWhole(n, -1, kinds.length - 1) && isWhole(count, 1, size - flat.length));
     const kind = n < 0 ? null : kinds[n];
-    if (kind) spend(budget, count * (kind.terrainId.length + kind.note.length));
+    spend(budget, count * (kind ? 59 + kind.terrainId.length + kind.note.length : 5));
     for (let k = 0; k < count; k++) flat.push(kind && { ...kind });
   }
   need(flat.length === size);
@@ -150,7 +155,8 @@ function readEdges(list: unknown, width: number, height: number, budget: Budget)
     need(isList(group, 4));
     const [type, state, variant, steps] = group;
     need(EDGE_TYPES.includes(type) && textOrNull(state) && textOrNull(variant) && isList(steps) && out.length + steps.length <= places);
-    spend(budget, steps.length * ((state?.length || 0) + (variant?.length || 0)));
+    need(out.length + steps.length <= MAP_LINK_MAX_EDGES, "a level of the map has more than " + MAP_LINK_MAX_EDGES + " walls, doors and windows");
+    spend(budget, steps.length * (60 + (state?.length || 0) + (variant?.length || 0)));
     let place = 0;
     for (const step of steps) {
       need(Number.isInteger(step));
@@ -201,7 +207,7 @@ function readMap(data: unknown): unknown {
     need(objectCount <= MAP_LINK_MAX_OBJECTS, "the map has more than " + MAP_LINK_MAX_OBJECTS + " objects");
     return L[8].map(() => uid("obj"));
   });
-  const levelIds = levels.map(() => uid("lvl")), budget: Budget = { text: MAP_LINK_MAX_TEXT };
+  const levelIds = levels.map(() => uid("lvl")), budget: Budget = { left: MAP_LINK_MAX_SAVED };
   const read = (levels as LooseLinked[][]).map((L, i) => {
     const [levelName, elevation, width, height, lighting, floors, runs, edges, objects] = L;
     need(isWhole(width, 1, MAX_SIZE) && isWhole(height, 1, MAX_SIZE), "the map has a level that is larger than " + MAX_SIZE + " squares, or has no size");
@@ -220,14 +226,28 @@ function readMap(data: unknown): unknown {
 function unpackMap(data: unknown): { ok: true; map: unknown } | { ok: false; reason: string } {
   try { return { ok: true, map: readMap(data) }; } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
+/** The compact form to the map as the editor gets it. The writer reads its own link this way too, so that no link is written that cannot be opened.
+    It can throw: call it inside a try. */
+function openPacked(data: unknown): MapLinkDecoded {
+  const packed = unpackMap(data);
+  if (!packed.ok) return packed;
+  const warnings: string[] = [];
+  const map = migrate(packed.map, warnings);
+  need(JSON.stringify(map).length <= MAP_LINK_MAX_SAVED, TOO_LARGE);
+  return { ok: true, map, warnings: [...new Set(warnings)] };
+}
 
 /* ---- The players' link ------------------------------------------------ */
 const HEX_COLOUR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-/** The level settings players get: numbers, true, false and null as they are, and a colour only as "#" and hexadecimal digits. No other text goes through. */
+/** The level settings players get, each by its name and only in its own form: two numbers, true or false for the sky, a colour as "#" and hexadecimal
+    digits, and openEdges when it is true. No other key and no other text goes through, so a setting that a later version adds is named here or left out. */
 function playerLighting(lighting: Lighting): Lighting {
-  const kept = Object.entries(lighting).filter(([k, v]) => k !== "fogColor" && (v === null || typeof v === "boolean" || Number.isFinite(v)));
-  const fogColor = typeof lighting.fogColor === "string" && HEX_COLOUR.test(lighting.fogColor) ? lighting.fogColor : null;
-  return { ...Object.fromEntries(kept), fogColor } as Lighting;
+  const { ambient, fogColor, fogDensity, openSky, openEdges } = lighting as Lighting & { openEdges?: unknown };
+  const number = (v: unknown): number | null => (Number.isFinite(v) ? v as number : null);
+  return {
+    ambient: number(ambient), fogColor: typeof fogColor === "string" && HEX_COLOUR.test(fogColor) ? fogColor : null,
+    fogDensity: number(fogDensity), openSky: typeof openSky === "boolean" ? openSky : null, ...(openEdges === true ? { openEdges } : {}),
+  };
 }
 /** A door, window or fence kind that this version knows, or the plain one. */
 function playerEdge(e: Edge): Edge {
@@ -235,18 +255,49 @@ function playerEdge(e: Edge): Edge {
   const known = e.type === "door" ? (DOOR_VARIANTS.includes(v) ? v : "wood") : WINDOW_VARIANTS.includes(v) || Object.hasOwn(FENCES, v) ? v : null;
   return makeEdge(e.x, e.y, e.side, e.type, e.state, known);
 }
-/** One level of a map as a players' link may carry it: nothing that the Player copy picture of that level does not show.
-    Everything is built anew from what is known, so a field that this does not name stays behind. Never changes the map it is given. */
+
+/** The pieces whose drawing hides what lies under them on the map. Measured in the four map styles with a trapdoor, a ladder and a chest under each
+    square: at most about a third of one still shows (the giant bed's edges; elsewhere under 31 in 100). A new piece that is as solid belongs here. */
+const COVERS = new Set([
+  "alchemy_table", "altar", "banquet_table", "battlement_corner", "bed", "bridge", "bunk_bed", "burial_niches", "crystal_ball", "cupboard", "desk",
+  "dragon_eggs", "fireplace", "forge", "giant_bed", "giant_hearth", "hatch", "market_stall", "murder_hole", "open_sarcophagus", "ossuary_wall", "rug",
+  "sarcophagus", "scroll_rack", "sealed_slab", "signal_fire", "specimen_tank", "stairs_down", "stairs_up", "star_map", "table", "tent", "throne",
+  "tree", "unfinished_golem", "workbench",
+]);
+/** The pieces of a level that lie hidden: every square of one is under a piece in COVERS that is drawn after it (a later layer, or later in the same
+    layer). The four corners of a piece of 3 by 3 squares or more do not count as covered. A piece that gives light is never hidden, because its light
+    shows. A players' link leaves these pieces out: give this the level as playerView() makes it, with creatures off, to count them. */
+function coveredPieces(level: Level): MapObject[] {
+  const under = new Set<string>(), hidden: MapObject[] = [];
+  const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]); // the top one first
+  for (const [o] of drawn) {
+    const [w, h] = effSize(o), squares: [number, number][] = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) squares.push([x, y]);
+    const light = Object.hasOwn(CATALOG_BY_ID, o.typeId) && CATALOG_BY_ID[o.typeId].light;
+    if (!light && squares.every(([x, y]) => under.has(o.x + x + "," + (o.y + y)))) hidden.push(o);
+    if (!COVERS.has(o.typeId)) continue;
+    for (const [x, y] of squares) if (!(w > 2 && h > 2 && (x === 0 || x === w - 1) && (y === 0 || y === h - 1))) under.add(o.x + x + "," + (o.y + y));
+  }
+  return hidden;
+}
+
+/** One level of a map as a players' link carries it: what the Player copy picture of that level shows, and no text of the game master's.
+    Everything is built anew from what is known, so a field that this does not name stays behind. Never changes the map it is given.
+    It throws an Error in plain words for a level that is not there and for a map that cannot be read, so call it inside a try. */
 function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
-  const whole = canonical(map), source = whole.levels[levelIndex];
+  let whole: GridMap;
+  try { whole = canonical(map); } catch (e) { throw new Error("The map holds something that a link cannot carry."); }
+  const source = whole.levels[levelIndex];
   if (!source) throw new Error("This map has no level with the number " + levelIndex + ".");
   const settingId = SETTING_BY_ID[whole.settingId] ? whole.settingId : "dungeon";
-  const ground = getSetting(settingId).defaultTerrain, seen = playerView(source, { creatures: false });
+  const ground = getSetting(settingId).defaultTerrain, seen = playerView(source, { creatures: false }), hidden = new Set(coveredPieces(seen));
   const level: Level = {
     id: uid("lvl"), name: "Level 1", elevation: 0, width: seen.width, height: seen.height,
-    cells: seen.cells.map((row) => row.map((c) => c && { terrainId: Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground, passable: c.passable, difficult: c.difficult, note: "" })),
+    // A square that nobody can enter draws as a cross, and never with the mark for difficult ground.
+    cells: seen.cells.map((row) => row.map((c) => c && { terrainId: Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground, passable: c.passable, difficult: c.passable && c.difficult, note: "" })),
     edges: seen.edges.map(playerEdge),
-    objects: seen.objects.map((o) => {
+    // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret".
+    objects: seen.objects.filter((o) => !hidden.has(o) && CATALOG_BY_ID[o.typeId].placement !== "edge").map((o) => {
       const variant = variantOf(o);
       const props: MapObject["props"] = { locked: false, trapDC: null, label: "", linkedLevelId: null, linkedObjectId: null };
       if (variant) props.variant = variant.id;
@@ -263,14 +314,17 @@ function mapLinksSupported(): boolean {
   try { new CompressionStream("deflate-raw"); new DecompressionStream("deflate-raw"); return true; } catch (e) { return false; }
 }
 /** Whether link text, with or without the "#", says that it is a map link. It does not say that the link can be opened. */
-const isMapLink = (text: string): boolean => /^#?map=/.test(text);
+const isMapLink = (text: string): boolean => /^(?:\s|%20)*#?map(?:=|%3D)/i.test(text);
+/** A link as a chat app or a mail program may have passed it on: without the spaces and line breaks (also invisible ones) that it put in, with "="
+    written out, and without what follows the link: "&" and more, or a full stop, a bracket or a quote. None of these is part of a link. "-" and "_" are. */
+const tidy = (text: string): string => text.replace(/\s|[\u200B-\u200D\u2060]|%(?:09|0A|0D|20)/gi, "").replace(/%3D/i, "=").replace(/&.*$/, "").replace(/[.,;:!?)\]}>'"\u2019\u201D\u2026]+$/, "");
 
-/** Runs bytes through a compression stream, or gives null as soon as more than `most` bytes have come out.
-    The bytes go in a small piece at a time, so a few bytes that would inflate to gigabytes are stopped long before they fill the memory. */
-async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most: number): Promise<Uint8Array<ArrayBuffer> | null> {
+/** Runs bytes through a compression stream, `step` bytes at a time, or gives null as soon as more than `most` bytes have come out. A link is read in
+    small pieces, so a few bytes that would inflate to gigabytes are stopped long before they fill the memory. Writing takes large ones, to be quick. */
+async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most: number, step: number): Promise<Uint8Array<ArrayBuffer> | null> {
   let at = 0;
   const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    pull(c) { if (at >= bytes.length) c.close(); else c.enqueue(bytes.subarray(at, (at += 1024))); },
+    pull(c) { if (at >= bytes.length) c.close(); else c.enqueue(bytes.subarray(at, (at += step))); },
   });
   const reader = source.pipeThrough(stream).getReader(), pieces: Uint8Array[] = [];
   let length = 0;
@@ -298,15 +352,15 @@ async function encodeMapLink(map: GridMap): Promise<MapLinkEncoded> {
   if (!mapLinksSupported()) return no("this browser cannot make map links");
   try {
     const packed = packMap(canonical(map));
-    const readable = unpackMap(packed); // the reader's limits are the writer's limits, so no link is written that cannot be opened
+    const readable = openPacked(packed); // the reader's limits are the writer's limits, so no link is written that cannot be opened
     if (!readable.ok) return no(readable.reason);
     const bytes = new TextEncoder().encode(JSON.stringify(packed));
     if (bytes.length > MAP_LINK_MAX_BYTES) return no(TOO_LARGE);
-    const small = await through(bytes, new CompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES);
+    const small = await through(bytes, new CompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES, 65536);
     const text = small && "map=" + MAP_LINK_VERSION + "." + toBase64url(small);
     if (!text || text.length > MAP_LINK_READ_MAX_CHARS) return no(TOO_LARGE);
     return { ok: true, text };
-  } catch (e) { return no("the map holds something that a link cannot carry"); }
+  } catch (e) { return no(e instanceof Refusal ? e.message : "the map holds something that a link cannot carry"); }
 }
 
 /** Link text, with or without the "#", to the map it stands for. The text comes from whoever wrote the link, so it is only ever read as data. */
@@ -314,20 +368,17 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   try {
     need(typeof text === "string" && isMapLink(text), "this is not a Five Foot Step map link");
     need(text.length - (text.startsWith("#") ? 1 : 0) <= MAP_LINK_READ_MAX_CHARS, "the link is too long");
-    const found = /^#?map=(\d+)\.(.*)$/s.exec(text);
+    const found = /^#?map=(\d+)\.(.*)$/s.exec(tidy(text));
     need(found);
-    need(found[1] === String(MAP_LINK_VERSION), NEWER);
+    need(Number(found[1]) <= MAP_LINK_VERSION, NEWER);
+    need(found[1] === String(MAP_LINK_VERSION));
     need(/^[A-Za-z0-9_-]+$/.test(found[2]) && found[2].length % 4 !== 1);
     need(mapLinksSupported(), "this browser is too old to open a map link, so ask for the map file instead");
-    const bytes = await through(fromBase64url(found[2]), new DecompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES);
+    const bytes = await through(fromBase64url(found[2]), new DecompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES, 1024);
     need(bytes, TOO_LARGE);
-    const packed = unpackMap(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
-    if (!packed.ok) return packed;
-    const warnings: string[] = [];
-    const map = migrate(packed.map, warnings);
-    return { ok: true, map, warnings: [...new Set(warnings)] };
+    return openPacked(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_TEXT, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, unpackMap };
+export { coveredPieces, COVERS, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };
