@@ -296,6 +296,26 @@ async function upright(t) {
     m = await map();
     check('a tap on the round turn arrow turns it, and places nothing', !!badge && m.objects.length === 1 && m.objects[0].rotation === 90, { badge, objects: m.objects });
 
+    // A fingertip seldom lands on the middle of the arrow. It reaches further than the mouse, but the middle of the next square still means that square.
+    const barrel = async () => { await fresh(); await pick('object'); await G(() => Gridwalk.Editor.pickCatalog('barrel')); await tapAt(await at(7.5, 7.5)); const b = await G(() => Gridwalk.Editor.badge()), c = await page.locator('#cv').boundingBox(); return { x: c.x + b.x, y: c.y + b.y }; };
+    for (const [dx, dy] of [[0, -15], [15, 0], [12, -14], [0, 11]]) {
+      const b = await barrel();
+      await tapAt({ x: b.x + dx, y: b.y + dy });
+      m = await map();
+      check('a tap ' + Math.round(Math.hypot(dx, dy)) + ' pixels beside the turn arrow (' + dx + ', ' + dy + ') still turns the object', m.objects.length === 1 && m.objects[0].rotation === 90, m.objects);
+    }
+    await barrel();
+    await tapAt(await at(8.5, 6.5));
+    m = await map();
+    check('a tap on the middle of the square under the turn arrow places there', m.objects.length === 2 && m.objects[1].x === 8 && m.objects[1].y === 6 && m.objects[0].rotation === 0, m.objects);
+    { const b = await barrel(); await page.mouse.click(b.x, b.y - 15); }
+    m = await map();
+    check('a mouse click 15 pixels beside the turn arrow places, as before', m.objects.length === 2 && m.objects[0].rotation === 0, m.objects);
+
+    await fresh();
+    await pick('object');
+    await tapAt(await at(7.5, 7.5));
+    await G(() => { const E = Gridwalk.Editor; E.rotateObject(E.level().objects[0].id, 1); });
     await pick('select');
     await tapAt(await at(7.5, 7.5));
     check('a tap with Select selects the object', (await map()).selected.length === 1);
@@ -375,6 +395,28 @@ async function upright(t) {
       const top = await handle('rotate');
       await drag(top, await at(m.objects[0].x + 4, m.objects[0].y + m.objects[0].h / 2));
       check('a drag on the round handle turns it', (await map()).objects[0].rotation === 90, (await map()).objects);
+      for (const [dx, dy] of [[0, -16], [16, 0], [-14, 14]]) {
+        await fresh();
+        await furnish();
+        await tapAt(await at(4.5, 6.5));
+        const h = await handle('rotate');
+        await drag({ x: h.x + dx, y: h.y + dy }, await at(8.5, 6.5));
+        m = await map();
+        check('a drag that starts ' + Math.round(Math.hypot(dx, dy)) + ' pixels beside the round handle (' + dx + ', ' + dy + ') turns the object', m.objects[0].rotation === 90 && m.undo === 1, m);
+      }
+      // The reach ends where something else is meant: the object itself, a neighbour, a wall.
+      await fresh();
+      await furnish();
+      await G(() => { const E = Gridwalk.Editor, L = E.level(); L.objects.push(Gridwalk.Model.makeObject('crate', 4, 5)); E.putEdge(3, 6, 'n', { type: 'wall' }); E.putEdge(4, 6, 'n', { type: 'wall' }); E.invalidate(); });
+      const ids = (await map()).objects.map((o) => o.id), turn = async () => { await tapAt(await at(2.5, 2.5)); await tapAt(await at(4.5, 6.5)); return handle('rotate'); };
+      let h = await turn();
+      await tapAt({ x: h.x, y: h.y - 13 });
+      check('a tap 13 pixels above the round handle, on an object that stands there, selects that object', (await map()).selected[0] === ids[1], { ids, m: await map() });
+      h = await turn();
+      await tapAt({ x: h.x + 6, y: h.y + 19 });
+      check('a tap on the wall between them selects the wall', ((await map()).selection || {}).kind === 'edge', (await map()).selection);
+      h = await turn();
+      { const was = await map(); await drag({ x: h.x, y: h.y + 32 }, await at(7.5, 6.3)); m = await map(); check('a drag from the top of the object still moves it', m.objects[0].x === 7 && m.objects[0].rotation === was.objects[0].rotation, m.objects); }
 
       await fresh();
       await pick('object');

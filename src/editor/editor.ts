@@ -222,7 +222,12 @@ const Editor: EditorSelf = (() => {
     return { x, y: corner.w && x > cssW - corner.w - r && y > cssH - corner.h - r ? cssH - corner.h - r : y, id: o.id }; // never under the zoom buttons
   }
   // Alt+click removes, so the badge is out of the way while Alt is held
-  const overBadge = (h: Hover, alt: boolean) => { const b = !alt && h && badge(); return !!b && Math.hypot(h.px - b.x, h.py - b.y) <= BADGE_HIT; };
+  // A finger reaches further, as far as the arrow is nearer than the middle of the square under it: there a tap means the square.
+  const FINGER_HIT = 22;
+  const overBadge = (h: Hover, alt: boolean, finger: boolean) => {
+    const b = !alt && h && badge(), d = b ? Math.hypot(h.px - b.x, h.py - b.y) : 99;
+    return d <= BADGE_HIT || (finger && d <= FINGER_HIT && d < Math.hypot(h.wx - h.cx - 0.5, h.wy - h.cy - 0.5) * state.view.zoom);
+  };
   /* ---- turning at the map's edge ----
      A turn that would leave the map pushes the object inwards. Where it stood is kept, so that turning it back puts it there again.
      Editor state only: never saved, never in History. */
@@ -929,8 +934,8 @@ const Editor: EditorSelf = (() => {
   }
   /** An object this small on the screen is one that a press inside moves: the selected one, whose resize handle reaches 4 pixels into it, and another one, whose middle the handles of the selected one can cover. */
   const SMALL_PX = 16, SMALL_BESIDE_PX = 24;
-  /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. */
-  function hitTest(h: Hover): HitTarget | null {
+  /** What the Select tool would act on at the pointer: a handle, an edge, an object or a cell. A finger also reaches the turn handle from around it, where nothing else is. */
+  function hitTest(h: Hover, finger = false): HitTarget | null {
     const L = level(), hd = handles(), o = objectAt(L, h.cx, h.cy);
     if (hd) {
       const small = (x: MapObject, px: number) => { const [w, d] = effSize(x); return Math.min(w, d) * state.view.zoom < px && h.cx >= x.x && h.cx < x.x + w && h.cy >= x.y && h.cy < x.y + d; };
@@ -942,6 +947,7 @@ const Editor: EditorSelf = (() => {
     const e = h.edge && h.edge.dist < 0.17 ? getEdge(L, h.edge.x, h.edge.y, h.edge.side) : null;
     if (e) return { kind: "edge", x: e.x, y: e.y, side: e.side };
     if (o) return { kind: "object", id: o.id };
+    if (finger && hd && Math.hypot(h.px - hd.rotate.x, h.py - hd.rotate.y) <= FINGER_HIT) return { kind: "handle", which: "rotate", id: hd.o.id };
     return h.inside ? { kind: "cell", x: h.cx, y: h.cy } : null;
   }
   function updateCursor() {
@@ -1002,16 +1008,16 @@ const Editor: EditorSelf = (() => {
     }
     if (ev.button !== 0) return;
     const h = updateHover(p);
-    if (ev.pointerType === "touch" && (state.tool === "door" || state.tool === "prefab" || (state.tool === "object" && state.objectMode !== "scatter"))) { tap = h; slid = false; state.badgeHover = overBadge(h, ev.altKey); invalidate(); Bus.emit("hover"); return; }
+    if (ev.pointerType === "touch" && (state.tool === "door" || state.tool === "prefab" || (state.tool === "object" && state.objectMode !== "scatter"))) { tap = h; slid = false; state.badgeHover = overBadge(h, ev.altKey, true); invalidate(); Bus.emit("hover"); return; }
     press(ev, h);
   }
   /** What the tool does at h: when the button or the pen goes down, or a finger. For the tools of `tap`, when that finger lifts. */
   function press(ev: PointerEvent, h: Hover) {
-    const L = level(), erase = ev.altKey;
-    if (state.tool === "object" && overBadge(h, ev.altKey)) { // a click on the badge turns the object and never places one; Shift turns it the other way
+    const L = level(), erase = ev.altKey, finger = ev.pointerType === "touch";
+    if (state.tool === "object" && overBadge(h, ev.altKey, finger)) { // a click on the badge turns the object and never places one; Shift turns it the other way
       const id = state.justPlaced!.id;
       if (rotateObject(id, ev.shiftKey ? -1 : 1)) setJustPlaced(id);
-      state.badgeHover = overBadge(h, ev.altKey); updateCursor(); invalidate(); Bus.emit("hover"); return;
+      state.badgeHover = overBadge(h, ev.altKey, finger); updateCursor(); invalidate(); Bus.emit("hover"); return;
     }
     clearJustPlaced();
     if (h.inside) state.anchor = { x: h.cx, y: h.cy };
@@ -1071,7 +1077,7 @@ const Editor: EditorSelf = (() => {
       }
       case "select": {
         if (state.selectArea) { state.drag = area.press(h, ev.shiftKey); break; }
-        const hit = hitTest(h), ids = selIds();
+        const hit = hitTest(h, finger), ids = selIds();
         if (hit && hit.kind === "handle") {
           const o = findObject(L, hit.id)!, [ew, eh] = effSize(o);
           const press: HandleDrag = { type: hit.which, ids: [o.id], before: [clone(o)], cx: o.x + ew / 2, cy: o.y + eh / 2, moved: false, px: h.px, py: h.py };
@@ -1115,7 +1121,7 @@ const Editor: EditorSelf = (() => {
     let h = updateHover(p);
     if (tap) { // the preview is under the finger: a tremble leaves it where it is, and past that it goes along and lands where the finger lifts
       if (!slid && Math.hypot(h.px - tap.px, h.py - tap.py) <= TAP_PX) h = state.hover = tap;
-      else if (state.objectMode === "dress" && state.tool === "object" || overBadge(tap, false)) { tap = null; state.hover = null; state.badgeHover = false; invalidate(); Bus.emit("hover"); return; } // a room and the turn arrow take a tap only
+      else if (state.objectMode === "dress" && state.tool === "object" || overBadge(tap, false, true)) { tap = null; state.hover = null; state.badgeHover = false; invalidate(); Bus.emit("hover"); return; } // a room and the turn arrow take a tap only
       else { if (!slid) clearJustPlaced(); slid = true; tap = h; }
     }
     if (d) {
@@ -1146,7 +1152,7 @@ const Editor: EditorSelf = (() => {
         })) Bus.emit("change");
       }
     } else if (state.tool === "object") {
-      const on = overBadge(h, ev.altKey);
+      const on = overBadge(h, ev.altKey, !!tap);
       if (on !== state.badgeHover) { state.badgeHover = on; updateCursor(); }
     } else if (state.tool === "select" && state.selectArea) updateCursor();
     else if (state.tool === "select") {

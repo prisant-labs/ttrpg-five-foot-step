@@ -47,6 +47,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - With three fingers on the map, for example when your hand rests on the tablet, the map no longer jumps when one of them lifts. The other two go on moving it from where they are (#301).
 - **Two fingers only move and zoom the map**, whatever tool you hold. Before, with Door, Objects or Prebuilts the first finger also placed one, with Prebuilts a whole room, and with Measure it left a line. What you had selected or measured now stays as well (#301).
 - On a touch screen, two fingers in Bird's-eye now move the map as well as zoom it. The map goes along with your fingers and does not turn (#301).
+- On a touch screen, the turn arrow beside a new object and the round handle of a selected one are easier to hit: a tap or a drag may start a little beside them. The mouse has to be as exact as before (#301).
 
 ### For developers
 
