@@ -588,8 +588,8 @@ export const PROPS: Dict = {
     for (const y of [0.55, 1.0]) k.mesh(GEO.gem, 0xa08530, 0.5, y, 0.5, 0.075, 0.085, 0.075, { small: true });
     k.cyl(0.5, 1.5, 0.5, 0.1, 0.06, C.iron, { low: true, small: true });
   },
-  rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
-  round_rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95 }); },
+  rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h)) k.mesh(g, col, 0, LAYER.rug, 0, 1, 1, 1, { flat: true, r: 0.95, noWash: true }); },
+  round_rug(k: Loose, w: Loose, h: Loose) { for (const [g, col] of rugPanels(w, h, true)) k.mesh(g, col, 0, LAYER.roundRug, 0, 1, 1, 1, { flat: true, r: 0.95, noWash: true }); },
   banner(k: Loose) { // on its pole: a foot, a pole, a crossbar, and the cloth hung from the bar and swung a little out so the overview sees its face
     k.box(0.37, 0, 0.37, 0.26, 0.05, 0.26, C.woodD, { small: true }); k.box(0.475, 0.05, 0.475, 0.05, 1.4, 0.05, C.woodD); k.box(0.2, 1.42, 0.47, 0.6, 0.05, 0.06, C.woodD, { small: true });
     k.mesh(GEO.pennant, C.red, 0.5, 1.42, 0.5, 1, 1, 0.025, { ds: true, small: true }).rotation.x = -0.2;

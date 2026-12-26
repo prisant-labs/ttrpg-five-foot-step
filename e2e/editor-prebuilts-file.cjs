@@ -172,6 +172,14 @@ const runts = (page, sel) => page.evaluate((sel) => {
       const turn = await G(() => { const b = [...document.querySelectorAll('.opt-row .btn')].find((e) => e.textContent === 'Turn (R)'), r = b && document.createRange(); if (b) r.selectNodeContents(b); return b && { lines: new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size, beside: b.previousSibling.textContent }; });
       check('and the button Turn (R) beside it stays on one line' + (css ? ', in Verdana' : ''), !!turn && turn.lines === 1 && /long hall/.test(turn.beside), turn); await style.evaluate((s) => s.remove());
     }
+    // A name that is one very long word breaks inside its line, and the button beside it stays in the panel.
+    await p.addFrom(onDisk('word.prebuilts.json', fileOf(named('Donaudampfschifffahrtsgesellschaftskapitaenswitwenversammlungshaus')))); await p.wait();
+    await page.locator('#catalogList .cat-item, #catalogSection .cat-item').filter({ hasText: 'Donaudampf' }).last().click();
+    for (const width of [1440, 900, 700]) {
+      await page.setViewportSize({ width, height: 800 }); await p.wait(200);
+      const far = await G(() => { const b = [...document.querySelectorAll('.opt-row .btn')].find((e) => e.textContent === 'Turn (R)'), l = b.previousSibling, panel = document.getElementById('toolOptions').getBoundingClientRect(), r = b.getBoundingClientRect(); return { name: l.textContent, over: Math.round(r.right - panel.right), wide: r.width, apart: Math.round(r.left - l.getBoundingClientRect().right), spill: l.scrollWidth - l.clientWidth }; });
+      check('a name of one very long word leaves Turn (R) in the panel, ' + width + ' pixels wide', /^Donaudampf/.test(far.name) && far.wide > 0 && far.over <= 0 && far.apart >= 0 && far.spill <= 0, far); await page.screenshot({ path: 'e2e/out/pbfile-12-word-' + width + '.png' });
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     check('Open a file in Home names both kinds of file, as File, then Open does', await G(() => { document.getElementById('btnHome').click(); const t = document.getElementById('home-file').title; return t === document.getElementById('btnLoad').title && t.includes('.prebuilts.json'); })); await page.keyboard.press('Escape'); await p.wait(900);
 

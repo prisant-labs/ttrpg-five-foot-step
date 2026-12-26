@@ -234,6 +234,19 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       }
     });
 
+    await section('K', 'The stairs in Walk take the editor to the same level', async (use) => {
+      const e = await fresh(use, { reducedMotion: 'reduce' }); await e.page.click('#btnView3d'); const f = await e.ready(await e.frameOf()); await sleep(300);
+      const now = async () => ({ ...(await e.page.evaluate(() => ({ map: Gridwalk.Editor.level().name, button: document.getElementById('btnLevel').textContent }))), walker: await f.evaluate(() => Spike.world.levels[Spike.state.level].L.name), at: await f.evaluate(() => [Spike.state.P.x, Spike.state.P.z].join()) });
+      const both = (name) => (v) => v.walker === name && v.map === name && v.button.includes(name);
+      const climb = async () => { await f.evaluate(() => { const S = Spike.state, was = S.level; Object.assign(S.P, { x: 13.5, z: 6.5, vx: 0, vz: 0 }); Spike.interact(); window.__was = was; }); await f.waitForFunction(() => Spike.state.level !== window.__was, null, POLL); await sleep(300); return now(); };
+      const top = (await now()).walker; await f.evaluate(() => Spike.setMode('walk'));
+      let s = await climb(); check('K1 after the stairs the map and its level button name the level of the walker, who stays at the stairs', both('Cellar')(s) && s.at === '13.5,7', s);
+      s = await climb(); check('K2 and after the stairs back up they name the first level again', both(top)(s), s);
+      await climb(); await e.page.evaluate(() => Gridwalk.Editor.setLevel(0)); await sleep(300); s = await now(); check('K3 after the stairs, picking the first level takes the walker there', both(top)(s), s);
+      await climb(); await e.page.click('#btnView2d'); await e.page.waitForSelector('.view3d', { state: 'detached' }); const m = await e.page.evaluate(() => Gridwalk.Editor.level().name);
+      check('K4 the map then opens on the level where the walker was, with no page error', m === 'Cellar' && !e.errors.length, { m, errors: e.errors }); await e.ctx.close();
+    });
+
     await section('I', 'The status message and the Fly through and Photo buttons', async (use) => {
       for (const width of [1280, 900, 700, 390]) {
         const e = await fresh(use, { viewport: { width, height: 700 } }); await e.page.click('#btnView3d'); await e.ready(await e.frameOf()); await sleep(300);

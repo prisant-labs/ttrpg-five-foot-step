@@ -35,6 +35,8 @@ window.addEventListener("message", onMessage);
 export function takeMessages() { const sent = window.early.message || []; window.early.message = null; for (const ev of sent) if (!/fly|photo/.test(ev.data?.type)) onMessage(ev); }
 /** Asks the editor to close this view and show its map. */
 export const toMap = () => window.parent.postMessage({ type: "ffs-close-3d" }, location.origin);
+/** Tells the editor that the walker took the stairs to the level with this id, so that its level button and its map name the level on show. */
+export const toLevel = (id: string) => { document.body.dataset.level = id; window.parent.postMessage({ type: "ffs-level", id }, location.origin); };
 showLevels();
 export const embedded = /[?&]embed=1(&|$)/.test(location.search);
 if (embedded) document.body.classList.add("embed");

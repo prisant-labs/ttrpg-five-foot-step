@@ -523,7 +523,7 @@ async function upright(t) {
         await placed();
         await pick(tool);
         if (prepare) await prepare();
-        const look = () => G(() => JSON.stringify([Gridwalk.Editor.state.measure, Gridwalk.Editor.state.selection])), had = await look();
+        const look = () => G(() => JSON.stringify([Gridwalk.Editor.state.measure, Gridwalk.Editor.state.selection, Gridwalk.Editor.state.anchor])), had = await look();
         const was = await map(), v0 = await view(), a = await at(...first), b = { x: a.x + 160, y: a.y + 40 };
         await send('touchStart', [a]);
         await page.waitForTimeout(pause);
@@ -548,9 +548,10 @@ async function upright(t) {
       check('a touch that the system cancels places nothing', (await map()).objects.length === 2, (await map()).objects);
       // The same for a stroke that is half done: a tablet takes the touch away for a gesture of its own, or when it finds that a palm rests on the glass.
       for (const [tool, a, b] of [['brush', [4.5, 10.5], [9.5, 11.5]], ['room', [4.5, 9.5], [8.5, 12.5]], ['wall', [4.5, 10.02], [8.5, 10.02]], ['erase', [3.5, 5.5], [7.5, 7.5]], ['select', [4.5, 6.5], [8.5, 7.5]], ['measure', [3.5, 5.5], [8.5, 8.5]]]) {
-        await fresh(); await furnish(); await pick(tool); const was = await map(), p = await at(...a), q = await at(...b);
+        await fresh(); await furnish(); await pick(tool); await G(() => { Gridwalk.Editor.state.anchor = { x: 12, y: 3 }; }); const was = await map(), p = await at(...a), q = await at(...b); // anchor: the ring where Walk starts
         await send('touchStart', [p]); await slide(p, q); await frames(); const under = await G(() => Gridwalk.Editor.state.drag && Gridwalk.Editor.state.drag.type); await send('touchCancel', []); await frames();
         check('a stroke of ' + tool + ' that the system cancels changes nothing', !!under && unchanged(await map(), was) && !(await G(() => Gridwalk.Editor.state.drag || Gridwalk.Editor.state.measure)), { under, now: await map() });
+        const ring = await G(() => Gridwalk.Editor.state.anchor); check('and the ring where Walk starts stays, after ' + tool, !!ring && ring.x === 12 && ring.y === 3, ring);
       }
       // Two fingers straight after a zoom button, while the view still eases to its new size.
       await page.emulateMedia({ reducedMotion: 'no-preference' }); await fresh(); await pick('select');
