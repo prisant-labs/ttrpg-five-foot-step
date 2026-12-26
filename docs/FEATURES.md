@@ -792,7 +792,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
-One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. A fence at its end is not a wall. Leaving it out would open the way, so the Player copy draws it as a lone wall. A secret door in a fence shows at the outer edge of a floor too: as a piece of wall, or as a gap in the fence. The line beside the button then says so. Draw walls beside the door to hide it.
+One kind of secret door still shows: a door between two pieces of floor with no wall drawn at either end. A fence at its end is not a wall. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 
 A Player copy also hides concealed traps, the DM's markers, labels and notes on squares. It hides creatures unless you tick Creatures.
 

@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,625 tests in 61 files, all passing (2026-12-25) |
+| Unit tests | 1,624 tests in 61 files, all passing (2026-12-25) |
 | Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -184,7 +184,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `index.html` | 860 | 78,195 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 664 | 46,085 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `src/core/model.ts` (was `01-model.js`) | 664 | 45,902 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 376 | 31,717 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |

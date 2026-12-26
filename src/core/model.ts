@@ -620,11 +620,11 @@ function bareSecrets(level: Level): Set<Edge> {
     return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
   }));
 }
-/** How many secret doors a Player copy still gives away. Between two squares of floor with no drawn wall at either end, a door shows as a wall that stands alone, because leaving it out would open the way.
-    In a fence it shows also at the edge of the floor: as a piece of wall in the fence, or as a gap where the copy leaves it out. A secret door beside it that the copy leaves out joins it to nothing. */
+/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way.
+    A secret door beside it that the copy leaves out joins it to nothing. */
 function loneSecrets(level: Level): number {
   const gone = bareSecrets(level), wall = (e: Edge, end: 0 | 1) => wallAtEnd(level, e, end, undefined, gone);
-  return level.edges.filter((e) => e.type === "secret" && (floorSides(level, e.x, e.y, e.side) === 2 || fenceNear(level, e.x, e.y, e.side)) && !wall(e, 0) && !wall(e, 1)).length;
+  return level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wall(e, 0) && !wall(e, 1)).length;
 }
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
