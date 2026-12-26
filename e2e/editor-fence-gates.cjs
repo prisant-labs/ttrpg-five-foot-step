@@ -14,7 +14,7 @@ const say = (n, ok, d) => { console.log((ok ? 'PASS: ' : 'FAIL: ') + n + (ok ? '
 // Holds W until the walker is past a line or stands still, and gives back where he is. Never for a fixed time: drawn without a graphics card, as on GitHub, he covers far less ground in a second.
 const hold = async (p, past) => { await p.keyboard.down('w'); await p.evaluate((past) => new Promise((done) => { const at = () => (window.Spike ? Spike.state.P.z : Gridwalk.Raycaster.debug().y), from = at(), t0 = performance.now(); let last = from, still = 0;
   const f = () => { const y = at(); still = from - y > 0.3 && Math.abs(y - last) < 0.002 ? still + 1 : 0; last = y; if (y < past || still > 14 || performance.now() - t0 > 30000) done(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), past); await p.keyboard.up('w'); return p.evaluate(() => +(window.Spike ? Spike.state.P.z : Gridwalk.Raycaster.debug().y).toFixed(2)); };
-const stopped = (y) => y > 3.1 && y < 3.4, passed = (y) => y < 2.8; // the line is at 3, and a walker is 0.2 of a square thick on each side: stopped means that he came up to it
+const stopped = (y) => y > 3.1 && y < 3.4, passed = (y) => y < 2.8; // the line is at 3, and a walker is 0.2 of a square thick on each side: stopped means that he came up to it. He walks on to 2.6, so that no rounding decides whether he is past 2.8
 (async () => { const br = await E2E.launch(); try {
   const page = await (await br.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' })).newPage(), errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await E2E.openEditor(page); await page.click('#new-create'); const G = (f, a) => page.evaluate(f, a), wait = (ms) => page.waitForTimeout(ms || 100);
@@ -66,7 +66,7 @@ const stopped = (y) => y > 3.1 && y < 3.4, passed = (y) => y < 2.8; // the line 
   // Walk
   await G(() => { const M = Gridwalk.Model, L = Gridwalk.Editor.level(); M.setEdge(L, 5, 3, 'n', { type: 'door', variant: 'iron_gate', state: 'closed' }); M.setEdge(L, 2, 3, 'n', { type: 'door', variant: 'gate', state: 'locked' }); Gridwalk.Editor.dirtyAll(); });
   await click(8.5, 6.5); await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); await G(() => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 })); await wait(400);
-  const pose = (o) => G((o) => Gridwalk.Raycaster.poke(Object.assign({ pitch: 0, vx: 0, vy: 0 }, o)), o), walk = async (x) => { await pose({ x, y: 5, a: -Math.PI / 2 }); return hold(page, 2.8); };
+  const pose = (o) => G((o) => Gridwalk.Raycaster.poke(Object.assign({ pitch: 0, vx: 0, vy: 0 }, o)), o), walk = async (x) => { await pose({ x, y: 5, a: -Math.PI / 2 }); return hold(page, 2.6); };
   const snap = async (n) => { const u = await G(() => { Gridwalk.Raycaster.renderOnce(); return document.getElementById('fp').toDataURL(); }); fs.writeFileSync(O + n, Buffer.from(u.split(',')[1], 'base64')); };
   const shut = await walk(5.5); await pose({ x: 5.5, y: 3.9, a: -Math.PI / 2 }); await page.waitForFunction(() => /gate/.test(Gridwalk.Raycaster.hud().prompt), null, { timeout: 5000 }).catch(() => {}); const h1 = await G(() => Gridwalk.Raycaster.hud().prompt);
   await page.keyboard.press('e'); await wait(110); await snap('x-gates-fp-swing.png'); await wait(400); const st = await edge(5), through = await walk(5.5); say('closed stops you, E opens, open lets you through', stopped(shut) && h1 === 'E  Open iron gate' && st === 'door,iron_gate,open' && passed(through), [shut, h1, st, through]);
@@ -107,7 +107,7 @@ const stopped = (y) => y > 3.1 && y < 3.4, passed = (y) => y < 2.8; // the line 
     await b.setInputFiles('#file', { name: 'gates.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(wide)) }); await b.waitForFunction(() => Spike.world.map.levels[0].width === 14, null, { timeout: 15000 });
     await b.evaluate(() => Object.assign(Spike.state, { dist: 13, pitch: 0.8, yaw: 1.4 })); await wait(900); await b.screenshot({ path: O + 'x-gates-birdseye-over.png' });
     await b.keyboard.press('Tab'); await b.waitForFunction(() => Spike.state.mode === 'walk');
-    const stand = (x, z) => b.evaluate(([x, z]) => Object.assign(Spike.state.P, { x, z, a: -Math.PI / 2, pitch: 0, vx: 0, vz: 0 }), [x, z]), bw = async (x) => { await stand(x, 4.6); return hold(b, 2.8); };
+    const stand = (x, z) => b.evaluate(([x, z]) => Object.assign(Spike.state.P, { x, z, a: -Math.PI / 2, pitch: 0, vx: 0, vz: 0 }), [x, z]), bw = async (x) => { await stand(x, 4.6); return hold(b, 2.6); };
     // the prompt in front of a line, once it says what is asked for, or whatever it says after 10 seconds
     const prompt = async (x, z, want) => { await stand(x, z); await b.waitForFunction((want) => document.getElementById('prompt').textContent === want, want, { timeout: 10000 }).catch(() => {}); return b.evaluate(() => document.getElementById('prompt').textContent); };
     const shutB = await bw(2.5), p1 = await prompt(2.5, 3.9, 'E  Open iron gate'); await b.screenshot({ path: O + 'x-gates-birdseye-walk.png' }); await b.keyboard.press('e'); const openB = await bw(2.5);
