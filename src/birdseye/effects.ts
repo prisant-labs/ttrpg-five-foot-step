@@ -160,7 +160,7 @@ export function buildParticles(emit?: Loose, lights?: Loose) {
   for (const l of lights) for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * Math.min(l.r, 1.8); Dd.push({ x: l.x + Math.cos(a) * d, y: 0.2 + r() * 1.3, z: l.z + Math.sin(a) * d, off: r() * 6.28, sp: 0.25 + r() * 0.3 }); }
   const grp = new THREE.Group(), mk = (n?: Loose, size?: Loose, additive?: Loose) => {
     const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-    const p = new THREE.Points(geo, levelOwn(new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))); p.frustumCulled = false; grp.add(p); return p;
+    const p = new THREE.Points(geo, levelOwn(new THREE.PointsMaterial({ size, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor /* AdditiveBlending, but the alpha stays as it was, so an ember over a part with noWash leaves its mark */ }))); p.frustumCulled = false; grp.add(p); return p;
   };
   const em = E.length ? mk(E.length, 0.1) : null, du = Dd.length ? mk(Dd.length, 0.085) : null;
   for (const e of emit) for (let i = 0; i < (e.smoke || 0); i++) S.push({ x: e.x + (rs() - 0.5) * 0.08, y: e.y + 0.12, z: e.z + (rs() - 0.5) * 0.08, off: rs(), sp: 0.07 + rs() * 0.05, rise: 1.3 + rs() * 1.0, dx: (rs() - 0.5) * 0.5, dz: (rs() - 0.5) * 0.5, ph: rs() * 6.28 });
