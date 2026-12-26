@@ -156,9 +156,9 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       // 8. Bird's-eye from the editor, which hands over the creatures' pictures: what a fence does to the pins over markers and to the creatures beside it
       page.on('pageerror', (e) => berrors.push(e.message));
       const seen = {};
-      for (const kind of ['none', 'fence', 'railing', 'hedge', 'wall', 'drop']) { // drop: a fence at the edge of the floor
+      for (const kind of ['none', 'fence', 'railing', 'hedge', 'wall', 'drop', 'gate']) { // drop: a fence at the edge of the floor. gate: gates in place of the fence, closed and locked by turns
         await G((kind) => { const M = Gridwalk.Model, map = M.makeMap({ name: 'Pins ' + kind, settingId: 'village', width: 12, height: 9 }), L = map.levels[0]; for (let y = kind === 'drop' ? 4 : 0; y < 9; y++) for (let x = 0; x < 12; x++) L.cells[y][x] = M.makeCell('grass');
-          if (kind !== 'none') for (let x = 0; x < 12; x++) M.setEdge(L, x, 4, 'n', kind === 'wall' ? { type: 'wall' } : { type: 'window', variant: kind === 'drop' ? 'fence' : kind });
+          if (kind !== 'none') for (let x = 0; x < 12; x++) M.setEdge(L, x, 4, 'n', kind === 'wall' ? { type: 'wall' } : kind === 'gate' ? { type: 'door', variant: 'gate', state: x % 2 ? 'locked' : 'closed' } : { type: 'window', variant: kind === 'drop' ? 'fence' : kind });
           L.objects.push(M.makeObject('knight', 2, 4, 0), M.makeObject('ogre', 5, 4, 0)); if (kind !== 'drop') L.objects.push(M.makeObject('npc', 8, 3, 0), M.makeObject('boss', 10, 2, 0)); Gridwalk.Editor.setMap(map); }, kind);
         await page.click('#btnView3d'); await page.waitForFunction((n) => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w && w.Spike && w.Spike.world && w.Spike.world.map.name === n; }, 'Pins ' + kind, { timeout: 30000 }); await wait(1200);
         const from = (pitch) => G(async (pitch) => { const s = document.querySelector('.view3d iframe').contentWindow.Spike, lv = s.world.levels[0], up = new s.THREE.Vector3(), m = new s.THREE.Matrix4(); Object.assign(s.state, { yaw: Math.PI / 2, pitch, dist: 11 }); await new Promise((r) => { let i = 0; const f = () => (++i > 4 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
@@ -168,8 +168,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
         seen[kind] = { low: low.pins, high: high.pins, knight: high.lean.knight, ogre: high.lean.ogre };
         await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' });
       }
-      check('a wall puts a pin over both markers behind it, a fence or a railing over none, and a hedge only over the one right behind it', seen.wall.low === 'npc,boss' && !seen.none.low && !seen.fence.low && !seen.railing.low && seen.hedge.low === 'npc' && !seen.hedge.high, seen);
-      check('beside a fence a creature leans back further than beside a wall, and as far at the edge of the floor', ['fence', 'railing', 'drop'].every((k) => seen[k].knight > seen.wall.knight + 0.05 && seen[k].ogre > seen.wall.ogre + 0.1) && seen.hedge.ogre > seen.wall.ogre + 0.05 && seen.hedge.knight >= seen.wall.knight && seen.none.ogre > seen.fence.ogre, seen);
+      check('a wall puts a pin over both markers behind it, a fence, a railing or a shut gate over none, and a hedge only over the one right behind it', seen.wall.low === 'npc,boss' && !seen.none.low && !seen.fence.low && !seen.railing.low && !seen.gate.low && seen.hedge.low === 'npc' && !seen.hedge.high, seen);
+      check('beside a fence or a gate a creature leans back further than beside a wall, and as far at the edge of the floor', ['fence', 'railing', 'drop', 'gate'].every((k) => seen[k].knight > seen.wall.knight + 0.05 && seen[k].ogre > seen.wall.ogre + 0.1) && seen.hedge.ogre > seen.wall.ogre + 0.05 && seen.hedge.knight >= seen.wall.knight && seen.none.ogre > seen.fence.ogre, seen);
       check("no errors in Bird's-eye from the editor", !berrors.length, berrors);
     }
   } finally { await browser.close(); }
