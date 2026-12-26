@@ -11,6 +11,26 @@ const E2E = require('./browser.cjs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
 
+/** A swipe must not leave the editor. Chromium goes back a page when nothing on the page wants the swipe, so each one starts with an earlier page to go back to. */
+async function swipes({ page, G, until, send }) {
+  const FROM = 'data:text/html,the page before the editor';
+  for (const [where, open, selector] of [['the map', null, '#cv'], ['Walk', '#btnViewFp', '#fp'], ['the line under Walk', '#btnViewFp', '#status'], ["Bird's-eye", '#btnView3d', '.view3d-frame']]) {
+    await page.goto(FROM);
+    await E2E.openEditor(page);
+    await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+    await page.keyboard.press('Shift');
+    if (await G(() => !document.getElementById('modalRoot').hidden)) await page.keyboard.press('Escape');
+    if (open) await page.locator(open).click();
+    const there = await until((s) => { const el = document.querySelector(s); return !!el && el.getBoundingClientRect().width > 400 && document.getElementById('modalRoot').hidden; }, selector);
+    const b = await page.locator(selector).boundingBox(), y = b.y + b.height / 2, x = b.x + b.width * 0.2;
+    await send('touchStart', [{ x, y }]);
+    for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: x + b.width * 0.075 * i, y }]); await page.waitForTimeout(16); }
+    await send('touchEnd', []);
+    await page.waitForTimeout(600); // going back takes a moment, and there is nothing to wait for when it does not happen
+    check('a swipe to the right on ' + where + ' stays in the editor', there && page.url().startsWith('http'), { there, url: page.url().slice(0, 40) });
+  }
+}
+
 /** A shorter list on the tablet held upright, where the panel starts closed and the top bar is narrow. `t` is a tablet() of the run below. */
 async function upright(t) {
   const { viewport, G, afterWindow, tapAt, tap, cdp, drag, twoFingers, cutShort, fresh, furnish, view, at, map, unchanged, pick } = t;
@@ -685,6 +705,7 @@ async function upright(t) {
 
     /* ---- 7. The same tablet held upright ---- */
     await upright(await tablet({ width: 820, height: 1180 }));
+    if (cdp) await swipes(await tablet({ width: 1180, height: 820 }));
 
     check('no page errors', errors.length === 0, errors);
   } finally { await browser.close(); }

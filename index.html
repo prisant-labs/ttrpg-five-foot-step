@@ -29,7 +29,7 @@
 p, .tool-note, .hint { text-wrap: pretty; }
 /* A read-only value, such as a level's contents, wraps evenly so no word sits alone on its last line. */
 .field output { text-wrap: balance; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body { background: var(--ink); color: var(--text); font: 13px/1.4 var(--font-body); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }

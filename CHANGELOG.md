@@ -41,6 +41,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A creature that you cut and paste keeps its number: "Goblin 2" stays "Goblin 2", also on another level. It gets a new one only when another goblin there has that number by now, and then a message says so. A copy still gets the next number.
 - When an area with floor notes lands on a square that has a note, the message about what was removed now names the old note, such as "the note “Loose stone”". It names up to two notes. When there are more, it names one and counts the others. Before, the note was replaced without a word.
 - The window for paper standees tells two creatures with the same name apart: it adds the square, such as "Grik, square 7, 3".
+- On a tablet, a swipe to the right in Walk no longer takes you back to the page you had open before the editor (#301).
 
 ### For developers
 
