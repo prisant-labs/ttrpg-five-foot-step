@@ -1,6 +1,6 @@
 import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, ObjectProps, Terrain } from "../core/types";
 import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
-import { isFence } from "../core/fences";
+import { isFence, isGate, isLow } from "../core/fences";
 import { repaint, variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
@@ -1885,7 +1885,7 @@ const Render2D: Render2DSelf = (() => {
 
   /* ---- edges ---- */
   const isArch = (e: Edge) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
-  const isWalled = (e: Edge) => !isArch(e) && !isFence(e); // a wall stands on this edge, also around a door or a window
+  const isWalled = (e: Edge) => !isArch(e) && !isLow(e); // a wall stands on this edge, also around a door or a window
   function edgeFrame(c: Ctx, e: EdgeAt) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
   /* Print walls are 0.20 of a square thick between two floor cells and PRINT_WALL_OUT thick on the outside, where floor meets empty space,
      so a cave's outline does not drown the map in black. Where a thin wall meets a thick one, each reaches past the corner by the other's
@@ -1940,10 +1940,22 @@ const Render2D: Render2DSelf = (() => {
     c.lineWidth = DETAIL ? 0.03 : 0.045;
     along("fence", [0.5, 0, 1], (x, y, i) => { const h = i ? 0.1 : 0.075; block(c, x - h, y - h, h * 2, h * 2, MAT.wood, 0.015); });
     along("railing", [0.25, 0.5, 0.75, 0, 1], (x, y, i) => circ(c, x, y, i > 2 ? 0.075 : 0.05, MAT.metal[0], INK));
+    // Gates, each between two posts stouter than a fence's, so that it is told from the fence beside it. Open, the leaf stands across the line at its first end, with the dashed swing of every door.
+    for (const e of list) if (isGate(e)) {
+      const iron = e.variant === "iron_gate", m = iron ? MAT.metal : MAT.wood, open = e.state === "open";
+      c.save(); edgeFrame(c, e); c.lineWidth = DETAIL ? 0.03 : 0.045;
+      if (open) { c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = PRINT || SKETCH ? INK : "rgba(255,255,255,.55)"; c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); c.restore(); c.translate(0.12, 0); c.rotate(Math.PI / 2); c.translate(-0.12, 0); }
+      const h = iron ? 0.065 : 0.085; block(c, 0.12, -h, 0.76, h * 2, iron ? MAT.iron : m, 0.015);
+      if (DETAIL) for (const x of iron ? [0.25, 0.375, 0.5, 0.625, 0.75] : [0.31, 0.5, 0.69]) line(c, [x, -h, x, h], iron && !PRINT && !SKETCH ? m[0] : INK);
+      if (e.state === "locked") { circ(c, 0.5, 0, 0.1, MAT.gold[1], INK); rect(c, 0.48, -0.02, 0.04, 0.07, INK); }
+      c.restore();
+      c.lineWidth = DETAIL ? 0.03 : 0.045;
+      for (const a of [0, 1]) { const x = e.x + (e.side === "n" ? a : 0), y = e.y + (e.side === "n" ? 0 : a); if (walled(x, y)) continue; if (iron) circ(c, x, y, 0.12, m[0], INK); else block(c, x - 0.13, y - 0.13, 0.26, 0.26, m, 0.02); }
+    }
     c.restore(); INK = ink;
   }
   function drawEdge(c: Ctx, e: Edge, pal: Palette) {
-    if (isFence(e)) { drawFences(c, [e]); return; }
+    if (isLow(e)) { drawFences(c, [e]); return; }
     c.save(); edgeFrame(c, e);
     SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
     const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
@@ -2411,7 +2423,7 @@ const Render2D: Render2DSelf = (() => {
       const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
       const strip = (x: number, y: number, side: EdgeSide, flip: boolean) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
       for (const e of edgesNear) {
-        if ((e.type === "door" && e.state === "open") || (isFence(e) && cellAt(e.x, e.y) && (e.side === "n" ? cellAt(e.x, e.y - 1) : cellAt(e.x - 1, e.y)))) continue; // a fence is no wall base, but it can stand at a drop
+        if ((e.type === "door" && e.state === "open") || (isLow(e) && cellAt(e.x, e.y) && (e.side === "n" ? cellAt(e.x, e.y - 1) : cellAt(e.x - 1, e.y)))) continue; // a fence is no wall base, but it can stand at a drop
         if (e.side === "n") { if (cellAt(e.x, e.y)) strip(e.x, e.y, "n", false); if (cellAt(e.x, e.y - 1)) strip(e.x, e.y, "n", true); } else { if (cellAt(e.x - 1, e.y)) strip(e.x, e.y, "w", false); if (cellAt(e.x, e.y)) strip(e.x, e.y, "w", true); }
       }
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -2476,7 +2488,7 @@ const Render2D: Render2DSelf = (() => {
     // 7. wall shadows on the floor (tactical)
     if (pt) { // soft, blurred wall shadows
       c.save(); c.shadowColor = "rgba(0,0,0,.7)"; c.shadowBlur = z * 0.34; c.shadowOffsetX = z * 0.09; c.shadowOffsetY = z * 0.12; c.fillStyle = "#111"; c.beginPath();
-      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; const t = isFence(e) ? fenceWide(e) : WT; if (e.side === "n") c.rect(e.x - t / 2, e.y - t / 2, 1 + t, t); else c.rect(e.x - t / 2, e.y - t / 2, t, 1 + t); }
+      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; const t = isLow(e) ? fenceWide(e) : WT; if (e.side === "n") c.rect(e.x - t / 2, e.y - t / 2, 1 + t, t); else c.rect(e.x - t / 2, e.y - t / 2, t, 1 + t); }
       c.fill(); c.restore();
     } else if (!sk && !PRINT) {
       // Each rectangle edge snaps to a whole device pixel, so no edge is part-covered: part-covered edges came out one level
@@ -2486,7 +2498,7 @@ const Render2D: Render2DSelf = (() => {
       featherFill(c, 0.06, 0.07, (g) => {
         for (const e of edgesNear) {
           if (e.type === "door" && e.state === "open") continue;
-          const wd = isFence(e) ? fenceWide(e) : WALL_T, l = e.x - wd / 2 + 0.07 - g, t = e.y - wd / 2 + 0.08 - g;
+          const wd = isLow(e) ? fenceWide(e) : WALL_T, l = e.x - wd / 2 + 0.07 - g, t = e.y - wd / 2 + 0.08 - g;
           if (e.side === "n") box(l, t, 1 + wd + g * 2, wd + g * 2); else box(l, t, wd + g * 2, 1 + wd + g * 2);
         }
       });
@@ -2516,7 +2528,7 @@ const Render2D: Render2DSelf = (() => {
     else if (!sk && !PRINT) for (const o of byLayer[1]) drawShadow(c, o);
     for (const o of byLayer[1]) drawObject(c, o, 1);
     // 9. fences, so that a wall covers the end of one that runs into it, then walls and doors
-    drawFences(c, edgesNear.filter(isFence), level);
+    drawFences(c, edgesNear.filter(isLow), level);
     if (PRINT) {
       // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
       device(); c.fillStyle = "#000000";
@@ -2559,7 +2571,7 @@ const Render2D: Render2DSelf = (() => {
       c.fill();
       for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
     }
-    for (const e of edgesNear) if (e.type !== "wall" && !isFence(e)) drawEdge(c, e, pal);
+    for (const e of edgesNear) if (e.type !== "wall" && !isLow(e)) drawEdge(c, e, pal);
     if (pt && scene.showLight !== false) { // darkness over everything but the markers; each light cuts a hole as far as walls let it
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, pdark = clamp((0.8 - amb) * 1.25, 0, 0.62); // kept short of black so the DM can still read unlit rooms
       if (pdark > 0.05) {
@@ -2610,7 +2622,7 @@ const Render2D: Render2DSelf = (() => {
     }
     if (ov.squares) { c.globalAlpha = 0.16; c.fillStyle = ov.squares.erase ? eraseInk : sig; for (const q of ov.squares.cells) c.fillRect(q.x, q.y, 1, 1); c.globalAlpha = 1; }
     if (ov.brush) { const b = ov.brush; c.lineWidth = 2 * px1; c.strokeStyle = b.erase ? eraseInk : sig; c.strokeRect(b.x, b.y, b.n, b.n); }
-    if (ov.edgeGhosts) { c.globalAlpha = 0.85; drawFences(c, ov.edgeGhosts.filter(isFence)); for (const e of ov.edgeGhosts) if (!isFence(e)) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts.filter((e) => !isFence(e)), 0.11, 1); } c.globalAlpha = 1; }
+    if (ov.edgeGhosts) { c.globalAlpha = 0.85; drawFences(c, ov.edgeGhosts.filter(isLow)); for (const e of ov.edgeGhosts) if (!isLow(e)) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts.filter((e) => !isLow(e)), 0.11, 1); } c.globalAlpha = 1; }
     if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? eraseInk : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));
     if (ov.eraseObject) { const o = findObject(level, ov.eraseObject); if (o) { const [ew, eh] = effSize(o); c.globalAlpha = 0.3; c.fillStyle = eraseInk; c.fillRect(o.x, o.y, ew, eh); c.globalAlpha = 1; } }
     if (ov.eraseTargets) { // the Erase tool: what will go is tinted red; the dragged rectangle is only outlined, because in some modes most of it stays

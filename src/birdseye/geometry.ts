@@ -1,7 +1,8 @@
 // Shared geometry: the GEO table and the shape helpers.
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
-import { C, TAU } from "./data.js";
+import { GATE_AT, gateLeaf } from "../core/fences.js";
+import { C, TAU, WALL_H } from "./data.js";
 
 export const GEO: Dict = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
 GEO.hoop = new THREE.TorusGeometry(1, 0.06, 6, 24).rotateX(Math.PI / 2); // thin flat band for barrel hoops and rims
@@ -204,6 +205,9 @@ GEO.hanger = (() => { // what a chandelier hangs by (#179): four chains from the
 })();
 /* Door leaves you can tell apart (#179): 0.76 wide from the hinge at x = 0, as the solid leaf is, and each is one part, so a prison full of gates draws no more calls than one full of doors. */
 GEO.gate = compose([...[0.03, 0.17, 0.31, 0.45, 0.59, 0.73].map((x, i) => [GEO.lowcyl, x, 0.75, 0, i % 5 ? 0.022 : 0.032, 1.5, i % 5 ? 0.022 : 0.032]), ...[0.12, 0.8, 1.4].map((y) => [GEO.box, 0.38, y, 0, 0.76, 0.06, 0.035])]); // a barred door: six upright bars, the outer two heavier, and three flat straps, 1.5 tall
+// the leaf of a low gate in a fence (#55), from its hinge: the pieces that Walk draws too, in one mesh
+const lowGate = (iron: boolean) => compose(gateLeaf(iron).map(([a, b, half, z0, z1]) => [GEO.box, (a + b) / 2 - GATE_AT, (z0 + z1) / 2 * WALL_H, 0, b - a, (z1 - z0) * WALL_H, half * 2]));
+GEO.gateWood = lowGate(false); GEO.gateIron = lowGate(true);
 GEO.drape = (() => { // a curtain: one cloth in five deep folds, 1.4 tall, hanging from a rod
   const g = new THREE.PlaneGeometry(0.76, 1.4, 20, 1).translate(0.38, 0.72, 0), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, 0.045 * Math.sin(p.getX(i) / 0.76 * 5 * TAU) * (p.getY(i) > 1 ? 0.6 : 1));

@@ -1,6 +1,6 @@
 import { clamp, flicker } from "../core/model";
 import { Render2D } from "./render2d";
-import { DOOR_MS, EYE, E_ARCH, E_DOUBLE, E_FENCE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix } from "./fp-shared";
+import { DOOR_MS, EYE, E_ARCH, E_DOUBLE, E_FENCE, E_GATE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix } from "./fp-shared";
 import type { Anim, Ctx, LeafSeg, Prepared, Tex } from "./fp-shared";
 
 let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
@@ -51,7 +51,7 @@ function prepareAnims() {
 /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
 function animHit(a: Anim, s: number) {
   const o = a.o; aU = s; aV = 0;
-  if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
+  if (SWING[a.code] || a.code === E_GATE) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
   if (a.code === E_PORT) { aV = o * lv!.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
   if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
   aU = s - o; return a.code;
@@ -120,7 +120,7 @@ function render() {
       if (tX < tY) { t = tX; side = 0; ei = cy * (w + 1) + (stX > 0 ? cx + 1 : cx); code = eW[ei]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; ei = (stY > 0 ? cy + 1 : cy) * w + cx; code = eN[ei]; u = P.x + t * rdx; cy += stY; tY += dY; }
       let hu = u - Math.floor(u);
       if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
-      if (code && code !== E_OPEN && code !== E_FENCE) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
+      if (code && code !== E_OPEN && code !== E_FENCE && code !== E_GATE) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
       if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
     }
     for (let k = n - 1; k >= 0; k--) {
@@ -239,10 +239,14 @@ function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
 function drawFences(dirX: number, dirY: number, rgtX: number, rgtY: number, horizon: number, amb: number, dens: number) {
   const { w, h, fences, light, tex, small } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR, NEAR = 0.02;
   const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2];
+  const vx = P.x, vy = P.y, fwX = dirX, fwY = dirY, sdX = rgtX, sdY = rgtY;
   for (const b of fences) {
+    // A gate that swings now: its leaf keeps the place it will end at, and the view turns round its hinge by what is left of the swing. All below reads the turned view, but for the light, which is looked up on the map.
+    const a = b.gate && (b.gate.n ? animN : animW).get(b.gate.ei), turn = a ? (a.o - Number(b.gate!.open)) * Math.PI / 2 : 0, c = Math.cos(turn), s = Math.sin(turn), PX = turn ? b.gate!.x + (vx - b.gate!.x) * c + (vy - b.gate!.y) * s : vx, PY = turn ? b.gate!.y + (vy - b.gate!.y) * c - (vx - b.gate!.x) * s : vy;
+    dirX = turn ? fwX * c + fwY * s : fwX; dirY = turn ? fwY * c - fwX * s : fwY; rgtX = turn ? sdX * c + sdY * s : sdX; rgtY = turn ? sdY * c - sdX * s : sdY;
     let xa = Infinity, xb = -Infinity, behind = 0;
     for (let i = 0; i < 4; i++) {
-      const px = (i & 1 ? b.x1 : b.x0) - P.x, py = (i & 2 ? b.y1 : b.y0) - P.y, d = px * dirX + py * dirY;
+      const px = (i & 1 ? b.x1 : b.x0) - PX, py = (i & 2 ? b.y1 : b.y0) - PY, d = px * dirX + py * dirY;
       if (d < NEAR) { behind++; continue; }
       const sx = W / 2 + (px * rgtX + py * rgtY) / d * focal; if (sx < xa) xa = sx; if (sx > xb) xb = sx;
     }
@@ -250,18 +254,18 @@ function drawFences(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
     const x0 = behind ? 0 : Math.max(0, Math.floor(xa) - 1), x1 = behind ? W - 1 : Math.min(W - 1, Math.ceil(xb) + 1);
     for (let x = x0; x <= x1; x++) {
       const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX || 1e-9, rdy = dirY + rgtY * camX || 1e-9;
-      const ax = (b.x0 - P.x) / rdx, bx = (b.x1 - P.x) / rdx, ay = (b.y0 - P.y) / rdy, by = (b.y1 - P.y) / rdy;
+      const ax = (b.x0 - PX) / rdx, bx = (b.x1 - PX) / rdx, ay = (b.y0 - PY) / rdy, by = (b.y1 - PY) / rdy;
       const nx = Math.min(ax, bx), ny = Math.min(ay, by), t1 = Math.max(NEAR, nx, ny), t2 = Math.min(Math.max(ax, bx), Math.max(ay, by));
       if (t1 >= t2) continue;
       const rise = (EYE - b.z1) * focal, near = horizon + rise / t1, y0 = Math.max(0, Math.ceil(horizon + rise / t2)), y1 = Math.min(H - 1, Math.floor(horizon + (EYE - b.z0) * focal / t1));
       if (y0 > y1) continue;
-      const lx = P.x + rdx * (t1 - 0.04), ly = P.y + rdy * (t1 - 0.04), m0 = amb + 0.75 / (1 + t1 * t1 * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
+      const lx = vx + (turn ? fwX + sdX * camX : rdx) * (t1 - 0.04), ly = vy + (turn ? fwY + sdY * camX : rdy) * (t1 - 0.04), m0 = amb + 0.75 / (1 + t1 * t1 * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
       const inv = Math.exp(-dens * t1), ar = fr * (1 - inv), ag = fg * (1 - inv), ab = fb * (1 - inv), mt = Math.min(1.15, m0) * inv * 256, ms = mt * (ny > nx ? 0.7 : 0.84);
-      const along = ny > nx ? P.x + rdx * t1 : P.y + rdy * t1, far = small ? farMix(TS * t1 / focal) : 0;
+      const along = ny > nx ? PX + rdx * t1 : PY + rdy * t1, far = small ? farMix(TS * t1 / focal) : 0;
       for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
         const top = y < near, t = top ? rise / (y - horizon) : t1;
         if (depth[idx] < t) continue;
-        const q = (far + ROWS[y & 7]) >> 4, S = TS >> q; let u = top ? P.x + rdx * t : along, v = top ? P.y + rdy * t : (y - horizon) * t1 / focal - EYE; // v: down from the floor, below 0
+        const q = (far + ROWS[y & 7]) >> 4, S = TS >> q; let u = top ? PX + rdx * t : along, v = top ? PY + rdy * t : (y - horizon) * t1 / focal - EYE; // v: down from the floor, below 0
         if (b.up) { const s = u; u = v; v = s; }
         const c = (small ? small[q] : tex)[top ? b.top : b.side][(((v - Math.floor(v)) * S) | 0) * S + (((u - Math.floor(u)) * S) | 0)], m = top ? mt : ms;
         let r = ((c & 255) * m * tr >> 8) + ar, g = (((c >> 8) & 255) * m * tg >> 8) + ag, bl = (((c >> 16) & 255) * m * tb >> 8) + ab;

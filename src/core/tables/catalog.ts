@@ -40,7 +40,7 @@ const cr = (typeId: string, name: string, size: CreatureSize, shape: string, ski
     { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
     { creature: { shape, size, skin, garb, feat } });
 };
-const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway", "gate"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId: string, name: string, type: EdgeType, variant: string | null, state: DoorState | null): CatalogEntry =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
@@ -287,6 +287,7 @@ const CATALOG: CatalogEntry[] = [
   entry("specimen_tank", "furniture", "Specimen tank", 1, 1, true, false, bb(0.85), ["tower"], { light: { radius: 2, color: "#5fe0c0" }, hint: "A glass jar with something odd in it." }),
   entry("book_stacks", "decor", "Book stacks", 1, 1, false, false, bb(0.35), ["tower"], { hint: "Spellbooks and tomes piled on the floor." }),
   entry("unfinished_golem", "furniture", "Unfinished golem", 2, 2, true, false, { ...bb(0.55), w: 1.9 }, ["tower"], { hint: "A clay body on a workbench, one arm still to fix." }),
+  door("door_gate", "Gate", "door", "gate", "closed"),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

@@ -1256,7 +1256,7 @@ let viewer3d = STUB_3D;
   await page.keyboard.press('['); await page.keyboard.press('['); await page.waitForTimeout(60);
   check('Brush: [ moves the mark back to 5 ft', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft']), await sizeOn());
   check('Wall shows its five choices as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Fence', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
-  check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 9 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
+  check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 10 && shows.door.doors.includes('Gate') && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
   // C4: the wall cards sit three in a row, as the doors do, each picture drawn, and the note under them says what the chosen type does.
   await card('wall').click(); await page.waitForTimeout(80);
   const wallCards = await G(() => [...document.querySelectorAll('#toolOptions [data-wall]')].map((b) => { const r = b.getBoundingClientRect(); return { v: b.dataset.wall, top: Math.round(r.top), left: Math.round(r.left), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), pic: !!b.querySelector('canvas, svg') }; }));

@@ -1,4 +1,4 @@
-import { FENCES, isFence } from "../core/fences";
+import { FENCES, isFence, isGate } from "../core/fences";
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, publicNumbers, serialize, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
@@ -677,16 +677,16 @@ const IO: IOSelf = (() => {
   const MAT_TINTS = ["#d0d0d0", "#d8d8d8", "#e0e0e0", "#e8e8e8", "#f0f0f0", "#f7f7f7"];
   const MAT_FAMILIES: Record<string, string> = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
   const MAT_EDGES: Record<string, [string, string]> = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
-    portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"],
+    portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"], gate: ["G", "Wooden gate"], iron_gate: ["IG", "Iron gate"],
     window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], secret: ["S", "Secret door"] };
   function matEdge(e: Edge) {
     if (isFence(e)) return { mark: e.variant![0].toUpperCase(), name: FENCES[e.variant!], low: true }; // F, R and H
     const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant!) ? e.variant! : "wood")
       : e.type === "window" && WINDOW_VARIANTS.includes(e.variant!) ? e.variant! : e.type;
-    const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
-    if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
-    if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
-    return { mark, name };
+    const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall, low = isGate(e);
+    if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase(), low };
+    if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase(), low };
+    return { mark, name, low };
   }
   function matTint(id: string) {
     const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);

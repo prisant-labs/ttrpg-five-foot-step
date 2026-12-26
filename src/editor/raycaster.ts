@@ -1,4 +1,4 @@
-import { fenceBoxes, isFence } from "../core/fences";
+import { fenceBoxes, GATE_AT, GATES, isFence, isGate } from "../core/fences";
 import { variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
@@ -9,7 +9,7 @@ import { platform } from "../platform/index";
 import type { Edge, EdgeSide, GridMap, Level, MapObject, ObjectProps, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
 import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
-import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
+import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_GATE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
 import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
 import { PAPER_SPRITES, SPRITES, paintSprite, pg } from "./sprites";
 
@@ -819,6 +819,7 @@ const Raycaster: RaycasterSelf = (() => {
   const FENCE_FACES: Record<string, TexFn> = {
     fence(c) { const r = prng(41); c.fillStyle = "#a37a4b"; c.fillRect(0, 0, T, T); for (let y = 0; y < T; y += 2) { c.fillStyle = r() < 0.5 ? "rgba(58,34,12," + (0.08 + r() * 0.24) + ")" : "rgba(255,226,178," + (0.05 + r() * 0.14) + ")"; c.fillRect(0, y, T, 1 + r()); } },
     railing(c) { const r = prng(43); c.fillStyle = "#59616c"; c.fillRect(0, 0, T, T); for (let i = 0; i < 40; i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.16)" : "rgba(255,255,255,.12)"; c.fillRect(r() * T, r() * T, 5 + r() * 14, 1); } },
+    lock(c) { c.fillStyle = "#c9a227"; c.fillRect(0, 0, T, T); }, // on a locked gate
     hedge(c) { leafFace(c, 47, ["#1f4d27", "#2a6433", "#367a41", "#458b4e"], 620); },
     hedge_top(c) { leafFace(c, 53, ["#275f30", "#33773d", "#43894c", "#549b5b"], 620); },
   };
@@ -845,6 +846,7 @@ const Raycaster: RaycasterSelf = (() => {
     if (e.type === "window") return e.variant === "slit" ? E_SLIT : e.variant === "stained" ? E_STAINED : E_WINDOW;
     if (e.variant === "archway") return E_ARCH; // always open, but it has a stone frame to draw
     if (e.state === "open") return E_OPEN;
+    if (isGate(e)) return e.state === "locked" ? E_FENCE : E_GATE;
     if (e.variant === "portcullis") return E_PORT;
     if (e.variant === "barred") return E_BARRED;
     if (e.variant === "curtain") return E_CURTAIN;
@@ -930,7 +932,7 @@ const Raycaster: RaycasterSelf = (() => {
     }
     const faces = new Map<string, number>(); // where each fence texture stands in v.tex
     const face = (name: string) => { let i = faces.get(name); if (i == null) { i = v.tex.push(fenceTex(name, TS)) - 1; faces.set(name, i); } return i; };
-    for (const b of fenceBoxes(L.edges)) v.fences.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: b.z0 * WALL_H, z1: b.z1 * WALL_H, up: b.up, side: face(b.kind), top: face(b.kind === "hedge" ? "hedge_top" : b.kind) });
+    for (const b of fenceBoxes(L.edges)) v.fences.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: b.z0 * WALL_H, z1: b.z1 * WALL_H, up: b.up, side: face(b.kind), top: face(b.kind === "hedge" ? "hedge_top" : b.kind), gate: b.gate && { n: b.gate.side === "n", ei: b.gate.side === "n" ? b.gate.y * w + b.gate.x : b.gate.y * (w + 1) + b.gate.x, x: b.gate.x + (b.gate.side === "n" ? GATE_AT : 0), y: b.gate.y + (b.gate.side === "n" ? 0 : GATE_AT), open: b.gate.state === "open" } });
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
       const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor, ...faces.values()]);
       v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
@@ -1080,7 +1082,7 @@ const Raycaster: RaycasterSelf = (() => {
     }
     return null;
   }
-  const doorName = (e: Pick<Edge, "variant">) => (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door");
+  const doorName = (e: Pick<Edge, "variant">) => (GATES[e.variant!]?.toLowerCase() || (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door"));
   function say(text: string) { note = text; noteUntil = performance.now() + 1800; }
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
   function useDoor(hit: { e: Edge; dist: number }) {

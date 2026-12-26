@@ -20,7 +20,7 @@ function sampleMap(): GridMap {
 
 describe("door and window types", () => {
   it("lists the new ids and keeps the old ones", () => {
-    expect(DOOR_VARIANTS).toEqual(["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"]);
+    expect(DOOR_VARIANTS).toEqual(["wood", "iron", "double", "portcullis", "barred", "curtain", "archway", "gate", "iron_gate"]);
     expect(WINDOW_VARIANTS).toEqual(["slit", "stained"]);
   });
 

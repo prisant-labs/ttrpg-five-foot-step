@@ -838,13 +838,13 @@ function stopWrites() {
         const M = Gridwalk.Model, L = M.makeLevel({ width: 30, height: 30 }), map = M.makeMap({ name: 'Nothing', settingId: 'dungeon', width: 30, height: 30 }); L.name = 'Level 1'; map.levels = [L];
         for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) L.cells[y][x] = M.makeCell('stone');
         for (let i = 6; i < 10; i++) { M.setEdge(L, i, 6, 'n', { type: 'wall' }); M.setEdge(L, i, 10, 'n', { type: 'wall' }); M.setEdge(L, 6, i, 'w', { type: 'wall' }); M.setEdge(L, 10, i, 'w', { type: 'wall' }); }
-        M.setEdge(L, 8, 8, 'n', { type: 'door', state: 'closed', variant: 'wood' });
+        M.setEdge(L, 8, 8, 'n', { type: 'door', state: 'locked', variant: 'wood' }); // locked, and the card is Locked door: a click on a closed door of the chosen kind opens it (#55)
         return JSON.stringify(M.serialize(M.migrate(M.serialize(map))));
       });
       const before = (await stored(page)).length; await openFile(page, text);
       const point = async (x, y) => at(page, x - 0.5, y - 0.5); // a place on the grid, not the middle of a square
       const drag = async (a, b, held, esc) => { const p = await point(...a), q = await point(...b); if (held) await page.keyboard.down(held); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(...q, { steps: 4 }); if (esc) await page.keyboard.press('Escape'); await page.mouse.up(); if (held) await page.keyboard.up(held); };
-      await ev(page, () => { const E = Gridwalk.Editor; E.setOption('terrainId', 'stone'); E.setOption('doorTypeId', 'door_wood'); Gridwalk.UI.focusMap(); });
+      await ev(page, () => { const E = Gridwalk.Editor; E.setOption('terrainId', 'stone'); E.setOption('doorTypeId', 'door_locked'); Gridwalk.UI.focusMap(); });
       const acts = {
         'a Brush press on the same floor': async () => { await page.keyboard.press('b'); await drag([7.5, 7.5], [7.5, 7.5]); },
         'a Brush stroke over the same floor': () => drag([6.5, 7.5], [9.5, 7.5]),
