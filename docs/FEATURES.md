@@ -339,12 +339,13 @@ Four objects come in more than one look. Each one starts with the first look in 
 - **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
 - If a click adds nothing, a message says why. For example, there may be no floor, the floor may be water, or every square may be taken.
 
-**Scatter** is a brush that sprinkles one kind of small thing: Bones, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
+**Scatter** is a brush that sprinkles one kind of small thing: Bones, Rubble **(unreleased)**, Leaves **(unreleased)**, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
 
 - The things appear when you let go of the mouse button. **One stroke is one undo step.**
 - Going over the same squares again adds nothing once they have their share.
 - Alt+drag takes the chosen kind away again, and nothing else.
 - Cobwebs hang only beside walls.
+- Rubble and Leaves are small things on top of the floor, and the party walks over them **(unreleased)**. They are not the Rubble and Leaf litter floors, which you paint with Brush. Scatter puts no rubble in a doorway.
 
 By keyboard, Tab and Enter reach every choice in the panel. The room or the squares need a pointer, as with every drawing tool.
 

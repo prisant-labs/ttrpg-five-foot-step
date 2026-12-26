@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,601 tests in 58 files, all passing (2026-12-25) |
+| Unit tests | 1,607 tests in 59 files, all passing (2026-12-25) |
 | Browser scripts | 36 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -187,20 +187,20 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/model.ts` (was `01-model.js`) | 655 | 44,856 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
-| `src/core/tables/catalog.ts` (R1.9 X2) | 372 | 31,233 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
+| `src/core/tables/catalog.ts` (R1.9 X2) | 375 | 31,654 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 196 | 28,333 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,865 | 160,016 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
-| `src/core/dress.ts` | 657 | 40,594 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
+| `src/core/dress.ts` | 659 | 40,701 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/fences.ts` | 50 | 3,783 | `FENCES`, `isFence`, `fenceBoxes` | Fences, railings and hedges (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,244, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,214 | 82,107 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,870 | 262,876 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,880 | 264,230 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,462 | 122,517 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
-| `src/editor/sprites.ts` (R1.9 X4) | 603 | 54,887 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
+| `src/editor/sprites.ts` (R1.9 X4) | 608 | 55,473 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 275 | 24,511 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 62 | 7,340 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
 | `src/editor/ui.ts` (was `07-ui.js`) | 2,481 | 227,256 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
