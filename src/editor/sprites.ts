@@ -523,6 +523,49 @@ const SPRITES: Record<string, TexFn> = {
     kPg(c, K.iron, [-15, 25, 15, 25, 9, 36, -9, 36], 2); for (const x of [-9, 0, 9]) ln(c, K.ironL, 1.5, [x * 1.5, 25, x, 36]); kBox(c, -16, 23, 32, 3, K.ironL);
     c.restore(); kGround(c);
   },
+  orrery(c) { // squeezed by height over width (1.125 / 1.9), so that the wide billboard gives the round planets back
+    c.save(); c.translate(T / 2, 0); c.scale(0.592, 1);
+    kBox(c, -22, 56, 44, 8, K.woodD); kCyl(c, -4, 24, 8, 32, K.gold);
+    c.strokeStyle = K.gold; for (const [rx, ry, lw] of [[48, 8, 2.5], [29, 5, 2]]) { c.lineWidth = lw; c.beginPath(); c.ellipse(0, 24, rx, ry, 0, 0, 7); c.stroke(); }
+    ln(c, K.gold, 2, [0, 24, -43, 13]); ln(c, K.gold, 2, [0, 24, 43, 11]);
+    for (const [x, y, r, k] of [[-43, 12, 8, "#3f6fa8"], [43, 10, 7, K.red], [25, 29, 6, K.cloth], [-26, 21, 5, K.green], [0, 20, 11, "#ffd75e"]] as [number, number, number, string][]) kOrb(c, x, y, r, k);
+    c.restore(); kGround(c);
+  },
+  crystal_ball(c) {
+    kPg(c, "#6b3f9a", [14, 32, 50, 32, 56, 64, 8, 64], 2); ln(c, K.gold, 2, [9, 60, 55, 60]); for (const x of [22, 32, 42]) ln(c, "#55307c", 1.5, [x, 34, x + (x - 32) * 0.3, 58]);
+    kBox(c, 22, 28, 20, 5, K.gold); kOrb(c, 32, 16, 13, "#cfe6ff"); orb(c, 27, 11, 3, "#ffffff"); orb(c, 36, 19, 4, "#b9a5ff");
+  },
+  magic_mirror(c) {
+    kBox(c, 10, 58, 44, 5, K.woodD); kBox(c, 13, 28, 4, 32, K.woodD); kBox(c, 47, 28, 4, 32, K.woodD);
+    const oval = (rx: number, ry: number, k: string) => kb(c, 0, 32 - rx, 30 - ry, rx * 2, ry * 2, k, () => { c.beginPath(); c.ellipse(32, 30, rx, ry, 0, 0, 7); });
+    oval(19, 28, K.gold); oval(14.5, 23, "#a9c9dd"); ln(c, "#eef8ff", 2.5, [24, 32, 36, 14]); ln(c, "#eef8ff", 1.5, [28, 38, 41, 19]); kOrb(c, 32, 3, 3, "#6b3f9a"); kGround(c);
+  },
+  scroll_rack(c) { // rolls on gold rods lie on three shelves, tied in red and blue as on the map
+    kBox(c, 1, 0, 62, 64, K.wood);
+    for (const y of [4, 24, 44]) {
+      c.fillStyle = "#2a1a0c"; c.fillRect(4, y, 56, 16);
+      for (const [x, v, k] of [[5, 9, K.red], [23.5, 9, "#3f6fa8"], [42, 9, K.red], [14, 2, "#3f6fa8"], [33, 2, K.red]] as [number, number, string][]) { ln(c, K.gold, 2.5, [x, y + v + 3.2, x + 17, y + v + 3.2]); kBox(c, x + 2, y + v, 13, 6.5, K.cloth, 2); c.fillStyle = k; c.fillRect(x + 7, y + v, 3, 6.5); }
+    }
+    kGround(c);
+  },
+  specimen_tank(c) {
+    kCyl(c, 12, 52, 40, 12, K.gold); kCyl(c, 12, 0, 40, 7, K.gold); kCyl(c, 15, 7, 34, 45, "#3fc4ab");
+    kOrb(c, 32, 23, 9, "#5a2347"); for (const [x, y] of [[20, 42], [27, 47], [36, 46], [44, 40]]) ln(c, "#5a2347", 3, [32, 27, (32 + x) / 2 + 3, 36, x, y]); orb(c, 28, 22, 2, "#ffe07a"); orb(c, 36, 22, 2, "#ffe07a"); c.fillStyle = "rgba(255,255,255,.45)"; c.fillRect(19, 10, 3, 34);
+  },
+  book_stacks(c) {
+    let y = 64; for (const [x, w, k] of [[6, 30, "#3f6fa8"], [9, 26, K.red], [5, 29, K.greenD], [10, 24, "#7b4fa0"]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); }
+    y = 64; for (const [x, w, k] of [[38, 24, K.red], [40, 20, K.gold]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); } kGround(c);
+  },
+  unfinished_golem(c) { // it lies on its back, head to the left; the loose arm lies under the bench, below its empty socket
+    const k = "#b08a68", glow = "#7df0d8"; c.save(); c.translate(32, 0); c.scale(0.434, 1);
+    kBox(c, -72, 36, 144, 7, K.wood); for (const x of [-66, 56]) kBox(c, x, 43, 10, 21, K.woodD);
+    kPg(c, k, [-43, 35, -43, 21, -30, 18, -30, 35], 2); kPg(c, k, [-67, 35, -70, 22, -65, 12, -58, 10, -56, 14, -53, 14, -51, 6, -46, 13, -41, 14, -40, 22, -43, 35], 2); orb(c, -56, 16, 3, glow);
+    kPg(c, k, [18, 35, 17, 19, 40, 18, 44, 35], 2); kPg(c, k, [42, 35, 41, 22, 62, 22, 62, 35], 2); kPg(c, k, [58, 35, 58, 10, 66, 9, 72, 16, 72, 35], 2);
+    kPg(c, k, [-37, 35, -38, 15, -28, 5, -4, 4, 8, 12, 20, 18, 20, 35], 2);
+    orb(c, -24, 21, 8, "#6b4a30"); orb(c, -24, 21, 5, "#2e1c10"); pg(c, glow, [0, 12, 8, 21, 0, 30, -8, 21]);
+    kPg(c, k, [-26, 49, -4, 51, 16, 50, 34, 49, 34, 61, 16, 60, -4, 60, -26, 62], 2); kOrb(c, -26, 55, 8, k); kPg(c, k, [30, 47, 46, 46, 55, 50, 55, 60, 46, 63, 32, 63], 2); for (const y of [51, 55, 59]) ln(c, "#6b4a30", 1.5, [44, y, 54, y]);
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

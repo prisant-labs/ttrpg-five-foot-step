@@ -343,7 +343,7 @@ const UI: UISelf = (() => {
   const WALL_TYPES: Record<WallType, string> = { wall: "Wall", window: "Window", fence: "Fence", secret: "Secret", erase: "Erase" }; // the same words as the Wall tool's cards in the panel
   // The line under the Wall tool's cards. Windows stop walkers but not sight (edgeBlocksSight); player copies draw a secret door as a wall (playerView).
   const WALL_HINTS: Record<WallType, string> = {
-    wall: "A solid wall along the cell edges you drag over.",
+    wall: "A solid wall along the lines between squares that you drag over.",
     window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
     fence: "A low fence between two squares. Everyone can see over it, and nobody can walk through it. Pick the kind of fence\u00a0below.",
     secret: "A secret door. Player copies show it as a plain wall.",
@@ -886,8 +886,8 @@ const UI: UISelf = (() => {
     erase: "Choose what a drag removes, then click one thing or drag over an area on the map.",
     brush: "Pick a size and a floor, then drag on the map to paint.",
     room: "Pick a floor, then drag a rectangle on the map. The room gets walls all around.",
-    wall: "Pick a wall type, then click a cell edge or drag along a grid line on the map.",
-    door: "Pick a door, then click a cell edge on the map.",
+    wall: "Pick a wall type, then click the line between two squares, or drag along a grid line on the map.",
+    door: "Pick a door, then click the line between two squares on the map.",
     object: "Pick an object from the list below, then click the map to place it. A small turn arrow appears by the object you just placed. Click it to turn the object a quarter turn, or Shift+click to turn it the\u00a0other\u00a0way.",
     prefab: "Pick a prebuilt from the list below, then click the map to stamp it.",
   };
@@ -926,7 +926,7 @@ const UI: UISelf = (() => {
       // A square brush, one to three cells a side. The feet follow the map's cell size, which is 5 ft unless a loaded file says otherwise.
       const ft = st.map.gridFeetPerCell || GRID_FEET;
       kids.push(h("div", { class: "opt-row", id: "brushSizeRow" }, h("span", { class: "opt-label", text: "Brush size" }),
-        seg([1, 2, 3].map((n) => [n, n * ft + " ft", "A " + n * ft + " ft square: " + (n === 1 ? "one cell" : n + " by " + n + " cells") + ". [ and ] change it"]), st.brushSize, (v) => choose("brushSize", v))));
+        seg([1, 2, 3].map((n) => [n, n * ft + " ft", "A " + n * ft + " ft square: " + (n === 1 ? "one square" : n + " by " + n + " squares") + ". [ and ] change it"]), st.brushSize, (v) => choose("brushSize", v))));
     }
     if (pt === "brush" || pt === "room") {
       kids.push(h("span", { class: "opt-label above", text: "Floor" }));
@@ -960,7 +960,7 @@ const UI: UISelf = (() => {
         // not the library's cached canvas: a canvas sits in one place, and the library would lose its door pictures
         const b = catalogItem(e, st.map.settingId, false);
         b.classList.toggle("on", st.doorTypeId === e.typeId); b.setAttribute("aria-pressed", st.doorTypeId === e.typeId ? "true" : "false");
-        b.title = e.name + ". Click a cell edge on the map to place it; click a door to open or close it.";
+        b.title = e.name + ". Click the line between two squares on the map to place it; click a door to open or close it.";
         return b;
       })));
     } else if (pt === "object") {
@@ -995,7 +995,7 @@ const UI: UISelf = (() => {
     return b;
   }
   /** The DM's own prebuilts are measured in squares, as in the Area panel and the window that saves them. */
-  const sizeText = (pf: AnyPrebuilt) => (pf.piece && pf.w * pf.h === 1 ? "1 square" : pf.w + " x " + pf.h + (pf.piece ? " squares" : " cells"));
+  const sizeText = (pf: AnyPrebuilt) => (pf.w * pf.h === 1 ? "1 square" : pf.w + " x " + pf.h + " squares");
   function prefabItem(def: { id: string; name: string; w: number; h: number }, map: GridMap) {
     const pf = MyPrebuilts.find(def.id, 0, getSetting(map.settingId).defaultTerrain)!, lv = MyPrebuilts.levelOf(pf), px = Math.max(pf.piece ? 3 : 10, Math.min(30, Math.floor(260 / Math.max(lv.width, lv.height * 1.1))));
     const img = Render2D.renderToCanvas({ settingId: map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, px, { styleId: "tactical", labels: false, showLight: false, showGrid: false });
@@ -1053,13 +1053,16 @@ const UI: UISelf = (() => {
     b.dataset.ids = ids.join(" ");
     return b;
   }
+  /** A name as the search compares it: in lower case and without apostrophes, so "wizards tower" and a curly apostrophe find it too. */
+  const plain = (s: string) => s.toLowerCase().replace(/['‘’]/g, "");
   // A prebuilt is made for a setting when one of its pieces belongs to that setting alone, as the Sluice wheel does to Sewers.
-  const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names in lower case, each led by a space
+  /** The name of the one setting a piece is made for, as the search compares it and led by a space; nothing for a piece of several settings. */
+  const homeOf = (e: CatalogEntry) => (e.settings.length === 1 && e.settings[0] !== "*" ? " " + plain(SETTING_BY_ID[e.settings[0]].name) : "");
+  const madeFor = new Map<string, string>(); // prebuilt id -> those settings' names as the search compares them, each led by a space
   function settingNamesOf(id: string) {
     let names = madeFor.get(id);
     if (names === undefined) {
-      const tags = Library.get(id)!.objects.map((o) => CATALOG_BY_ID[o.typeId].settings).filter((s) => s.length === 1 && s[0] !== "*").map((s) => s[0]);
-      madeFor.set(id, (names = [...new Set(tags)].map((tag) => " " + SETTING_BY_ID[tag].name.toLowerCase()).join("")));
+      madeFor.set(id, (names = [...new Set(Library.get(id)!.objects.map((o) => homeOf(CATALOG_BY_ID[o.typeId])))].join("")));
     }
     return names;
   }
@@ -1091,8 +1094,8 @@ const UI: UISelf = (() => {
     $("catalogSection").hidden = !kind;
     if (!kind) return;
     if (kind !== lastLibKind) { lastLibKind = kind; $("catalogSearch").value = ""; force = true; }
-    const q = $("catalogSearch").value.trim().toLowerCase();
-    const key = [kind, st.map.settingId, q, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(","), kind === "prefabs" ? MyPrebuilts.version() : 0].join("|");
+    const typed = $("catalogSearch").value.trim(), q = plain(typed);
+    const key = [kind, st.map.settingId, typed, st.recent.join(","), [...collapsed].join(","), [...libOpen].join(","), kind === "prefabs" ? MyPrebuilts.version() : 0].join("|");
     $("catalogSection").querySelector<HTMLElement>(".lib-all")!.hidden = !!q;
     if (!force && key === catalogKey) { highlightCatalog(); return; }
     catalogKey = key;
@@ -1102,8 +1105,8 @@ const UI: UISelf = (() => {
     const kids: HTMLElement[] = [];
     if (kind === "prefabs") {
       // By name or group, or by the start of a word in a setting it is made for.
-      const found = Library.PREFABS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
-      const mine = myPrebuiltGroups((name, group) => !q || name.toLowerCase().includes(q) || group.toLowerCase().includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
+      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
+      const mine = myPrebuiltGroups((name, group) => !q || plain(name).includes(q) || plain(group).includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
       if (!q) kids.push(...shelfTrouble(prebuiltsKit));
       if (own.length) {
         const open = !!q || libOpen.has(MINE);
@@ -1121,12 +1124,12 @@ const UI: UISelf = (() => {
         if (open) kids.push(h("div", { class: "cat-grid pre", "data-sub": id }, items.map((d) => prefabItem(d, st.map))));
       }
       if (!q && !own.length) kids.push(...prebuiltFiles(prebuiltsKit)); // with none of his own yet, the DM still finds the way in
-      if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + q + '".' }));
+      if (!found.length && !own.length) kids.push(h("p", { class: "hint", text: 'No prebuilt matches "' + typed + '".' }));
       $("catalogCount").textContent = q ? found.length + own.length + " of " + all : String(all);
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
-      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || e.name.toLowerCase().includes(q) || e.category.includes(q);
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q);
       const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
       const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
       const groups: [string, string, CatalogEntry[], boolean][] = [
@@ -1147,7 +1150,7 @@ const UI: UISelf = (() => {
         kids.push(libHead(id, title, q ? found.length + " of " + items.length : String(items.length), open, gid, gid));
         if (open) kids.push(h("div", { class: "lib-group", "data-group": gid }, kinds ? byKind(found, setting.settingId, gid, q) : h("div", { class: "cat-grid" }, found.map((e) => catalogItem(e, setting.settingId, true)))));
       }
-      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + q + '".' }));
+      if (!n) kids.push(h("p", { class: "hint", text: 'No object matches "' + typed + '".' }));
       $("catalogCount").textContent = q ? n + " of " + CATALOG.length : String(CATALOG.length);
     }
     $("catalog").replaceChildren(...kids);
@@ -1173,8 +1176,12 @@ const UI: UISelf = (() => {
   }
   /** The panel's field that was typed in and has not told the map yet: a field does that when it is left. */
   let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null;
+  /** Another map has replaced the one that was typed for, for example a dropped file. The text went with the old map (IO, textNow), so the field is left without telling the new one. */
+  let silent = false;
+  function leaveTyping() { typedIn = null; silent = true; focusMap(); silent = false; }
   function noteTyping(ev: Event) {
     const t = ev.target as HTMLElement;
+    if (silent && ev.type === "change") { ev.stopPropagation(); return; }
     if (ev.type === "change") { if (t === typedIn) typedIn = null; } // the file picker reports a change too, while a field still waits
     else if (t.closest("#props, #mapProps, #levelProps") && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox"))) typedIn = t as HTMLInputElement;
   }
@@ -1295,7 +1302,7 @@ const UI: UISelf = (() => {
       const up = (fn: (o: MapObject) => void) => Editor.updateObject(id, fn);
       body = h("section", {},
         h("h2", {}, "Object"),
-        h("div", { class: "prop-head" }, cv, h("div", {}, name, h("small", { text: e ? titleCase(e.category) + ", " + e.footprint.join(" x ") + " cells" : "Not in this build's catalog" }))),
+        h("div", { class: "prop-head" }, cv, h("div", {}, name, h("small", { text: e ? titleCase(e.category) + ", " + (e.footprint[0] * e.footprint[1] === 1 ? "1 square" : e.footprint.join(" x ") + " squares") : "Not in this build's catalog" }))),
         variantField(e),
         fText("prop-label", "Label", () => props().label, (v) => up((x) => { x.props.label = v.trim(); })),
         e && e.creature ? fOut("Players see", () => playersSee(get(), publicNumbers(Editor.level(), namedPref()).get(get())), "prop-players") : null, // on a Player copy that shows creatures
@@ -1315,7 +1322,7 @@ const UI: UISelf = (() => {
       if (fence) { const name = () => { title.textContent = FENCES[get().variant!] || "Fence"; }; name(); binders.push(name); } // the list keeps the keyboard when the kind changes, so only the name is written anew
       body = h("section", {},
         h("h2", {}, "Edge"),
-        h("div", { class: "prop-head" }, h("div", {}, title, h("small", { text: (s.side === "n" ? "North" : "West") + " side of cell " + s.x + ", " + s.y }))),
+        h("div", { class: "prop-head" }, h("div", {}, title, h("small", { text: (s.side === "n" ? "North" : "West") + " side of square " + s.x + ", " + s.y }))),
         fSelect("prop-edge-type", "Type", ["wall", "door", "window", "fence", "secret"].map((t) => [t, titleCase(t)]), () => (isFence(get() as Edge) ? "fence" : get().type), (v) => up((x) => { x.type = v === "fence" ? "window" : v as EdgeType; x.variant = v === "fence" ? S().fenceVariant : null; })), // a fence is saved as a kind of window
         isDoor ? fSelect("prop-edge-variant", "Door", DOOR_VARIANTS.map((t) => [t, titleCase(t)]), () => get().variant, (v) => up((x) => { x.variant = v; })) : null,
         isDoor && get().variant !== "archway" ? fSelect("prop-edge-state", "State", DOOR_STATES.map((t) => [t, titleCase(t)]), () => get().state, (v) => up((x) => { x.state = v as DoorState; })) : null, // an archway has no door: it is always open
@@ -1325,15 +1332,15 @@ const UI: UISelf = (() => {
     } else if (s && s.kind === "cell") {
       const get = () => getCell(Editor.level(), s.x, s.y), up = (fn: (c: Cell) => void) => Editor.updateCell(s.x, s.y, fn), cell = get();
       body = h("section", {},
-        h("h2", {}, "Cell"),
-        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: "Cell " + s.x + ", " + s.y }), h("small", { text: s.x * feet + " ft east, " + s.y * feet + " ft south of the corner" }))),
+        h("h2", {}, "Square"),
+        h("div", { class: "prop-head" }, h("div", {}, h("strong", { text: "Square " + s.x + ", " + s.y }), h("small", { text: s.x * feet + " ft east, " + s.y * feet + " ft south of the corner" }))),
         cell ? [
           fSelect("prop-terrain", "Terrain", TERRAINS.map((t) => [t.terrainId, t.name]), () => (get() || ({} as Partial<Cell>)).terrainId, (v) => up((c) => { const t = TERRAIN_BY_ID[v]; c.terrainId = v; c.passable = t.passable; c.difficult = t.difficult; })),
           fCheck("prop-passable", "Passable", () => (get() || ({} as Partial<Cell>)).passable, (v) => up((c) => { c.passable = v; })),
           fCheck("prop-difficult", "Difficult", () => (get() || ({} as Partial<Cell>)).difficult, (v) => up((c) => { c.difficult = v; })),
           fArea("prop-note", "DM note", () => (get() || ({} as Partial<Cell>)).note, (v) => up((c) => { c.note = v.trim(); })),
-          h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this cell"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
-        ] : h("p", { class: "hint", text: "Empty cell. Paint floor here with the Brush (B) or the Room tool (M)." }));
+          h("div", { class: "btn-row" }, btn("Walk from here", () => goFirstPerson({ x: s.x, y: s.y }), "", "Start first person on this square"), btn("Erase floor", () => Editor.deleteSelection(), "danger")),
+        ] : h("p", { class: "hint", text: "Empty square. Paint floor here with the Brush (B) or the Room tool (M)." }));
     }
     else if (s && s.kind === "area" && st.drag?.type !== "mark") {
       const onMap = (fn: () => void) => () => { if (view3d) close3d(); fn(); }; // Bird's-eye covers the map, and a whole room would change out of sight: go back first, as a tool does
@@ -1361,7 +1368,7 @@ const UI: UISelf = (() => {
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
-        fOut("Grid", () => S().map.gridFeetPerCell + " ft per cell"),
+        fOut("Grid", () => S().map.gridFeetPerCell + " ft per square"),
         h("h3", { text: "Starter layout for " + getSetting(map.settingId).name }),
         row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
         h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
@@ -1370,32 +1377,32 @@ const UI: UISelf = (() => {
         h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
         fText("prop-level-name", "Name", () => lvl().name, (v) => Editor.setProp(lid, "name", v.trim() || "Level")),
         fNum("prop-level-elev", "Elevation ft", () => lvl().elevation, (v) => Editor.setProp(lid, "elevation", v), { step: 5 }),
-        fPair("Size (cells)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
+        fPair("Size\u00a0(squares)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
         fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
-        h("div", { class: "btn-row" }, btn("Fill empty cells with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
-        map.levels.length > 1 ? h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty cells are the level below. Below, in the top bar, turns them on and off." }) : null));
+        h("div", { class: "btn-row" }, btn("Fill empty squares with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
+        map.levels.length > 1 ? h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty squares are the level below. Below, in the top bar, turns them on and off." }) : null));
     }
   }
 
   /* ---------------- status readout and messages ---------------- */
-  const OFF_MAP = "Move over the map to read coordinates";
+  const OFF_MAP = "Move over the map to read a square";
   let offMap = true;
   function renderStatus() {
     const st = S();
     if (!st.map) return;
     const hv = st.hover, d = st.drag, feet = st.map.gridFeetPerCell;
     let text = OFF_MAP;
-    if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " cells (" + w * feet + " x " + hh * feet + " ft)"; }
+    if (d && (d.type === "rect" || (d.type === "erase" && d.moved))) { const w = Math.abs(d.x1 - d.x0) + 1, hh = Math.abs(d.y1 - d.y0) + 1; text = "Area " + w + " x " + hh + " squares (" + w * feet + " x " + hh * feet + " ft)"; }
     else if (d && d.type === "wall") text = (st.wallType === "fence" && !d.erase ? "Fence run " : "Wall run ") + d.edges.length * feet + " ft";
-    else if (hv && hv.inside) { text = "Cell " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
+    else if (hv && hv.inside) { text = "Square " + hv.cx + ", " + hv.cy + " · " + hv.cx * feet + " ft, " + hv.cy * feet + " ft"; if (st.anchor) text += " · " + feetBetween(st.map, st.anchor.x, st.anchor.y, hv.cx, hv.cy) + " ft from last click"; }
     // Off the map the reading keeps the width it had, or the line would shift under a pointer that is on its way to a button there. It is never narrower than the hint (min-width).
     if ((text === OFF_MAP) !== offMap) { offMap = !offMap; $("stHover").style.minWidth = offMap ? $("stHover").offsetWidth + "px" : ""; }
     $("stHover").textContent = text;
     if (flash && flashHolds && !flashHolds()) flash = null;
     if (bannerHolds && !bannerHolds()) { bannerHolds = undefined; $("toasts").replaceChildren(); }
     $("stTool").textContent = flash || ""; $("stTool").title = flash || ""; $("stTool").classList.toggle("flash", !!flash);
-    $("stZoom").textContent = Math.round(st.view.zoom) + " px/cell";
+    $("stZoom").textContent = Math.round(st.view.zoom) + " px/square";
     const hs = History.sizes();
     $("stSave").textContent = saveStatus.text + (hs.undo ? " · " + hs.undo + " undo" : ""); $("stSave").classList.toggle("warn", saveStatus.warn);
     if (flash) fitFlash();
@@ -1642,8 +1649,8 @@ const UI: UISelf = (() => {
       blankCard.classList.toggle("on", blank);
       if (styleDd) styleDd.paint();
       const w = Math.round(Number(width.value)), hh = Math.round(Number(height.value));
-      if (w >= 5 && w <= 100 && hh >= 5 && hh <= 100) sizeHint.replaceChildren(h("b", { text: w * GRID_FEET + " × " + hh * GRID_FEET + " ft." }), " Each cell is a " + GRID_FEET + "-foot square.");
-      else sizeHint.textContent = "Sizes run from 5 to 100 cells, so this will be adjusted.";
+      if (w >= 5 && w <= 100 && hh >= 5 && hh <= 100) sizeHint.replaceChildren(h("b", { text: w * GRID_FEET + " × " + hh * GRID_FEET + " ft." }), " Each square is " + GRID_FEET + " feet wide.");
+      else sizeHint.textContent = "Sizes run from 5 to 100 squares, so this will be adjusted.";
       const floors = Generators.defaultLevels(chosen);
       genHint.textContent = "A starter layout: rooms, doors and objects to start from. Everything stays editable." + (floors > 1 ? " " + st.name + " starts with " + (({ 2: "two", 3: "three", 4: "four" } as Record<number, string>)[floors] || floors) + " floors." : "") + " For an empty grid, choose Blank canvas.";
       densHint.textContent = ({ sparse: "About half the furniture and props. Doors, stairs, lights and traps all stay.", normal: "The usual furniture and props for this setting.", busy: "The usual furniture and props, plus extra props across each floor." } as Record<string, string>)[density.value];
@@ -1686,7 +1693,7 @@ const UI: UISelf = (() => {
         toast("Generated a starter layout for " + getSetting(chosen).name + " from seed “" + sd + "”. Everything is editable.");
       } else {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh })); IO.mapArrived("blank");
-        toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " cells. Try the Room tool (M) to start.");
+        toast("New blank " + getSetting(chosen).name.toLowerCase() + " map, " + w + " x " + hh + " squares. Try the Room tool (M) to start.");
       }
       if (styleTouched) { Editor.setOption("styleId", previewStyle); store.set("style", previewStyle); }
       IO.markClean("New map"); closeModal();
@@ -1747,8 +1754,8 @@ const UI: UISelf = (() => {
           h("label", { for: "new-name", title: "The map's title. Saving uses it as the file name, for example untitled-map.battlemap.json." }, "Map name", name, hint("Saving uses this as the file name.")),
           h("div", { class: "picker-sizebox" },
             h("div", { class: "picker-size" },
-              h("label", { for: "new-width", title: "How many " + GRID_FEET + "-foot cells wide, from 5 to 100." }, "Width (cells)", width),
-              h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot cells tall, from 5 to 100." }, "Height (cells)", height)),
+              h("label", { for: "new-width", title: "How many " + GRID_FEET + "-foot squares wide, from 5 to 100." }, "Width (squares)", width),
+              h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot squares tall, from 5 to 100." }, "Height (squares)", height)),
             sizeHint),
           genOpts,
           h("div", { class: "picker-make" }, createBtn),
@@ -1827,7 +1834,7 @@ const UI: UISelf = (() => {
   /** The PNG export dialog. File > Player copy opens it with the Player copy box already ticked. */
   function openExport(asPlayer?: boolean) {
     const st = S(), L = Editor.level();
-    const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per cell"], [50, "50 px per cell"], [70, "70 px per cell (common VTT size)"], [100, "100 px per cell"], [140, "140 px per cell"]].map(([v, t]) => h("option", { value: v, text: t })));
+    const ppc = h("select", { id: "exp-ppc" }, [[32, "32 px per square"], [50, "50 px per square"], [70, "70 px per square (common VTT size)"], [100, "100 px per square"], [140, "140 px per square"]].map(([v, t]) => h("option", { value: v, text: t })));
     ppc.value = "70";
     const style = h("select", { id: "exp-style" }, Object.entries(Render2D.STYLES).map(([id, s]) => h("option", { value: id, text: styleOptionText(id) })));
     style.value = st.styleId;
@@ -1841,7 +1848,7 @@ const UI: UISelf = (() => {
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; out.textContent = out.textContent!.replace(/ (\S+)$/, "\u00a0$1"); }; // the last two words stay together
     ppc.onchange = size; style.onchange = size; size();
     openModal([
-      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One cell is 5 ft, so pick the pixels per cell your table or virtual tabletop\u00a0expects." }),
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One square is 5 ft, so pick the pixels per square your table or virtual tabletop\u00a0expects." }),
       h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
       h("p", { class: "hint", text: PLAYER_HINT }),
       out,
@@ -1871,6 +1878,8 @@ const UI: UISelf = (() => {
     const printBtn = h("button", { class: "btn primary", type: "button", id: "sb-print", text: "Print", "data-autofocus": true, onclick: go("print") }), pngBtn = h("button", { class: "btn", type: "button", id: "sb-png", text: "Save pages as PNG", onclick: go("png") });
     // The creatures the DM named, each with what players see for it, so "I hit Goblin 6" can be found on the DM's map.
     const own = [...publicNumbers(L)].filter(([o, n]) => o.props.label.trim() && o.props.label !== playersSee(o, n)).map(([o]) => ({ o, seen: h("dd") }));
+    /** Its name, and the square where it stands when another one in the list has that name too. */
+    const called = (o: MapObject) => { const name = o.props.label.trim(); return own.filter((q) => q.o.props.label.trim() === name).length > 1 ? name + ", square\u00a0" + Math.floor(o.x) + ",\u00a0" + Math.floor(o.y) : name; };
     const refresh = () => {
       const numbers = publicNumbers(L, named.value()); for (const { o, seen } of own) seen.textContent = playersSee(o, numbers.get(o));
       const list = items(), pages = IO.standeeLayout(list, paper.value).length;
@@ -1884,7 +1893,7 @@ const UI: UISelf = (() => {
       h("p", { text: none ? "There are no creatures on this level. Place some from the Creatures row of the object picker, then open this\u00a0again." : "Each creature becomes a paper standee. Cut it out along the solid lines, fold it along the dashed lines, and glue the two base tabs together. A label such as Goblin\u00a03 puts its number on the tabs. A creature you named gets the number a Player copy shows, or none, as you choose. A creature with no label gets a free\u00a0number." }),
       none ? null : h("div", { class: "name-row" }, fields, h("label", { for: "sb-paper" }, "Paper", paper)),
       none ? null : h("div", { class: "name-row" }, named.label),
-      own.length ? [h("p", { class: "hint", text: "Creatures you named, and what players\u00a0see:" }), h("dl", { class: "keys", id: "sb-pairs" }, own.map(({ o, seen }) => h("div", {}, h("dt", { text: o.props.label }), seen)))] : null,
+      own.length ? [h("p", { class: "hint", text: "Creatures you named, and what players\u00a0see:" }), h("dl", { class: "keys", id: "sb-pairs" }, own.map(({ o, seen }) => h("div", {}, h("dt", { text: called(o) }), seen)))] : null,
       none ? null : out,
       none ? null : h("p", { class: "hint", text: "Print these again if you add, remove or rename creatures. Their numbers can\u00a0change." }),
       h("p", { class: "hint", text: "Print at 100% (actual size). One square is one\u00a0inch." }),
@@ -2260,7 +2269,7 @@ const UI: UISelf = (() => {
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {
-        const json = Editor.copySelection();
+        const json = Editor.copySelection(lk === "x");
         if (json) { ev.preventDefault(); putOut(json); const n = Editor.selIds().length; if (lk === "x") Editor.deleteSelection(); toast((lk === "x" ? "Cut " : "Copied ") + n + (n === 1 ? " object" : " objects") + (view3d ? ". Go back to the map to paste." : ". Ctrl+V pastes at the pointer.")); }
       } else if (lk === "v") { clearTimeout(pasteTimer!); pasteTimer = setTimeout(() => { if (Editor.paste()) toast("Pasted."); }, 60); } // the paste event normally gets there first
       return;
@@ -2390,9 +2399,9 @@ const UI: UISelf = (() => {
     $("btnLeft").onclick = () => setPanelOpen(!panelOpen());
     $("catalogSearch").addEventListener("input", () => renderCatalog());
     $("catalogSection").append(looks);
-    $("catalog").addEventListener("focusin", (ev) => { // a tile or a heading that the keyboard reaches stops above the cards
-      const over = (ev.target as HTMLElement).getBoundingClientRect().bottom - looks.getBoundingClientRect().top;
-      if (over > 0 && looksKey && (ev.target as HTMLElement).matches(":focus-visible")) $("left").scrollTop += over + 4;
+    $("catalogSection").addEventListener("focusin", (ev) => { // what the keyboard reaches in this section, from the search field to the last tile, stops above the cards
+      const el = ev.target as HTMLElement, over = el.getBoundingClientRect().bottom - looks.getBoundingClientRect().top;
+      if (over > 0 && looksKey && !looks.contains(el) && el.matches(":focus-visible")) $("left").scrollTop += over + 4;
     });
     $("libOpenAll").onclick = () => libOpenAll(true); $("libCloseAll").onclick = () => libOpenAll(false);
     lastTool = S().tool; if (DRAW_TOOLS.includes(lastTool)) panel = lastTool;
@@ -2400,7 +2409,7 @@ const UI: UISelf = (() => {
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
     Bus.on("map", () => {
-      if (editorMap && editorMap !== S().map) retirePlayerCopy();
+      if (editorMap && editorMap !== S().map) { retirePlayerCopy(); if (typedIn) leaveTyping(); }
       editorMap = S().map;
       refreshAll(); focusMap(); compareNumbers();
     });

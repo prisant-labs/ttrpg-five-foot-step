@@ -128,6 +128,16 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     check('a pasted banner is blue too', (await looks()).slice(-1)[0] === 'banner:blue' && (await looks()).length === 8, await looks());
     await click(10.5, 4.5); await page.keyboard.press('Control+d'); await wait(); check('a duplicated statue is marble too', (await looks()).slice(-1)[0] === 'statue:marble' && (await looks()).length === 9, await looks());
     const whole = await looks(); await G(() => Gridwalk.Editor.duplicateLevel()); await wait(); check('a duplicated level keeps every look', same(await looks(), whole), await looks());
+    // from two tables straight to two banners: the cards change with the kind, also when the number stays the same
+    const two = (type) => G((type) => { const E = Gridwalk.Editor; E.select({ kind: 'object', ids: E.level().objects.filter((o) => o.typeId === type).slice(0, 2).map((o) => o.id) }); }, type), labels = async () => [await G(() => document.querySelector('#props .opt-label')?.textContent), (await cards('#props')).length];
+    await two('table'); await wait(); const woods = await labels(); await two('banner'); await wait(); const colours = await labels();
+    check('two banners selected right after two tables get their own cards', same([woods, colours], [['Wood', 4], ['Colour', 6]]), { woods, colours });
+    // a low window: Tab goes from the selected table's fields to the search field and its buttons, and none of them is under the cards
+    await page.setViewportSize({ width: 1280, height: 600 }); await G(() => { Gridwalk.Editor.pickCatalog('banner'); Gridwalk.Editor.setTool('select'); }); await G(() => { const E = Gridwalk.Editor; E.select({ kind: 'object', ids: [E.level().objects.find((o) => o.typeId === 'table').id] }); }); await wait(); await G(() => { document.getElementById('left').scrollTop = 0; }); await page.focus('#prop-label');
+    const met = [], covered = [];
+    for (let i = 0; i < 26 && !met.includes('libCloseAll'); i++) { await page.keyboard.press('Tab'); const t = await G(() => { const el = document.activeElement, r = el.getBoundingClientRect(); return { id: el.id, in: !!el.closest('#catalogSection') && !el.closest('#looks'), over: Math.round(r.bottom - document.getElementById('looks').getBoundingClientRect().top) }; }); if (t.in) { met.push(t.id); if (t.over > 0) covered.push(t); } }
+    check('in a low window the cards do not cover the search field or its buttons when the Tab key reaches them', met.includes('catalogSearch') && met.includes('libCloseAll') && !covered.length, { met, covered });
+    await page.setViewportSize({ width: 1440, height: 900 }); await G(() => { Gridwalk.Editor.select(null); document.getElementById('left').scrollTop = 0; document.activeElement.blur(); }); await wait();
     const text = await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)); await wait(2500);
     await E2E.reloadEditor(page); await page.locator('#modalRoot .picker-pair button:has-text("Continue")').click(); await wait(300);
     check('after a reload the map is the same, byte for byte', (await G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))) === text, (await looks()).length);

@@ -244,9 +244,9 @@ All four beds come from one noise buffer, made once with a small local seeded ge
 
 | Bed | What it sounds like | When it is on |
 |---|---|---|
-| drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky |
+| drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky, and the setting's row does not have `"dry"` in `ambience`, as Lighthouse does |
 | wind | Low-passed noise with a slow swell | The level has open sky (`lv.sky`, from `lighting.openSky` or the setting) |
-| sea | Slow swells of filtered noise | Open sky or a coastal setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a coastal setting never goes below 0.5. A setting is coastal when its row in `src/core/tables/settings.ts` has `ambience: ["sea"]`, as Coast and Pirate cove do |
+| sea | Slow swells of filtered noise | Open sky or a coastal setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a coastal setting never goes below 0.5. A setting is coastal when its row in `src/core/tables/settings.ts` has `"sea"` in `ambience`, as Coast, Pirate cove and Lighthouse do |
 | fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire, lava, the giant's hearth and the signal fire |
 
 `Raycaster.debug().ambience` is `{ on, state, beds: { drip, wind, sea, fire } }`. `state` is the `AudioContext` state, or `"none"` when none was made. `beds` holds the target gains from 0 to 1 and is computed even with sound off, so tests can check the choice without audio. Sound never touches a drawn frame: `npm run fp-ab` still prints 60 identical. The check is in `e2e/editor-fp-modes.cjs`, which wraps `AudioContext` to count constructions.
@@ -285,11 +285,11 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 ## Proving that Normal is unchanged
 
-`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from the baseline named in `scripts/fp-ab.baseline` (`main`, unless a commit is frozen there) into a temporary folder, builds this checkout fresh with Vite (`npm run build`, into `dist/`; the one-file copy is not used), and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from the baseline named in `scripts/fp-ab.baseline` (`main`, which means `origin/main`, unless a commit is frozen there) into a temporary folder, builds this checkout fresh with Vite (`npm run build`, into `dist/`; the one-file copy is not used), and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as the baseline does, and a step change does not alter the pitch.
 
-What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
+What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. For High detail, run `node scripts/fp-ab.cjs --detail high`. It makes the same comparison at 300, 460, 640 and 720 rows and fails on a difference. Run it after a change that must not change High. CI does not run it. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
 
 ## Checklist for a new detail feature
 

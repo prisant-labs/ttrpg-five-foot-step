@@ -326,6 +326,21 @@ describe("the web adapter's files part (src/platform/web-files.ts)", () => {
     stage.dispatch("drop", { dataTransfer: { files: [file("odd-name")] } }); await settle();
     expect(got).toEqual([["b.prebuilts.json", ["C.JSON"]], ["a.png", []], ["odd-name", []]]);
     expect(read).toEqual(["b.prebuilts.json", "C.JSON", "a.png", "odd-name"]); // a folder of pictures is not read as text
+    // The names that mail programs and browsers give a copy count as well. A backup, an archive or a picture beside the map does not: the map is what opens.
+    got.length = 0; stage.dispatch("drop", { dataTransfer: { files: ["m.json.bak", "m.json.zip", "m.json.png", "m.json~", "m.json", "n.json.txt", "o.json (1)", "p.json(2)"].map(file) } }); await settle();
+    expect(got).toEqual([["m.json", ["n.json.txt", "o.json (1)", "p.json(2)"]]]);
+  });
+  it("while the page is closed to files, a file is refused: no highlight, the pointer says no, the browser does not open it, and nothing arrives", async () => {
+    const { files, stage } = webFilesOnStandIn();
+    const got: string[] = [], hover: boolean[] = [], prevented: string[] = []; let closed = true;
+    const stop = files.watchArrivals({ dropZone: "stage", closed: () => closed, hover: (o) => hover.push(o), arrive: (f) => got.push(f.name) });
+    const drag = (types: string[]) => { const dataTransfer = { types, files: types.includes("Files") ? [text("x.json", "{}")] : [], dropEffect: "copy" }; for (const type of ["dragenter", "dragover", "drop"]) stage.dispatch(type, { dataTransfer, preventDefault: () => prevented.push(type) }); return dataTransfer.dropEffect; };
+    expect(drag(["Files"])).toBe("none"); await settle();
+    expect(got).toEqual([]); expect(hover).toEqual([]); expect(prevented).toEqual(["dragenter", "dragover", "drop"]);
+    prevented.length = 0; expect(drag(["text/uri-list"])).toBe("copy"); expect(prevented).toEqual(["dragover", "drop"]); // a link is no file, and the browser must not open it either
+    closed = false; hover.length = 0; expect(drag(["Files"])).toBe("copy"); await settle();
+    expect(got).toEqual(["x.json"]); expect(hover).toEqual([true, false]);
+    stop(); prevented.length = 0; drag(["Files"]); await settle(); expect(prevented).toEqual([]); expect(got).toEqual(["x.json"]);
   });
   it("dragged text is no file: it gives no highlight, a text field still takes it, and elsewhere the browser does not open it", () => {
     const { files, stage } = webFilesOnStandIn();
@@ -333,17 +348,26 @@ describe("the web adapter's files part (src/platform/web-files.ts)", () => {
     files.watchArrivals({ dropZone: "stage", hover: (o) => hover.push(o), arrive: () => {} });
     const drag = (types: string[], field: boolean) => { for (const type of ["dragenter", "dragover", "dragleave", "drop"]) stage.dispatch(type, { target: { closest: () => (field ? {} : null) }, preventDefault: () => prevented.push(type), dataTransfer: { types, files: [] } }); };
     drag(["text/plain"], true); expect([hover, prevented]).toEqual([[], []]);
-    drag(["text/uri-list"], false); expect(prevented).toEqual(["dragover", "drop"]); expect(hover).toEqual([false]);
-    prevented.length = 0; hover.length = 0; drag(["Files"], true); expect(prevented).toEqual(["dragenter", "dragover", "drop"]); expect(hover).toEqual([true, false, false]);
+    drag(["text/uri-list"], false); expect(prevented).toEqual(["dragover", "drop"]); expect(hover).toEqual([]);
+    prevented.length = 0; drag(["Files"], true); expect(prevented).toEqual(["dragenter", "dragover", "drop"]); expect(hover).toEqual([true, false]);
   });
-  it("the highlight stays on while the drag is inside a child and goes off when the last dragleave arrives", () => {
+  it("the highlight stays on while the drag is inside a child and goes off when the drag leaves the part it entered last", () => {
     const { files, stage } = webFilesOnStandIn();
-    const hover: boolean[] = [];
+    const hover: boolean[] = [], map = {}, list = {}, message = {}, on = (type: string, target: object) => stage.dispatch(type, { target });
     files.watchArrivals({ dropZone: "stage", hover: (o) => hover.push(o), arrive: () => {} });
-    stage.dispatch("dragenter"); stage.dispatch("dragenter"); stage.dispatch("dragleave");
-    expect(hover).toEqual([true, true]);
-    stage.dispatch("dragleave");
-    expect(hover).toEqual([true, true, false]);
+    on("dragenter", map); on("dragenter", list); on("dragleave", map); expect(hover).toEqual([true]);
+    on("dragleave", list); expect(hover).toEqual([true, false]);
+    // A message that goes away under the drag never says that the drag left it.
+    hover.length = 0; on("dragenter", map); on("dragenter", message); on("dragleave", map); on("dragenter", map); on("dragleave", map); expect(hover).toEqual([true, false]);
+    // A drop ends it, and the next drag starts afresh.
+    hover.length = 0; on("dragenter", map); on("dragenter", list); stage.dispatch("drop", { target: list }); on("dragenter", map); on("dragleave", map); expect(hover).toEqual([true, false, true, false]);
+  });
+  it("the highlight goes off when a dialog opens during the drag, and comes back when it closes", () => {
+    const { files, stage } = webFilesOnStandIn();
+    const hover: boolean[] = [], target = {}; let closed = false;
+    files.watchArrivals({ dropZone: "stage", closed: () => closed, hover: (o) => hover.push(o), arrive: () => {} });
+    stage.dispatch("dragenter", { target }); closed = true; stage.dispatch("dragover", { target }); stage.dispatch("dragover", { target }); expect(hover).toEqual([true, false]);
+    closed = false; stage.dispatch("dragover", { target }); stage.dispatch("dragleave", { target }); expect(hover).toEqual([true, false, true, false]);
   });
   it("a second watcher replaces the first, a stale unsubscribe removes nothing, and after the last unsubscribe a drop goes nowhere and nothing is held", async () => {
     const { files, stage } = webFilesOnStandIn();

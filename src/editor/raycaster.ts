@@ -804,7 +804,7 @@ const Raycaster: RaycasterSelf = (() => {
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
-  Object.assign(FULLBRIGHT, { signal_fire: 1 });
+  Object.assign(FULLBRIGHT, { signal_fire: 1, crystal_ball: 1, specimen_tank: 1 });
   Object.assign(FLOAT, {});
   Object.assign(FLICKER, { signal_fire: FIRE });
   const spriteTex = new Map<string, Tex>(); // keyed by type, choice of colour and pixel size
@@ -1294,12 +1294,12 @@ const Raycaster: RaycasterSelf = (() => {
   const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or in a setting whose data lists it, crackling near fire (nothing beyond 6 cells). Works with sound off. */
+  /** What each bed should be doing, 0 to 1: drips under a ceiling (not in a setting whose data says dry), wind under open sky, the sea near water or in a setting whose data lists it, crackling near fire (nothing beyond 6 cells). Works with sound off. */
   function ambTargets() {
     const z: Record<string, number> = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
-    const open = !!lv.sky, coast = !!getSetting(map.settingId).ambience?.includes("sea");
-    if (open) z.wind = 1; else z.drip = 1;
+    const open = !!lv.sky, beds = getSetting(map.settingId).ambience, coast = !!beds?.includes("sea");
+    if (open) z.wind = 1; else if (!beds?.includes("dry")) z.drip = 1;
     if (open || coast) {
       let dw = 99;
       for (let y = Math.max(0, Math.floor(P.y) - 5); y <= Math.min(lv.h - 1, Math.floor(P.y) + 5); y++) for (let x = Math.max(0, Math.floor(P.x) - 5); x <= Math.min(lv.w - 1, Math.floor(P.x) + 5); x++) {

@@ -265,7 +265,7 @@ An archway has no state, because it is always open.
 - **What the area passes over comes back.** While it stays marked, you can move it on, and only the place where it ends is changed. This also holds after Undo and Redo. Four turns give back the same map. An edit of something else settles it where it is, also when you undo that edit. So does a reload of the page, or opening the map again: what the area lies on then does not come back.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
 - **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
-- **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
+- **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". It also names a floor note that a note of the area replaces, such as "the note “Loose stone”" **(unreleased)**. It names up to two notes. When there are more, it names one and counts the others. An old note stays when the new floor has none of its own. The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
 - **What you cut comes back as it was.** The first paste brings the creatures back with their labels, also on another level. On the level you cut them from, players see the same numbers as before. A label such as "Goblin 1" changes only when another creature on the level has it by then, and a message says so. If the area first lands on that creature, no message names it, because the area brings one with the same label. When you move the area on, that creature is back, the pasted one gets a new number, and the message comes then. A second paste is a copy. So is a paste in another tab of the editor, because that tab cannot know about the cut. Both tell you which numbers changed.
 - A copy can be up to 100 by 100 squares.
@@ -300,7 +300,7 @@ The Object tool's panel lists every object in three groups.
 
 A **Recent** row above them holds the last six objects used. Inside the larger groups, each kind is a folding row with its name and count. The kinds are Doors, Hazards, Furniture, Decor, Structures, Nature, Light, Ships and shore, Connectors, Creatures and Markers.
 
-Search covers all three groups and matches a name or a kind. **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
+Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(unreleased)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
 
@@ -369,6 +369,8 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Castle keep pieces (new in v0.8.0).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
 
+**Wizard's tower pieces (unreleased).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
+
 ### Prebuilt rooms and scenes
 
 The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
@@ -393,6 +395,8 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 **Crypt rooms (new in v0.8.0).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
 **Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
+
+**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 ### Settings
 
@@ -421,7 +425,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A creature that you cut and paste keeps its number, unless another one there has it by now **(unreleased)**. Then it gets the next number, and a message says so. A copy gets the next number. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
@@ -433,7 +437,7 @@ Creatures block neither movement nor sight.
 
 File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
 
-Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. When two of them have the same name, it adds the square of each **(unreleased)**. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
@@ -474,7 +478,7 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. If stairs or another connector are among them, the other end loses its link **(new in v0.8.0)**. |
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
-| Fill empty cells | Fills every empty square with the setting's default floor. |
+| Fill empty squares | Fills every empty square with the setting's default floor. |
 
 Add level and Duplicate open the new level with nothing selected.
 
@@ -667,7 +671,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
 - Each kind of door in its own shape. A barred door is a grille that light passes through. A curtain is cloth that stops light and slides aside. A secret door looks like plain wall.
-- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**, and the four Sewers pump house objects show as plain blocks or a flat plate.
+- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**. The four objects of the Sluice pump house have models of their own too **(unreleased)**.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
@@ -950,7 +954,7 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 - The tool table, the Map view's key handler, the storage keys and the limits. Each was read in `src/editor/editor.ts` (was `legacy/03-editor.js`), `src/editor/ui.ts` (was `legacy/07-ui.js`), `src/editor/io.ts` (was `legacy/08-io.js`) and `src/editor/raycaster.ts` (was `legacy/05-raycaster.js`).
 - The content totals, the generator names and their level choices, and the sample maps. They were counted by loading the core (then entered through `src/core/gridwalk-core.js`, now `src/core/index.ts`). The totals, the nine new settings and the generator table were counted again on 2026-12-15 at `f29fe5c`.
 - The 13 self-check items and the Bird's-eye keys.
-- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry has one except doors, which are wall edges, the creatures, and the four Sewers pump house objects.
+- Which objects have a Bird's-eye model. The viewer's model table was compared with the catalog. Every entry had one except doors, which are wall edges, the creatures, and the four Sewers pump house objects. Those four have models since the wizard's tower pack.
 
 **Taken from a read of the code by a helper agent, with spot checks (medium confidence):**
 
