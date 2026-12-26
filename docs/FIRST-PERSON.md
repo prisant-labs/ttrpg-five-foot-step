@@ -242,8 +242,9 @@ Walk on a touch screen can look, and nothing more (#301):
 |---|---|
 | One finger that drags | Looks around, as far for each pixel as a drag with the mouse button held. The first 8 pixels only tell a drag from a tap. |
 | A tap | Nothing. With Mouse lock on, it does not capture the pointer. |
-| A second finger | Nothing of its own. The first one goes on looking. |
-| A pinch or a swipe | The page does not zoom, scroll or go back; the first finger looks around, as in any drag. `#stage` in `index.html` has `touch-action: none`, which also covers the small map, the hint at a door, the warnings and the level button. The root has `overscroll-behavior: none`. |
+| A second finger | Nothing of its own. The first one on the view goes on looking. A thumb that rests on the panel, the rail or a bar does not count, so another finger can look meanwhile. |
+| A pinch or a swipe | The page does not zoom, scroll or go back; the first finger looks around, as in any drag. `#stage` in `index.html` has `touch-action: none`, which also covers the small map, the hint at a door, the warnings and the level button. The bars and the rail around the view allow no pinch either. The root has `overscroll-behavior: none`. |
+| Two fingers while the page is zoomed | They move and zoom the page. A pinch on the texts of the panel zooms the page, and then the view can fill the whole screen, so there has to be a way back from it. The editor sets `--z` on the body while `visualViewport.scale` is above 1, and `touch-action` reads it. |
 
 Touch cannot walk, open a door, use stairs, or switch walking through doors and walls. All of these are keys. They would need buttons on the screen, which is a new feature and is not built. The level button does take you to another level by touch, and the Map button takes you back.
 

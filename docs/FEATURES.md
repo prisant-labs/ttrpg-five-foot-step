@@ -191,11 +191,12 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 
 In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms.
 
-**On a touch screen (unreleased).** One finger does what the left button does. Two fingers move and zoom the map with every tool, and they change nothing: a stroke that one finger had begun is taken back.
+**On a touch screen (unreleased).** One finger does what the left button does. Two fingers move and zoom the map with every tool, and they change nothing: a stroke that one finger had begun is taken back. Both have to land on the map itself. If the second one lands on a button that lies on the map, the map does not move, and a door, an object or a prebuilt is not placed.
 
-- With Door, Object and Prebuilt you see the preview under your finger, and the piece is placed when you lift it. Slide your finger to move the preview first. Slide it off the map to place nothing.
+- With Door, Object and Prebuilt you see the preview under your finger, and the piece is placed when you lift it. Slide your finger to move the preview first. Slide it off the map, or onto the panel, a bar or a button, to place nothing.
 - The turn arrow and the round turn handle also answer to a finger that lands a little beside them.
 - A tap beside an open window or menu closes it and does nothing else.
+- A pinch on the texts of the panel or of a window zooms the whole page, so that you can read them better. While the page is zoomed, two fingers on the map, on Walk or on Bird's-eye move and zoom the page, not the map. A pinch inward there brings the page back to its normal size.
 
 ### Tool options
 
