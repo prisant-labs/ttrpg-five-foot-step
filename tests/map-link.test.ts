@@ -272,6 +272,20 @@ describe("map link: a link from a stranger", () => {
   ])("refuses %s with a reason, not an error", async (_name, text, reason) => {
     expect(await refusal(text as string)).toMatch(reason as RegExp);
   });
+  it("counts the 100,000 characters without the #", async () => {
+    const longest = "map=1." + "A".repeat(MAP_LINK_READ_MAX_CHARS - 6);
+    for (const text of [longest, "#" + longest]) expect(await refusal(text)).not.toMatch(/too long/);
+    for (const text of [longest + "A", "#" + longest + "A"]) expect(await refusal(text)).toMatch(/too long/);
+  });
+  it("gives a reason, not an error, for a value nested too deep to copy, when it reads and when it writes", async () => {
+    const depth = 200_000, deep = "[".repeat(depth) + "]".repeat(depth);
+    const json = JSON.stringify(packedMap([packedLevel({ 8: [object({ extra: "HERE" })] })])).replace('"HERE"', deep);
+    expect(await refusal(written(json))).toMatch(/damaged/);
+    const m = makeMap({ width: 5, height: 5 });
+    m.levels[0].objects.push(makeObject("barrel", 1, 1));
+    m.levels[0].objects[0].props.extra = JSON.parse(deep);
+    expect(await encodeMapLink(m)).toEqual({ ok: false, reason: "the map holds something that a link cannot carry" });
+  });
   it("refuses floor names and notes that the map would repeat past the limit, however short the link", async () => {
     const big = packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "n".repeat(MAP_LINK_MAX_TEXT / 40000)]], 6: [0, 40000] });
     expect(await refusal(crafted(packedMap([big])))).toMatch(/too large/);

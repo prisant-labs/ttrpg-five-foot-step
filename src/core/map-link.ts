@@ -22,7 +22,7 @@ const MAP_LINK_VERSION = 1;
 const MAP_LINK_WARN_CHARS = 2_000;
 /** For the Share dialog: a map whose address is longer than this gets no packed link. */
 const MAP_LINK_MAX_CHARS = 32_000;
-/** The longest link text that is read, and so the longest that is written. */
+/** The longest link text that is read, without its "#", and so the longest that is written. */
 const MAP_LINK_READ_MAX_CHARS = 100_000;
 /** The most bytes a link may inflate to. */
 const MAP_LINK_MAX_BYTES = 2_000_000;
@@ -313,7 +313,7 @@ async function encodeMapLink(map: GridMap): Promise<MapLinkEncoded> {
 async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   try {
     need(typeof text === "string" && isMapLink(text), "this is not a Five Foot Step map link");
-    need(text.length <= MAP_LINK_READ_MAX_CHARS, "the link is too long");
+    need(text.length - (text.startsWith("#") ? 1 : 0) <= MAP_LINK_READ_MAX_CHARS, "the link is too long");
     const found = /^#?map=(\d+)\.(.*)$/s.exec(text);
     need(found);
     need(found[1] === String(MAP_LINK_VERSION), NEWER);
