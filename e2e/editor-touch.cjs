@@ -11,21 +11,27 @@ const E2E = require('./browser.cjs');
 let failed = 0;
 const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + (detail !== undefined && !ok ? ' (' + JSON.stringify(detail) + ')' : '')); if (!ok) failed++; };
 
-/** A pinch on Walk and on what lies on it must not zoom the page. Texts in the panel and in windows can still be zoomed, for people who need it. */
-async function pagePinch({ page, G, until, send, frames, tap }) {
+/** A pinch on Walk, on what lies on it and on the bars around it must not zoom the page. Texts in the panel and in windows can still be zoomed, for people who need it, and from there every view can be zoomed back. */
+async function pagePinch({ page, G, until, send, frames, tap, map, cdp }) {
   await tap('#new-blank'); await tap('#new-create');
   await page.keyboard.press('Shift');
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
   const scale = () => G(() => Math.round(visualViewport.scale * 100) / 100);
-  /** Two fingers start inside the element and go to 300 pixels apart; `back` is the pinch the other way. */
-  const pinch = async (selector, back) => {
-    const b = await page.locator(selector).first().boundingBox(), x = Math.min(b.x + b.width / 2, 1000), y = b.y + Math.min(b.height / 2, 60), near = Math.min(b.width * 0.35, 60);
-    const at = (d) => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }], [from, to] = back ? [150, near] : [near, 150];
+  /** After a check that failed the page is still zoomed, and the next ones would fail for that alone. */
+  const reset = async () => { await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 }); await until(() => visualViewport.scale === 1); };
+  /** Two fingers go from `from` to `to` pixels on either side of a point, beside it or above and below. */
+  const spread = async (x, y, from, to, upright) => {
+    const at = (d) => (upright ? [{ x, y: y - d, id: 1 }, { x, y: y + d, id: 2 }] : [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]);
     await send('touchStart', at(from));
     for (let i = 1; i <= 6; i++) { await send('touchMove', at(from + (to - from) * i / 6)); await page.waitForTimeout(16); }
     await send('touchEnd', []);
     await page.waitForTimeout(200);
     await frames();
+  };
+  /** Two fingers start inside the element and go to 300 pixels apart. */
+  const pinch = async (selector) => {
+    const b = await page.locator(selector).first().boundingBox(), narrow = b.width < 100, x = Math.min(b.x + b.width / 2, 1000), y = b.y + (narrow ? 200 : Math.min(b.height / 2, 60)), near = narrow ? 60 : Math.min(b.width * 0.35, 60);
+    await spread(x, y, near, 150, narrow);
   };
   const before = await scale();
   await page.locator('#btnViewFp').click();
@@ -33,17 +39,35 @@ async function pagePinch({ page, G, until, send, frames, tap }) {
   // The hint at a door, the warning and a message come and go, so they are kept on screen for this check.
   await page.addStyleTag({ content: '#fpPrompt[hidden], #fpAlert[hidden] { display: block !important; min-width: 200px; min-height: 30px; }' });
   await G(() => Gridwalk.UI.toast('A message over the view.', 'warn'));
-  for (const [what, selector] of [['the view', '#fp'], ['the small map', '#fpMini'], ['the line under the small map', '#fpTop'], ['the hint at a door', '#fpPrompt'], ['a warning', '#fpAlert'], ['a message', '#toasts .toast'], ['the level button', '#btnLevel']]) {
+  for (const [what, selector] of [['the view', '#fp'], ['the small map', '#fpMini'], ['the line under the small map', '#fpTop'], ['the hint at a door', '#fpPrompt'], ['a warning', '#fpAlert'], ['a message', '#toasts .toast'], ['the level button', '#btnLevel'], ['the line under it', '#status'], ['the top bar', '#topbar'], ['the rail', '#rail']]) {
     const was = await scale();
     await pinch(selector);
     check('in Walk a pinch on ' + what + ' does not zoom the page', was === 1 && (await scale()) === 1, { before, was, now: await scale() });
-    if ((await scale()) !== 1) await pinch(selector, true);
+    await reset();
   }
   await page.locator('#btnView2d').click();
   await until(() => Gridwalk.Editor.state.mode === '2d');
   await page.locator('#rail-levels').click();
   await pinch('#levelProps');
   check('a pinch on the texts of the panel still zooms the page', before === 1 && (await scale()) > 1.5, await scale());
+  // What is left of the page on the screen can be all map or all 3D view, so two fingers there have to bring the page back.
+  await reset();
+  for (const [what, button, selector] of [['the map', '#btnView2d', '#cv'], ['Walk', '#btnViewFp', '#fp'], ["Bird's-eye", '#btnView3d', '.view3d-frame']]) {
+    await page.locator(button).click();
+    await until((s) => { const el = document.querySelector(s); return !!el && el.getBoundingClientRect().width > 400; }, selector);
+    if (selector === '.view3d-frame') await page.waitForFunction(() => { const w = document.querySelector('.view3d-frame').contentWindow; return !!(w && w.Spike && w.Spike.world && w.Spike.world.map); }, null, { timeout: 90000 });
+    const first = await scale();
+    // The page zooms about the middle of the panel, so a part of the view stays on the screen.
+    const edge = await page.locator('#left').boundingBox();
+    await spread(edge.x + edge.width / 2, 560, 60, 100);
+    const zoomed = await scale(), was = await map();
+    /** The middle of the view's visible part, counted from the corner of what is visible, which is how the browser takes a finger's place while the page is zoomed. */
+    const place = () => G((s) => { const v = visualViewport, r = document.querySelector(s).getBoundingClientRect(), x0 = Math.max(r.left, v.offsetLeft), x1 = Math.min(r.right, v.offsetLeft + v.width), y0 = Math.max(r.top, v.offsetTop), y1 = Math.min(r.bottom, v.offsetTop + v.height), x = (x0 + x1) / 2, y = (y0 + y1) / 2; return { x: x - v.offsetLeft, y: y - v.offsetTop, half: (x1 - x0) * 0.4, on: [-0.4, 0.4].every((k) => document.elementFromPoint(x + (x1 - x0) * k, y) === document.querySelector(s)) }; }, selector);
+    const spot = await place();
+    for (let i = 0; i < 4 && (await scale()) > 1; i++) { const p = await place(); if (p.on) await spread(p.x, p.y, p.half, p.half / 12); }
+    check('a page that was zoomed on the panel is zoomed back by a pinch on ' + what + ', which changes nothing on the map', first === 1 && zoomed > 1.2 && spot.on && (await scale()) === 1 && (await map()).undo === was.undo, { first, zoomed, spot, now: await scale() });
+    await reset();
+  }
 }
 
 /** A swipe must not leave the editor. Chromium goes back a page when nothing on the page wants the swipe, so each one starts with an earlier page to go back to. */

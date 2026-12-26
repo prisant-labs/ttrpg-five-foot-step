@@ -2368,6 +2368,9 @@ const UI: UISelf = (() => {
     });
     // The rail's Setting item opens and closes the setting picker, so a press on it must not close the picker first.
     document.addEventListener("pointerdown", (ev) => { if (menuEl && !menuEl.contains(ev.target as Node) && !menuAnchor!.contains(ev.target as Node) && !(menuEl === $("settingMenu") && (ev.target as Element).closest && (ev.target as Element).closest("#rail-setting"))) { closeMenu(); tapDone(ev); } }, true);
+    // Two fingers on the map or a 3D view belong to that view, so a page that was zoomed on a text could not be zoomed back from there. While it is zoomed, they move and zoom the page (--z in index.html).
+    const page = window.visualViewport!;
+    page.onresize = () => { document.body.style.setProperty("--z", page.scale > 1.01 ? "pinch-zoom" : ""); };
     window.addEventListener("resize", () => { closeMenu(); hoverCard.hide(true); $("stHover").style.minWidth = ""; });
     hoverCard.init();
     // The view switcher. Clicking the view you are in does nothing, except Bird's-eye, where it refreshes the 3D view.
