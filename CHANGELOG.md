@@ -4,11 +4,29 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+This release puts fences and gates between the squares, and lets you keep your own prebuilts in a file or send them to a friend. It also repairs many faults on touch screens.
+
+**Highlights**
+
+- **Fences, railings, hedges and gates** run along the lines between squares. Everyone sees over them, and the party needs a gate to get through.
+- **Your own prebuilts as a file**, to keep, to take to another computer or to send to another game master.
+- **Colours and materials** for tables, banners and statues, on the map and in both 3D views.
+- **A wizard's tower**: eight new objects, and three rooms that stack into a tower.
+- **Loose rubble and fallen leaves** for Scatter and for rooms that you dress as Abandoned.
+- **On a touch screen**, two fingers only move and zoom the map, and a door or an object lands when you lift your finger. In Walk you can look around with one finger.
+- **Small towns keep their share link** when you save them and open them again.
+- Maps you have saved do not change, and every share link still gives the same map.
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
+
 ### Added
 
 - **Fences, railings and hedges.** Choose Wall, then **Fence**, and pick a wooden fence, an iron railing or a hedge. Draw it along the lines between squares, as you draw a wall. Everyone can see over it, and nobody can walk through it. For a way in, add a gate (#55).
 - In Walk a fence stands about waist high. You see what is behind it, and between the bars of a railing. In Bird's-eye it is a low fence too, and it stops you there as well. A marker behind a fence or a railing gets no pin there, because you still see it (#55).
 - Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. Handouts, prints and the mat sheet show fences, and the mat sheet draws them as broken lines with their names in the key. Dress a room stops at a fence (#55).
+- On a Player copy, a secret door in a fence, a railing or a hedge looks like one more piece of it. In a few tight places, such as between stalls one square deep, it can still show, so look at the copy before you share it (#55).
 - Maps with fences also open in versions 0.7.1 and 0.8.0. Those versions draw a fence as a window, and they keep it when they save. The Fence and Hedge objects are still in the library, and no map you have changes (#55).
 - **Gates.** Choose Door, then **Gate**, and click a fence. The gate matches it: iron in a railing, wooden in a wooden fence or a hedge. Closed, it stops the party, and everyone sees over it. Open, they walk through (#55).
 - Click a gate again with the Door tool to open or close it. In Walk, press E. Alt+click or Delete takes the gate away. The fence comes back where another fence or another gate touches the gate (#55).
@@ -20,7 +38,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Your own prebuilts as a file.** Under **My prebuilts**, **Save all to a file** saves all of them in one file, to keep, to take to another computer or to send to another game master. To save only one, choose it and press **Save file**. The file's name ends in `.prebuilts.json` (#44).
 - **Add from a file…** brings them back, or adds a friend's. Nothing you have is replaced. If a name is in use, the new one gets a number, such as "Tavern (2)". A prebuilt you already have is skipped. One message says how many were added, renamed and skipped, and how many could not be read. **Take them out again** removes what the file brought (#44).
 - You can also drop a prebuilts file anywhere on the editor, or several at once, or open one with File, then Open. That adds the prebuilts, and your map stays open. If a window is open, such as the one that asks for a setting, close it before you drop a file. A map that you pick under **Add from a file…** is not opened, and a message says how to open it (#44).
-- **Wizard's tower pieces.** Eight new objects: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. They are drawn on the map, in Walk and in Bird's-eye. The crystal ball and the specimen tank give a little light. The party can walk over the star map and the books. The other six stop the party. Place the star map first, and then the things that stand on it, because the map draws objects in the order you place them. In a Wizard's tower map they are in the object list under Everything else (#46).
+- **Wizard's tower pieces.** Eight new objects: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. They are drawn on the map, in Walk and in Bird's-eye. The crystal ball and the specimen tank give a little light. The party can walk over the star map and the books. The other six stop the party. Place the star map first, and then the things that stand on it, because the map draws objects in the order you place them. In a Wizard's tower map they are in the object list under Everything else. On a computer that draws without a graphics card, a little floor can show through the star map in Bird's-eye with the Parchment look (#46).
 - **Three tower rooms** in Prebuilts, under Rooms: Tower observatory, Tower library and Tower workshop. All three have the same round shape, so you can put them on three levels, one above the other, and you have a tower. On the upper levels, change the outside door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs from the Object tool. The middle level needs both squares, one for the stairs down and one for the stairs up, because each staircase leads to one other level. If you turn the rooms, turn all three the same way. Search for wizard or tower to find them. No map that the editor generates uses the new pieces or rooms (#46).
 - **Loose rubble and fallen leaves.** Two new small things for the ground, in Objects under Decor. The party walks over both. Scatter has them as Rubble and Leaves, next to Bones, and Dress a room puts a few of them in an Abandoned room, if there is still space on its floor. Click a room that you dressed as Abandoned before, and it gets some too. A very small room may have no space left for them (#40).
 - Maps with rubble or leaves also open in versions 0.7.1 and 0.8.0. Those versions show a purple square with a question mark for each piece, and they keep the pieces when they save. No map you have changes (#40).
@@ -61,8 +79,6 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A pinch right after a tap on a zoom button now follows your fingers (#301).
 - Walking in Bird's-eye, spiral stairs and the climbing rope are called by their names. Before, the line said "undefined".
 - The button **Turn (R)** beside a prebuilt with a long name stays on one line.
-- On a Player copy, a secret door in a fence, a railing or a hedge now looks like one more piece of it. Before, it showed as a piece of wall in the fence or as a gap, while the window said "without secrets". A secret door in the wall of a building still looks like wall, also beside a gate and where a yard's fence touches that wall. In a few tight places, such as between stalls one square deep, it can still show (#55).
-- In Bird's-eye with the Parchment look, the star map of the wizard's tower keeps its dark blue field on a map of any size, also in a photo. Before, pale patches tore it or it turned grey. On a computer that draws without a graphics card, a little floor can still show through it (#46).
 - In Bird's-eye with the Parchment look, a rug keeps its colours from far away. Before, a rug on a large map was painted pale, as if it were floor (#46).
 - On a tablet, a touch that a second finger ends, or that the tablet takes away, no longer moves the small ring that marks where Walk starts (#301).
 - A prebuilt whose name is one very long word no longer pushes the button **Turn (R)** out of the panel (#44).
@@ -87,7 +103,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A test of everything since 0.8.0 together found the last five repairs under Fixed. `useDoor()` and `interact()` also measure straight to the line of the door. `callOff()` in `src/editor/editor.ts` takes back a stroke for a second finger and for `pointercancel`. `tests/birdseye-names.test.ts` is new.
 - `playerView()` draws a secret door that stands in a fence as a window edge with that fence's variant. `fencedSecrets()` in `src/core/model.ts` decides between fence, wall and nothing. A level without a fence or a gate takes the old path unchanged. `tests/fence-secrets.test.ts` is new, and two older expectations in `tests/fences.test.ts` and `tests/fence-gates.test.ts` changed on purpose: they pinned a warning that is no longer needed (#55).
 - The whole build passed its size limit of 3,244,600 bytes, so it was measured again and the limit is that number plus 15 percent. The limit is an alarm for sudden growth, not a target.
-- A flat Bird's-eye part made with `{ noWash: true }` (`mat()` in `src/birdseye/materials.ts`) keeps its colour in the Parchment ink at any distance. It writes alpha 0 into the ink pass's own picture, and `INK_FS` skips the floor wash where alpha is below 0.999. `INK_MARK` is 0 only while that picture is drawn, so the canvas stays opaque. The star map is the only part that uses it. Section 6c of `e2e/birdseye-effects.cjs` checks it on a map of 30 by 30 squares (#46).
+- A flat Bird's-eye part made with `{ noWash: true }` (`mat()` in `src/birdseye/materials.ts`) keeps its colour in the Parchment ink at any distance. It writes alpha 0 into the ink pass's own picture, and `INK_FS` skips the floor wash where alpha is below 0.999. `INK_MARK` is 0 only while that picture is drawn, so the canvas stays opaque. The star map was the first part to use it. Section 6c of `e2e/birdseye-effects.cjs` checks it on a map of 30 by 30 squares (#46).
 - `rug()` and `round_rug()` in `src/birdseye/models.ts` use `{ noWash: true }`, as the star map does. The next flat part up, at 0.008 in `LAYER`, clears the margin of the ink pass at the farthest zoom on a map of 60 by 60 squares. `callOff()` also restores `state.anchor`.
 
 ## [0.8.0] - 2026-12-25
@@ -871,7 +887,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.6.0...v0.7.0

@@ -8,7 +8,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 - **Part 1** is a summary that stands on its own.
 - **Part 2** is the detailed breakdown, one section per area.
-- A feature marked **(new in v0.6.0)** arrived in release v0.6.0, on 2026-12-15. One marked **(new in v0.8.0)** arrived in release v0.8.0, on 2026-12-25. A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
+- A feature marked **(new in v0.6.0)** arrived in release v0.6.0, on 2026-12-15. One marked **(new in v0.8.0)** arrived in release v0.8.0, on 2026-12-25. One marked **(new in v0.9.0)** arrived in release v0.9.0, on 2026-12-26. A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
 - Facts here were read from the code at the snapshot commit. Where a fact comes from another document, the text says so. The last section lists what was checked and what was not.
 - Content totals appear only in the dated table in Part 1, because content is still being added.
 
@@ -50,8 +50,8 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
-| Kinds of fence **(unreleased)** | 3 | Wooden fence, iron railing and hedge. |
-| Objects with a choice of colour or material **(unreleased)** | 4 | Table and round table (four woods), banner (six colours), statue (four materials). |
+| Kinds of fence **(new in v0.9.0)** | 3 | Wooden fence, iron railing and hedge. |
+| Objects with a choice of colour or material **(new in v0.9.0)** | 4 | Table and round table (four woods), banner (six colours), statue (four materials). |
 | Map styles | 3 | Tactical is the default. A fourth style, Print (a beta), merged after this count, in [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154). |
 
 ## New in v0.6.0 at a glance
@@ -81,7 +81,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
 - A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
-- Your own prebuilts stay in one browser. To use them in another one, or to send them to another DM, save them to a file **(unreleased)** (section 6, "My prebuilts").
+- Your own prebuilts stay in one browser. To use them in another one, or to send them to another DM, save them to a file **(new in v0.9.0)** (section 6, "My prebuilts").
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
 ---
@@ -183,7 +183,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
 | Room | M | Builds one square of floor with a wall on each side. | Lays a rectangle of floor and walls its outside edges. | None. |
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
-| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. The cards Locked door, Secret door and Archway open and close nothing. A click on a locked door with any other card replaces it, so it is no longer locked. | Nothing. | Alt+click removes the door. |
+| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(new in v0.9.0)**. The cards Locked door, Secret door and Archway open and close nothing. A click on a locked door with any other card replaces it, so it is no longer locked. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
 | Object, with Dress a room **(new in v0.8.0)** | O | Fills the room under the pointer. | Nothing. | R gives another arrangement. Alt+click removes an object. |
 | Object, with Scatter **(new in v0.8.0)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
@@ -191,7 +191,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 
 In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms.
 
-**On a touch screen (unreleased).** One finger does what the left button does. Two fingers move and zoom the map with every tool, and they change nothing: a stroke that one finger had begun is taken back. Both have to land on the map itself. If the second one lands on a button that lies on the map, the map does not move, and a door, an object or a prebuilt is not placed.
+**On a touch screen (new in v0.9.0).** One finger does what the left button does. Two fingers move and zoom the map with every tool, and they change nothing: a stroke that one finger had begun is taken back. Both have to land on the map itself. If the second one lands on a button that lies on the map, the map does not move, and a door, an object or a prebuilt is not placed.
 
 - With Door, Object and Prebuilt you see the preview under your finger, and the piece is placed when you lift it. Slide your finger to move the preview first. Slide it off the map, or onto the panel, a bar or a button, to place nothing.
 - The turn arrow and the round turn handle also answer to a finger that lands a little beside them.
@@ -203,8 +203,8 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Select.** A switch in the line along the bottom of the map: Objects, which is the start, or Area **(new in v0.8.0)**.
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
-- **Wall.** Five cards: Wall, Window, Fence **(unreleased)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden, Railing and Hedge. The line under the map names your choice in full, and says what a click adds.
-- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain, archway and gate. Barred, curtain and archway are new in v0.6.0, and gate is **(unreleased)**.
+- **Wall.** Five cards: Wall, Window, Fence **(new in v0.9.0)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden, Railing and Hedge. The line under the map names your choice in full, and says what a click adds.
+- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain, archway and gate. Barred, curtain and archway are new in v0.6.0, and gate is **(new in v0.9.0)**.
 - **Object.** The library, described in section 6. A Rotate button turns the object before you place it. A row at the top chooses what a click does: One by one, which is the start, Dress a room, or Scatter **(new in v0.8.0)**.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
 - **Erase.** Four choices for a drag: Everything, Floor only, Walls and doors, and Objects only.
@@ -273,7 +273,7 @@ An archway has no state, because it is always open.
 - **The outer line of the area stays behind** where there is floor on its other side, and the area takes a copy along. So a fenced yard that you move leaves its fence round the empty place. Erase it if you do not need it.
 - **It replaces what it lands on**, as a prebuilt does. An empty square in the area leaves the map under it alone.
 - **Stairs and ladders do not go along**, because they lead to another level. The editor asks before a move, a turn or a cut removes the ones inside the area, and names them. A copy or a duplicate leaves them where they are, and says so. Delete removes them, and says so.
-- **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". It also names a floor note that a note of the area replaces, such as "the note “Loose stone”" **(unreleased)**. It names up to two notes. When there are more, it names one and counts the others. An old note stays when the new floor has none of its own. The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
+- **A message names what you would miss where the area lands**, after a move, a turn, a paste or a duplicate: stairs and ladders, creatures, and any object with a label, such as "Grik the Sly, 3 goblins and 4 more". It also names a floor note that a note of the area replaces, such as "the note “Loose stone”" **(new in v0.9.0)**. It names up to two notes. When there are more, it names one and counts the others. An old note stays when the new floor has none of its own. The editor does not ask, because a question would interrupt a drag. Undo brings them back, and so does moving the area off them. One Undo takes back one move, so after several moves over them it takes several. While some of them are still gone after an Undo or a Redo with Area chosen, the message shows again. It never takes the place of an error, such as the one that says autosave has stopped. It goes away when they are back. Floor and plain furniture go without a word. A prebuilt stamped from the Prebuilts list, yours or built-in, removes all of this without a message.
 - **A copy of a creature gets a new number**, such as "Goblin 2" beside "Goblin 1". A creature in an area that you move keeps its own.
 - **What you cut comes back as it was.** The first paste brings the creatures back with their labels, also on another level. On the level you cut them from, players see the same numbers as before. A label such as "Goblin 1" changes only when another creature on the level has it by then, and a message says so. If the area first lands on that creature, no message names it, because the area brings one with the same label. When you move the area on, that creature is back, the pasted one gets a new number, and the message comes then. A second paste is a copy. So is a paste in another tab of the editor, because that tab cannot know about the cut. Both tell you which numbers changed.
 - A copy can be up to 100 by 100 squares.
@@ -308,11 +308,11 @@ The Object tool's panel lists every object in three groups.
 
 A **Recent** row above them holds the last six objects used. Inside the larger groups, each kind is a folding row with its name and count. The kinds are Doors, Hazards, Furniture, Decor, Structures, Nature, Light, Ships and shore, Connectors, Creatures and Markers.
 
-Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(unreleased)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(unreleased)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
+Search covers all three groups and matches a name or a kind. It also finds an object by the name of the one setting it is made for, and by the short description in its tooltip **(new in v0.9.0)**, so "wizard" finds the Wizard's tower pieces and "scry" finds the crystal ball. Apostrophes do not matter, here or in the search for a prebuilt **(new in v0.9.0)**: "wizards tower" finds the same as "wizard's tower". **Open all** and **Close all** sit beside the search box. The editor remembers which rows are open.
 
 Every object has a size in squares, and flags for blocking movement and blocking sight. Some give light. Some lie flat on the floor, such as rugs and bloodstains.
 
-### A colour or a material (unreleased)
+### A colour or a material (new in v0.9.0)
 
 Four objects come in more than one look. Each one starts with the first look in its row.
 
@@ -347,13 +347,13 @@ Four objects come in more than one look. Each one starts with the first look in 
 - **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
 - If a click adds nothing, a message says why. For example, there may be no floor, the floor may be water, or every square may be taken.
 
-**Scatter** is a brush that sprinkles one kind of small thing: Bones, Rubble **(unreleased)**, Leaves **(unreleased)**, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
+**Scatter** is a brush that sprinkles one kind of small thing: Bones, Rubble **(new in v0.9.0)**, Leaves **(new in v0.9.0)**, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
 
 - The things appear when you let go of the mouse button. **One stroke is one undo step.**
 - Going over the same squares again adds nothing once they have their share.
 - Alt+drag takes the chosen kind away again, and nothing else.
 - Cobwebs hang only beside walls.
-- Rubble and Leaves are small things on top of the floor, and the party walks over them **(unreleased)**. They are not the Rubble and Leaf litter floors, which you paint with Brush. Scatter puts no rubble in a doorway.
+- Rubble and Leaves are small things on top of the floor, and the party walks over them **(new in v0.9.0)**. They are not the Rubble and Leaf litter floors, which you paint with Brush. Scatter puts no rubble in a doorway.
 
 By keyboard, Tab and Enter reach every choice in the panel. The room or the squares need a pointer, as with every drawing tool.
 
@@ -364,13 +364,13 @@ Walls, doors, windows and fences sit on the lines between squares, not in square
 | Kind | Types |
 |---|---|
 | Wall | Wall, and Secret, which is a hidden door that a Player copy draws as plain wall. |
-| Door | Wood, iron, double, portcullis, barred, curtain, archway, gate **(unreleased)**. A door can be closed, open or locked. |
+| Door | Wood, iron, double, portcullis, barred, curtain, archway, gate **(new in v0.9.0)**. A door can be closed, open or locked. |
 | Window | Plain, arrow slit, stained glass. A window blocks walking and lets sight through. |
-| Fence **(unreleased)** | Wooden fence, iron railing, hedge. A fence blocks walking, and everyone sees over it. |
+| Fence **(new in v0.9.0)** | Wooden fence, iron railing, hedge. A fence blocks walking, and everyone sees over it. |
 
 A portcullis and a barred door let sight and light through when shut. So does a gate, and one looks over it. A curtain blocks both. An archway is always open.
 
-**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, choose Door, then Gate, and click a side of the fence. The gate is iron in a railing and wooden in any other fence. It opens, closes and locks as a door does, and everyone sees over it. Alt+click with the Door tool, or Delete, takes the gate away. The fence comes back if another fence or another gate touches the gate. So one of two gates that stand side by side on open ground leaves a fence behind, and a fence of one side that touched nothing does not come back. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
+**Fences **(new in v0.9.0)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, choose Door, then Gate, and click a side of the fence. The gate is iron in a railing and wooden in any other fence. It opens, closes and locks as a door does, and everyone sees over it. Alt+click with the Door tool, or Delete, takes the gate away. The fence comes back if another fence or another gate touches the gate. So one of two gates that stand side by side on open ground leaves a fence behind, and a fence of one side that touched nothing does not come back. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
@@ -378,7 +378,7 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Castle keep pieces (new in v0.8.0).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
 
-**Wizard's tower pieces (unreleased).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
+**Wizard's tower pieces (new in v0.9.0).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
 
 ### Prebuilt rooms and scenes
 
@@ -392,7 +392,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 - They are kept in this browser, not in the map. Two tabs that both save keep both prebuilts. The limit is about a million characters of text for all of them together.
 - If the browser's storage is full or blocked, a message says so, and nothing changes. The window for Save or Rename stays, with what you typed. If a newer version of the editor saved your prebuilts, this one says that it cannot show them, and leaves them alone.
 
-**Your prebuilts as a file (unreleased).** A file holds one prebuilt or all of them. Its name ends in `.prebuilts.json`.
+**Your prebuilts as a file (new in v0.9.0).** A file holds one prebuilt or all of them. Its name ends in `.prebuilts.json`.
 
 - **Save.** Open My prebuilts and press **Save all to a file**. To save one, choose it and press **Save file**, above the list. If the browser refuses the download, a window shows the text to copy instead, as it does for a map.
 - **Add.** Press **Add from a file…** in My prebuilts, and pick the file. Before you have any of your own, the button is called **Add prebuilts from a file…** and stands below the last group. File, then Open, and a file dropped anywhere on the editor do the same. While a window is open, such as the one that asks for a setting, a dropped file is refused. Several files dropped at once are added together, and a map among them is not opened. The editor looks at what is in the file, not at its name, so a prebuilts file never replaces your map.
@@ -405,7 +405,7 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 **Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
 
-**Tower rooms (unreleased).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
+**Tower rooms (new in v0.9.0).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 ### Settings
 
@@ -434,7 +434,7 @@ Creature tokens are a kind of object, found in the Creatures row of the Object t
 - **Shapes.** Each creature is drawn in code from one of six body shapes: humanoid, beast, snake, blob, flyer or dragon.
 - **Size.** A creature fills squares by its size, from one square up to four squares across.
 - **Side.** A ring shows the side: solid red for a foe, doubled blue for an ally, dashed amber for a neutral creature. Foe is the default.
-- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A creature that you cut and paste keeps its number, unless another one there has it by now **(unreleased)**. Then it gets the next number, and a message says so. A copy gets the next number. A badge shows the number when it has one or two digits.
+- **Numbers.** A new creature gets the number after the highest one of its kind on the level, such as "Goblin 4". A number in a name you wrote, such as "Locker 41", does not count. The number players see for that creature does, so a new creature never takes it. A creature that you cut and paste keeps its number, unless another one there has it by now **(new in v0.9.0)**. Then it gets the next number, and a message says so. A copy gets the next number. A badge shows the number when it has one or two digits.
 - **On the map.** A token stands upright whichever way the object is turned.
 - **In first person.** You see the whole figure, lit by the room. A flyer hovers above the floor. A giant is scaled down to fit under a ceiling.
 - **In a Player copy.** Creatures are left out unless you tick Creatures. [The Player copy](#the-player-copy) says what a creature you named shows.
@@ -446,7 +446,7 @@ Creatures block neither movement nor sight.
 
 File, "Print creature standees…" lists the creatures on the current level, with a count for each. You choose Letter or A4 paper.
 
-Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. When two of them have the same name, it adds the square of each **(unreleased)**. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
+Each standee is one strip that folds into a tent. The base is as wide as the creature, at one inch a square. Each base tab carries a band in the side's colour and the creature's number. Standees go on the table, so they show the same number as a Player copy. A creature you named gets that new number, or bare tabs when you choose Show nothing. A creature with no label, and any extra standee, gets a free number. The window lists the creatures you named, each with what players see for it. When two of them have the same name, it adds the square of each **(new in v0.9.0)**. The saved pages are named `creature-standees-<n>.png`, with neither the map's name nor the level's name.
 
 **Print** sends the pages to the printer. **Save pages as PNG** saves each page as a picture at 300 dots per inch, and the picture records that size. Print at 100 percent, or the squares will not be an inch.
 
@@ -632,7 +632,7 @@ Some of these squares can hold an object that blocks movement, such as a table. 
 
 The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around. Ctrl+S and Ctrl+O free the mouse, because the browser may show a window of its own. Click the view to capture it again.
 
-**On a touch screen (unreleased)**, drag one finger over the view to look around. A tap does nothing. There are no buttons for walking or for opening doors yet, so both still need a keyboard.
+**On a touch screen (new in v0.9.0)**, drag one finger over the view to look around. A tap does nothing. There are no buttons for walking or for opening doors yet, so both still need a keyboard.
 
 ### What you see
 
@@ -682,12 +682,12 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 - Every level at once, **Stacked** or **Side by side**.
 - A walk mode with hinged doors, and travel between levels on stairs and ladders.
 - Each kind of door in its own shape. A barred door is a grille that light passes through. A curtain is cloth that stops light and slides aside. A secret door looks like plain wall.
-- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**. The four objects of the Sluice pump house have models of their own too **(unreleased)**.
+- Its own model for most object types. Most of these models are new in v0.6.0. A creature shows as a standee, its own picture on an upright card **(new in v0.6.0)**. The four objects of the Sluice pump house have models of their own too **(new in v0.9.0)**.
 - Soft contact shadows, drifting embers and rising smoke **(new in v0.6.0)**.
 - Water, shallows, swamp and lava that move **(new in v0.6.0)**.
 - Pools of light on the floor around light sources **(new in v0.6.0)**.
 - A green sign with an arrow where the party begins. It is not in Walk or in a Photo.
-- A pin above the wall for a marker that a wall, or something tall such as a pillar, hides from the overview. A hedge between two squares **(unreleased)** raises one only while it hides the marker. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
+- A pin above the wall for a marker that a wall, or something tall such as a pillar, hides from the overview. A hedge between two squares **(new in v0.9.0)** raises one only while it hides the marker. Stacked, only the chosen level shows pins. Walk, Fly through and Photo show none.
 - A rise out of the 2D map when the view opens, and the reverse when it closes **(new in v0.6.0)**.
 - With the Parchment style chosen, the overview draws as an inked map: the same stained paper as the map, pale floors, ink wall tops, paper-toned walls, and a dark outline around every wall, prop, tree and creature **(new in v0.6.0)**. Walk and the other styles keep the lit view. A Style change made in another editor tab reaches the open 3D view at once.
 
@@ -697,7 +697,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 |---|---|
 | Drag | Turn the view. |
 | Right-drag | Pan. |
-| Two fingers, on a touch screen | Pan and zoom together. The map goes along with the fingers and does not turn **(unreleased)**. |
+| Two fingers, on a touch screen | Pan and zoom together. The map goes along with the fingers and does not turn **(new in v0.9.0)**. |
 | Wheel | Zoom. |
 | Tab, after a click on the 3D picture | Walk inside the 3D view, and back to the overview. |
 | W, A, S, D and E, while walking | Move, and open doors or use stairs. |
@@ -741,7 +741,7 @@ When the browser cannot keep your map, the editor asks before anything replaces 
 
 Choose File, "Home…". Home fills the window. "Earlier maps…" in the Pick a setting dialog opens it too, when there is a map to list. The editor still starts with the Pick a setting dialog.
 
-- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map, or adds the prebuilts from a file **(unreleased)**.
+- **New map** opens the Pick a setting dialog. **Open a file** opens a saved map, or adds the prebuilts from a file **(new in v0.9.0)**.
 - **Your maps.** The browser keeps the maps you work on, not only the last one. Each has a picture, its name, its setting and when you last changed it, newest first. A click opens the map. The map you had open is kept too. With no maps yet, one sentence says that they will appear here.
 - **Sample maps.** Each sample has a picture. A click opens it. On a wide window the samples are beside your maps. On a narrow one they are below, and a "Sample maps" button goes to them. With the keyboard, that button is the stop before your first map at any width.
 - **What is kept.** Every map from your first edit. A starter layout, a map from a shared link and a pasted map are kept at once and say "Not edited". Of those, only the newest 10 stay. A blank canvas, a sample map and an opened file are not kept until you edit them.
@@ -761,10 +761,10 @@ A map opens in five ways:
 - File, Open.
 - Ctrl+O, on the map or in Walk.
 - "Load a file" in the Pick a setting dialog, or Ctrl+O there.
-- A file dropped on the map, or anywhere else on the editor **(unreleased)**. Of several maps dropped at once, the first one opens.
+- A file dropped on the map, or anywhere else on the editor **(new in v0.9.0)**. Of several maps dropped at once, the first one opens.
 - Pasted map text.
 
-A file with prebuilts, opened or dropped here, adds them to My prebuilts and leaves the map as it is **(unreleased)**.
+A file with prebuilts, opened or dropped here, adds them to My prebuilts and leaves the map as it is **(new in v0.9.0)**.
 
 The editor checks every map as it opens:
 
@@ -792,7 +792,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
 
-In a fence, a railing or a hedge, a Player copy draws the secret door as one more piece of it **(unreleased)**. Between gates only, that is a railing beside an iron gate and a wooden fence beside a wooden one. In the wall of a building the door stays wall, also beside a gate and where a yard's fence touches that wall. Where a fence simply ends, or where fences only cross a floor that has no walls drawn round it, the door is left out. In tight places the drawing alone does not settle it, and the door can still show without a warning: between stalls one square deep, right beside a gate in an opening two squares wide, or as the last piece of a railing that has a twin on the other side. Look at the Player copy before you share a map with such a door.
+In a fence, a railing or a hedge, a Player copy draws the secret door as one more piece of it **(new in v0.9.0)**. Between gates only, that is a railing beside an iron gate and a wooden fence beside a wooden one. In the wall of a building the door stays wall, also beside a gate and where a yard's fence touches that wall. Where a fence simply ends, or where fences only cross a floor that has no walls drawn round it, the door is left out. In tight places the drawing alone does not settle it, and the door can still show without a warning: between stalls one square deep, right beside a gate in an opening two squares wide, or as the last piece of a railing that has a twin on the other side. Look at the Player copy before you share a map with such a door.
 
 One kind of secret door still shows with a warning: a door between two pieces of floor with no wall, fence or gate at either end. Leaving it out would open the way, so the Player copy draws it as a lone wall. The line beside the button then says so. Draw walls beside the door to hide it.
 
@@ -817,7 +817,7 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls, and thin broken lines mark fences **(unreleased)**. A key explains doors, windows, fences, floors and objects. When a hedge and the Hedge object are on one sheet, the key calls the first one "Hedge between squares". A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall, or in a fence as more fence. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls, and thin broken lines mark fences **(new in v0.9.0)**. A key explains doors, windows, fences, floors and objects. When a hedge and the Hedge object are on one sheet, the key calls the first one "Hedge between squares". A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall, or in a fence as more fence. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
@@ -926,7 +926,7 @@ Walk's keys are in section 11, and Bird's-eye's keys are in section 12.
 | Standees printed per creature type | 0 to 99 |
 | Seed length in a share link | 64 characters |
 | Recent objects shown | 6 |
-| Your own prebuilts, in the browser and in one file **(unreleased)** | 1,000 |
+| Your own prebuilts, in the browser and in one file **(new in v0.9.0)** | 1,000 |
 
 No limit on the number of levels was found in the code.
 

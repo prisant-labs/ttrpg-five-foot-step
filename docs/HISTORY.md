@@ -62,6 +62,6 @@ A record of what was built in the original Claude chat (late November 2026) and 
 ## Known weak spots
 
 - At 20 by 20 cells the village and city generators could return fewer levels than asked, because no building fit. Fixed since: the generators now repair such a map ([#38 (small-map generator bugs the map sweep found)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38)), and `tests/small-maps.test.ts` covers it.
-- Bird's-eye (built as the 3D Spike) had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and since the wizard's tower pack ([#46](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46), unreleased, 2026-12-25) no object is left that shows as a plain block.
+- Bird's-eye (built as the 3D Spike) had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and since the wizard's tower pack ([#46](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46), v0.9.0, 2026-12-26) no object is left that shows as a plain block.
 - Painted is slower than Tactical (about 26 ms against 11 ms for a full repaint in the last measurement, on software rendering). Hover is unaffected.
 - Inside a Claude artifact frame, file downloads go through a special route that was never exercised on the published page.
