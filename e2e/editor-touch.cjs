@@ -4,7 +4,7 @@
 // Taps run in Chromium, Firefox and WebKit. Drags, two-finger pan, pinch and swipes run in Chromium only: Playwright's touchscreen can only tap,
 // and the Chromium protocol (Input.dispatchTouchEvent) is what can hold, move and add fingers.
 // A green run is emulation: no real tablet, no iPad Safari, no palm, no fingertip size (every touch here lands on an exact point).
-// What has no check, because it does not work by touch today or was not tried, is listed in docs/TESTING.md ("Touch").
+// What has no check, because touch cannot do it today or it was not tried, is listed in docs/TESTING.md ("Touch").
 // Prints PASS/FAIL lines, writes a screenshot to e2e/out/, exits non-zero on any failure.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -281,6 +281,16 @@ async function upright(t) {
     await tap('#btnRedo');
     check('a tap on Redo paints it again', JSON.stringify((await map()).floor) === '["2,2"]');
     check('the map saw a finger, not a mouse', await G(() => window.__kinds.length > 0 && window.__kinds.every((k) => k === 'touch')), await G(() => window.__kinds));
+
+    // docs/FEATURES.md says what a click with Room does, so the mouse is asked too.
+    await pick('room');
+    for (const [who, press] of [['a tap', tapAt], ['a mouse click', async (p) => { await page.mouse.click(p.x, p.y); await frames(); }]]) {
+      await fresh();
+      await press(await at(5.5, 5.5));
+      m = await map();
+      check(who + ' with Room builds one square with four walls, as one undo step', JSON.stringify(m.floor) === '["5,5"]' && m.edges.length === 4 && m.edges.every((e) => e.endsWith(':wall')) && m.undo === 1, m);
+    }
+    await fresh();
 
     await pick('door');
     await tapAt(await at(5, 5.5));
@@ -605,7 +615,7 @@ async function upright(t) {
         await tapAt(await at(4.5, 6.5)); // selected first: that shows the handles, and the drag itself then selects nothing
         await cut(what, await from(), await to(), async () => started((await map()).objects[0]));
       }
-      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end. Measure is not here: it leaves its line (docs/TESTING.md, "Touch").
+      // These four change nothing before the finger lifts, so a drag that is not taken back does its harm at the end.
       await fresh();
       await furnish();
       await cut('a box-select drag', await at(2.5, 4.5), await at(6.5, 8.5), dragging('marquee'));

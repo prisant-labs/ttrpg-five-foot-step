@@ -234,6 +234,23 @@ Three browser preferences hold the choices. The editor's `store` helper keeps th
 
 They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The mouse mode is chosen in the Walk bar (`#mbMouse`, `setMouseMode()` in `src/editor/ui.ts`), not in Preferences, and `init()` passes it to `Raycaster.setMouseMode(...)`. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
+## What touch can do
+
+Walk on a touch screen can look, and nothing more (#301):
+
+| Gesture | What it does |
+|---|---|
+| One finger that drags | Looks around, as far for each pixel as a drag with the mouse button held. The first 8 pixels only tell a drag from a tap. |
+| A tap | Nothing. With Mouse lock on, it does not capture the pointer. |
+| A second finger | Nothing. The first one goes on looking. |
+| A pinch or a swipe | Nothing: the page does not zoom, scroll or go back. `#stage` in `index.html` has `touch-action: none`, which also covers the small map, the hint at a door, the warnings and the level button. The root has `overscroll-behavior: none`. |
+
+Touch cannot walk, open a door, use stairs, or switch walking through doors and walls. All of these are keys. They would need buttons on the screen, which is a new feature and is not built. The level button does take you to another level by touch, and the Map button takes you back.
+
+The code is one listener in `build()` in `src/editor/raycaster.ts`. It hands a finger's moves to `onMouseMove()`, so the finger and the mouse turn the view by the same rule. It calls off the mouse press that a browser makes of a tap.
+
+The checks are in `e2e/editor-touch.cjs` (see [TESTING.md](TESTING.md#touch)). They are emulation: nobody has tried this on a real tablet.
+
 ## Sound
 
 Walk can play quiet background sound, made in code with the Web Audio API. There are no sound files and no network requests. It is a browser preference and it is off by default: `gridwalk.ambience` (`"on"` or `"off"`) and `gridwalk.ambienceVolume` (0 to 100, 50 when unset). The Preferences dialog has a "Sound in Walk" checkbox and a volume slider that is disabled while the box is off. Like the other preferences, it never goes into map data, saves or share links.
@@ -313,6 +330,6 @@ Everything here was run in headless Chromium on one Windows desktop. The owner h
 - **Real laptops.** The step controller's budget, window and cool-down were chosen from desktop numbers and a 4x CPU slowdown that only stands in for a weak laptop. Whether High settles where the plan expects on real weak hardware is unknown.
 - **Retina and 4K screens.** FULL is in CSS pixels. How a high-density screen looks and performs is untested.
 - **Safari and Firefox.** `image-rendering: pixelated` and the smooth setting were checked only in Chromium.
-- **iPads and touch devices.** First person needs a keyboard and mouse, and nothing was tried on a tablet.
+- **iPads and touch devices.** Looking around by touch was checked in Chromium's touch emulation only. Nothing was tried on a tablet, and walking needs a keyboard.
 - **The look of High and of smooth scaling.** The test screenshots prove that High at 720 rows draws and does not change between runs. They do not prove it looks better to a person.
 - **Frame time on slow machines in real use.** The controller's behaviour is tested with made-up costs, not with a genuinely slow computer.

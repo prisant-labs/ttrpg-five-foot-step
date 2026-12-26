@@ -181,7 +181,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Measure | T | Clears the measurement. | Reads a distance in feet and squares. | Shift+drag reads a radius. Esc clears. |
 | Erase | X | Removes the top thing under the pointer. | Erases an area in the chosen mode, with a preview. | None. |
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
-| Room | M | Nothing. | Lays a rectangle of floor and walls its outside edges. | None. |
+| Room | M | Builds one square of floor with a wall on each side. | Lays a rectangle of floor and walls its outside edges. | None. |
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
 | Door | D | Places the chosen door on the nearest edge. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
@@ -189,7 +189,13 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Object, with Scatter **(new in v0.8.0)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
 | Prebuilt | P | Stamps the chosen room or scene. | Nothing. | R turns it a quarter turn. |
 
-In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms, and a two-finger pinch pans and zooms.
+In every tool, the middle or right button pans. So does Space with a left drag. The wheel zooms.
+
+**On a touch screen (unreleased).** One finger does what the left button does. Two fingers move and zoom the map with every tool, and they change nothing: a stroke that one finger had begun is taken back.
+
+- With Door, Object and Prebuilt you see the preview under your finger, and the piece is placed when you lift it. Slide your finger to move the preview first. Slide it off the map to place nothing.
+- The turn arrow and the round turn handle also answer to a finger that lands a little beside them.
+- A tap beside an open window or menu closes it and does nothing else.
 
 ### Tool options
 
@@ -623,6 +629,8 @@ Some of these squares can hold an object that blocks movement, such as a table. 
 
 The bar along the bottom picks the mouse mode. **Hold and drag** is the default: hold the mouse button on the view and drag to look. **Mouse lock** captures the pointer, so moving the mouse looks around. Ctrl+S and Ctrl+O free the mouse, because the browser may show a window of its own. Click the view to capture it again.
 
+**On a touch screen (unreleased)**, drag one finger over the view to look around. A tap does nothing. There are no buttons for walking or for opening doors yet, so both still need a keyboard.
+
 ### What you see
 
 - Walls, doors and windows on the lines between squares, with a floor and a ceiling or an open sky.
@@ -686,6 +694,7 @@ The 3D picture has the keyboard when the view opens, and after you click it.
 |---|---|
 | Drag | Turn the view. |
 | Right-drag | Pan. |
+| Two fingers, on a touch screen | Pan and zoom together. The map goes along with the fingers and does not turn **(unreleased)**. |
 | Wheel | Zoom. |
 | Tab, after a click on the 3D picture | Walk inside the 3D view, and back to the overview. |
 | W, A, S, D and E, while walking | Move, and open doors or use stairs. |
