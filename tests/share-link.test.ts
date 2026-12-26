@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { Generators, SETTINGS, canonical, makeMap, migrate, serialize, type GridMap, type LinkParams } from "../src/core";
+import { Generators, SETTINGS, canonical, decodeMapLink, encodeMapLink, linkPlayerCopy, makeMap, migrate, serialize, type GridMap, type LinkParams } from "../src/core";
 
 const G = Generators;
 /** A map as the compare rule sees it: everything except id and name. */
@@ -247,5 +248,47 @@ describe("share link: a small map that was saved and opened again", () => {
     const door = m.levels[0].edges.find((e) => e.type === "door" && e.state !== "open")!;
     door.state = "open";
     expect(G.recoverLink(m)).toBeNull();
+  });
+});
+
+// The second kind of link carries the map itself (src/core/map-link.ts, issue #81). map-link.test.ts says what it keeps and leaves out.
+/** The map of the old link below, as version 0.9.0 generates it (its JSON with the id and name emptied). */
+const OLD_KEEP = "a6f6f23d7a41840f75004082aab40580d989e9d78ed9da30a70a86748d35a95b";
+describe("share link: map links beside seed links", () => {
+  /** shape() with the ids replaced by their places. */
+  const bare = (m: GridMap) => {
+    const c = canonical(m), names = new Map<string, string>();
+    c.levels.forEach((L, i) => { names.set(L.id, "L" + i); L.objects.forEach((o, j) => names.set(o.id, "O" + i + "." + j)); });
+    for (const L of c.levels) {
+      L.id = names.get(L.id)!;
+      for (const o of L.objects) { o.id = names.get(o.id)!; o.props.linkedLevelId = names.get(o.props.linkedLevelId!) ?? null; o.props.linkedObjectId = names.get(o.props.linkedObjectId!) ?? null; }
+    }
+    c.id = "";
+    return JSON.stringify(c);
+  };
+  it("round trips every sample through a map link", async () => {
+    for (const s of G.SAMPLES) {
+      const made = G.sample(s.id), link = await encodeMapLink(made);
+      expect(link.ok, s.id).toBe(true);
+      const back = await decodeMapLink(link.ok ? "#" + link.text : "");
+      expect(back.ok && bare(back.map), s.id).toBe(bare(made));
+      expect(back.ok && back.warnings, s.id).toEqual([]);
+    }
+  });
+  it("writes a players' link for every sample, and each opens with one level and no seed", async () => {
+    for (const s of G.SAMPLES) {
+      const link = await encodeMapLink(linkPlayerCopy(G.sample(s.id), 0)), back = await decodeMapLink(link.ok ? link.text : "");
+      expect(back.ok && [back.map.levels.length, back.map.seed, back.map.name], s.id).toEqual([1, null, "Shared map"]);
+    }
+  });
+  it("still opens a version 3 seed link made by version 0.9.0, as the same map", () => {
+    const r = ok("v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=2&d=busy&z=many");
+    expect(r.versionMatches).toBe(true);
+    expect(createHash("sha256").update(shape(G.mapFromLink(r.params))).digest("hex")).toBe(OLD_KEEP);
+  });
+  it("gives each kind of link to its own reader", async () => {
+    expect(reason("map=1.abc")).toMatch(/missing|not a Five Foot Step share link/);
+    const seed = await decodeMapLink(good);
+    expect(seed.ok).toBe(false);
   });
 });
