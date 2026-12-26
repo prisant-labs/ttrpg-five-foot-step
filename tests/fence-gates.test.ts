@@ -1,6 +1,6 @@
 // Gates in fences (#55): door edges with the variant "gate" or "iron_gate" (src/core/fences.ts).
 import { describe, expect, it } from "vitest";
-import { CATALOG_BY_ID, DOOR_VARIANTS, FENCES, GATES, Generators, Library, SETTINGS, buildNav, canStand, castRay, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, fenceBoxes, fenceNear, gateFor, getEdge, isFence, isGate, loneSecrets, makeCell, makeEdge, makeMap, migrate, playerView, roomAt, serialize, setEdge, turnPiece, type DoorState, type Edge, type GridMap } from "../src/core";
+import { addPersonal, emptyLibrary, makePersonal, readLibraryFile, writeLibrary, CATALOG_BY_ID, DOOR_VARIANTS, FENCES, GATES, Generators, Library, SETTINGS, buildNav, canStand, castRay, cutArea, dressRoom, edgeBlocksMove, edgeBlocksSight, fenceBoxes, fenceNear, gateFor, getEdge, isFence, isGate, loneSecrets, makeCell, makeEdge, makeMap, migrate, playerView, roomAt, serialize, setEdge, turnPiece, type DoorState, type Edge, type GridMap } from "../src/core";
 import { seesThrough } from "../src/birdseye/light";
 import { BLOCKS, EYE, E_GATE, IS_DOOR, OPAQUE, WALL_H } from "../src/editor/fp-shared";
 
@@ -32,6 +32,14 @@ describe("a gate as a kind of door edge", () => {
       const { map, L } = yard(f, s), text = JSON.stringify(serialize(map)); expect(JSON.parse(text).schemaVersion).toBe(2);
       expect(JSON.stringify(serialize(migrate(JSON.parse(text)) as GridMap))).toBe(text);
       const turned = turnPiece(cutArea(L, { x0: 2, y0: 2, x1: 5, y1: 4 })!.piece); expect(turned.edges.filter(isGate)).toMatchObject([{ side: "w", state: s, variant: gateFor(f) }]);
+    }
+  });
+  it("stays in the DM's own prebuilts, also through a file", () => {
+    for (const s of STATES) {
+      const made = makePersonal(cutArea(yard("railing", s).L, { x0: 2, y0: 2, x1: 5, y1: 4 })!.piece, "Yard"); if (!made.ok) throw new Error(made.reason);
+      const added = addPersonal(emptyLibrary(), made.prebuilt); if (!added.ok) throw new Error(added.reason);
+      const back = readLibraryFile(writeLibrary(added.library)); if (!back.ok) throw new Error(back.reason);
+      expect(back.library.prebuilts[0].edges.filter((e) => isGate(e as Edge))).toMatchObject([{ variant: "iron_gate", state: s }]); expect(back.library.prebuilts[0].edges).toEqual(made.prebuilt.edges);
     }
   });
   it("is placed by no setting and no prebuilt", () => {

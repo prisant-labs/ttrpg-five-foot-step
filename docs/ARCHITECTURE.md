@@ -138,8 +138,8 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,601 tests in 58 files, all passing (2026-12-25) |
-| Browser scripts | 36 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
+| Unit tests | 1,613 tests in 59 files, all passing (2026-12-25) |
+| Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
 ## The main weaknesses
@@ -194,7 +194,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 657 | 40,594 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
-| `src/core/fences.ts` | 50 | 3,783 | `FENCES`, `isFence`, `fenceBoxes` | Fences, railings and hedges (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
+| `src/core/fences.ts` | 85 | 7,174 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,244, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,214 | 82,107 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
@@ -510,7 +510,7 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 1. **Floor and ceiling**, one screen row at a time. Each row has one distance, and the world position is stepped across it.
 2. **Walls**, one ray per screen column. The ray steps from square to square and tests the edge it crosses. It keeps up to five hits, so see-through edges layer correctly.
 3. **Door leaves**, only while a door is swinging.
-4. **Fences**, only on a level that has them: the low boxes of `fenceBoxes()`, tested against the wall depth, which they then write.
+4. **Fences and gates**, only on a level that has them: the low boxes of `fenceBoxes()`, tested against the wall depth, which they then write.
 5. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
 
 Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.

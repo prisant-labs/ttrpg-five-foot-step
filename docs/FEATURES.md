@@ -44,12 +44,12 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
-| Catalog entries | 273 | Doors 9, hazards 19, furniture 53, decor 17, structures 30, nature 29, light 11, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Catalog entries | 274 | Doors 10, hazards 19, furniture 53, decor 17, structures 30, nature 29, light 11, ships and shore 13, connectors 7, creatures 78, markers 7. |
 | Light sources | 21 | Catalog entries that give light, across several kinds. |
 | Prebuilt rooms and scenes | 76 | Rooms 15, Dungeon 19, Buildings 14, Outdoors 14, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
-| Door types and window types | 7 and 3 | Windows are plain, arrow slit and stained glass. |
+| Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
 | Kinds of fence **(unreleased)** | 3 | Wooden fence, iron railing and hedge. |
 | Objects with a choice of colour or material **(unreleased)** | 4 | Table and round table (four woods), banner (six colours), statue (four materials). |
 | Map styles | 3 | Tactical is the default. A fourth style, Print (a beta), merged after this count, in [#154 (Print look)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/154). |
@@ -183,7 +183,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
 | Room | M | Nothing. | Lays a rectangle of floor and walls its outside edges. | None. |
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
-| Door | D | Places the chosen door on the nearest edge. | Nothing. | Alt+click removes the door. |
+| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
 | Object, with Dress a room **(new in v0.8.0)** | O | Fills the room under the pointer. | Nothing. | R gives another arrangement. Alt+click removes an object. |
 | Object, with Scatter **(new in v0.8.0)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
@@ -197,7 +197,7 @@ In every tool, the middle or right button pans. So does Space with a left drag. 
 - **Brush.** Three sizes, 1 to 3 squares wide, also changed with `[` and `]`. The floor swatches show the setting's floors first, then every other floor. The first swatch is Erase.
 - **Room.** The same floor swatches, without Erase.
 - **Wall.** Five cards: Wall, Window, Fence **(unreleased)**, Secret and Erase. Window offers Plain window, Arrow slit and Stained glass **(new in v0.6.0)**. Fence offers Wooden, Railing and Hedge. The line under the map names your choice in full, and says what a click adds.
-- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain and archway. The last three are new in v0.6.0.
+- **Door.** One card per door: wood, iron, double, portcullis, secret, locked, barred, curtain, archway and gate. Barred, curtain and archway are new in v0.6.0, and gate is **(unreleased)**.
 - **Object.** The library, described in section 6. A Rotate button turns the object before you place it. A row at the top chooses what a click does: One by one, which is the start, Dress a room, or Scatter **(new in v0.8.0)**.
 - **Prebuilt.** The library of rooms and scenes, with a Turn button.
 - **Erase.** Four choices for a drag: Everything, Floor only, Walls and doors, and Objects only.
@@ -355,13 +355,13 @@ Walls, doors, windows and fences sit on the lines between squares, not in square
 | Kind | Types |
 |---|---|
 | Wall | Wall, and Secret, which is a hidden door that a Player copy draws as plain wall. |
-| Door | Wood, iron, double, portcullis, barred, curtain, archway. A door can be closed, open or locked. |
+| Door | Wood, iron, double, portcullis, barred, curtain, archway, gate **(unreleased)**. A door can be closed, open or locked. |
 | Window | Plain, arrow slit, stained glass. A window blocks walking and lets sight through. |
 | Fence **(unreleased)** | Wooden fence, iron railing, hedge. A fence blocks walking, and everyone sees over it. |
 
-A portcullis and a barred door let sight and light through when shut. A curtain blocks both. An archway is always open.
+A portcullis and a barred door let sight and light through when shut. So does a gate, and one looks over it. A curtain blocks both. An archway is always open.
 
-**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, leave one side open: there is no gate. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
+**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, choose Door, then Gate, and click a side of the fence. The gate is iron in a railing and wooden in any other fence. It opens, closes and locks as a door does, and everyone sees over it. Alt+click with the Door tool, or Delete, brings the fence back. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
