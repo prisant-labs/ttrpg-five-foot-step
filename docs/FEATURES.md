@@ -183,7 +183,7 @@ Changing the setting keeps everything you drew. It changes the floors and walls 
 | Brush | B | Paints one stamp of floor. | Paints a line of floor. | Shift+drag fills a rectangle. Alt+drag erases floor. |
 | Room | M | Nothing. | Lays a rectangle of floor and walls its outside edges. | None. |
 | Wall | W | Adds the chosen wall type to the nearest edge. | Runs along one grid line. | Alt+drag erases. |
-| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. | Nothing. | Alt+click removes the door. |
+| Door | D | Places the chosen door on the nearest edge. A click on a door of that kind opens or closes it **(unreleased)**. A locked door, a secret door and an archway stay as they are. | Nothing. | Alt+click removes the door. |
 | Object | O | Places the chosen object, centred on the pointer. | Nothing. | R rotates before placing. Alt+click removes an object. |
 | Object, with Dress a room **(new in v0.8.0)** | O | Fills the room under the pointer. | Nothing. | R gives another arrangement. Alt+click removes an object. |
 | Object, with Scatter **(new in v0.8.0)** | O | Scatters on the squares under the brush. | Scatters over a line of squares. | Alt+drag takes the chosen kind away. |
@@ -361,7 +361,7 @@ Walls, doors, windows and fences sit on the lines between squares, not in square
 
 A portcullis and a barred door let sight and light through when shut. So does a gate, and one looks over it. A curtain blocks both. An archway is always open.
 
-**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, choose Door, then Gate, and click a side of the fence. The gate is iron in a railing and wooden in any other fence. It opens, closes and locks as a door does, and everyone sees over it. Alt+click with the Door tool, or Delete, brings the fence back. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
+**Fences **(unreleased)**.** A fence can stand in the middle of open ground, turn corners and run into a wall. For a way in, choose Door, then Gate, and click a side of the fence. The gate is iron in a railing and wooden in any other fence. It opens, closes and locks as a door does, and everyone sees over it. Alt+click with the Door tool, or Delete, takes the gate away. The fence comes back if another fence or another gate touches the gate. So one of two gates that stand side by side on open ground leaves a fence behind, and a fence of one side that touched nothing does not come back. Click a fence with Select to change its kind, or to turn it into a wall, a window or a door. In Walk and in Bird's-eye it stands about waist high. In Bird's-eye you see a marker through a fence or a railing, so it gets no pin. A marker right behind a hedge does get one while the hedge hides it. The library also has a Fence and a Hedge as objects, which fill squares.
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
