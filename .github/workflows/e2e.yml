@@ -19,16 +19,17 @@ jobs:
   # Chromium runs as shards so the step stays well inside its limit. A shard runs its share of the scripts in e2e/run-suite.cjs (E2E_SHARD,
   # "N/M") against the Vite build (run-suite builds dist/ first) and uploads its screenshots under its own
   # name. The gather job compares them with e2e/reference/ once.
-  # Three shards since 2026-12-24, when shard 1 of 2 took 1,156 of its 1,200 seconds. The script times of run 51543027005 give about 13, 10 and 10 minutes.
+  # Four shards since 2026-12-26: shard 2 of 3 took 1,066 of its 1,200 seconds in run 51909354994. On that run's script times no shard of the four
+  # takes more than about 13 minutes. e2e/run-suite.cjs has the seconds for every browser.
   chromium:
-    name: e2e (chromium ${{ matrix.shard }}/3)
+    name: e2e (chromium ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
-      E2E_SHARD: ${{ matrix.shard }}/3
+      E2E_SHARD: ${{ matrix.shard }}/4
     # Locally one browser's phase 1 run takes about 7 minutes (2026-12-14), and CI about 1.6 times as long; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 30
     steps:
@@ -69,7 +70,7 @@ jobs:
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
           bash .github/scripts/download-browser-packages.sh chromium
           npx playwright install --with-deps --no-shell chromium
-      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/3)
+      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/4)
         timeout-minutes: 20
         run: npm run e2e
       - name: Upload screenshots
@@ -96,7 +97,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Firefox and WebKit run the behaviour checks only, against the Vite build. Both are sharded like Chromium. Firefox was one job until 2026-12-23, when its 35 scripts passed its 20 minute limit.
-  # WebKit went from two shards to three on the same day: shard 1/2 needed about 20.2 minutes, and three take about 14, 12 and 11.
+  # Firefox has three shards and WebKit four since 2026-12-26: in run 51909354994, shard 1 of 2 of Firefox took 1,164 seconds and shard 2 of 3 of WebKit 1,022.
   other:
     name: e2e (${{ matrix.browser }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ubuntu-latest
@@ -105,14 +106,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: firefox, shard: 1, shards: 2, artifact: e2e-out-firefox-1 }
-          - { browser: firefox, shard: 2, shards: 2, artifact: e2e-out-firefox-2 }
-          - { browser: webkit, shard: 1, shards: 3, artifact: e2e-out-webkit-1 }
-          - { browser: webkit, shard: 2, shards: 3, artifact: e2e-out-webkit-2 }
-          - { browser: webkit, shard: 3, shards: 3, artifact: e2e-out-webkit-3 }
+          - { browser: firefox, shard: 1, shards: 3, artifact: e2e-out-firefox-1 }
+          - { browser: firefox, shard: 2, shards: 3, artifact: e2e-out-firefox-2 }
+          - { browser: firefox, shard: 3, shards: 3, artifact: e2e-out-firefox-3 }
+          - { browser: webkit, shard: 1, shards: 4, artifact: e2e-out-webkit-1 }
+          - { browser: webkit, shard: 2, shards: 4, artifact: e2e-out-webkit-2 }
+          - { browser: webkit, shard: 3, shards: 4, artifact: e2e-out-webkit-3 }
+          - { browser: webkit, shard: 4, shards: 4, artifact: e2e-out-webkit-4 }
     env:
       E2E_SHARD: ${{ matrix.shards > 1 && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
-    timeout-minutes: 45 # the tests take about 16 minutes; the rest is room for a slow browser install
+    timeout-minutes: 45 # the tests take about 13 minutes; the rest is room for a slow browser install
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
