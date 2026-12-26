@@ -170,10 +170,11 @@ describe("Another arrangement", () => {
   });
   it("on open ground it fills the patch round the last click anew, and leaves what lies outside it", () => {
     const map = makeMap({ width: 60, height: 60 }); for (const row of map.levels[0].cells) row.fill(makeCell("cave"));
-    const e = editor(map), near = (o: { x: number; y: number }) => Math.hypot(o.x - 31, o.y - 30) < 8;
-    e.state.dressDensity = "sparse"; e.click(18, 30); e.click(30, 30); const west = e.level().objects.filter((o) => o.x < 20).map((o) => o.id);
-    e.state.dressDensity = "normal"; e.click(31, 30); expect(e.steps()).toBe(3); const was = new Set(e.level().objects.filter(near).map((o) => o.id));
-    e.tool.again();
+    map.levels[0].id = "lvl_cave"; // a fixed id and fixed seeds: about one arrangement in 80 has only five things near the click, so a test left to chance would fail now and then
+    const e = editor(map), near = (o: { x: number; y: number }) => Math.hypot(o.x - 31, o.y - 30) < 8, seed = (s: string) => { e.state.dressSeed = s; };
+    e.state.dressDensity = "sparse"; seed("a"); e.click(18, 30); seed("b"); e.click(30, 30); const west = e.level().objects.filter((o) => o.x < 20).map((o) => o.id);
+    e.state.dressDensity = "normal"; seed("c"); e.click(31, 30); expect(e.steps()).toBe(3); const was = new Set(e.level().objects.filter(near).map((o) => o.id));
+    seed("d"); e.tool.again();
     expect(e.level().objects.filter((o) => was.has(o.id))).toEqual([]);
     expect(e.level().objects.filter((o) => o.x < 20).map((o) => o.id)).toEqual(west);
     expect(e.level().objects.filter(near).length).toBeGreaterThan(5);

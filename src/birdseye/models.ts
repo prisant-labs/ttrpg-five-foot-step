@@ -1104,5 +1104,7 @@ export const PROPS: Dict = {
     lump(1.6, 0.57, 0.98, 0.13); limb(1.6, 1, 1.72, 1.44, 0.1); lump(1.73, 0.57, 1.52, 0.13);
     for (const [x, z, s, y] of [[0.93, 0.29, 0.045, 0.785], [1.07, 0.29, 0.045, 0.785], [1, 0.71, 0.12, 0.77]]) k.mesh(GEO.gem, 0x7df0d8, x, y, z, s, s * 0.4, s, { emissive: 0.9, small: true });
   },
+  rubble_scatter(k: Loose) { for (const [g, col] of [[GEO.rubble, C.stone], [GEO.rubbleLight, C.sand]]) k.mesh(g, col, 0, 0, 0, 1, 1, 1, { small: true }); },
+  leaf_scatter(k: Loose) { for (const [g, col] of [[GEO.leavesRed, 0x96401f], [GEO.leavesGold, 0xb57a26]]) k.mesh(g, col, 0, LAYER.leaves, 0, 1, 1, 1, { ds: true, flat: true }); },
   // ---- end #46
 };

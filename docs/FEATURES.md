@@ -330,7 +330,7 @@ Four objects come in more than one look. Each one starts with the first look in 
 
 - The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Most things may stand beside a fence, such as barrels, weapon racks and armor stands. Bookcases, cupboards, wardrobes, fireplaces, bunk beds and statues want a real wall behind them, and so do cobwebs.
 - It fills only empty floor. It never moves or removes anything.
-- Doors, stairs and the ways between them stay free. So does the floor in front of them.
+- Doors, stairs and the ways between them stay open. Nothing that stops the party goes in a doorway, on the square in front of a door, or next to stairs. Small things that the party walks over may lie in front of a door or next to stairs, such as bones, mushrooms, rubble or leaves. In a doorway only flat things may lie, such as footprints or leaves.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
 - **One click is one undo step.** Click a dressed room again, and it only gets what is still missing. The second press of a double click does nothing.
 - **On a touch screen**, the outline shows when your finger is down, and the room fills when you lift it. A pinch that starts in a room zooms and fills nothing. A finger that you drag fills nothing either.
@@ -339,12 +339,13 @@ Four objects come in more than one look. Each one starts with the first look in 
 - **Open ground** has no walls to stop at. In a large cave, a street or a forest, only the part within 50 feet of the click is filled, and a message says so. Another arrangement replaces what lies in that part, and leaves the rest of the cave alone. A cave of up to 400 squares is filled whole. So is a walled hall of up to 1,600 squares, which is 40 by 40.
 - If a click adds nothing, a message says why. For example, there may be no floor, the floor may be water, or every square may be taken.
 
-**Scatter** is a brush that sprinkles one kind of small thing: Bones, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
+**Scatter** is a brush that sprinkles one kind of small thing: Bones, Rubble **(unreleased)**, Leaves **(unreleased)**, Cobwebs, Flowers, Bloodstains, Mushrooms, Footprints, Coins or Undergrowth. The brush is 5, 10 or 15 ft wide, also changed with `[` and `]`.
 
 - The things appear when you let go of the mouse button. **One stroke is one undo step.**
 - Going over the same squares again adds nothing once they have their share.
 - Alt+drag takes the chosen kind away again, and nothing else.
 - Cobwebs hang only beside walls.
+- Rubble and Leaves are small things on top of the floor, and the party walks over them **(unreleased)**. They are not the Rubble and Leaf litter floors, which you paint with Brush. Scatter puts no rubble in a doorway.
 
 By keyboard, Tab and Enter reach every choice in the panel. The room or the squares need a pointer, as with every drawing tool.
 

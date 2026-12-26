@@ -1161,6 +1161,16 @@ const Render2D: Render2DSelf = (() => {
       circ(c, 1.44, 0.62, 0.08, "#4a3420", INK); circ(c, 0.93, 0.32, 0.035, "#7df0d8"); circ(c, 1.07, 0.32, 0.035, "#7df0d8");
       poly(c, [1, 0.62, 1.12, 0.8, 1, 0.98, 0.88, 0.8], "#7df0d8", INK);
     },
+    rubble_scatter(c) { // the open corner at the top right makes each quarter turn look like another heap
+      for (const [p, m] of [[[0.09, 0.66, 0.16, 0.43, 0.35, 0.36, 0.45, 0.55, 0.32, 0.72], MAT.stone], [[0.5, 0.78, 0.58, 0.6, 0.75, 0.62, 0.8, 0.79, 0.63, 0.88], MAT.sand], [[0.36, 0.26, 0.47, 0.14, 0.59, 0.24, 0.5, 0.35], MAT.sand], [[0.53, 0.5, 0.62, 0.41, 0.71, 0.48, 0.63, 0.55], MAT.stone], [[0.24, 0.87, 0.33, 0.79, 0.41, 0.88, 0.32, 0.94], MAT.stone]] as [number[], Mat][]) kPoly(c, p, m, 8);
+      if (DETAIL) for (const [x, y, r] of [[0.21, 0.27, 0.035], [0.87, 0.61, 0.03], [0.47, 0.67, 0.03], [0.76, 0.33, 0.025]]) circ(c, x, y, r, MAT.stone[2]);
+    },
+    leaf_scatter(c) {
+      for (const [x, y, a, s, k] of [[0.27, 0.3, 0.5, 0.15, "#c8641f"], [0.64, 0.2, 2.5, 0.12, "#dca436"], [0.52, 0.5, -0.4, 0.16, "#96401f"], [0.2, 0.67, 1.9, 0.13, "#dca436"], [0.79, 0.57, 1.1, 0.13, "#c8641f"], [0.47, 0.83, -0.2, 0.13, "#c8641f"]] as [number, number, number, number, string][]) {
+        c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(-s, 0); c.quadraticCurveTo(-s * 0.1, -s, s, 0); c.quadraticCurveTo(-s * 0.1, s, -s, 0); c.fillStyle = col(k); c.fill();
+        thin(c, 0.7, () => { c.strokeStyle = INK; c.stroke(); if (DETAIL) line(c, [-s * 1.4, 0, s * 0.6, 0], INK); }); c.restore();
+      }
+    },
     // ---- end #46
   };
 
@@ -2091,7 +2101,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
