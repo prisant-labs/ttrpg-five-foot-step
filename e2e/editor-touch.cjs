@@ -930,6 +930,19 @@ async function upright(t) {
       w = await walker();
       await twoFingers(E(0.3, 0.5), E(0.6, 0.5), E(0.3, 0.5), E(0.8, 0.5));
       check('a second finger does not turn the view', (await walker()).a === w.a, { was: w, now: await walker() });
+      // A thumb that holds the tablet by its edge is the first finger on the glass, but not the one that looks.
+      for (const [what, selector] of [['the panel', '#left'], ['the line under the view', '#status'], ['the rail', '#rail']]) {
+        w = await walker();
+        const b = await page.locator(selector).boundingBox(), thumb = { x: b.x + b.width / 2, y: b.y + b.height - 6, id: 1 }, p = Object.assign({ id: 2 }, E(0.4, 0.5));
+        await send('touchStart', [thumb]);
+        await send('touchStart', [thumb, p]);
+        for (let i = 1; i <= 8; i++) await send('touchMove', [thumb, { x: p.x + 25 * i, y: p.y, id: 2 }]);
+        await send('touchEnd', []);
+        await frames();
+        now = await walker();
+        check('a finger looks around while a thumb rests on ' + what, Math.abs(now.a - w.a - turned) < 0.03, { was: w, now });
+        await page.keyboard.press('Shift');
+      }
     }
     await tap('#btnView2d');
     check('a tap on Map leaves it', await until(() => Gridwalk.Editor.state.mode === '2d'));

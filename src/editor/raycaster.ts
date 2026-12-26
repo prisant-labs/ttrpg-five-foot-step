@@ -1280,15 +1280,17 @@ const Raycaster: RaycasterSelf = (() => {
     stage!.append(wrap);
     cv = wrap.querySelector("#fp") as HTMLCanvasElement; applySmooth(); setCtx(cv.getContext("2d")!); hudTop = wrap.querySelector("#fpTop") as HTMLDivElement; hudPrompt = wrap.querySelector("#fpPrompt") as HTMLDivElement; hudAlert = wrap.querySelector("#fpAlert") as HTMLDivElement; hudMouse = wrap.querySelector("#fpMouse") as HTMLDivElement; mini = wrap.querySelector("#fpMini") as HTMLCanvasElement;
     hudHelp = wrap.querySelector("#fpHelp") as HTMLDivElement; applyMouseText();
-    cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
+    cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = ev; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
     // One finger that drags looks around, as a held mouse button does. A tap does nothing: the mouse press that browsers make of it is called off here.
-    let from = { x: 0, y: 0 };
+    // It is the first finger on the view, not the first on the glass: a thumb may rest on the panel or a bar.
+    let from: PointerEvent | null = null;
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) cv.addEventListener(type, (ev) => {
-      if (ev.pointerType !== "touch" || !ev.isPrimary) return;
-      const at = { x: ev.clientX, y: ev.clientY };
-      if (type === "pointerdown") { ev.preventDefault(); from = at; } else if (type !== "pointermove") dragLook = null;
-      else if (dragLook) onMouseMove(ev); else if (Math.hypot(at.x - from.x, at.y - from.y) > 8) dragLook = at;
+      if (ev.pointerType !== "touch") return;
+      if (type === "pointerdown") { ev.preventDefault(); if (!from || ev.isPrimary) from = ev; }
+      else if (from?.pointerId !== ev.pointerId) return;
+      else if (type !== "pointermove") from = dragLook = null;
+      else if (dragLook) onMouseMove(ev); else if (Math.hypot(ev.x - from.x, ev.y - from.y) > 8) dragLook = ev;
     });
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onLockChange);
