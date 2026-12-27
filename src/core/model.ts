@@ -615,11 +615,13 @@ function inDrawnWall(L: Level, e: Edge): boolean {
 }
 /** The secret doors a Player copy leaves out, because a wall drawn there would be the only one in the picture and show where the door is: those on the outline of a floor
     that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. With open edges (Lighting.openEdges) the drop is open there, as beside it.
+    With open edges a door with the outline drawn at both its ends stays, by a door or a window too: left out, it would be a gap one square wide in that line, right where the door is.
     Where a fence or a gate is beside the door, fencedSecrets has the last word. */
 function bareSecrets(level: Level): Set<Edge> {
+  const open = level.lighting.openEdges === true;
   return new Set(level.edges.filter((e) => {
     const sides = e.type === "secret" ? floorSides(level, e.x, e.y, e.side) : 2;
-    return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
+    return sides === 1 ? !inDrawnWall(level, e) && !(open && outlineAtEnd(level, e, 0) && outlineAtEnd(level, e, 1)) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
   }));
 }
 /** What stands at one end of a secret door, looked for past other secret doors, ordinary doors and gates, in line and round corners. A gate or a door says nothing about the line it stands in: what comes after it does.
