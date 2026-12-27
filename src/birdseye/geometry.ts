@@ -300,13 +300,20 @@ export function lumpy(seed?: Loose, detail?: Loose) {
     if (till - from > 0.01) pale.push(flatShape([[from, -0.04], [till, -0.04], [till, 0.04], [from, 0.04]].map(([u, v]) => [ax + ux * u - uz * v, az + uz * u + ux * v])));
   }
   GEO.rimRims = flatOf(rims); GEO.rimDeep = flatOf(deep); GEO.rimPale = flatOf(pale);
-  // The cave column: a fluted shaft that spreads at the floor and at the roof, pinched between them, with two rusty bands. From above it shows the lobed rings of its icon
-  const N = 18, ring = (r: number, y: number, i: number) => { const a = i * TAU / N, k = r * (i % 2 ? 0.8 : 1); return [0.5 + Math.cos(a) * k, y, 0.5 + Math.sin(a) * k]; };
+  // The cave column: an uneven shaft that spreads at the floor and at the roof, pinched between them, with two darker bands. From above it shows the map icon: a dark foot, a pale top and the cracks that run across it
+  const WOB = [1, 0.86, 0.96, 0.82, 1.02, 0.93, 0.84, 0.98, 0.83, 1, 0.91, 0.81, 0.97, 0.87, 1.01, 0.85, 0.95, 0.8], N = WOB.length;
+  const ring = (r: number, y: number, i: number) => { const a = i * TAU / N, k = r * WOB[i % N]; return [0.5 + Math.cos(a) * k, y, 0.5 + Math.sin(a) * k]; };
   const tube = (pos: number[], profile: number[][]) => { for (let j = 0; j + 1 < profile.length; j++) for (let i = 0; i < N; i++) { const [y0, r0] = profile[j], [y1, r1] = profile[j + 1], a = ring(r0, y0, i), b = ring(r0, y0, i + 1), c = ring(r1, y1, i), d = ring(r1, y1, i + 1); pos.push(...a, ...c, ...d, ...a, ...d, ...b); } };
   const annulus = (pos: number[], y: number, r0: number, r1: number) => { for (let i = 0; i < N; i++) { const a = ring(r0, y, i), b = ring(r0, y, i + 1), c = ring(r1, y, i), d = ring(r1, y, i + 1); pos.push(...a, ...c, ...d, ...a, ...d, ...b); } };
   const shaft: number[] = [], bands: number[] = [];
-  tube(shaft, [[0, 0.45], [0.14, 0.39], [0.34, 0.32], [0.48, 0.29]]); tube(bands, [[0.48, 0.3], [0.66, 0.265]]); tube(shaft, [[0.66, 0.255], [1.01, 0.225], [1.27, 0.245]]); tube(bands, [[1.27, 0.265], [1.43, 0.3]]); tube(shaft, [[1.43, 0.29], [1.66, 0.36], [1.8, 0.45]]);
-  annulus(shaft, 1.8, 0.45, 0.3); annulus(bands, 1.8, 0.3, 0.18); annulus(shaft, 1.8, 0.18, 0);
+  tube(shaft, [[0, 0.47], [0.14, 0.4], [0.34, 0.33], [0.48, 0.3]]); tube(bands, [[0.48, 0.31], [0.66, 0.275]]); tube(shaft, [[0.66, 0.265], [1.01, 0.235], [1.27, 0.255]]); tube(bands, [[1.27, 0.275], [1.43, 0.31]]); tube(shaft, [[1.43, 0.3], [1.66, 0.38], [1.8, 0.47]]);
+  annulus(bands, 1.8, 0.47, 0.34); annulus(shaft, 1.8, 0.34, 0);
+  for (const p of [[0.03, -0.02, 0.09, -0.13, 0.2, -0.17, 0.3, -0.27], [-0.02, 0.01, -0.16, -0.02, -0.21, -0.12, -0.33, -0.14], [-0.01, 0.03, -0.07, 0.16, -0.02, 0.22, -0.11, 0.33], [0.03, 0.02, 0.17, 0.07, 0.31, 0.04]]) {
+    for (let i = 0; i + 3 < p.length; i += 2) { // a crack, a hair over the top: two triangles for each stretch
+      const ax = 0.5 + p[i], az = 0.5 + p[i + 1], bx = 0.5 + p[i + 2], bz = 0.5 + p[i + 3], d = Math.hypot(bx - ax, bz - az), sx = -(bz - az) / d * 0.014, sz = (bx - ax) / d * 0.014;
+      bands.push(ax - sx, 1.803, az - sz, ax + sx, 1.803, az + sz, bx + sx, 1.803, bz + sz, ax - sx, 1.803, az - sz, bx + sx, 1.803, bz + sz, bx - sx, 1.803, bz - sz);
+    }
+  }
   GEO.caveShaft = solid(shaft); GEO.caveBands = solid(bands);
   // The flowstone: folds of unlike widths and lengths that reach south from a dark back, each rounded at its front and its foot, with an amber stripe over the top and down the front
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 10), folds: Loose[] = [], stripes: Loose[] = [], back: Loose[] = [];
@@ -321,17 +328,18 @@ export function lumpy(seed?: Loose, detail?: Loose) {
   back.push([GEO.box, 1, 0.66, 0.16, 1.72, 1.32, 0.18, 0]);
   for (const [x, w, h, s] of [[0.3, 0.3, 0.1, 3], [0.72, 0.34, 0.08, 5], [1.18, 0.32, 0.1, 9], [1.66, 0.28, 0.08, 13]]) back.push([lumpy(s, 0), x, 1.34, 0.17, w, h, 0.15, 0]);
   GEO.flowFolds = compose(folds); GEO.flowStripes = compose(stripes); GEO.flowRock = compose(back);
-  // The shelf fungus: a dark crag at the north, and three thick brackets with wavy edges that grow out of it toward the south
-  GEO.fungusRock = compose([[lumpy(41, 1), 0.5, 0.6, 0.27, 0.3, 0.5, 0.2, 0], [lumpy(43, 1), 0.66, 0.3, 0.28, 0.24, 0.28, 0.2, 0], [lumpy(47, 1), 0.3, 0.21, 0.3, 0.2, 0.2, 0.18, 0]]);
-  const fan = (cx: number, z0: number, rx: number, rz: number) => Array.from({ length: 25 }, (_, i) => { const a = i * Math.PI / 24, k = i % 24 ? 1 - 0.2 * (1 - Math.abs(Math.sin(a * 3))) : 1; return [cx + Math.cos(a) * rx * k, z0 + Math.sin(a) * rz * k]; });
+  // The shelf fungus: a dark knob of rock, and three thick brackets with wavy edges that stick out past it to the west, the east and the south, reaching as far as on the map. Their roots are deeper in the rock than there, so that none floats beside it
+  GEO.fungusRock = compose([[lumpy(41, 1), 0.5, 0.56, 0.28, 0.2, 0.52, 0.2, 0], [lumpy(43, 1), 0.58, 0.36, 0.32, 0.17, 0.34, 0.18, 0], [lumpy(47, 1), 0.43, 0.24, 0.34, 0.15, 0.26, 0.16, 0]]);
+  // a half disc grows from (cx, cz): `wide` to each side, `out` from there, turned by `a` from due south; k shrinks it toward that point
+  const half = (cx: number, cz: number, wide: number, out: number, a: number, k: number) => Array.from({ length: 25 }, (_, i) => { const t = i * Math.PI / 24, m = k * (1 - 0.09 * (i % 24 ? 1 - Math.abs(Math.sin(t * 3)) : 0)), u = Math.cos(t) * wide * m, v = Math.sin(t) * out * m; return [cx + u * Math.cos(a) - v * Math.sin(a), cz + u * Math.sin(a) + v * Math.cos(a)]; });
   const slab = (pts: number[][], y0: number, y1: number) => { const pos: number[] = [], lid = flatShape(pts).toNonIndexed().attributes.position;
     for (let i = 0; i < lid.count; i++) pos.push(lid.getX(i), y1, lid.getZ(i));
     for (let i = 0; i < lid.count; i += 3) for (const k of [0, 2, 1]) pos.push(lid.getX(i + k), y0, lid.getZ(i + k));
     for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, ax, y0, az, bx, y1, bz, bx, y0, bz); }
     return solid(pos); };
   const shelves: Loose[] = [], crowns: Loose[] = [];
-  for (const [x, y, z0, rx, rz] of [[0.31, 0.84, 0.36, 0.27, 0.26], [0.69, 0.59, 0.4, 0.28, 0.3], [0.47, 0.31, 0.43, 0.42, 0.48]]) {
-    shelves.push(slab(fan(x, z0, rx, rz), y - 0.07, y)); crowns.push(slab(fan(x - rx * 0.08, z0, rx * 0.6, rz * 0.56), y, y + 0.016));
+  for (const [x, y, z, wide, out, a] of [[0.47, 0.84, 0.31, 0.27, 0.44, 1.75], [0.55, 0.59, 0.29, 0.25, 0.41, -1.7], [0.51, 0.31, 0.42, 0.37, 0.52, -0.05]]) {
+    shelves.push(slab(half(x, z, wide, out, a, 1), y - 0.07, y)); crowns.push(slab(half(x, z, wide, out, a, 0.55), y, y + 0.016));
   }
   GEO.fungusShelves = flatOf(shelves); GEO.fungusCrowns = flatOf(crowns);
   // The puffballs: fat globes, a ragged mouth on top of each, and a puff of dust over the biggest

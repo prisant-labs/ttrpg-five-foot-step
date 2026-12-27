@@ -709,16 +709,16 @@ const SPRITES: Record<string, TexFn> = {
     }
     c.restore(); kGround(c);
   },
-  cave_column(c) { // squeezed by height over width (1.8 / 0.92): fluted rock that spreads at the roof and at the floor, pinched between them, with rusty bands
+  cave_column(c) { // squeezed by height over width (1.8 / 0.92): cream-grey rock that spreads at the roof and at the floor, pinched between them, with darker bands
     c.save(); c.translate(T / 2, 0); c.scale(1.957, 1);
     const half = [[0, 16], [5, 12.5], [14, 9.5], [28, 8], [40, 9], [52, 11.5], [59, 14], [64, 16]]; // [y, half width]
     const outline = half.flatMap(([y, w]) => [w, y]).concat(half.slice().reverse().flatMap(([y, w]) => [-w, y]));
-    kPg(c, "#b08d63", outline, 3);
+    kPg(c, "#bfb297", outline, 3);
     c.save(); c.beginPath(); c.moveTo(outline[0], outline[1]); for (let i = 2; i < outline.length; i += 2) c.lineTo(outline[i], outline[i + 1]); c.closePath(); c.clip();
-    for (const [y, h] of [[13, 5], [41, 6]]) { c.fillStyle = "#9d5230"; c.beginPath(); c.moveTo(-20, y); for (let x = -16; x <= 16; x += 4) c.lineTo(x, y + (x % 8 ? 1.8 : -0.6)); c.lineTo(20, y + h); for (let x = 16; x >= -16; x -= 4) c.lineTo(x, y + h + (x % 8 ? 2 : 0)); c.closePath(); c.fill(); }
+    for (const [y, h] of [[13, 5], [41, 6]]) { c.fillStyle = "#857966"; c.beginPath(); c.moveTo(-20, y); for (let x = -16; x <= 16; x += 4) c.lineTo(x, y + (x % 8 ? 1.8 : -0.6)); c.lineTo(20, y + h); for (let x = 16; x >= -16; x -= 4) c.lineTo(x, y + h + (x % 8 ? 2 : 0)); c.closePath(); c.fill(); }
     for (const k of [-0.66, -0.28, 0.14, 0.56]) { c.strokeStyle = "rgba(48,30,16,.55)"; c.lineWidth = 1.3; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w, y) : c.moveTo(k * w, y))); c.stroke(); c.strokeStyle = "rgba(255,236,200,.4)"; c.lineWidth = 0.9; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w + 1.5, y) : c.moveTo(k * w + 1.5, y))); c.stroke(); }
     c.restore();
-    pg(c, "#7d6344", [-16, 0, 16, 0, 12, 4, 7, 2.5, 3, 6, -3, 3, -9, 5, -13, 2.5]); pg(c, "#7d6344", [-16, 64, -12, 59, -6, 61, -1, 57.5, 5, 61, 11, 59, 16, 64]);
+    pg(c, "#6f6555", [-16, 0, 16, 0, 12, 4, 7, 2.5, 3, 6, -3, 3, -9, 5, -13, 2.5]); pg(c, "#6f6555", [-16, 64, -12, 59, -6, 61, -1, 57.5, 5, 61, 11, 59, 16, 64]);
     c.restore(); kGround(c);
   },
   flowstone(c) { // squeezed by height over width (1.44 / 1.8): a rocky ledge, and the cream folds of the map icon hanging from it over darker rock to the floor
