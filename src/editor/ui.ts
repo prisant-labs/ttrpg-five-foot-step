@@ -2071,14 +2071,31 @@ const UI: UISelf = (() => {
     const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
     field.onfocus = () => field.select();
+    const go = h("button", { class: "btn primary", type: "button" });
+    // For two seconds after a copy the button reads "Copied": on a phone the message at the bottom lies under the window.
+    let copied: { way: ShareWay; link: string; timer: ReturnType<typeof setTimeout> } | null = null, asked = 0, goLabel = "";
+    const forget = () => { if (copied) clearTimeout(copied.timer); copied = null; };
+    function label() {
+      if (copied && (copied.way !== way || copied.link !== field.value)) forget(); // another row, or another link
+      go.textContent = copied ? "Copied" : goLabel;
+      if (!copied) go.style.minWidth = "";
+    }
     const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
-      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + "."); }
+      const from = way, mine = ++asked; // only the answer to the last click moves the button
+      try {
+        await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
+        if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
+        forget();
+        copied = { way: from, link, timer: setTimeout(() => { copied = null; label(); }, 2000) };
+        label();
+      }
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
+        if (mine === asked) { forget(); label(); }
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
         field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
       }
     };
-    const go = h("button", { class: "btn primary", type: "button" });
     const row = (id: ShareWay, name: string, text: string) => {
       const radio = h("input", { type: "radio", name: "share-way", value: id, id: "share-" + id + "-way", checked: id === way, "data-autofocus": id === way });
       radio.onchange = () => { way = id; sync(); };
@@ -2134,13 +2151,13 @@ const UI: UISelf = (() => {
       if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
       if (publicNote) publicNote.hidden = !link;
       go.id = offer ? "share-copy" : "share-go";
-      go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
+      goLabel = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way"; label();
       go.disabled = !way || (!!offer && !link);
       go.onclick = offer ? () => copy(link, way === "players" ? "players" : "another game master") : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
-    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; }, "share");
+    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; forget(); }, "share");
     sharedMap = map;
     const open = whileOpen()!;
     // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
