@@ -82,18 +82,21 @@ describe("Desert pack: eight pieces (#46)", () => {
     }
   });
 
-  // Two flat surfaces on one square flicker when their tops meet, and a part that is higher than a stain hides it.
-  it.each(["sand_drift", "pot_shards"])("keeps every part of the model of %s under the runes, webs, stains, tracks and bones laid on it", (id) => {
+  // Two flat surfaces on one square flicker when their tops meet, and a part that is higher than a hazard or a stain cuts it.
+  it.each(["sand_drift", "pot_shards"])("keeps every part of the model of %s under the hazards, webs, stains, tracks and bones laid on it", (id) => {
     const tops = partsOf(id).map((p) => { p.geo!.computeBoundingBox(); return p.y + p.sy * p.geo!.boundingBox!.max.y; });
     expect(tops.length).toBeGreaterThan(1);
-    const lowest = Math.min(...(["glyphRune", "web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const).map((name) => LAYER[name]));
-    expect(Math.max(...tops)).toBeLessThanOrEqual(lowest - 0.002 + 1e-6);
-    expect(Math.min(...tops)).toBeGreaterThan(0.005); // and over the floor
+    const surfaces = ["glyphDisc", "acidRim", "collapse", "pit", "chasmPit", "netCords", "iceFrame", "glyphRing", "quickTop", "deepWater", "glyphRune", "web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const;
+    expect(Math.max(...tops)).toBeLessThanOrEqual(Math.min(...surfaces.map((name) => LAYER[name])) - 0.001 + 1e-6);
+    expect(Math.min(...tops)).toBeGreaterThanOrEqual(LAYER.driftEdge - 1e-9); // and over the floor
   });
 
+  // Nothing lower than a hazard is left at the usual gap of 0.002, so these use the half steps, as the star map does.
   it("gives the flat parts of the drift and the shards heights of their own, the shards over the drift", () => {
     const heights = [LAYER.driftEdge, LAYER.driftSand, LAYER.driftRipple, LAYER.shards, LAYER.shardPaint];
-    for (let i = 1; i < heights.length; i++) expect(heights[i] - heights[i - 1]).toBeGreaterThanOrEqual(0.002 - 1e-9);
+    for (let i = 1; i < heights.length; i++) expect(heights[i] - heights[i - 1]).toBeGreaterThanOrEqual(0.001 - 1e-9);
+    for (const h of [LAYER.driftEdge, LAYER.driftSand, LAYER.driftRipple]) for (const other of [LAYER.starMap, LAYER.rug, LAYER.hangRing, LAYER.roundRug, LAYER.quickRim]) expect(Math.abs(h - other)).toBeGreaterThanOrEqual(0.001 - 1e-9);
+    expect(LAYER.driftRipple).toBeLessThan(LAYER.quickRim);
   });
 
   // The front of a piece is south on the map. Bird's-eye has to show the same face there, so that it turns with the object.
