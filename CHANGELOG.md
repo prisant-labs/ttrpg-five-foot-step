@@ -28,6 +28,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The `add-content` skill names the draw-call limit as it is now, and no longer names a `STACKING` set, which is gone since #179.
 - The drop rules of the flat map are in `src/editor/render2d.ts`: `isDrop`, `dropsIn`, `printDrops`, `hachureDrops` and `skySquare`. With open edges both light passes are clipped to the floor squares within each light's reach. `drawPrintPage` lets the drawing use a little of the paper's margin where the planner narrowed the band. `bareSecrets` in `src/core/model.ts` keeps a secret door that has the outline drawn at both ends. With the switch off, every picture and page draws the same pixels as before. The editor's script grows from 744,106 to 748,550 bytes, and `index.html` stays at 78,487 (#63).
 - An icon of the sewer and desert packs that is drawn for its usual size alone is pressed together when the piece is made smaller (`src/editor/render2d.ts`), so it covers nothing beside it. A shadow that is given as a disc can no longer get a negative radius, which threw and blanked the map. Checks 12 and 13 of `e2e/editor-drawing-guard.cjs` hold both for every object (#46).
+- A new module, `src/core/map-link.ts`, writes and reads a share link that carries a whole map, for the game master or for players. No screen uses it yet (#81).
 
 ## [0.9.0] - 2026-12-26
 
