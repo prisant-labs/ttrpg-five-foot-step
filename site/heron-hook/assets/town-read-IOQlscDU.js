@@ -1,0 +1,1 @@
+import{a as e,t}from"./town-model-U-NA83VV.js";var n=t=>e(t),r=e=>t[e]?.name??`Something`;export{r as nameOfObject,n as readMap};

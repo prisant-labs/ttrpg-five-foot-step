@@ -25,7 +25,7 @@ All pages under `projects.prisantlabs.com` share one browser storage. An old or 
 4. Run `node tools/check.mjs builds/<latest release>/_site <folder with playwright in node_modules> --shots`. Every line must say PASS.
 5. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
 
-The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copied into its `_site/`, because that branch leaves the town out of its website build.
+The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copied into its `_site/`, because that branch leaves the town out of its website build. The `heron-hook` entry needs the same, and `dist/suite/`. Its `start.html` is a page of its own, kept only here. Its picture is taken by hand, so restore `site/shots/heron-hook.jpg` after a run with `--shots`.
 
 ## What stays out
 
@@ -35,6 +35,6 @@ The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copi
 
 ## Licence
 
-The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-editor` and `grid-layout` entries are builds of branches that are not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.
+The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-editor`, `grid-layout` and `heron-hook` entries are builds of code that is not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.
 
 No licence has been chosen for the region, world and one-editor prototypes, so publishing them here grants none. The index page says so too.

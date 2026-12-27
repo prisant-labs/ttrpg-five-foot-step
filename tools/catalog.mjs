@@ -9,6 +9,9 @@ export const sections = [
     title: "In progress",
     note: "Not released, and still changing.",
     entries: [
+      { id: "heron-hook", from: "build:heron-hook", date: "2026-12-26", name: "Heron & Hook",
+        text: "An experiment that joins a town and a battle map. The party enters an inn, you change its map, and they leave by the door you choose.",
+        pages: [["start.html", "Start here"], ["town/index.html", "Town"], ["index.html", "Editor"]] },
       { id: "town-editor", from: "build:town-beta", date: "2026-12-23", name: "Town editor in the app",
         text: "Draw a town or make one from a seed, then open battle maps for its buildings. The town file format may still change, so a town you save here might not open later.",
         pages: [["town/index.html", "Open the town editor"], ["index.html", "Editor"]] },
