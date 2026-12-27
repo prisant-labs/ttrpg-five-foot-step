@@ -148,6 +148,13 @@ function shape() {
       return { rows, go: go.textContent, goId: go.id, goOff: go.disabled, field: f.value, placeholder: f.placeholder, box: !box.hidden, boxText: box.innerText.replace(/\s+/g, ' '), kase: document.getElementById('share-body').dataset.case, has: document.getElementById('share-body').dataset.hasLink };
     });
     const close = async (page) => { await page.keyboard.press('Escape'); await closed(page); };
+    /** The first explanation of the players' row, and the line about the setting with its colour. textContent with plain spaces, so that a level name is read as it stands. */
+    const playersWords = (page) => page.evaluate(() => {
+      const row = document.querySelector('.share-way[data-way="players"]'), about = row.querySelector('.share-size + small'), line = row.querySelector('.share-setting');
+      const tidy = (e) => (e ? e.textContent.replace(/\s+/g, ' ') : null);
+      return { about: tidy(about), line: line && line.getClientRects().length ? tidy(line) : null, quiet: !!line && getComputedStyle(line).color === getComputedStyle(about).color, elements: about.childElementCount };
+    });
+    const button = (page) => page.evaluate(() => { const b = document.querySelector('#modalRoot .foot .btn:last-child'); return { text: b.textContent, width: b.getBoundingClientRect().width, held: document.activeElement === b, off: b.disabled }; });
     /** Note each text that the page hands to the clipboard, and still hand it on. */
     const listen = (page) => page.evaluate(() => {
       const first = !window.__given;
@@ -194,7 +201,11 @@ function shape() {
       let v = await look(page);
       report('1. The players\' link is chosen at the start, and it is a map link to this page', v.rows.players.checked && v.rows.players.on && !v.rows.link.checked && link.startsWith(BASE + '#map=1.') && v.goId === 'share-copy' && !v.goOff && v.kase === 'hand' && v.has === 'yes', v);
       report('1. Under each link row stands its length', v.rows.players.text.includes('(about ' + link.length.toLocaleString('en-US') + ' characters)') && /\(about [\d,]+ characters\)/.test(v.rows.link.text), [v.rows.players.text, v.rows.link.text, link.length]);
-      report('1. The players\' row says what is left out', ['secret doors', 'hidden traps', 'DM markers', 'labels', 'notes', 'creatures', 'the names of the map and the level', 'hidden under other pieces', 'Only the level you are looking at'].every((w) => v.rows.players.text.includes(w)), v.rows.players.text);
+      report('1. The players\' row says what is left out', ['secret doors', 'hidden traps', 'DM markers', 'labels', 'notes', 'creatures', 'the names of the map and the level', 'hidden under other pieces'].every((w) => v.rows.players.text.includes(w)), v.rows.players.text);
+      let words = await playersWords(page);
+      report('1. The players\' row names the level that goes out', words.about.startsWith('Only this level: “The wet cellar” (level 1 of 2), as your players may see it. Left out: '), words.about);
+      report('1. A line of its own says that players see the setting, in the quiet colour', words.line === 'Players also see the setting: Dungeon.' && words.quiet, words);
+      report('1. The picture row no longer speaks of the level you are looking at', v.rows.image.text.includes('A picture of one level, for a virtual tabletop') && !v.rows.image.text.includes('you are looking at'), v.rows.image.text);
       report('1. It says that one piece lies hidden and that one secret door shows as a lone wall', v.rows.players.text.includes('Also left out: 1 piece, because it lies under another or has an unusual size.') && v.rows.players.text.includes('This is the Player copy, but a secret door shows as a lone wall. Draw walls beside it to hide it.'), v.rows.players.text);
       await page.screenshot({ path: 'e2e/out/link-drawn.png' });
       const packed = decode(link), [version, , name, , , seed, levels] = packed, text = JSON.stringify(packed);
@@ -271,6 +282,7 @@ function shape() {
       v = await look(page);
       report('3c. A level over 32,000: the players\' row says so and offers the picture, and nothing else is chosen', v.rows.players.disabled && !v.rows.players.checked && v.rows.players.text.includes('This level is too large for a link. Send a picture of the level instead: choose Image below, then tick Player copy.') && !Object.values(v.rows).some((r) => r.checked || r.on), v.rows.players);
       report('3c. No field, and the button cannot be pressed', !v.box && v.field === '' && v.goOff && v.has === 'no', v);
+      report('3c. With no link for players nothing says what they see', (await playersWords(page)).line === null, await playersWords(page));
       const at = await page.evaluate(() => document.activeElement && document.activeElement.id);
       report('3c. The keyboard is on a row that can be chosen', at === 'share-file-way', at);
       await page.screenshot({ path: 'e2e/out/link-over-32000.png' });
@@ -539,6 +551,22 @@ function shape() {
       await share(page);
       const packed = decode(await linkReady(page)), types = packed[6][0][8].map((o) => o[0]).sort().join();
       report('13. From the second level, the players\' link carries the second level', packed[6].length === 1 && types === 'stairs_up,table', { levels: packed[6].length, types });
+      report('13. And the row names it', (await playersWords(page)).about.startsWith('Only this level: “Where the chest is” (level 2 of 2), as your players may see it.'), (await playersWords(page)).about);
+      await close(page);
+
+      // a name is only text, and a long one is cut after 40 characters
+      const long = '<img src=x onerror=alert(1)> ' + 'W'.repeat(80);
+      await page.evaluate((n) => { Gridwalk.Editor.setProp(Gridwalk.Editor.level().id, 'name', n); Gridwalk.Editor.setSetting('lair'); }, long);
+      await page.setViewportSize({ width: 375, height: 667 });
+      await share(page); await linkReady(page); await bothDone(page);
+      const w = await playersWords(page), fit = await page.evaluate(() => { const m = document.querySelector('#modalRoot .modal'), go = m.querySelector('.foot .btn:last-child').getBoundingClientRect(); return { wide: m.scrollWidth - m.clientWidth, go: go.top >= 0 && go.bottom <= innerHeight, pictures: m.querySelectorAll('img').length }; });
+      report('13. A long level name is cut after 40 characters, is shown as text, and pushes nothing away', w.about.startsWith('Only this level: “' + long.slice(0, 40) + '…” (level 2 of 2)') && !w.about.includes('W'.repeat(12)) && w.elements === 0 && fit.pictures === 0 && fit.wide <= 0 && fit.go, { w, fit });
+      report('13. The setting is named as the top bar names it', w.line === 'Players also see the setting: Dragon\'s lair.', w.line);
+      await page.screenshot({ path: 'e2e/out/link-long-level-name.png' });
+      await close(page);
+      await page.evaluate(() => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'One floor', width: 12, height: 10 }); for (let y = 1; y < 9; y++) for (let x = 1; x < 11; x++) map.levels[0].cells[y][x] = M.makeCell('stone'); Editor.setMap(map); });
+      await share(page); await linkReady(page); await bothDone(page);
+      report('13. A map of one level: the row says your map, and names no level', (await playersWords(page)).about.startsWith('Your map, as your players may see it. Left out: '), (await playersWords(page)).about);
     }
     {
       const page = await fresh({ init: refusing });
@@ -548,6 +576,7 @@ function shape() {
       await page.waitForFunction(() => /Selected for you|Link copied|not copied/.test(document.getElementById('stTool').textContent));
       const sel = await page.evaluate(() => { const f = document.getElementById('share-link'); return { at: document.activeElement.id, all: f.selectionStart === 0 && f.selectionEnd === f.value.length && f.value.length > 0 }; });
       report('14. A clipboard that says no: the link is selected to copy by hand', /^Selected for you/.test(await status(page)) && sel.at === 'share-link' && sel.all, [await status(page), sel]);
+      report('14. After a refusal the button does not say that anything was copied', (await button(page)).text === 'Copy link', await button(page));
       for (const [way, what] of [['file', 'with no field on screen'], ['link', 'with another link in the field']]) {
         await close(page); await page.waitForFunction(() => !/Selected for you|not copied/.test(document.getElementById('stTool').textContent), null, { timeout: 10000 });
         await share(page); await bothDone(page);
@@ -567,6 +596,73 @@ function shape() {
       await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Slow file');
       await page.waitForTimeout(200);
       report('15. A file that arrives behind the Share window closes it, with the links of the map before', (await modalText(page)) === '', (await modalText(page)).slice(0, 80));
+    }
+
+    // ---- 16. The button after a copy ---------------------------------------------------------------------------------------------
+    {
+      const page = await fresh({ init: gate, initArg: false });
+      await page.evaluate(drawn);
+      await page.evaluate(() => { window.__holding = true; });
+      await share(page);
+      await page.waitForFunction(() => window.__waiting.length === 1);
+      await page.evaluate(() => window.__release(0)); // the players' link is ready; the other one is still being made
+      await linkReady(page);
+      await page.waitForFunction(() => window.__waiting.length === 2);
+      await listen(page);
+      const before = await button(page);
+      await page.focus('#share-copy'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.getElementById('share-copy').textContent === 'Copied', null, { timeout: 5000 }).catch(() => {});
+      let b = await button(page);
+      report('16. After a copy the button reads Copied, keeps its width and the keyboard, and can be pressed', b.text === 'Copied' && Math.abs(b.width - before.width) < 0.6 && b.held && !b.off, { before, b });
+      await page.screenshot({ path: 'e2e/out/link-copied.png' });
+      await page.evaluate(() => window.__releaseAll());
+      await bothDone(page);
+      report('16. It stays while the other link is made ready', (await button(page)).text === 'Copied', await button(page));
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => window.__given.length === 2, null, { timeout: 5000 }).catch(() => {});
+      report('16. Pressed again at once, it copies again', (await page.evaluate(() => window.__given.length)) === 2 && (await button(page)).text === 'Copied', await page.evaluate(() => window.__given.length));
+      const t0 = Date.now();
+      await page.waitForFunction(() => document.getElementById('share-copy').textContent === 'Copy link', null, { timeout: 8000 }).catch(() => {});
+      const waited = Date.now() - t0;
+      b = await button(page);
+      report('16. After two seconds it reads Copy link again, at the same width', b.text === 'Copy link' && waited > 1200 && Math.abs(b.width - before.width) < 0.6, { waited, b });
+      await page.click('#share-copy');
+      await page.waitForFunction(() => document.getElementById('share-copy').textContent === 'Copied', null, { timeout: 5000 }).catch(() => {});
+      await choose(page, 'link');
+      const other = (await button(page)).text;
+      await choose(page, 'players');
+      report('16. Another row takes it back at once, and coming back does not bring it again', other === 'Copy link' && (await button(page)).text === 'Copy link', [other, (await button(page)).text]);
+      await page.click('#share-copy');
+      await page.waitForFunction(() => document.getElementById('share-copy').textContent === 'Copied', null, { timeout: 5000 }).catch(() => {});
+      await choose(page, 'file');
+      const save = await button(page);
+      report('16. A row with another button is not held to the width', save.text === 'Save file' && (await page.evaluate(() => document.getElementById('share-go').style.minWidth)) === '', save);
+      await close(page);
+    }
+
+    // ---- 17. The seed of a new map ---------------------------------------------------------------------------------------------
+    {
+      const EIGHT = /^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/;
+      const page = await fresh({ start: true });
+      await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
+      const seed = () => page.evaluate(() => Gridwalk.Editor.state.map.seed);
+      const first = await seed();
+      report('17. New map takes eight letters and digits, and the message names them', EIGHT.test(first) && (await status(page)).includes('from seed “' + first + '”'), [first, await status(page)]);
+      await share(page); await bothDone(page); await choose(page, 'link');
+      const short = await linkReady(page);
+      await close(page);
+      const theirs = await fresh({ path: '/' + hashOf(short) });
+      await hasMap(theirs);
+      report('17. The short link carries that seed, and the map opens under it', (await theirs.evaluate(() => Gridwalk.Editor.state.map.seed + '|' + Gridwalk.Editor.state.map.name)) === first + '|Dungeon ' + first, [short, first]);
+      await page.click('#rail-map'); await page.waitForSelector('#gen-seed');
+      await page.click('#mapProps button:has-text("New seed")');
+      const second = await seed();
+      report('17. New seed gives another eight, in the field too', EIGHT.test(second) && second !== first && (await page.inputValue('#gen-seed')) === second, [first, second]);
+      await page.fill('#gen-seed', ''); await page.click('#mapProps button:has-text("Generate starter layout")');
+      const third = await seed();
+      report('17. Generate starter layout with the field empty gives eight too', EIGHT.test(third) && third !== second, [second, third]);
+      await page.fill('#gen-seed', '12345'); await page.click('#mapProps button:has-text("Generate starter layout")');
+      report('17. A seed that is typed stays as typed', (await seed()) === '12345', await seed());
     }
 
     // ---- 10. The wait at the start ---------------------------------------------------------------------------------------------
