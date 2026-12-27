@@ -34,12 +34,12 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
 /** The most pieces that give light on one level. Each one costs a drawing of its own, and zoom, undo and redo draw them all again. With 600 on a level,
-    zoomed in three times in the built editor (headless, medians of 5), those steps froze it for up to 1.4 seconds in WebKit, 0.9 in Chromium and 0.8 in
+    zoomed in three times in the built editor (headless), those steps froze it for up to 1.7 seconds in WebKit, 0.9 in Chromium and 0.9 in
     Firefox. The most found on a level of a generated map is 495, a volcano of 200 by 200 squares, and 152 at 100 by 100. */
 const MAP_LINK_MAX_LIGHTS = 600;
 /** The most pieces with a label on one level. The editor places each label clear of the others and of every piece, so the time grows with the labels
-    times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.3 seconds in
-    Firefox, 1.0 in WebKit and 0.5 in Chromium, and with 2,000 for 4.5 seconds in Firefox. A move of the mouse over the map took up to 0.6 seconds.
+    times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.7 seconds in
+    Firefox, 1.0 in WebKit and 0.6 in Chromium, and with 2,000 for 4.5 seconds in Firefox. A move of the mouse over the map took up to 0.6 seconds.
     The most on a level of the samples, the prebuilt rooms, dressed rooms and generated maps is 17. A players' link has no labels. */
 const MAP_LINK_MAX_LABELS = 500;
 /** The most lists and objects inside one another in a value whose form this module does not know, such as a prop that a later version adds. Copying a
@@ -377,7 +377,8 @@ function coverage(level: Level): Coverage {
     }
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
-  // that edge. One open side was enough: with one side open, a change of floor still showed at least 48 pixels in its best style.
+  // that edge. One open side is enough. With nothing standing round that side, a change of floor still showed at least 48 pixels in its best style. With
+  // several pieces round it, as little as 10 were seen, and the link still tells the kind.
   const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   alone.forEach((o, at) => {
     if (!o) return;
