@@ -345,9 +345,10 @@ function coverage(level: Level): Coverage {
   for (const e of level.edges) if ((e.type === "door" && e.state === "open") || e.variant === "hedge") for (const at of squaresOf(e.side === "n" ? e.x : e.x - 1, e.y, 1, 1)) beside[at] = 2;
   const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]);
   for (const [o] of drawn) {
-    // A kind that the catalog does not have is skipped: playerView() takes it out. linkPlayerCopy leaves out the pieces with a door's id.
+    // A kind that the catalog does not have is skipped: playerView() takes it out. An object with a door's id, which only a file changed by hand holds, is
+    // drawn as a box, so it covers as any piece does. linkPlayerCopy leaves it out of the link, and it is never named among the hidden pieces.
     const entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
-    if (!entry || entry.placement === "edge") continue;
+    if (!entry) continue;
     const on = drawnSquares(o, entry.footprint);
     let squares = squaresOf(on.x, on.y, on.w, on.h);
     // The ring of toadstools in its usual size neither shows in its middle square nor hides what is there. The square is found by its place, because a
@@ -358,7 +359,7 @@ function coverage(level: Level): Coverage {
     // cleared also when the piece is left out: not telling a hidden thing comes first.
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
     const left = !bare || (!on.known && bare < squares.length);
-    if (left) hidden.push(o);
+    if (left && entry.placement !== "edge") hidden.push(o);
     // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
     // notice either. One is the mark above. The other is a piece that is covered in part and may be drawn on its bare squares: what lies under those
     // may be hidden by it alone, so it still hides.
@@ -437,7 +438,8 @@ function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
     id: uid("lvl"), name: "Level 1", elevation: 0, width: seen.width, height: seen.height,
     cells: playerCells(seen, cover, getSetting(settingId).defaultTerrain),
     edges: seen.edges.map(playerEdge),
-    // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret".
+    // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret". What lies
+    // under the box that the picture draws for it is left out too (coverage).
     objects: seen.objects.filter((o) => !hidden.has(o) && CATALOG_BY_ID[o.typeId].placement !== "edge").map((o) => {
       const variant = variantOf(o);
       const props: MapObject["props"] = { locked: false, trapDC: null, label: "", linkedLevelId: null, linkedObjectId: null };

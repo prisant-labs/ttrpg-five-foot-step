@@ -702,6 +702,26 @@ describe("map link: a piece that lies hidden under another", () => {
     expect(inLink(narrow([0, 1]))).toEqual(["toadstool_ring", "crate", "crate"]);
     expect(inLink(narrow([0, 1, 2]))).toEqual(["crate", "crate", "crate"]);
   });
+  it.each(["door_wood", "door_secret"])("is left out: a piece under an object with the id %s, which the picture draws as a box", (door) => {
+    for (const low of ["bloodstain", "lever", "bones"]) expect(inLink(room([low, 3, 3], [door, 3, 3])), low).toEqual([]);
+    expect(coveredPieces(room(["lever", 3, 3], [door, 3, 3]).levels[0]).map((o) => o.typeId)).toEqual(["lever"]);
+    // The box of a larger one fills every square of it.
+    expect(inLink(sized(room(["lever", 4, 4], ["bones", 5, 5], [door, 3, 3]), 2, 3, 3))).toEqual([]);
+    expect(inLink(sized(room(["table", 3, 3], [door, 3, 3]), 1, 3, 3))).toEqual([]);
+    // Under it a mark is hidden too.
+    const m = room([door, 3, 3]);
+    Object.assign(m.levels[0].cells[3][3]!, { passable: false });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[3][3]).toEqual(makeCell("stone"));
+  });
+  it("adds nothing for an object with a door's id that lies hidden itself, and never names one as left out", () => {
+    // Water under the pieces: a box that counted twice over them would hide the kind of this floor.
+    const wet = (m: GridMap) => { m.levels[0].cells[3][3] = makeCell("water"); return m; };
+    for (const over of [[["crate", 3, 3]], [["rug", 3, 2]], [["crate", 3, 3], ["cobweb", 3, 3]]] as [string, number, number][][]) {
+      const under = wet(room(["door_wood", 3, 3], ...over));
+      expect(told(under), over[0][0]).toBe(told(wet(room(...over))));
+      expect(coveredPieces(under.levels[0]), over[0][0]).toEqual([]);
+    }
+  });
 });
 
 // A mark or a floor that a piece hides is as secret as a piece.
@@ -828,10 +848,10 @@ describe("map link: the floor under a piece", () => {
 // two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size, of a kind not in RESIZED, that is covered in part.
 describe("map link: a piece that is left out changes nothing", () => {
   const where = (o: MapObject) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h].join(" ");
-  /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. */
+  /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. Door ids are not listed. */
   const gone = (m: GridMap, i = 0) => {
     const link = linkPlayerCopy(m, i).levels[0].objects.map(where);
-    return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0; });
+    return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0 && CATALOG_BY_ID[o.typeId].placement !== "edge"; });
   };
   const without = (m: GridMap, out: MapObject[], i = 0) => ({ ...m, levels: m.levels.map((L, j) => (j === i ? { ...L, objects: L.objects.filter((o) => !out.includes(o)) } : L)) });
   /** A piece that was made smaller. The mark for difficult ground beside it is left out of the link, whether or not the piece is in it. */
