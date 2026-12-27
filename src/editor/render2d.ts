@@ -1268,7 +1268,7 @@ const Render2D: Render2DSelf = (() => {
       c.save(); c.translate(0.66, 0.72); c.rotate(-0.3);
       kBlock(c, -0.24, -0.17, 0.42, 0.34, ivory, 0.06, 2);
       thin(c, 0.8, () => { line(c, [-0.21, -0.05, 0.11, -0.05], core); line(c, [-0.21, 0.07, 0.11, 0.07], core); });
-      kDisc(c, 0.18, 0, 0.17, ivory, 0); circ(c, 0.18, 0, 0.065, core, INK);
+      kDisc(c, 0.18, 0, 0.17, ivory, 0); if (!PRINT) circ(c, 0.18, 0, 0.065, core, INK); // in print a circle in a circle reads as an eye
       c.restore();
     },
     buried_head(c) { // a giant stone face lying back in the sand: a banded cap with a violet jewel, closed eyes, a long nose, and the chin under a drift

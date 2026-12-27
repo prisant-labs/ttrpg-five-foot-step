@@ -1222,7 +1222,7 @@ export const PROPS: Dict = {
       at(GEO.box, D, s * 0.2, 0.048, 0.39, 0.22, 0.09, 0.04, F); at(GEO.box, P, s * 0.2, 0.082, 0.405, 0.25, 0.028, 0.04, F); // a closed eye under its lid
       at(GEO.box, P, s * 0.53, -0.02, 0, 0.11, 0.28, 0.13, F);
     }
-    at(GEO.box, P, 0, -0.04, 0.44, 0.11, 0.32, 0.12, F); at(GEO.box, P, 0, -0.19, 0.47, 0.18, 0.09, 0.12, F);
+    at(GEO.box, P, 0, -0.02, 0.45, 0.11, 0.3, 0.16, F); at(GEO.box, P, 0, -0.17, 0.51, 0.17, 0.11, 0.24, F); // the nose stands out far enough to show from the side
     at(GEO.box, D, 0, -0.34, 0.39, 0.34, 0.055, 0.06, F); at(GEO.box, D, 0, -0.41, 0.365, 0.24, 0.05, 0.06, F);
     for (const [x, z, rx, h, rz] of [[1, 1.66, 0.68, 0.22, 0.3], [0.42, 1.28, 0.36, 0.22, 0.46], [1.6, 1.18, 0.36, 0.34, 0.46], [1, 0.42, 0.66, 0.2, 0.36]]) k.mesh(GEO.dome, SAND, x, 0, z, rx, h, rz);
   },
