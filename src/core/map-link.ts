@@ -33,6 +33,13 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
 /** The most walls, doors and windows on one level. A link costs a click and can be very short, and a level with far more of them freezes the editor
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
+/** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds. Of 225 generated maps of
+    100 by 100 squares, busy and with many hazards, the most on a level was 152 (a volcano). With 1,000 of them, 9,000 other pieces and 10,000 windows on one
+    level, the longest freeze on opening and on an edit was about 1 second in Chromium, Firefox and WebKit. */
+const MAP_LINK_MAX_LIGHTS = 1_000;
+/** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
+    7. In the same 225 maps the most on a level was 10. */
+const MAP_LINK_MAX_SECRETS = 500;
 /** The most characters of the map a link stands for, as the editor saves it (JSON). A link writes each kind of square and wall only once, so without
     this a short link could stand for a map that fills the browser's storage, which holds about 5,000,000 characters, and stops autosave. */
 const MAP_LINK_MAX_SAVED = 4_500_000;
@@ -153,11 +160,13 @@ function readCells(floors: unknown, runs: unknown, width: number, height: number
 function readEdges(list: unknown, width: number, height: number, budget: Budget): Edge[] {
   need(isList(list));
   const out: Edge[] = [], places = (width + 1) * (height + 1) * 2;
+  let secrets = 0;
   for (const group of list) {
     need(isList(group, 4));
     const [type, state, variant, steps] = group;
     need(EDGE_TYPES.includes(type) && textOrNull(state) && textOrNull(variant) && isList(steps) && out.length + steps.length <= places);
     need(out.length + steps.length <= MAP_LINK_MAX_EDGES, "a level of the map has more than " + MAP_LINK_MAX_EDGES + " walls, doors and windows");
+    if (type === "secret") need((secrets += steps.length) <= MAP_LINK_MAX_SECRETS, "a level of the map has more than " + MAP_LINK_MAX_SECRETS + " secret doors");
     spend(budget, steps.length * (60 + (state?.length || 0) + (variant?.length || 0)));
     let place = 0;
     for (const step of steps) {
@@ -212,6 +221,8 @@ function readMap(data: unknown): unknown {
   const levelIds = levels.map(() => uid("lvl")), budget: Budget = { left: MAP_LINK_MAX_SAVED };
   const read = (levels as LooseLinked[][]).map((L, i) => {
     const [levelName, elevation, width, height, lighting, floors, runs, edges, objects] = L;
+    const lights = (objects as LooseLinked[]).filter((a) => isList(a) && Object.hasOwn(CATALOG_BY_ID, a[0]) && CATALOG_BY_ID[a[0]].light).length;
+    need(lights <= MAP_LINK_MAX_LIGHTS, "a level of the map has more than " + MAP_LINK_MAX_LIGHTS + " pieces that give light");
     need(isWhole(width, 1, MAX_SIZE) && isWhole(height, 1, MAX_SIZE), "the map has a level that is larger than " + MAX_SIZE + " squares, or has no size");
     return {
       id: levelIds[i], name: levelName, elevation, width, height,
@@ -294,6 +305,8 @@ function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
   const source = whole.levels[levelIndex];
   if (!source) throw new Error("This map has no level with the number " + levelIndex + ".");
   const settingId = SETTING_BY_ID[whole.settingId] ? whole.settingId : "dungeon";
+  // playerView() takes long over thousands of secret doors beside fences. A map with so many gets no link anyway.
+  if (source.edges.filter((e) => e.type === "secret").length > MAP_LINK_MAX_SECRETS) throw new Error("This level has more than " + MAP_LINK_MAX_SECRETS + " secret doors, which is too many for a link.");
   const ground = getSetting(settingId).defaultTerrain, seen = playerView(source, { creatures: false }), hidden = new Set(coveredPieces(seen));
   const level: Level = {
     id: uid("lvl"), name: "Level 1", elevation: 0, width: seen.width, height: seen.height,
@@ -394,5 +407,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, COVERS, HIDES_LADDER, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
+export { coveredPieces, COVERS, HIDES_LADDER, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };

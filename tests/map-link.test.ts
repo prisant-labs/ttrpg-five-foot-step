@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS,
-  MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge,
+  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
+  MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge,
   isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap,
   type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
 } from "../src/core";
@@ -354,8 +354,8 @@ describe("map link: what gets no link", () => {
     expect(await refusal(text)).toMatch(/too old/);
   });
   it("has the limits the Share dialog is to use", () => {
-    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_SAVED])
-      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 10000, 4500000]);
+    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_SECRETS])
+      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 10000, 4500000, 1000, 500]);
   });
 });
 
@@ -375,6 +375,29 @@ describe("map link: what the editor has to draw and keep", () => {
     const two = walls(MAP_LINK_MAX_EDGES) as any;
     two[6][0][7].push(["door", "closed", "wood", [1]]);
     expect(await refusal(crafted(two))).toMatch(/more than 10000 walls/);
+  });
+  const objects = (typeId: string, count: number) => packedLevel({ 8: Array(count).fill(object(undefined, typeId)) });
+  it("opens a level of 1,000 pieces that give light and refuses one more, when it reads and when it writes", async () => {
+    // The limit is for one level, and a piece that gives no light does not count.
+    const full = [...objects("torch", MAP_LINK_MAX_LIGHTS - 1)[8] as unknown[], object(undefined, "bonfire"), object(undefined, "crate"), object(undefined, "from_later")];
+    expect((await open(crafted(packedMap([packedLevel({ 8: full }), objects("torch", 5)])))).levels[0].objects).toHaveLength(1002);
+    const reason = "a level of the map has more than 1000 pieces that give light";
+    expect(await refusal(crafted(packedMap([packedLevel(), objects("torch", MAP_LINK_MAX_LIGHTS + 1)])))).toBe(reason);
+    const m = makeMap({ width: 50, height: 50 });
+    for (let i = 0; i <= MAP_LINK_MAX_LIGHTS; i++) m.levels[0].objects.push(makeObject("torch", i % 50, Math.floor(i / 50)));
+    expect(await why(m)).toBe(reason);
+  });
+  it("opens a level of 500 secret doors and refuses one more, when it reads, when it writes and when it makes the players' copy", async () => {
+    const secrets = (count: number) => packedMap([packedLevel({ 2: 200, 3: 200, 6: [0, 40000], 7: [["secret", null, null, steps(count)], ["wall", null, null, [1]]] })]);
+    expect((await open(crafted(secrets(MAP_LINK_MAX_SECRETS)))).levels[0].edges).toHaveLength(501);
+    const reason = "a level of the map has more than 500 secret doors";
+    expect(await refusal(crafted(secrets(MAP_LINK_MAX_SECRETS + 1)))).toBe(reason);
+    const m = makeMap({ width: 200, height: 200 });
+    for (let i = 0; i <= MAP_LINK_MAX_SECRETS; i++) m.levels[0].edges.push({ x: i % 200, y: Math.floor(i / 200), side: "n", type: "secret", state: null, variant: null });
+    expect(await why(m)).toBe(reason);
+    expect(() => linkPlayerCopy(m, 0)).toThrow("This level has more than 500 secret doors, which is too many for a link.");
+    m.levels[0].edges.pop();
+    expect(linkPlayerCopy(m, 0).levels).toHaveLength(1);
   });
   it("refuses a short link for more squares than a map can be kept with, before it builds them", () => {
     const full = packedLevel({ 2: 200, 3: 200, 6: [0, 40000] });
