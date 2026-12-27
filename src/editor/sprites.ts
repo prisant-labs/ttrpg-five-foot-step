@@ -697,6 +697,75 @@ const SPRITES: Record<string, TexFn> = {
     pg(c, "#e3c57c", [-4, 38, 0, 35, 5, 34, 10, 35, 14, 38]);
     c.restore(); kGround(c);
   },
+  shelf_fungus(c) { // squeezed by height over width (1.08 / 0.92): a crag of dark rock with the three pale brackets of the map icon, thick uneven shelves that step down its front
+    c.save(); c.translate(T / 2, 0); c.scale(1.174, 1);
+    kPg(c, "#6b6259", [-17, 64, -20, 42, -15, 15, -5, 2, 8, 6, 17, 22, 16, 43, 21, 64], 2);
+    ln(c, "#443d37", 1.4, [-6, 8, -10, 24, -6, 34]); ln(c, "#443d37", 1.4, [9, 12, 6, 24]);
+    for (const [x, y, w] of [[-11, 14, 16], [10, 29, 17], [-2, 46, 25]]) { // each grows out of the rock along its back edge, and its wavy edge comes forward
+      const fan = (dy: number) => () => { c.beginPath(); c.moveTo(x - w, y + dy); c.quadraticCurveTo(x - w * 0.6, y + dy - 4, x, y + dy - 3); c.quadraticCurveTo(x + w * 0.6, y + dy - 4, x + w, y + dy); c.bezierCurveTo(x + w * 1.02, y + dy + 7, x + w * 0.62, y + dy + 9, x + w * 0.42, y + dy + 6); c.bezierCurveTo(x + w * 0.3, y + dy + 12, x - w * 0.22, y + dy + 13, x - w * 0.34, y + dy + 7.5); c.bezierCurveTo(x - w * 0.55, y + dy + 11, x - w * 1.02, y + dy + 8, x - w, y + dy); c.closePath(); };
+      c.fillStyle = "#64761f"; fan(4)(); c.fill(); // the underside
+      KIT.body(c, fan(0), 0, x - w, y - 4, w * 2, 16, "#dcee9c", 0.4, 0.92, T, 1.1, true);
+      c.save(); fan(0)(); c.clip(); c.fillStyle = "#a3c43a"; c.beginPath(); c.ellipse(x - w * 0.1, y - 3, w * 0.66, 5.5, 0, 0, 7); c.fill(); c.fillStyle = "#6f8a22"; c.beginPath(); c.ellipse(x - w * 0.16, y - 4, w * 0.3, 2.6, 0, 0, 7); c.fill(); c.restore();
+    }
+    c.restore(); kGround(c);
+  },
+  cave_column(c) { // squeezed by height over width (1.8 / 0.92): cream-grey rock that spreads at the roof and at the floor, pinched between them, with darker bands
+    c.save(); c.translate(T / 2, 0); c.scale(1.957, 1);
+    const half = [[0, 16], [5, 12.5], [14, 9.5], [28, 8], [40, 9], [52, 11.5], [59, 14], [64, 16]]; // [y, half width]
+    const outline = half.flatMap(([y, w]) => [w, y]).concat(half.slice().reverse().flatMap(([y, w]) => [-w, y]));
+    kPg(c, "#bfb297", outline, 3);
+    c.save(); c.beginPath(); c.moveTo(outline[0], outline[1]); for (let i = 2; i < outline.length; i += 2) c.lineTo(outline[i], outline[i + 1]); c.closePath(); c.clip();
+    for (const [y, h] of [[13, 5], [41, 6]]) { c.fillStyle = "#857966"; c.beginPath(); c.moveTo(-20, y); for (let x = -16; x <= 16; x += 4) c.lineTo(x, y + (x % 8 ? 1.8 : -0.6)); c.lineTo(20, y + h); for (let x = 16; x >= -16; x -= 4) c.lineTo(x, y + h + (x % 8 ? 2 : 0)); c.closePath(); c.fill(); }
+    for (const k of [-0.66, -0.28, 0.14, 0.56]) { c.strokeStyle = "rgba(48,30,16,.55)"; c.lineWidth = 1.3; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w, y) : c.moveTo(k * w, y))); c.stroke(); c.strokeStyle = "rgba(255,236,200,.4)"; c.lineWidth = 0.9; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w + 1.5, y) : c.moveTo(k * w + 1.5, y))); c.stroke(); }
+    c.restore();
+    pg(c, "#6f6555", [-16, 0, 16, 0, 12, 4, 7, 2.5, 3, 6, -3, 3, -9, 5, -13, 2.5]); pg(c, "#6f6555", [-16, 64, -12, 59, -6, 61, -1, 57.5, 5, 61, 11, 59, 16, 64]);
+    c.restore(); kGround(c);
+  },
+  flowstone(c) { // squeezed by height over width (1.44 / 1.8): a rocky ledge, and the cream folds of the map icon hanging from it over darker rock to the floor
+    c.save(); c.translate(T / 2, 0); c.scale(0.8, 1);
+    kPg(c, "#7a6448", [-35, 64, -37, 10, 37, 10, 35, 64], 0);
+    for (const [x0, x1, y] of [[-39, -23, 56], [-25, -13, 38], [-15, 6, 64], [4, 15, 43], [13, 30, 59], [28, 39, 35]]) {
+      const w = x1 - x0, m = (x0 + x1) / 2, fold = () => { c.beginPath(); c.moveTo(x0, 7); c.lineTo(x1, 7); c.bezierCurveTo(x1 + 1, y * 0.5, x1 - w * 0.16, y * 0.6, x1 - w * 0.12, y - w * 0.45); c.bezierCurveTo(x1 - w * 0.12, y + w * 0.15, x0 + w * 0.12, y + w * 0.15, x0 + w * 0.12, y - w * 0.45); c.bezierCurveTo(x0 + w * 0.16, y * 0.6, x0 - 1, y * 0.4, x0, 7); c.closePath(); };
+      KIT.body(c, fold, 3, x0, 7, w, y - 7, "#ecdab0", 0.97, 0.24, T, 1.4, true);
+      c.strokeStyle = "#c8933f"; c.lineWidth = Math.min(2.8, w * 0.22); c.beginPath(); c.moveTo(m - 1.5, 12); c.bezierCurveTo(m + w * 0.3, y * 0.4, m - w * 0.3, y * 0.62, m, y - w * 0.4); c.stroke();
+      ln(c, "#fff8e2", 1.3, [x0 + w * 0.24, 13, x0 + w * 0.22, y * 0.55]);
+      if (y > 50) pg(c, "#dcc696", [x0 - 3, 64, x0 + 2, 58.5, m, 61, x1 - 2, 58.5, x1 + 3, 64]);
+    }
+    kPg(c, "#8e7656", [-40, 11, -37, 3, -26, 0, -15, 4, -2, 1, 12, 5, 24, 1, 37, 3, 40, 11, 29, 9, 12, 12, -4, 8, -20, 12, -30, 9], 0);
+    c.restore(); kGround(c);
+  },
+  puffballs(c) { // squeezed by height over width (0.54 / 0.92): the fat globes of the map icon on the floor, each with its ragged mouth, and brown dust over the biggest
+    c.save(); c.translate(T / 2, 0); c.scale(0.587, 1);
+    for (const [x, y, r] of [[-39, 52, 12], [22, 42, 22], [-12, 40, 24], [9, 52, 13], [42, 55, 9]]) {
+      kOrb(c, x, y, r, "#cfccc4");
+      const p: number[] = []; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - 1.4, k = i % 2 ? 0.16 : 0.44; p.push(x + Math.cos(a) * r * k, y - r * 0.64 + Math.sin(a) * r * k * 0.62); } pg(c, "#4a3018", p);
+      for (const [dx, dy] of [[-0.5, 0], [0.35, 0.25], [0.55, -0.2], [-0.15, 0.42]]) orb(c, x + dx * r, y + dy * r, 1.3, "#8f8a82");
+    }
+    for (const [x, y, r] of [[-15, 14, 7], [-3, 9, 6], [-24, 9, 5], [3, 17, 4], [-10, 4, 3.5]]) orb(c, x, y, r, "#a8641f");
+    for (const [x, y, r] of [[11, 6, 2.6], [-36, 17, 2.8], [16, 14, 1.8], [-30, 3, 1.6]]) orb(c, x, y, r, "#c08440");
+    c.restore(); kGround(c);
+  },
+  egg_sacs(c) { // squeezed by height over width (0.72 / 0.92): three pointed white sacs speckled violet, tied to the floor by silk
+    c.save(); c.translate(T / 2, 0); c.scale(0.78, 1);
+    for (const p of [[-18, 26, -40, 63], [-14, 20, -28, 2], [13, 8, 40, 63], [15, 10, 30, 1], [-4, 46, -22, 64], [6, 46, 24, 64], [-22, 38, -41, 32], [23, 32, 41, 22]]) ln(c, "#f4f2f8", 1.5, p);
+    for (const [x, y, rx, ry, a] of [[-12, 39, 13, 23, -0.12], [12, 33, 14, 29, 0.05], [-1, 49, 12, 15, 0.16]]) { // upright and crowded, the right one the tallest, as in Bird's-eye
+      c.save(); c.translate(x, y); c.rotate(a);
+      const sac = () => { c.beginPath(); c.moveTo(0, -ry); c.bezierCurveTo(rx * 0.6, -ry * 0.85, rx, -ry * 0.35, rx, ry * 0.2); c.bezierCurveTo(rx, ry * 0.74, rx * 0.55, ry, 0, ry); c.bezierCurveTo(-rx * 0.55, ry, -rx, ry * 0.74, -rx, ry * 0.2); c.bezierCurveTo(-rx, -ry * 0.35, -rx * 0.6, -ry * 0.85, 0, -ry); c.closePath(); };
+      KIT.body(c, sac, 1, -rx, -ry, rx * 2, ry * 2, "#ebe6f4", 0.4, 0.92, T, 1.1, true);
+      for (const [dx, dy, r] of [[-0.32, 0.02, 2.6], [0.38, 0.28, 2.1], [0.08, -0.36, 1.7], [-0.08, 0.56, 1.6]]) orb(c, dx * rx, dy * ry, r, "#6d3f94");
+      c.restore();
+    }
+    c.restore(); kGround(c);
+  },
+  cocoon(c) { // squeezed by height over width (0.9 / 0.92): the long wound bundle of the map icon standing on its point, with the silk that holds it
+    c.save(); c.translate(T / 2, 0); c.scale(0.978, 1);
+    for (const p of [[-10, 9, -31, 63], [10, 9, 31, 63], [-11, 46, -25, 63], [-4, 58, -13, 64], [11, 46, 25, 63], [4, 58, 13, 64]]) ln(c, "#f4f2f8", 1.3, p);
+    const body = [0, 1, 7, 2.5, 11.5, 7, 12.5, 12, 12, 17, 11.5, 20.5, 14, 24, 16.5, 32, 14.5, 42, 9, 53, 3, 61, 0, 63, -3, 61, -9, 53, -14.5, 42, -16.5, 32, -14, 24, -11.5, 20.5, -12, 17, -12.5, 12, -11.5, 7, -7, 2.5];
+    kPg(c, "#d9ccaa", body, 3);
+    c.save(); c.beginPath(); c.moveTo(body[0], body[1]); for (let i = 2; i < body.length; i += 2) c.lineTo(body[i], body[i + 1]); c.closePath(); c.clip();
+    for (const [y0, y1] of [[5, 13], [17, 9], [26, 36], [38, 27], [34, 46], [50, 40], [49, 59]]) { ln(c, "#fbf6e4", 3, [-22, y0 - 2.4, 22, y1 - 2.4]); ln(c, "#7a6c50", 1.6, [-22, y0, 22, y1]); }
+    c.restore(); c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

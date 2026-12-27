@@ -1359,6 +1359,93 @@ const Render2D: Render2DSelf = (() => {
       poly(c, [0.68, 0.1, 0.9, 0.18, 0.76, 0.34], red, edge); poly(c, [0.46, 0.86, 0.58, 0.88, 0.5, 0.96], red, edge);
       thin(c, 1, () => { line(c, [0.55, 0.66, 0.62, 0.56, 0.68, 0.68, 0.75, 0.57, 0.82, 0.69, 0.9, 0.59], "#140a08"); line(c, [0.13, 0.76, 0.19, 0.7, 0.24, 0.82, 0.31, 0.72, 0.36, 0.8], "#140a08"); line(c, [0.15, 0.36, 0.2, 0.22, 0.31, 0.14, 0.44, 0.11], "#140a08"); });
     },
+    shelf_fungus(c) { // three rounded half discs, ringed like bracket fungus, that stick out west, east and south from under a knob of dark rock
+      // a half disc grows from (cx, cy): `wide` to each side, `out` from there, turned by `a` from due south; k shrinks it toward that point
+      const half = (cx: number, cy: number, wide: number, out: number, a: number, k: number) => { const p: number[] = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i <= 24; i++) { const t = i * Math.PI / 24, m = k * (1 - 0.09 * (i % 24 ? 1 - Math.abs(Math.sin(t * 3)) : 0)), u = Math.cos(t) * wide * m, v = Math.sin(t) * out * m; p.push(cx + u * ca - v * sa, cy + u * sa + v * ca); } return p; };
+      for (const [cx, cy, wide, out, a] of [[0.36, 0.31, 0.3, 0.36, 1.75], [0.65, 0.29, 0.27, 0.33, -1.7], [0.52, 0.47, 0.37, 0.49, -0.05]]) {
+        kPoly(c, half(cx, cy, wide, out, a, 1), [0, "#e6f2a6"], 8);
+        if (!PRINT) { poly(c, half(cx, cy, wide, out, a, 0.7), "#a9cb3c"); poly(c, half(cx, cy, wide, out, a, 0.38), "#6f8a22"); }
+        thin(c, 0.6, () => { for (const k of [0.7, 0.38]) line(c, half(cx, cy, wide, out, a, k), PRINT || SKETCH ? INK : "#4f6414"); });
+      }
+      kPoly(c, [0.32, 0.26, 0.36, 0.11, 0.48, 0.04, 0.62, 0.08, 0.7, 0.22, 0.66, 0.39, 0.57, 0.5, 0.41, 0.49, 0.33, 0.4], [0, "#6b6259"]);
+      thin(c, 0.7, () => line(c, [0.54, 0.08, 0.47, 0.19, 0.55, 0.29, 0.49, 0.4], PRINT || SKETCH ? INK : "#332e29"));
+    },
+    glow_lichen(c) { // rosettes of blue-green crust with round lobes, pale at their hearts, spread over two squares each way
+      const rosette = (cx: number, cy: number, r: number, n: number, a0: number) => { const p: number[] = []; for (let i = 0; i < n * 6; i++) { const a = a0 + i * TAU / (n * 6), k = r * (0.74 + 0.26 * Math.sin((i % 6 + 0.5) * Math.PI / 6)); p.push(cx + Math.cos(a) * k, cy + Math.sin(a) * k); } return p; };
+      for (const [cx, cy, r, n, a0] of [[0.55, 0.52, 0.48, 9, 0.2], [1.5, 0.42, 0.34, 7, 1.1], [1.36, 1.38, 0.49, 10, 0.5], [0.46, 1.5, 0.36, 7, 0.1], [1.0, 0.9, 0.1, 5, 0.6], [0.16, 1.02, 0.1, 5, 0], [1.82, 0.92, 0.11, 5, 0.4]]) {
+        poly(c, rosette(cx, cy, r, n, a0), "#17a48c", SKETCH || PRINT ? INK : "#0b3f37");
+        if (!PRINT && r > 0.2) poly(c, rosette(cx, cy, r * 0.56, n - 2, a0 + 0.3), "#55e6cb");
+        if (r > 0.2) thin(c, 0.6, () => spokes(c, cx, cy, n, r * (PRINT ? 0.14 : 0.56), r * 0.72, PRINT || SKETCH ? INK : "#0b5c4f", a0 + 0.2));
+      }
+      if (!PRINT) for (const [x, y, r] of [[0.55, 0.52, 0.07], [0.33, 0.4, 0.035], [0.76, 0.66, 0.035], [1.5, 0.42, 0.055], [1.36, 1.38, 0.08], [1.12, 1.22, 0.04], [1.58, 1.58, 0.04], [0.46, 1.5, 0.06], [1.0, 0.99, 0.045], [0.9, 0.2, 0.03], [1.86, 1.72, 0.035], [0.14, 1.84, 0.035]]) circ(c, x, y, r, "#d4fff4");
+    },
+    puffballs(c) { // fat round globes, each torn open at its crown in a ragged dark mouth, and a cloud of brown dust from the biggest
+      for (const [x, y, r] of [[0.77, 0.27, 0.15], [0.33, 0.45, 0.28], [0.69, 0.63, 0.25], [0.31, 0.8, 0.17]]) {
+        kDisc(c, x, y, r, [0, "#cfccc4"]);
+        poly(c, starPts(x + r * 0.04, y - r * 0.38, 5, r * 0.34, r * 0.13, 0.5 + x * 3), "#5a3d22", PRINT || SKETCH ? INK : "#3a2614");
+        if (DETAIL && !PRINT) for (const [dx, dy] of [[-0.42, 0.18], [0.3, 0.36], [0.5, -0.04], [-0.1, 0.55]]) circ(c, x + dx * r, y + dy * r, 0.014, "#8f8a82");
+      }
+      thin(c, 0.45, () => { for (const [x, y, r] of [[0.3, 0.17, 0.085], [0.42, 0.11, 0.07], [0.2, 0.11, 0.055], [0.5, 0.2, 0.045], [0.33, 0.05, 0.04]]) circ(c, x, y, r, "#b0702c", INK); for (const [x, y, r] of [[0.56, 0.08, 0.026], [0.09, 0.2, 0.028], [0.62, 0.13, 0.018]]) circ(c, x, y, r, "#b0702c", INK); });
+    },
+    cave_column(c) { // rock from floor to roof, seen from above: a thick uneven stump of cream-grey stone, its foot spreading past the broken top, which cracks run out across
+      const WOB = [1, 0.86, 0.96, 0.82, 1.02, 0.93, 0.84, 0.98, 0.83, 1, 0.91, 0.81, 0.97, 0.87, 1.01, 0.85, 0.95, 0.8];
+      const stump = (cx: number, cy: number, r: number, turn: number) => { const p: number[] = []; for (let i = 0; i < 18; i++) { const a = i * TAU / 18, k = r * WOB[(i + turn) % 18]; p.push(cx + Math.cos(a) * k, cy + Math.sin(a) * k); } return p; };
+      const tx = 0.5 - LX * 0.045, ty = 0.5 - LY * 0.045; // the top sits toward the lamp, so the foot shows as the dark side
+      kPoly(c, stump(0.5, 0.5, 0.48, 0), [0, "#857966"]);
+      kPoly(c, stump(tx, ty, 0.34, 5), [0, "#d3c8ae"], 8);
+      const dark = PRINT || SKETCH ? INK : "#3d362c";
+      thin(c, 0.8, () => {
+        for (const p of [[0.03, -0.02, 0.09, -0.13, 0.2, -0.17, 0.3, -0.27], [-0.02, 0.01, -0.16, -0.02, -0.21, -0.12, -0.33, -0.14], [-0.01, 0.03, -0.07, 0.16, -0.02, 0.22, -0.11, 0.33], [0.03, 0.02, 0.17, 0.07, 0.31, 0.04]]) line(c, p.map((v, i) => (i % 2 ? ty : tx) + v), dark);
+      });
+      if (!PRINT) circ(c, tx, ty, 0.04, "#3d362c");
+    },
+    flowstone(c) { // a curtain of cream rock against a wall: a flat back to the north, and round folds of unlike lengths that hang toward the front, each with an amber stripe
+      const folds: [number, number, number][] = [[0.05, 0.42, 0.62], [0.42, 0.68, 0.5], [0.68, 1.14, 0.74], [1.14, 1.38, 0.54], [1.38, 1.74, 0.68], [1.74, 1.95, 0.46]];
+      const p = [0.05, 0.14, 1.95, 0.14];
+      for (let f = folds.length - 1; f >= 0; f--) { const [x0, x1, y] = folds[f]; for (let i = 0; i <= 10; i++) p.push(x1 - (x1 - x0) * i / 10, y + 0.21 * Math.sqrt(Math.max(0, Math.sin(Math.PI * i / 10)))); }
+      kPoly(c, p, [0, "#ecdab0"]);
+      for (const [x0, x1, y] of folds) {
+        const m = (x0 + x1) / 2, wd = x1 - x0;
+        thin(c, 2.2, () => line(c, [m - wd * 0.04, 0.2, m + wd * 0.06, y * 0.6, m, y + 0.1], "#c4822c"));
+        if (!PRINT) thin(c, 0.9, () => line(c, [m - wd * 0.3 * Math.sign(LX), 0.2, m - wd * 0.31 * Math.sign(LX), y + 0.05], "#fff8e2")); // on the lamp's side at every turn
+      }
+      thin(c, 0.8, () => { for (let f = 1; f < folds.length; f++) { const y = Math.min(folds[f][2], folds[f - 1][2]) + 0.01; line(c, [folds[f][0] - 0.03, 0.22, folds[f][0] + 0.02, y * 0.55, folds[f][0], y], PRINT || SKETCH ? INK : "#7a5a30"); } });
+      kPoly(c, [0.03, 0.04, 0.3, 0.015, 0.52, 0.06, 0.84, 0.02, 1.1, 0.07, 1.42, 0.02, 1.7, 0.05, 1.97, 0.03, 1.97, 0.18, 1.62, 0.2, 1.3, 0.16, 0.96, 0.21, 0.66, 0.17, 0.34, 0.2, 0.03, 0.17], [0, "#8e7656"], 8);
+    },
+    rimstone_pool(c) { // four shallow basins, each inside its own crinkled rim of cream rock, the water paler from one step to the next, and a trickle over each lip
+      const basin = (cx: number, cy: number, rx: number, ry: number, s: number) => { const p: number[] = []; for (let i = 0; i < 40; i++) { const a = i * TAU / 40, k = 0.93 + 0.045 * Math.sin(a * 7 + s) + 0.025 * Math.sin(a * 3 + s * 2); p.push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k); } return p; };
+      for (const [cx, cy, rx, ry, s, water] of [[0.56, 0.53, 0.5, 0.49, 1, "#2b7488"], [1.54, 0.48, 0.42, 0.43, 2.5, "#3d93a5"], [1.45, 1.45, 0.51, 0.5, 4, "#5cafbd"], [0.47, 1.5, 0.43, 0.45, 5.5, "#85c9d0"]] as [number, number, number, number, number, string][]) {
+        kPoly(c, basin(cx, cy, rx, ry, s), [0, "#ead8ac"]);
+        if (!PRINT) thin(c, 0.6, () => poly(c, basin(cx + LX * 0.011, cy + LY * 0.011, rx - 0.065, ry - 0.065, s + 1), null, "#a98c58")); // the inner step of the rim
+        poly(c, basin(cx + LX * 0.026, cy + LY * 0.026, rx - 0.14, ry - 0.14, s + 2), water, INK); // the water lies off centre, so the rim on the lamp's side shows its shadowed face
+        if (!PRINT) thin(c, 0.8, () => line(c, [cx - rx * 0.42, cy - 0.02, cx - rx * 0.24, cy - 0.07, cx - rx * 0.06, cy - 0.02, cx + rx * 0.12, cy - 0.07], "#dff6f6"));
+      }
+      for (const [x0, y0, x1, y1] of [[0.96, 0.52, 1.22, 0.47], [0.86, 0.84, 1.14, 1.12], [1.04, 1.47, 0.78, 1.5]]) thin(c, 1.6, () => line(c, [x0, y0, (x0 + x1) / 2 + 0.02, (y0 + y1) / 2 + 0.03, x1, y1], PRINT || SKETCH ? INK : "#bfeef2"));
+    },
+    egg_sacs(c) { // three pointed white sacs, speckled violet, held by silk that runs out to the edges of the square
+      const silk = PRINT || SKETCH ? INK : "#f4f2f8";
+      thin(c, 0.55, () => {
+        for (const p of [[0.3, 0.36, 0.03, 0.04], [0.3, 0.36, 0.52, 0.01], [0.7, 0.42, 0.97, 0.08], [0.7, 0.42, 0.99, 0.68], [0.46, 0.74, 0.03, 0.97], [0.46, 0.74, 0.92, 0.97], [0.3, 0.36, 0.01, 0.58]]) line(c, p, silk);
+        line(c, [0.14, 0.17, 0.24, 0.04], silk); line(c, [0.85, 0.24, 0.99, 0.4], silk); line(c, [0.2, 0.87, 0.17, 0.99], silk);
+      });
+      const sac = (cx: number, cy: number, rx: number, ry: number, a: number) => { const p: number[] = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i < 24; i++) { const t = i * TAU / 24, up = Math.max(0, -Math.sin(t)), x = Math.cos(t) * rx * (1 - 0.18 * up ** 3), y = Math.sin(t) * ry * (1 + 0.16 * up ** 5); p.push(cx + x * ca - y * sa, cy + x * sa + y * ca); } return p; };
+      for (const [cx, cy, rx, ry, a] of [[0.3, 0.38, 0.2, 0.27, -0.45], [0.7, 0.43, 0.21, 0.29, 0.4], [0.48, 0.7, 0.2, 0.25, -0.05]]) {
+        kPoly(c, sac(cx, cy, rx, ry, a), [0, "#ebe6f4"], 8);
+        for (const [dx, dy, r] of [[-0.3, 0.05, 0.045], [0.36, 0.3, 0.036], [0.1, -0.3, 0.03], [-0.05, 0.52, 0.028]]) circ(c, cx + dx * rx, cy + dy * ry, PRINT ? r * 0.55 : r, PRINT ? INK : "#6d3f94"); // small solid specks in print: a ringed patch or a line reads as a face
+      }
+    },
+    cocoon(c) { // a long bundle wound in silk, round at the top and drawn to a point below, with bands that cross it and a few strands that hold it
+      const silk = PRINT || SKETCH ? INK : "#f4f2f8", body = [0.5, 0.02, 0.62, 0.04, 0.69, 0.11, 0.7, 0.2, 0.68, 0.29, 0.74, 0.37, 0.77, 0.48, 0.73, 0.64, 0.63, 0.81, 0.54, 0.93, 0.5, 0.99, 0.46, 0.93, 0.37, 0.81, 0.27, 0.64, 0.23, 0.48, 0.26, 0.37, 0.32, 0.29, 0.3, 0.2, 0.31, 0.11, 0.38, 0.04];
+      thin(c, 0.55, () => { for (const p of [[0.33, 0.1, 0.01, 0.01], [0.67, 0.1, 0.99, 0.03], [0.34, 0.76, 0.04, 0.98], [0.45, 0.92, 0.26, 0.99], [0.66, 0.76, 0.96, 0.97], [0.55, 0.92, 0.76, 0.99]]) line(c, p, silk); });
+      kPoly(c, body, [0, "#d9ccaa"]);
+      c.save(); pathPts(c, body, true, 0); c.clip();
+      for (const [y0, y1] of [[0.08, 0.2], [0.28, 0.16], [0.27, 0.45], [0.56, 0.37], [0.52, 0.72], [0.78, 0.63], [0.77, 0.92]]) {
+        if (!PRINT) thin(c, 2.2, () => line(c, [0.15, y0 - 0.035 * Math.sign(LY), 0.85, y1 - 0.035 * Math.sign(LY)], "#fbf6e4")); // on the lamp's side at every turn
+        thin(c, 1.1, () => line(c, [0.15, y0, 0.85, y1], PRINT || SKETCH ? INK : "#7a6c50"));
+      }
+      c.restore();
+      poly(c, body, null, INK);
+    },
     // ---- end #46
   };
 
@@ -2010,11 +2097,18 @@ const Render2D: Render2DSelf = (() => {
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
   // These are drawn for their usual size alone. One that is made smaller is pressed together, so that it stays inside its squares and hides nothing beside them (#46).
-  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist"]) {
+  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "flowstone"]) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
   }
+  // The glowing lichen and the rimstone pools lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
+  for (const id of ["glow_lichen", "rimstone_pool"]) {
+    const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
+    ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
+  }
   Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
+  // #46 cave pack. The column reaches the roof, so its shadow is the widest
+  Object.assign(SHADOWS, { shelf_fungus: [0.1, 0.12], cave_column: 0.04, flowstone: [0.05, 0.08], cocoon: 0.2 });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -2377,6 +2471,8 @@ const Render2D: Render2DSelf = (() => {
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
   ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat", "half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => KIT_ICONS.add(id));
+  // #46 cave pack. The lichen and the pools lie flat, so they stay out
+  ["shelf_fungus", "puffballs", "cave_column", "flowstone", "egg_sacs", "cocoon"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
