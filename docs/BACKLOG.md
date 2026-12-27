@@ -58,8 +58,9 @@ The [art and content plan](plans/2026-12-12-art-content-run.md) and [#103 (art a
 | 46 | Merge edits from two devices op by op | L | accounts | [#309](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/309) | Cloud save keeps both versions when two devices conflict. Merging would use the history's ops, as [HISTORY.md](HISTORY.md) foresaw. Needs accounts first. Not approved. |
 | 47 | Desktop: keep the sign-in session in the system keychain | S | desktop | [#310](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/310) | The first desktop version keeps the session in the web view's storage. Needs the desktop app and accounts first. Not approved. |
 | 48 | Desktop: automatic updates | M | desktop | [#311](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/311) | It needs a signing key and a public address for update files, and the owner's answer on auto-update. Not approved. |
+| 49 | Every map style in both the battle map and the town editor | L | 2D map | [#391](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/391) | The owner likes all the styles and wants to keep them all. Battle maps have Tactical, Parchment, Painted and Print. Towns have a different Painted, Ink and wash, and Storybook. Objects do not need new drawings for the flat styles, but each style has to be built again in the other editor. Proposed order: Ink and wash on battle maps, Print in towns, then Storybook on battle maps if a test picture convinces the owner. The town half waits for the town editor. |
 
-Rows 35 and 37 to 48 were added on 2026-12-21, when the owner asked for an issue for every backlog item. Row 36 was added on 2026-12-24. Their places are a proposal: the owner sets the rank. A row marked "Not approved" records work that has not been approved to start.
+Rows 35 and 37 to 48 were added on 2026-12-21, when the owner asked for an issue for every backlog item. Row 36 was added on 2026-12-24. Row 49 was added on 2026-12-26. Their places are a proposal: the owner sets the rank. A row marked "Not approved" records work that has not been approved to start.
 
 ## Closed without building
 

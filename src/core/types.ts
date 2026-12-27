@@ -16,7 +16,7 @@ export interface ObjectProps { locked: boolean; trapDC: number | null; label: st
   variant?: string; [extra: string]: unknown }
 /** x,y = top-left cell of the occupied area; w,h are unrotated; 90/270 swaps them. */
 export interface MapObject { id: string; typeId: string; x: number; y: number; rotation: number; w: number; h: number; props: ObjectProps }
-export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null }
+export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null; /** true: no wall where floor meets empty space, but a drop. Left out of a save when it is off, and null after it was turned off (setProp). */ openEdges?: true | null }
 export interface Level { id: string; name: string; elevation: number; width: number; height: number; cells: (Cell | null)[][]; edges: Edge[]; objects: MapObject[]; lighting: Lighting }
 export interface GridMap { schemaVersion: number; id: string; name: string; settingId: string; gridFeetPerCell: number; seed: string | null; levels: Level[] }
 

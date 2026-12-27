@@ -198,6 +198,16 @@ If a pin gives exact rows together with adaptation on, there is no entry measure
 
 On High with adaptation on, the first time the stepper drops a step while the DM walks, a HUD note says `High detail lowered to N rows to keep it smooth`. It shows once per page session (`loweredSaid`), so a view that keeps stepping does not repeat it. Entry measurement never shows the note: it picks a size during the fade-in, before the DM has seen a sharper picture, so nothing was lowered from the DM's point of view.
 
+## Open floor edges (#63)
+
+A level with `lighting.openEdges` has no wall where floor meets empty space. `Prepared.rim` holds the texture of the rock there, and -1 on every other level. With -1 a frame costs one test of a constant for each step of a ray.
+
+- **The empty squares** take one flat colour. Under an open sky it is the colour of the sky at the horizon, so no seam shows there. Under a ceiling it is the full colour of the fog, above the horizon and below it.
+- **The rock** is drawn by `drawRim()` in `src/editor/fp-render.ts`, from inside the ray walk of the wall pass, at the moment a ray comes from empty space onto land. It reaches `DROP` (1.5) squares down. It takes the fog by its distance, as walls do, and fades downward into the colour of the empty squares. It stands under every outline edge, also under a drawn wall, door, window or fence.
+- **It writes no depth.** Everything farther off stands on the floor or above it, so it ends above the row where the rock begins. Everything that overlaps the rock is nearer and is drawn later. The part behind nearer land is clipped at the row where that land ends.
+- **A ray may take `w + h + 1` steps** instead of 96, because no wall stops it at the edge of the land. With 96 steps, land far off on a large map would have no rock.
+- **The texture** is the setting's own wall. Walls of timber, planks, wallpaper or thicket get plain rock, and a ship keeps its planks.
+
 ## Doors that swing, and water that ripples
 
 Two things move in first person, and both stop moving when Reduce motion is on (the Preferences setting, `setReduceMotion`).
