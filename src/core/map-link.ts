@@ -338,15 +338,15 @@ function coverage(level: Level): Coverage {
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
-  // that edge. With such a side, one open side is not enough: at the end of a bridge between two walls the floor showed nowhere.
+  // that edge. One open side was enough: at the end of a bridge between two walls, the worst case, a change of floor still showed 59 pixels in some style.
   const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   alone.forEach((o, at) => {
     if (!o) return;
     const { w, h } = o, x = at % width, y = Math.floor(at / width);
     const outer = [[x === o.x, x - 1, y, x + "," + y + "w"], [x === o.x + w - 1, x + 1, y, x + 1 + "," + y + "w"], [y === o.y, x, y - 1, x + "," + y + "n"], [y === o.y + h - 1, x, y + 1, x + "," + (y + 1) + "n"]]
       .filter((side) => side[0]) as [boolean, number, number, string][];
-    const open = outer.filter(([, nx, ny, edge]) => !edges.has(edge) && nx >= 0 && ny >= 0 && nx < width && ny < height && (level.cells[ny][nx] || floors[ny * width + nx] === 1)).length;
-    if (!outer.length) floors[at] = 1; else if (open < 2 && open < outer.length && level.cells[y][x]) floors[at] = 2;
+    const open = outer.some(([, nx, ny, edge]) => !edges.has(edge) && nx >= 0 && ny >= 0 && nx < width && ny < height && (level.cells[ny][nx] || floors[ny * width + nx] === 1));
+    if (!outer.length) floors[at] = 1; else if (!open && level.cells[y][x]) floors[at] = 2;
   });
   return { hidden, marks: covered.map((c, at) => c || beside[at]), floors };
 }

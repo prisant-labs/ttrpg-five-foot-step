@@ -211,21 +211,17 @@ describe("map link: the players' link", () => {
     }
   });
   it("shows on every level of every sample the floors, walls and objects of its Player copy", async () => {
-    let otherFloor = 0;
     for (const s of Generators.SAMPLES) {
       const m = Generators.sample(s.id);
       for (let i = 0; i < m.levels.length; i++) {
         const seen = playerView(m.levels[i]), got = (await open(await linkOf(linkPlayerCopy(m, i)))).levels[0];
-        // A few pieces stand against walls on another floor than the one beside them, and that floor hardly shows. Everything else is the same.
-        const cells = seen.cells.map((row, y) => row.map((c, x) => { const id = got.cells[y][x]?.terrainId; if (!c || !id || id === c.terrainId) return c; otherFloor++; return makeCell(id); }));
-        expect(got.cells, s.id).toEqual(cells);
+        expect(got.cells, s.id).toEqual(seen.cells);
         expect(got.edges, s.id).toEqual(seen.edges);
         const where = (o: GridMap["levels"][number]["objects"][number]) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h];
         expect(got.objects.map(where), s.id).toEqual(seen.objects.map(where));
         expect(got.objects.filter((o) => o.props.label || o.props.linkedLevelId || CATALOG_BY_ID[o.typeId].dmOnly), s.id).toEqual([]);
       }
     }
-    expect(otherFloor).toBe(6); // of 12,590 squares with a floor
   });
 });
 
@@ -629,12 +625,12 @@ describe("map link: the floor under a piece", () => {
     for (const id of ["water", "wood_planks", "floor_from_later", null]) expect(told(floor(m, x, y, id)), String(id)).toBe(plain);
     m.levels[0].cells[y][x] = was;
   });
-  it("tells no floor at the edge of a piece where a wall, empty space or the end of the level hides that edge", () => {
-    // A bridge fills its squares from end to end. It shows the floor at its left and right side only, and hardly there.
+  it("tells no floor at the edge of a piece where walls, empty space or the end of the level hide the whole edge", () => {
+    // A bridge fills its squares from end to end. It shows the floor at its left and right side only, and one of them is enough.
     const bridge = (x: number) => room(["bridge", x, 3]), other = (m: GridMap, x: number) => told(floor(m, x, 4, "water"));
     expect(other(bridge(3), 3)).not.toBe(told(bridge(3)));
     const walled = (m: GridMap, ...sides: number[]) => { for (const x of sides) setEdge(m.levels[0], x, 4, "w", { type: "wall" }); return m; };
-    expect(other(walled(bridge(3), 3), 3)).toBe(told(walled(bridge(3), 3)));
+    expect(other(walled(bridge(3), 3), 3)).not.toBe(told(walled(bridge(3), 3)));
     expect(other(walled(bridge(3), 3, 4), 3)).toBe(told(walled(bridge(3), 3, 4)));
     expect(other(walled(bridge(0), 1), 0)).toBe(told(walled(bridge(0), 1)));
     // With empty space on both sides the square keeps a floor, and the kind of it is that of the ends of the bridge.
