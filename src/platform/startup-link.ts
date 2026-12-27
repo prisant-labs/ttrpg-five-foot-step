@@ -1,8 +1,8 @@
 // The one parser of start-up links (stage R1.7, L0). Both adapters hand it the raw link: the web adapter location.hash, the desktop adapter
 // the fragment of a deep link or a command-line argument. It decides only who should open the link; it never decodes or judges a value.
 //
-// A claimant is a part of the app that opens links with certain keys: the editor's generated-map links (keys v, s, seed, w, h, l, d, z) today,
-// and later an optional part such as the share links of the accounts plan (proposed), key "share". Claimants are tried in the order given;
+// A claimant is a part of the app that opens links with certain keys: the editor's generated-map links (keys v, s, seed, w, h, l, d, z) and its
+// map links, which carry a whole map (key map), and later an optional part such as the share links of the accounts plan (proposed), key "share". Claimants are tried in the order given;
 // the first that owns any key of the link takes it. A link whose keys nobody owns is "unclaimed": the parser accepts it and reports its keys,
 // so a part that loads later can still claim it (it stays pending on startupLink until taken: types.ts), and the editor can fall back to today's behaviour (Generators.decodeLink names what is wrong).
 // Keys no claimant owns are listed as unknownKeys even when the link is claimed, as decodeLink already ignores unknown keys from a newer version.
