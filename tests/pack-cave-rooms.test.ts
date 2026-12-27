@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sectionSource } from "./helpers/section-source";
 import { BLOCKS, LAYER, LIGHTS, TALL, WALL_H } from "../src/birdseye/data";
 import { PROPS } from "../src/birdseye/models";
+import { Render2D } from "../src/editor/render2d";
 import { CATALOG_BY_ID, DRESS_THEMES, Generators, Library, Model, SETTINGS, buildNav, canStand, catalogFor } from "../src/core";
 
 // The models ask materials.ts for their materials, and that module reads the page's address and settings. A test of the shapes needs neither.
@@ -133,6 +134,36 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     const zs = (id: string, col: number) => partsOf(id).filter((p) => p.col === col).map((p) => p.z + p.sz * (p.geo.boundingBox!.min.z + p.geo.boundingBox!.max.z) / 2);
     expect(zs("shelf_fungus", 0xb9d466)[0]).toBeGreaterThan(zs("shelf_fungus", 0x6b6259)[0] + 0.1);
     expect(zs("flowstone", 0xc8933f)[0]).toBeGreaterThan(zs("flowstone", 0x6b6259)[0] + 0.3);
+  });
+});
+
+// The map's lamp stays at the top left of the screen when a DM turns an object, so a pale edge has to stay above or left of its dark line.
+describe("Deep cave pack: the lamp side of the map icons (#46)", () => {
+  function strokesOf(id: string, rotation: 0 | 90 | 180 | 270) {
+    const strokes: { colour: unknown; at: number[] }[] = [];
+    let at: number[] | null = null;
+    const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (own, key) => {
+        if (key === "getTransform") return undefined;
+        if (key === "beginPath") return () => { at = null; };
+        if (key === "moveTo") return (x: number, y: number) => { at = at || [x, y]; };
+        if (key === "stroke") return () => { if (at) strokes.push({ colour: own.strokeStyle, at }); };
+        return key in own ? own[key] : () => paint;
+      },
+    });
+    Render2D.stamp(paint as CanvasRenderingContext2D, Model.makeObject(id, 0, 0, rotation));
+    return strokes;
+  }
+  it.each([["flowstone", "#fff8e2", "#c4822c", 6], ["cocoon", "#fbf6e4", "#7a6c50", 7]] as const)("keeps the pale edges of %s on the side of the lamp at every turn", (id, pale, dark, count) => {
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const strokes = strokesOf(id, rotation), light = strokes.filter((s) => s.colour === pale), line = strokes.filter((s) => s.colour === dark);
+      expect([light.length, line.length], rotation + " degrees").toEqual([count, count]);
+      const a = (rotation * Math.PI) / 180;
+      light.forEach((s, i) => {
+        const dx = s.at[0] - line[i].at[0], dy = s.at[1] - line[i].at[1]; // in the object's own frame: turn it back into the screen's
+        expect(dx * Math.cos(a) - dy * Math.sin(a) + dx * Math.sin(a) + dy * Math.cos(a), rotation + " degrees").toBeLessThan(-0.01);
+      });
+    }
   });
 });
 

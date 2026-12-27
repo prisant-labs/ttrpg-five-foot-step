@@ -1402,7 +1402,7 @@ const Render2D: Render2DSelf = (() => {
       for (const [x0, x1, y] of folds) {
         const m = (x0 + x1) / 2, wd = x1 - x0;
         thin(c, 2.2, () => line(c, [m - wd * 0.04, 0.2, m + wd * 0.06, y * 0.6, m, y + 0.1], "#c4822c"));
-        if (!PRINT) thin(c, 0.9, () => line(c, [x0 + wd * 0.2, 0.24, x0 + wd * 0.19, y + 0.05], "#fff8e2"));
+        if (!PRINT) thin(c, 0.9, () => line(c, [m - wd * 0.3 * Math.sign(LX), 0.2, m - wd * 0.31 * Math.sign(LX), y + 0.05], "#fff8e2")); // on the lamp's side at every turn
       }
       thin(c, 0.8, () => { for (let f = 1; f < folds.length; f++) { const y = Math.min(folds[f][2], folds[f - 1][2]) + 0.01; line(c, [folds[f][0] - 0.03, 0.22, folds[f][0] + 0.02, y * 0.55, folds[f][0], y], PRINT || SKETCH ? INK : "#7a5a30"); } });
       kPoly(c, [0.03, 0.04, 0.3, 0.015, 0.52, 0.06, 0.84, 0.02, 1.1, 0.07, 1.42, 0.02, 1.7, 0.05, 1.97, 0.03, 1.97, 0.18, 1.62, 0.2, 1.3, 0.16, 0.96, 0.21, 0.66, 0.17, 0.34, 0.2, 0.03, 0.17], [0, "#8e7656"], 8);
@@ -1411,8 +1411,8 @@ const Render2D: Render2DSelf = (() => {
       const basin = (cx: number, cy: number, rx: number, ry: number, s: number) => { const p: number[] = []; for (let i = 0; i < 40; i++) { const a = i * TAU / 40, k = 0.93 + 0.045 * Math.sin(a * 7 + s) + 0.025 * Math.sin(a * 3 + s * 2); p.push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k); } return p; };
       for (const [cx, cy, rx, ry, s, water] of [[0.56, 0.53, 0.5, 0.49, 1, "#2b7488"], [1.54, 0.48, 0.42, 0.43, 2.5, "#3d93a5"], [1.45, 1.45, 0.51, 0.5, 4, "#5cafbd"], [0.47, 1.5, 0.43, 0.45, 5.5, "#85c9d0"]] as [number, number, number, number, number, string][]) {
         kPoly(c, basin(cx, cy, rx, ry, s), [0, "#ead8ac"]);
-        if (!PRINT) thin(c, 0.6, () => poly(c, basin(cx + 0.006, cy + 0.01, rx - 0.065, ry - 0.065, s + 1), null, "#a98c58")); // the inner step of the rim
-        poly(c, basin(cx + 0.015, cy + 0.025, rx - 0.14, ry - 0.14, s + 2), water, INK);
+        if (!PRINT) thin(c, 0.6, () => poly(c, basin(cx + LX * 0.011, cy + LY * 0.011, rx - 0.065, ry - 0.065, s + 1), null, "#a98c58")); // the inner step of the rim
+        poly(c, basin(cx + LX * 0.026, cy + LY * 0.026, rx - 0.14, ry - 0.14, s + 2), water, INK); // the water lies off centre, so the rim on the lamp's side shows its shadowed face
         if (!PRINT) thin(c, 0.8, () => line(c, [cx - rx * 0.42, cy - 0.02, cx - rx * 0.24, cy - 0.07, cx - rx * 0.06, cy - 0.02, cx + rx * 0.12, cy - 0.07], "#dff6f6"));
       }
       for (const [x0, y0, x1, y1] of [[0.96, 0.52, 1.22, 0.47], [0.86, 0.84, 1.14, 1.12], [1.04, 1.47, 0.78, 1.5]]) thin(c, 1.6, () => line(c, [x0, y0, (x0 + x1) / 2 + 0.02, (y0 + y1) / 2 + 0.03, x1, y1], PRINT || SKETCH ? INK : "#bfeef2"));
@@ -1436,7 +1436,7 @@ const Render2D: Render2DSelf = (() => {
       kPoly(c, body, [0, "#d9ccaa"]);
       c.save(); pathPts(c, body, true, 0); c.clip();
       for (const [y0, y1] of [[0.08, 0.2], [0.28, 0.16], [0.27, 0.45], [0.56, 0.37], [0.52, 0.72], [0.78, 0.63], [0.77, 0.92]]) {
-        if (!PRINT) thin(c, 2.2, () => line(c, [0.15, y0 - 0.035, 0.85, y1 - 0.035], "#fbf6e4"));
+        if (!PRINT) thin(c, 2.2, () => line(c, [0.15, y0 - 0.035 * Math.sign(LY), 0.85, y1 - 0.035 * Math.sign(LY)], "#fbf6e4")); // on the lamp's side at every turn
         thin(c, 1.1, () => line(c, [0.15, y0, 0.85, y1], PRINT || SKETCH ? INK : "#7a6c50"));
       }
       c.restore();
