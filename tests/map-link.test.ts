@@ -808,6 +808,15 @@ describe("map link: the floor under a piece", () => {
     for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "w"], [5, 5, "w"], [4, 6, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("water");
   });
+  it("tells nothing of a square wholly inside a piece that stands over empty space, also not that it has a floor", () => {
+    const over = (middle: string | null) => {
+      const m = room(["giant_bed", 3, 3]);
+      for (const row of m.levels[0].cells) row.fill(null);
+      return floor(floor(m, 4, 4, middle), 4, 5, middle);
+    };
+    expect(told(over("water"))).toBe(told(over(null)));
+    expect(linkPlayerCopy(over("water"), 0).levels[0].cells[4][4]).toBeNull();
+  });
   it("takes a floor before empty space, and leaves empty space inside empty space", () => {
     const m = room(["table", 3, 3], ["candles", 3, 3]);
     floor(m, 3, 2, null);
