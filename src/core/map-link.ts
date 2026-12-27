@@ -400,7 +400,8 @@ const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
     this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
-    empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. */
+    empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. A place that walls close
+    on every side takes the nearest floor behind a wall, or else the floor of the setting. */
 function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
   const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   /** The floor of each square: null for none, and undefined while it is not known. */
@@ -417,7 +418,7 @@ function playerCells(level: Level, { marks, floors }: Coverage, ground: string):
       }
     }
   };
-  if (floors.some(Boolean)) for (const through of [false, true]) { spread(through, false); spread(through, true); }
+  if (floors.some(Boolean)) { spread(false, false); spread(false, true); spread(true, false); }
   return level.cells.map((row, y) => row.map((c, x) => {
     const at = y * width + x, kind = kinds[at] === undefined ? ground : kinds[at];
     if (kind === null) return null;

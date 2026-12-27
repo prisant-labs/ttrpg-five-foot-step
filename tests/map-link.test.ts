@@ -847,6 +847,27 @@ describe("map link: the floor under a piece", () => {
     L.cells[at[1]][at[0]] = null;
     expect(told(m)).toBe(plain);
   });
+  /** A house of 6 by 5 squares with drawn walls and no other floor on the level. */
+  const house = (): GridMap => {
+    const m = makeMap({ width: 16, height: 9, settingId: "tundra" }), L = m.levels[0];
+    L.cells = L.cells.map((row, y) => row.map((_c, x) => (x >= 2 && x < 8 && y >= 2 && y < 7 ? makeCell("wood_planks") : null)));
+    for (let x = 2; x < 8; x++) { setEdge(L, x, 2, "n", { type: "wall" }); setEdge(L, x, 7, "n", { type: "wall" }); }
+    for (let y = 2; y < 7; y++) { setEdge(L, 2, y, "w", { type: "wall" }); setEdge(L, 8, y, "w", { type: "wall" }); }
+    return m;
+  };
+  it("gives the ground outside a house nothing of its floor, where a piece lies against the wall", () => {
+    const m = house();
+    m.levels[0].objects.push(Object.assign(makeObject("rug", 8, 3), { w: 3, h: 3 }));
+    expect(linkPlayerCopy(m, 0).levels[0].cells).toEqual(m.levels[0].cells);
+  });
+  it("keeps a floor in a closed house that one piece covers from wall to wall", () => {
+    const m = house();
+    m.levels[0].objects.push(Object.assign(makeObject("rug", 2, 2), { w: 6, h: 5 }));
+    const cells = linkPlayerCopy(m, 0).levels[0].cells;
+    expect(cells.flat().filter(Boolean)).toHaveLength(30);
+    expect(cells[4][4]).toEqual(makeCell("snow")); // nothing shows the planks, so it is the setting's floor
+    expect(cells[4][9]).toBeNull();
+  });
   it("loses no floor in random places without walls, whatever stands on it", () => {
     let seed = 7919, kept = 0;
     const pick = (n: number) => Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * n), ids = CATALOG.filter((e) => !e.dmOnly && !e.creature && e.placement !== "edge").map((e) => e.typeId), lost: string[] = [];
