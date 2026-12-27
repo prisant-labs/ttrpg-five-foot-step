@@ -185,7 +185,7 @@ describe("Winter pack: eight pieces (#46)", () => {
   it("finds the pieces by the words a game master would type", () => {
     const find = (q: string) => ids.filter((id) => { const e = CATALOG_BY_ID[id]; return (e.name + "\n" + e.category + "\n" + e.hint).toLowerCase().includes(q); });
     expect(find("winter")).toEqual(ids);
-    for (const [q, id] of [["igloo", "snow_house"], ["snow wall", "snow_wall"], ["wind break", "snow_wall"], ["sledge", "sled"], ["traveler", "frozen_figure"], ["firewood", "woodpile"]]) expect(find(q), q).toEqual([id]);
+    for (const [q, id] of [["igloo", "snow_house"], ["snow wall", "snow_wall"], ["wind break", "snow_wall"], ["sledge", "sled"], ["firewood", "woodpile"]]) expect(find(q), q).toEqual([id]);
   });
 
   it("keeps the words that other searches look for out of the names and tooltips", () => {

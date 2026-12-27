@@ -325,7 +325,7 @@ const CATALOG: CatalogEntry[] = [
   entry("ice_hole", "terrain", "Ice hole", 1, 1, false, false, flat(), ["tundra"], { hint: "A winter fishing hole cut in the ice, with a rod and line." }),
   entry("sled", "structure", "Sled", 1, 2, true, false, { ...bb(0.3), w: 1.5 }, ["tundra"], { hint: "A wooden winter sledge with its load roped down." }),
   entry("hide_rack", "furniture", "Hide rack", 2, 1, true, false, { ...bb(0.7), w: 1.8 }, ["tundra"], { hint: "An animal pelt stretched on a wooden frame in a winter camp." }),
-  entry("frozen_figure", "structure", "Frozen traveller", 1, 1, true, false, { ...bb(0.8), w: 0.92 }, ["tundra"], { hint: "A hunched, hooded winter traveler, crusted with frost." }),
+  entry("frozen_figure", "structure", "Frozen traveller", 1, 1, true, false, { ...bb(0.8), w: 0.92 }, ["tundra"], { hint: "A hunched, hooded winter traveller, crusted with frost." }),
   entry("woodpile", "furniture", "Woodpile", 2, 1, true, false, { ...bb(0.4), w: 1.8 }, ["tundra"], { hint: "Split logs of winter firewood stacked under a cap of snow." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
