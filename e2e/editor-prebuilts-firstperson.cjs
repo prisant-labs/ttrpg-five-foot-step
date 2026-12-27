@@ -82,9 +82,11 @@ const E2E = require('./browser.cjs');
   const shapeOfLink = (pg, hash) => pg.evaluate((h) => { const r = Gridwalk.Generators.decodeLink('#' + h); const c = Gridwalk.Model.canonical(Gridwalk.Generators.mapFromLink(r.params)); c.id = ''; c.name = ''; return JSON.stringify(c); }, hash);
   const pickerOpen = (pg) => pg.evaluate(() => !document.getElementById('modalRoot').hidden && !!document.querySelector('.setting-card'));
   const modalText = (pg) => pg.evaluate(() => (document.getElementById('modalRoot').hidden ? '' : document.getElementById('modalRoot').innerText));
-  const openShare = async (pg) => { await pg.click('#btnShare'); await pg.waitForTimeout(250); return pg.evaluate(() => { const b = document.getElementById('share-body'); const f = document.getElementById('share-link'); return { kase: b && b.dataset.case, hasLink: b && b.dataset.hasLink, link: f ? f.value : '', text: b ? b.innerText : '' }; }); };
+  const openShare = async (pg) => { await pg.click('#btnShare'); await pg.click('.share-way[data-way="link"] b'); await pg.waitForFunction(() => /^http/.test(document.getElementById('share-link').value) && ![...document.querySelectorAll('.share-size')].some((e) => /making/.test(e.textContent))); return pg.evaluate(() => { const b = document.getElementById('share-body'); const f = document.getElementById('share-link'); return { kase: b && b.dataset.case, hasLink: b && b.dataset.hasLink, link: f ? f.value : '', text: b ? b.innerText : '' }; }); };
   const closeModal = async (pg) => { await pg.keyboard.press('Escape'); await pg.evaluate(() => { const r = document.getElementById('modalRoot'); if (!r.hidden) r.querySelector('.foot button').click(); }); await pg.waitForTimeout(150); };
   const hashOf = (link) => link.slice(link.indexOf('#') + 1);
+  // what a map link carries, read with Node's own zlib (docs/SCHEMA.md, "Map links"): [version, schema, name, setting, feet, seed, levels]
+  const unpacked = (link) => (/#map=1\./.test(link) ? JSON.parse(require('zlib').inflateSync(Buffer.from(link.slice(link.indexOf('#map=1.') + 7), 'base64url')).toString('utf8')) : null);
 
   // 1. a link opened as the page loads: non-default setting and seed, written by hand
   const LINK1 = 'v=3&s=crypt&seed=old%20keep&w=28&h=24&l=2&d=busy&z=many';
@@ -107,12 +109,13 @@ const E2E = require('./browser.cjs');
   await p1.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent), null, { timeout: 5000 }).catch(() => {}); // the toast comes after the clipboard answers
   check('share: Copy link answers with a toast (copied, or selected for Ctrl+C when the clipboard is blocked)', /Link copied|Selected for you/.test(await p1.locator('#stTool').innerText()), await p1.locator('#stTool').innerText());
   await closeModal(p1);
-  // edit one cell, then share again: the Edited case keeps a link to the original layout
+  // edit one cell, then share again: the game master's link is now a map link that carries the edit (the link to the original layout is in editor-map-link)
   await p1.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'edited by the test'; }); return; } });
   const s1b = await openShare(p1);
   check('share: edited case after changing one cell', s1b.kase === 'edited' && s1b.hasLink === 'yes', s1b);
-  check('share: the edited link still opens the original layout', hashOf(s1b.link) === LINK1, s1b.link);
-  check('share: edited wording', /edited this map since it was generated.*without your edits.*save the file and send\sit/s.test(s1b.text), s1b.text);
+  const d1b = unpacked(s1b.link);
+  check('share: the edited link is a map link that carries the edit, the setting and the seed', !!d1b && d1b[3] === 'crypt' && d1b[5] === 'old keep' && d1b[6].length === 2 && JSON.stringify(d1b).includes('edited by the test'), s1b.link);
+  check('share: edited wording', /carries every level and every edit/.test(s1b.text) && !/original layout/.test(s1b.text), s1b.text);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog-edited.png' });
   await closeModal(p1);
   // undo the edit: the map matches the link again, so it is exact again
@@ -196,14 +199,16 @@ const E2E = require('./browser.cjs');
   await p7c.close();
   await p7b.evaluate(() => { const E = Gridwalk.Editor.state.map.levels[0], y = E.cells.findIndex((r) => r.some(Boolean)), x = E.cells[y].findIndex(Boolean); E.cells[y][x] = { ...E.cells[y][x], note: 'edited' }; });
   const s7b = await openShare(p7b);
-  check('small town: no exact link once the opened map is edited', s7b.kase === 'edited' && s7b.hasLink === 'no', s7b);
+  const d7b = unpacked(s7b.link);
+  check('small town: no exact link once the opened map is edited, but a map link with the edit', s7b.kase === 'edited' && s7b.hasLink === 'yes' && !!d7b && d7b[6].length === 2 && JSON.stringify(d7b).includes('edited'), s7b);
   await p7b.ctx.close();
 
-  // 4. a hand-drawn map has no seed and no link
+  // 4. a hand-drawn map has no seed, so its link carries the map
   const p4 = await open();
   await p4.click('.setting-card:has-text("Tavern")'); await p4.click('#new-blank'); await p4.click('#new-create'); await p4.waitForTimeout(300);
   const s4 = await openShare(p4);
-  check('hand-drawn: no link, says to save the file', s4.kase === 'hand' && s4.hasLink === 'no' && s4.link === '' && /hand/.test(s4.text) && /Save the file/i.test(s4.text), s4);
+  const d4 = unpacked(s4.link);
+  check('hand-drawn: a map link, and the file is still offered', s4.kase === 'hand' && s4.hasLink === 'yes' && !!d4 && d4[5] === null && d4[6].length === 1 && /File \(\.json\)/.test(s4.text), s4);
   await p4.ctx.close();
 
   // 5. same-tab paste: setting the hash on an open page asks first

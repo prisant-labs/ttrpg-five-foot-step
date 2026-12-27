@@ -204,8 +204,8 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/sprites.ts` (R1.9 X4) | 734 | 67,672 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 66 | 7,928 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,487 | 228,931 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.ts` (was `08-io.js`) | 1,045 | 79,144 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,581 | 238,342 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.ts` (was `08-io.js`) | 1,071 | 81,076 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 242 | 18,270 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 292 | 22,542 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/tv-mode.ts` (issue #39) | 317 | 24,799 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
@@ -218,7 +218,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/prebuilts-dialog.ts` | 195 | 17,727 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43), and prebuilts to and from a file (#44). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
 | `src/editor/types.ts` | 507 | 33,807 | Types | One interface per editor object, and the page's globals. |
-| `src/platform/` | 980 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
+| `src/platform/` | 993 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
 
@@ -412,11 +412,12 @@ A module refers to another by an imported name. Where two modules import each ot
 
 `start()` in `src/editor/io.ts` runs once, last, called from `src/editor/main.ts`.
 
-1. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
-2. If the address carries a share link, it decodes the link and generates that map.
-3. Otherwise, if a hosted viewer handed over a working map, it restores that map.
-4. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
-5. It listens for a share link arriving later as a hash change.
+1. If the address carries a map link (`map=`), it first reads it with `decodeMapLink`, which is asynchronous. Nothing of the editor is set up until the answer is there, so meanwhile nothing can be edited, replaced or saved, and no window comes up. A link that arrives during the wait is held by the platform, and only the last one counts. A seed link is read at once.
+2. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
+3. If the address carried a share link, it opens its map: a seed link generates it, and a map link carries it.
+4. Otherwise, if a hosted viewer handed over a working map, it restores that map.
+5. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
+6. It listens for a share link arriving later as a hash change. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost.
 
 The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
 
@@ -624,7 +625,7 @@ A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `
 
 ### Share links
 
-A seed link (`v=...`) carries the generator's inputs, never the map.
+A seed link carries the generator's inputs, never the map. A map link carries the map itself (see `src/core/map-link.ts` in section 3).
 
 ```
 v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
@@ -766,6 +767,8 @@ Two things stay where they are. The first is the page's view parameters on `loca
 - **The read end of the Bird's-eye hand-over (A9, low).** The contract pins only the editor's write end: `birdseye.handoff.write` and its full-disk throw. Nothing checks that the window `openWindow` opens can read the hand-over slot. `src/birdseye/page.ts:18` reads the slot once at load and turns any failure into `null` with no notice. A desktop second window that cannot see the first window's storage would show an empty viewer, and no test would say why. L3 moved the read onto `birdseye.handoff` and added the contract check `birdseye.handoff-read`; the web rig opens a real same-origin window (about:blank, which takes the opener's origin) and reads the slot from it, in each browser. That proves the web end only. The desktop adapter must pass the same check with its own second window.
 - **A refusal that arrives late (A10, low).** `openWindow()` and `openExternal()` report a refusal at once, as a boolean. A desktop shell opens windows and the system browser through asynchronous messages, so its adapter may not know of a refusal until after the method has returned. The adapter must choose between returning `true` and reporting a late failure some other way, or doing a synchronous check first. The editor's "blocked the new tab" notice depends on the boolean arriving inside the click.
 - **Storage failures (issue #274, silent autosave failure).** Autosave now shows a notice when a write fails. The preference helper still fails without one. A desktop adapter whose storage can also fail (a locked app-data folder) gets the same notice, as long as its write throws. The notice names a full disk only for an error named `QuotaExceededError`, and says "blocking storage" for any other error, so a desktop adapter may need its own wording.
+
+**The Share window** (`openShare()` in `ui.ts`) holds one state for each link row: being made, ready with its address, or refused with a reason. Both links are made after the window is on screen, never on the click, because a browser lets a page write to the clipboard only inside the click. The players' row only ever holds what `linkPlayerCopy` built. A link that is ready after the window was closed changes nothing. The window closes when another map object arrives behind it (a file that was read slowly), because its links are the old map's.
 
 ## 9. The Bird's-eye bridge
 

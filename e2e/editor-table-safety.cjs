@@ -36,6 +36,8 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
     }
     const ev = (page, fn, a) => page.evaluate(fn, a);
     const settle = (page) => ev(page, () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    /** Open the Share window and wait until both of its links are made, so that widths and words are read on the finished window. */
+    const shareWindow = async (page) => { await page.click('#btnShare'); await page.waitForSelector('#share-body'); await page.waitForFunction(() => ![...document.querySelectorAll('.share-size')].some((e) => /making/.test(e.textContent))); };
     const closed = (page) => page.waitForFunction(() => document.getElementById('modalRoot').hidden);
     const file = async (page, item, ready) => { await page.click('#btnFile'); await page.click(item); await page.waitForSelector(ready); await settle(page); };
     const shot = (page, name) => page.screenshot({ path: SHOTS + '/table-' + name + '.png' });
@@ -247,9 +249,9 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const page = await fresh(); await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
       for (const w of [1440, 800]) {
         await page.setViewportSize({ width: w, height: 720 });
-        await page.click('#btnShare'); await page.waitForSelector('#share-body'); await settle(page);
+        await shareWindow(page); await settle(page);
         const link = plain(await page.locator('.share-way[data-way="link"]').innerText());
-        report('7. At ' + w + ' px the Link choice says that it shows the secrets', link.endsWith('It shows secret doors, traps and labels, so send it only to someone who may see them.'), link);
+        report('7. At ' + w + ' px the Link choice says that it shows the secrets', link.endsWith('It shows secret doors, traps, labels and notes, so it is only for someone who may see them.'), link);
         await shot(page, 'share-' + w);
         await page.click('.share-way[data-way="image"]'); await page.click('#share-go'); await page.waitForSelector('#exp-player'); await settle(page);
         const line = () => page.locator('#exp-copy').innerText({ timeout: 1000 }).then(plain, () => 'no line'), modal = async () => plain(await page.locator('#modalRoot .modal').innerText());
@@ -265,9 +267,9 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       report('7. File, Player copy opens on the Player copy and says so', (await page.isChecked('#exp-player')) && plain(await page.locator('#exp-copy').innerText({ timeout: 1000 }).catch(() => '')) === PLAYER_LINE);
       await page.keyboard.press('Escape'); await closed(page);
       await ev(page, () => { const { Editor } = Gridwalk, L = Editor.level(), y = L.cells.findIndex((r) => r.some(Boolean)), x = L.cells[y].findIndex(Boolean); Editor.updateCell(x, y, (c) => { c.note = 'mine'; }); });
-      await page.click('#btnShare'); await page.waitForSelector('#share-body');
+      await shareWindow(page);
       const edited = plain(await page.locator('.share-way[data-way="link"]').innerText({ timeout: 1000 }).catch(() => ''));
-      report('7. A link to the original layout says it too', /It shows secret doors, traps and labels/.test(edited), edited);
+      report('7. The link for an edited map says it too', /It shows secret doors, traps, labels and notes/.test(edited), edited);
     });
 
     add('8. A secret door on the edge of a brushed floor', async () => {
@@ -347,7 +349,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
     add('9. Every width', async () => {
       const page = await fresh(); await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
-      const share = async () => { await page.click('#btnShare'); await page.waitForSelector('#share-body'); };
+      const share = async () => { await shareWindow(page); };
       const lone = (n) => ev(page, (n) => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'X', width: 14, height: 9 }), L = map.levels[0]; for (const row of L.cells) for (let x = 0; x < 14; x++) row[x] = M.makeCell('stone'); for (let i = 0; i < n; i++) M.setEdge(L, 3 + 4 * i, 4, 'n', { type: 'secret' }); Editor.setMap(map); }, n);
       const windows = [ // the picker comes first: the fixture replaces the map from code while an edit waits to be saved, and New map would then ask first
         ['the setting picker', async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.waitForSelector('#new-create'); }, '.picker-head, .picker-other > :not(.picker-pair), .picker-make, .blank-card'],
