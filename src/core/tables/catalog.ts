@@ -309,6 +309,15 @@ const CATALOG: CatalogEntry[] = [
   entry("stone_stele", "structure", "Carved stele", 1, 1, true, false, bb(0.8), ["desert"], { hint: "A slab of strange marks." }),
   entry("dig_hoist", "structure", "Digging hoist", 2, 2, true, false, { ...bb(0.85), w: 1.8 }, ["desert"], { hint: "Tripod, rope and bucket." }),
   entry("pot_shards", "decor", "Pot shards", 1, 1, false, false, flat(), ["desert"], { hint: "Broken red pottery." }),
+  // Deep cave. The bracket fungus, the column, the flowstone and the cocoon stop the party, the other four can be walked over
+  entry("shelf_fungus", "terrain", "Shelf fungus", 1, 1, true, false, bb(0.6), ["cavern"], { light: { radius: 2, color: "#cfee68" }, hint: "Pale glowing brackets on rock." }),
+  entry("glow_lichen", "decor", "Glowing lichen", 2, 2, false, false, flat(), ["cavern"], { light: { radius: 2, color: "#38e6c8" }, hint: "A blue-green crust that glows." }),
+  entry("puffballs", "decor", "Puffballs", 1, 1, false, false, bb(0.3), ["cavern"], { hint: "Fat grey globes that puff brown dust." }),
+  entry("cave_column", "terrain", "Cave column", 1, 1, true, true, bb(1.0), ["cavern"], { hint: "Rock, floor to roof." }),
+  entry("flowstone", "terrain", "Flowstone", 2, 1, true, false, { ...bb(0.8), w: 1.8 }, ["cavern"], { hint: "A cream rock curtain." }),
+  entry("rimstone_pool", "terrain", "Rimstone pools", 2, 2, false, false, flat(), ["cavern"], { hint: "Stepped shallow basins." }),
+  entry("egg_sacs", "decor", "Egg sacs", 1, 1, false, false, bb(0.4), ["cavern"], { hint: "White sacs on strands." }),
+  entry("cocoon", "decor", "Cocoon", 1, 1, true, false, bb(0.5), ["cavern"], { hint: "A silk-wrapped body." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
