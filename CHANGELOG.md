@@ -13,6 +13,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Open drops.** In **Levels**, set **Floor edges** to **Open drop**, and no wall stands where the floor ends. In Walk and in Bird's-eye you look across a gap and see rock below the land, with sky or darkness beyond it, and light crosses the gap. Walls, doors, windows and fences that you draw stay, and nobody can walk over the edge. The setting is Walls on every map until you change it (#63).
 - If you open a map with an open drop in version 0.8.0 or 0.9.0, it shows walls again. If you save it there, the map loses this one setting and nothing else (#63).
 
+### Changed
+
+- **Names on Parchment maps are easier to read.** Object names and the measuring label are now upright Georgia, not slanted. In a very full room a name can move to another place beside its object (#181).
+
 ### For developers
 
 - `level.lighting.openEdges` is a new optional key that is written only when it is `true`. `SCHEMA_VERSION` stays 2. `docs/SCHEMA.md` records this as an exception to the rule for changes of the saved shape. `castRay` and `castLight` pass empty squares on such a level, and end at the border of the map (#63).
