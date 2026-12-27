@@ -1364,6 +1364,10 @@ const UI: UISelf = (() => {
     $("mapProps").replaceChildren(); $("levelProps").replaceChildren();
     if (shown === "map" || shown === "levels") {
       const lid = L.id, lvl = () => Editor.level(), choices = Generators.levelChoices(map.settingId);
+      // Open drop changes nothing on screen where a wall is drawn, so the panel says why.
+      const edgesHint = h("p", { id: "prop-level-edges-hint", class: "hint", style: "margin:0 0 6px", text: "Walls that are already drawn\u00a0stay." });
+      const showEdgesHint = () => { edgesHint.hidden = !lvl().lighting.openEdges; };
+      showEdgesHint(); binders.push(showEdgesHint);
       const count = () => { let n = 0; for (const r of lvl().cells) for (const c of r) if (c) n++; return n; };
       const seedIn = h("input", { id: "gen-seed", type: "text", value: map.seed || "", placeholder: "any word or number", autocomplete: "off" });
       const lvIn = h("select", { id: "gen-levels" }, choices.map((n) => h("option", { value: n, text: n + (n === 1 ? " level" : " levels") })));
@@ -1387,6 +1391,7 @@ const UI: UISelf = (() => {
         fPair("Size\u00a0(squares)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
         fSelect("prop-level-edges", "Floor edges", [["", "Walls"], ["open", "Open drop"]], () => (lvl().lighting.openEdges ? "open" : ""), (v) => Editor.setProp(lid, "lighting.openEdges", v === "open" ? true : null)),
+        edgesHint,
         fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
         h("div", { class: "btn-row" }, btn("Fill empty squares with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
         map.levels.length > 1 ? h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty squares are the level below. Below, in the top bar, turns them on and off." }) : null));
