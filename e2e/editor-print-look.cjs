@@ -389,6 +389,22 @@ async function main() {
     assert.ok(Math.abs(middle(sheet.wall) - middle(sheet.line)) <= 3, 'on a page the drop on the edge of the map is in line with the wall: ' + JSON.stringify(sheet));
     assert.ok(sheet.line[0] - sheet.tick[0] >= 33, 'and its tick is whole: ' + JSON.stringify(sheet));
     console.log('PASS a page keeps a drop on the edge of the map in line with the wall');
+    // With a margin of half an inch the ten squares fill the page from margin to margin, and there is no band at all. The ticks at the bottom are then cut short above the footer's letters,
+    // which are grey: no black pixel stands in their rows. They end 53 dots under the map, and are 26 dots high.
+    await page.click('#btnFile'); await page.click('#btnPrintMap'); await page.waitForSelector('#print-preview'); // saving closed the window
+    await page.fill('#print-margin', '0.5'); await page.dispatchEvent('#print-margin', 'change'); await page.waitForTimeout(400);
+    const [tight] = await Promise.all([page.waitForEvent('download'), page.click('#print-png')]);
+    const foot = await page.evaluate(async (png) => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+      const cv = document.createElement('canvas'); cv.width = image.width; cv.height = image.height;
+      const c = cv.getContext('2d'); c.drawImage(image, 0, 0);
+      const map = cv.height - 150, black = (y0, h) => { const d = c.getImageData(0, y0, cv.width, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 60) n++; return n; };
+      return { height: cv.height, ticks: black(map + 10, 12), letters: black(map + 53 - 25, 25) };
+    }, require('fs').readFileSync(await tight.path()).toString('base64'));
+    console.log('Bottom of a page with no band', foot);
+    assert.ok(foot.ticks > 100, 'the drop at the bottom of the page has ticks: ' + JSON.stringify(foot));
+    assert.equal(foot.letters, 0, 'and none of them reaches the rows of the footer: ' + JSON.stringify(foot));
+    console.log('PASS the ticks at the bottom of a page stay clear of the footer');
     await page.keyboard.press('Escape');
     await saveIconSheets(page);
     assert.deepEqual(errors,[]);

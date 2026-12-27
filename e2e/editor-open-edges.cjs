@@ -285,6 +285,22 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       }
       return out;
     });
+    // And no floor square within that reach is left out: the second square from each end of a torch's light is lighter with the torch than without it.
+    const ends = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, r = M.CATALOG_BY_ID.torch.light.radius, size = 2 * Math.ceil(r) + 5, at = Math.ceil(r) + 2, z = 24, out = {};
+      for (const style of ['tactical', 'parchment', 'painted']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0], m = style === 'parchment' ? 1 : 0;
+        for (const row of L.cells) row.fill(M.makeCell('stone'));
+        L.lighting.openEdges = true;
+        const draw = (lit) => { L.objects = lit ? [M.makeObject('torch', at, at)] : []; return Render2D.renderToCanvas(map, L, z, { styleId: style, showGrid: false, labels: false }).getContext('2d'); };
+        const sum = (c, x, y) => { const d = c.getImageData((x + m) * z, (y + m) * z, z, z).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n; };
+        const dark = draw(false), lit = draw(true), near = Math.floor(at + 0.5 - r) + 1, far = Math.ceil(at + 0.5 + r) - 2;
+        out[style] = { west: [near, at], north: [at, near], east: [far, at], south: [at, far] };
+        for (const [side, [x, y]] of Object.entries(out[style])) out[style][side] = sum(lit, x, y) !== sum(dark, x, y);
+      }
+      return out;
+    });
+    check('and it leaves out no square that the light reaches, on any side', Object.values(ends).every((s) => s.west && s.north && s.east && s.south), ends);
     // Four lights, one pass in Tactical and two in Painted.
     const most = 4 * (2 * reachCut.reach + 2) ** 2;
     check('the cut of a light to the floor holds only the squares within its reach', reachCut.tactical > 0 && reachCut.tactical <= most && reachCut.painted > 0 && reachCut.painted <= 2 * most, { reachCut, most });
