@@ -586,7 +586,7 @@ function switches(start) {
       report('24. On the map Backspace still deletes the selected object', (await count()) === n - 1, [n, await count()]);
       await page.focus('#btnHelp'); await press('a button in the top bar', true);
       await page.click('#btnHelp'); await page.waitForSelector('#modalRoot .modal'); await press('the shortcut list', true); await page.keyboard.press('Escape'); await closed(page);
-      await ev(page, () => Gridwalk.UI.openShare()); await page.focus('#share-link'); await press('a box that can only be read', true); await page.keyboard.press('Escape'); await closed(page);
+      await ev(page, () => Gridwalk.UI.openShare()); await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value)); await page.focus('#share-link'); await press('a box that can only be read', true); await page.keyboard.press('Escape'); await closed(page);
       await ev(page, () => Gridwalk.Raycaster.setDetail('normal', { adapt: false, rows: 380 }));
       await ev(page, () => Gridwalk.UI.goFirstPerson()); await press('Walk', true);
       report('24. Anywhere else it is held back from the browser', !wrong.length, wrong);

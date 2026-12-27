@@ -11,6 +11,7 @@ import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
 import { PLAYER_HINT, openPrintDialog, showCopy } from "./print-dialog";
+import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported } from "../core/map-link";
 import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
@@ -56,7 +57,11 @@ interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanv
 /** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
 interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
 /** What the Share dialog can honestly offer for the open map. */
-interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
+interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
+/** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
+    original: the link is the short link to the generated layout, because no link can carry the edits. Its text is why, or "". */
+type LinkOffer = { state: "making" } | { state: "ready"; link: string; original?: string } | { state: "no"; why: string };
+type ShareWay = "players" | "link" | "file" | "image";
 /** The browser preferences kept under gridwalk.<key> in localStorage. */
 type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "levels3d" | "fpSmooth" | "ambience" | "style" | "panel" | "collapsed" | "libOpen" | "newMapStarter" | "readings" | "namedCreatures" | "tvScale";
 /** The side panels the rail opens, besides a drawing tool's own panel. */
@@ -105,6 +110,8 @@ const UI: UISelf = (() => {
   const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
   /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
   let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  /** The map that the open Share window offers, or null with no such window. */
+  let sharedMap: GridMap | null = null;
   function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
   let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
@@ -346,7 +353,7 @@ const UI: UISelf = (() => {
     wall: "A solid wall along the lines between squares that you drag over.",
     window: "A wall you can see through, in first person too. Nobody can walk through it. Pick the kind of window below.",
     fence: "A low fence between two squares. Everyone can see over it, and nobody can walk through it. Pick the kind of fence below. For a gate, choose Door, then\u00a0Gate.",
-    secret: "A secret door. Player copies show it as a plain wall, or in a fence as more\u00a0fence.",
+    secret: "A secret door. Player copies show it as a plain wall, or in a fence as more fence. At an open drop with nothing drawn beside it, they leave it\u00a0out.",
     erase: "Removes every wall, window, fence, door and secret door along your drag.",
   };
   const SHOW_OPTS: { key: "showGrid" | "showLight" | "showGhost"; name: string; k: string; tip: string; icon: string }[] = [
@@ -1989,7 +1996,7 @@ const UI: UISelf = (() => {
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
-      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall, or in a fence as more fence. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
+      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall, or in a fence as more fence. At an open drop with nothing drawn beside it, it is left off. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
@@ -2014,49 +2021,135 @@ const UI: UISelf = (() => {
     const hash = params ? Generators.encodeLink(params) : null;
     if (hash && exact) return { kind: "exact", hash };
     if (hash) return { kind: "edited", hash };
-    return { kind: "edited", hash: null, reason: mem && Generators.linkProblem(mem) };
+    return { kind: "edited", hash: null };
+  }
+  /** The last two words stay together, so that no line holds one word alone. */
+  const tie = (text: string) => text.replace(/ (\S+)$/, "\u00a0$1");
+  /** What to do instead of a link for players. Never the file: it holds everything they must not see. */
+  const PICTURE_INSTEAD = " Send a picture of the level instead: choose Image below, then tick Player\u00a0copy.";
+  /** The link for players: the level on screen as linkPlayerCopy makes it, and nothing else ever. lone and hidden are what the window says about that
+      copy: the secret doors that show as a lone piece of wall, and the pieces that are left out because they lie under others. */
+  async function playersLink(url: string, map: GridMap, at: number): Promise<{ offer: LinkOffer; lone: number; hidden: number }> {
+    const no = (why: string) => ({ offer: { state: "no" as const, why: why + PICTURE_INSTEAD }, lone: 0, hidden: 0 });
+    if (!mapLinksSupported()) return no("This browser cannot make map links.");
+    try {
+      const copy = linkPlayerCopy(map, at), L = map.levels[at];
+      const lone = loneSecrets(L), hidden = coveredPieces(playerView(L, { creatures: false })).length;
+      const made = await encodeMapLink(copy);
+      if (!made.ok && !/too large/.test(made.reason)) return no("This level cannot go in a link: " + made.reason + ".");
+      const link = made.ok ? url + "#" + made.text : "";
+      if (!made.ok || link.length > MAP_LINK_MAX_CHARS) return no("This level is too large for a link.");
+      return { offer: { state: "ready", link }, lone, hidden };
+    } catch (e) { return no((e as Error).message); }
+  }
+  /** The link for another game master: the whole map. original: the short link to the generated layout of an edited map, offered when no link can carry the edits. */
+  async function wholeMapLink(url: string, map: GridMap, original: string): Promise<LinkOffer> {
+    const without = (why: string, note: string): LinkOffer => (original ? { state: "ready", link: original, original: note } : { state: "no", why: why + " Save the file and send\u00a0it." });
+    if (!mapLinksSupported()) return without("This browser cannot make map links.", "This browser cannot make map links. ");
+    const made = await encodeMapLink(map); // never throws
+    if (made.ok && url.length + 1 + made.text.length <= MAP_LINK_MAX_CHARS) return { state: "ready", link: url + "#" + made.text };
+    if (made.ok || /too large/.test(made.reason)) return without("This map is too large for a link.", "");
+    return without("This map cannot go in a link: " + made.reason + ".", "Your edits cannot go in a link: " + made.reason + ". ");
   }
   function openShare() {
-    const sc = shareCase(), base = platform.share.base(), link = sc.hash ? base.url + "#" + sc.hash : "";
-    const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, value: link, "aria-label": "Share link" });
-    const copy = async () => { try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
-    const lines: string[] = [];
-    if (sc.kind === "hand") lines.push("This map was drawn by hand, so there is no seed to put in a link. Save the file and send\u00a0it.");
-    else if (sc.kind === "exact") lines.push("Anyone who opens this link gets this exact\u00a0map.");
-    else if (sc.hash) lines.push("You have edited this map since it was generated. The link opens the original layout without your edits. To share your edits, save the file and send\u00a0it.");
-    else lines.push("No link can reproduce this map exactly" + (sc.reason ? " (" + sc.reason + ")" : "") + ". To share it, save the file and send\u00a0it.");
-    // The ways to share (F2 from the 2026-12-11 design round). The link row appears only when a link can be made today;
-    // a link that carries the whole map is planned separately (docs/BACKLOG.md).
-    const secrets = " It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
-    const ways: { id: string; name: string; size?: string; text: string }[] = [];
-    if (sc.hash) ways.push({ id: "link", name: sc.kind === "exact" ? "Link" : "Link to the original layout", size: "about " + link.length + " characters",
-      text: (sc.kind === "exact" ? "Opens this exact map in Five Foot Step, in any browser. Paste it into a chat or an email." : "Opens the layout as it was generated. Your edits are not included.") + secrets });
-    ways.push({ id: "file", name: "File (.json)", text: "Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see\u00a0them." });
-    ways.push({ id: "image", name: "Image (.png)", text: "A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and\u00a0creatures." });
-    let way = ways[0].id;
-    const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true });
-    const linkBox = h("div", { class: "share-linkbox" }, field, sc.hash && base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null);
-    const rows = ways.map((w) => {
-      const radio = h("input", { type: "radio", name: "share-way", value: w.id, id: "share-" + w.id + "-way", checked: w.id === way });
-      radio.onchange = () => { way = w.id; sync(); };
-      return h("label", { class: "share-way", for: "share-" + w.id + "-way", "data-way": w.id }, radio,
-        h("span", {}, h("b", { text: w.name }), w.size ? h("small", { class: "share-size", text: " (" + w.size + ")" }) : null, h("small", { text: w.text })));
-    });
+    const sc = shareCase(), base = platform.share.base(), map = S().map, at = Math.max(0, map.levels.indexOf(Editor.level()));
+    const seedLink = sc.hash ? base.url + "#" + sc.hash : "";
+    // A map link takes a moment to make, and a browser lets a page write to the clipboard only inside the click. So both are made now.
+    let players: LinkOffer = { state: "making" }, whole: LinkOffer = sc.kind === "exact" ? { state: "ready", link: seedLink } : { state: "making" };
+    let lone = 0, hidden = 0;
+    let way: ShareWay | null = "players"; // null: the players' link cannot be made, and nothing else is chosen for the DM
+    const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
+    const PLAYERS_TEXT = tie("Only the level you are looking at, as your players may see it. Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
+    const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
+    // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
+    const linkName = sc.kind === "exact" ? getSetting(map.settingId).name + " " + map.seed : "";
+    const renamed = !!linkName && map.name !== linkName && map.name !== "Untitled map";
+    const SHORT_TEXT = renamed ? tie("Anyone who opens this link gets this map, with every level and every edit. The link does not carry the name of your map: it opens as “" + linkName + "”.") + secrets : WHOLE_TEXT;
+    const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
+    const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
+    field.onfocus = () => field.select();
+    const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
+      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + "."); }
+      catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
+        if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
+        field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
+      }
+    };
+    const go = h("button", { class: "btn primary", type: "button" });
+    const row = (id: ShareWay, name: string, text: string) => {
+      const radio = h("input", { type: "radio", name: "share-way", value: id, id: "share-" + id + "-way", checked: id === way, "data-autofocus": id === way });
+      radio.onchange = () => { way = id; sync(); };
+      radio.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (!ev.repeat) go.click(); } }; // a button that is disabled ignores this
+      const title = h("b", { text: name }), size = h("small", { class: "share-size" }), about = h("small", { text }), words = h("span", {}, title, size, about);
+      return { id, radio, title, size, about, words, el: h("label", { class: "share-way", for: "share-" + id + "-way", "data-way": id }, radio, words) };
+    };
+    const forPlayers = row("players", "Link for players", PLAYERS_TEXT), forDm = row("link", "Link for another game master", WHOLE_TEXT);
+    const rows = [forPlayers, forDm,
+      row("file", "File (.json)", tie("Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them.")),
+      row("image", "Image (.png)", tie("A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
+    const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
+    forPlayers.words.append(hiddenLine, loneLine);
+    const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
+    const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
+    const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
+    const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
+    const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
+    /** Tell a screen reader about a link that has just been made or refused. */
+    function tell(id: ShareWay, name: string, offer: LinkOffer) {
+      if (offer.state === "making") return;
+      news.append(offer.state === "no" ? name + " cannot be made. " + offer.why + " " : name + " is ready. " + (way === id && !long.hidden ? long.textContent + " " : "")); // bare text, so that no style on p or span can undo the one hidden line
+    }
     function sync() {
-      rows.forEach((r) => r.classList.toggle("on", r.dataset.way === way));
-      linkBox.hidden = way !== "link";
-      go.id = way === "link" ? "share-copy" : "share-go";
-      go.textContent = ({ link: "Copy link", file: "Save file", image: "Export picture…" } as Record<string, string>)[way];
-      go.onclick = way === "link" ? copy : way === "file" ? () => { closeModal(); IO.save(); } : () => openExport(false);
+      for (const [r, offer] of [[forPlayers, players], [forDm, whole]] as const) {
+        if (offer.state === "no" && way === r.id) way = null;
+        const held = document.activeElement === r.radio;
+        r.radio.disabled = offer.state === "no";
+        if (offer.state === "no") { r.radio.checked = false; if (held) (rows.find((o) => !o.radio.disabled) || rows[2]).radio.focus(); } // the keyboard goes on to the next row, and chooses nothing
+        r.el.classList.toggle("off", offer.state === "no");
+        r.size.textContent = offer.state === "ready" ? " (about\u00a0" + offer.link.length.toLocaleString("en-US") + "\u00a0characters)" : offer.state === "making" ? " (making the\u00a0link…)" : "";
+      }
+      const original = whole.state === "ready" && whole.original !== undefined;
+      forPlayers.about.textContent = players.state === "no" ? tie(players.why) : PLAYERS_TEXT;
+      forDm.title.textContent = original ? "Link to the original layout" : "Link for another game master";
+      forDm.about.textContent = whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : SHORT_TEXT;
+      // The size is named because the core also leaves out a few pieces of an odd size that lie under nothing: see coverage() in map-link.ts.
+      hiddenLine.textContent = hidden === 1 ? "Also left out: 1 piece, because it lies under another or has an unusual\u00a0size." : hidden ? "Also left out: " + hidden + " pieces, because they lie under others or have an unusual\u00a0size." : "";
+      hiddenLine.hidden = !hidden || players.state !== "ready";
+      if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
+      loneLine.hidden = !lone || players.state !== "ready";
+      for (const r of rows) r.el.classList.toggle("on", r.id === way);
+      const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
+      linkBox.hidden = !offer;
+      if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
+      const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
+      const appears = !!warning && long.textContent !== warning;
+      long.hidden = !warning; long.textContent = warning;
+      if (warning) (way === "players" ? forPlayers : forDm).words.append(long);
+      if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
+      if (publicNote) publicNote.hidden = !link;
+      go.id = offer ? "share-copy" : "share-go";
+      go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
+      go.disabled = !way || (!!offer && !link);
+      go.onclick = offer ? () => copy(link, way === "players" ? "players" : "another game master") : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
+      body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
-    openModal([
-      h("h1", { text: "Share this map" }),
-      h("div", { id: "share-body", "data-case": sc.kind, "data-has-link": sc.hash ? "yes" : "no" }, lines.map((t) => h("p", { text: t })),
-        h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows), linkBox),
-      h("div", { class: "foot" }, btn("Close", closeModal), go),
-    ], null, "share");
-    if (sc.hash) field.select();
+    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; }, "share");
+    sharedMap = map;
+    const open = whileOpen()!;
+    // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
+    setTimeout(async () => {
+      if (!open()) return;
+      const made = await playersLink(base.url, map, at);
+      if (!open()) return;
+      ({ offer: players, lone, hidden } = made); sync(); tell("players", "The link for players", players);
+      if (whole.state !== "making") return;
+      await new Promise((resolve) => setTimeout(resolve, 20)); // let the first link show before the next one is made
+      if (!open()) return;
+      const other = await wholeMapLink(base.url, map, seedLink);
+      if (!open()) return;
+      whole = other; sync(); tell("link", whole.state === "ready" && whole.original !== undefined ? "The link to the original layout" : "The link for another game master", whole);
+    }, 30);
   }
   function openImage(title: string, message: string, url: string) {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
@@ -2415,6 +2508,7 @@ const UI: UISelf = (() => {
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
     Bus.on("map", () => {
+      if (sharedMap && sharedMap !== S().map) closeModal(); // a file that was read slowly arrived behind the Share window: its links are the old map's
       if (editorMap && editorMap !== S().map) { retirePlayerCopy(); if (typedIn) leaveTyping(); }
       editorMap = S().map;
       refreshAll(); focusMap(); compareNumbers();

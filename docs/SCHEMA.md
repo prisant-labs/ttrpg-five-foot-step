@@ -95,7 +95,7 @@ Only `props` keeps unknown keys. `canonical()` drops an unknown key on the map, 
 
 1. **Walls live on edges, not in cells.** Edge `n` of cell (x, y) is the line between (x, y-1) and (x, y). Edge `w` is the line between (x-1, y) and (x, y). So `y` may equal `height` (the bottom border) and `x` may equal `width` (the right border). There is no `s` or `e` side: the south edge of a cell is the north edge of the cell below it.
 2. **Doors are edges.** The catalog has door entries (door_wood, door_iron and so on) but they are stamps: placing one writes an edge. No door ever appears in `objects`.
-3. **Floor next to empty space counts as a wall** for sight, movement and 3D, whether or not an edge was drawn there. In the wilderness settings this is what makes a cliff, a thicket or the edge of the map. A level with `lighting.openEdges: true` is different in two ways. Sight and light pass over empty squares until a drawn edge that stops them, or until the border of the map. Walk and Bird's-eye draw no wall there, only rock below the floor. Movement does not change, because a square without floor cannot be stood on. The border of the map follows the same rule.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D, whether or not an edge was drawn there. In the wilderness settings this is what makes a cliff, a thicket or the edge of the map. A level with `lighting.openEdges: true` is different in two ways. Sight and light pass over empty squares until a drawn edge that stops them, or until the border of the map. Walk and Bird's-eye draw no wall there, only rock below the floor. The flat map lights no empty square. Print and Parchment draw such an edge as a drop, the mat sheet lists it as Drop, and Dress a room and Scatter treat it like a fence. A Player copy of such a level keeps a secret door as a wall when a drawn wall, door or window touches both of its ends along the outline. Movement does not change, because a square without floor cannot be stood on. The border of the map follows the same rule.
 4. **Connectors link both ways.** A stair's `linkedObjectId` points at its partner and the partner points back. Allowed pairs: stairs_up with stairs_down, ladder with ladder, trapdoor with ladder, hatch with ladder, portal with portal, spiral_stairs with spiral_stairs, rope with rope.
 5. **Saved shape is canonical.** `serialize()` writes keys in a fixed order and sorts edges by y, then x, then side. Save, load, save gives byte-identical text. Tests depend on this. `canonical()` also drops an edge that lies outside the level or has an unknown type, and keeps one edge for each position and side (the last one wins). It clamps an object's `w` and `h` to 1 to 20 and moves the object inside its level. It gives a repeated level or object id a new id. It keeps any positive `gridFeetPerCell`, and uses 5 only when the value is missing or not positive.
 6. **Unknown ids are kept, not dropped.** An unknown setting, terrain or object type survives a load and a save, so a newer save is not damaged by an older build. Renderers draw a placeholder for a terrain or an object, and draw an unknown setting with Dungeon's look (`getSetting`). A setting id that every object inherits, such as `constructor`, is unknown too. Version 0.7.0 and earlier replaced an unknown setting with `dungeon`.
@@ -289,6 +289,103 @@ PersonalPrebuilt {
 - **An added prebuilt never replaces one.** `joinLibraries()` compares name and content. The same prebuilt is skipped, and another one under a name in use gets a number. An `id` in use, or one that is not of the form above, such as the id of a built-in prebuilt, is replaced by a new one. When the library has no room for all, what fits is added.
 
 To change the form, raise the `format` that changed and keep reading the old one.
+
+## Map links
+
+A map link carries a map itself in the address of the page, after the `#`. It works for any map, also one that was drawn or edited by hand. The code is `src/core/map-link.ts`. The seed links of `generators.ts` (`v=...`) are another form and do not change.
+
+The Share window writes a map link for another game master with `encodeMapLink(map)`, and for players with `encodeMapLink(linkPlayerCopy(map, level))`. A generated map that was not edited shares with a game master as its short seed link, when that link gives the same map again. A renamed map counts as not edited here, because a seed link carries no name; the window then says under which name the map opens. A start-up link and a pasted link whose key is `map` are read with `decodeMapLink`, and the map opens as a map from any shared link does.
+
+The text is `map=1.` and then the base64url form (no padding) of the zlib deflate of a JSON text. `1` is the version of the link's own form. zlib ends in a checksum. So a link that was changed or cut on the way is refused or opens as the same map, and never opens as another one. The JSON is a list:
+
+    [1, schemaVersion, name, settingId, gridFeetPerCell, seed, levels]
+    level:    [name, elevation, width, height, lighting, floors, runs, edges, objects]
+    lighting: [ambient, fogColor, fogDensity, openSky], then an object with any further lighting key
+    floors:   [[terrainId, passable, difficult, note]], each kind of square once, with 1 for true and 0 for false
+    runs:     [floor, count, floor, count, ...] row by row, where floor -1 is no floor
+    edges:    [[type, state, variant, steps]], one entry for each kind of edge
+    object:   [typeId, x, y, quarter turns, width, height], then the props that are not the default
+
+An edge's place is `(y * (width + 1) + x) * 2`, plus 1 for a `w` edge. `steps` holds the first place and then the step from each place to the next. A link carries no ids. In the props, `linkedLevelId` is the number of the level and `linkedObjectId` is `[level, object]`. A stair link whose target is gone is left out. Unknown props, object ids, floor ids, settings and kinds of door and window are carried as they are.
+
+A chat app or a mail program can change a link a little. Before reading, the decoder takes out spaces, line breaks and characters that nobody sees, such as a soft hyphen. It also takes out these `%` forms: `%09`, `%0A`, `%0D`, `%20`, `%C2%A0`, `%C2%AD`, `%E2%80%8B` to `%E2%80%8F`, `%E2%81%A0` and `%EF%BB%BF`. Another kind of space in its `%` form, such as `%E2%80%AF`, damages the link. The decoder also takes brackets, quotes and stars before the link away, reads `%3D` as `=`, and lets the word `map` have capital letters. Then it reads the letters of the link from the front and stops at the first character that a link never has. So `&` and more, a full stop, a bracket, `%29` or a star behind a link does no harm. Letters, digits, `-` and `_` directly behind a link do, because they could be part of it: the checksum then refuses the link. The same is true for a word behind a space, because the space is taken out.
+
+Opening a link gives the map fresh ids and runs it through `migrate()`, so a link from an older schema is upgraded as a file is. Apart from the ids and a stair link whose target is gone, the map equals `canonical(map)`.
+
+**A players' link** is the same form, of the map that `linkPlayerCopy(map, level)` builds. Everything in it is built anew from known values. It holds no more than the Player copy picture of that level shows, apart from a few numbers and the cases that are named further down. In some places it holds less:
+
+- one level only, through `playerView()` with creatures off, so no secret door, note, label, hidden trap, game master's marker, creature or unknown object;
+- no piece that lies under others, and no mark or floor that a piece hides (see below);
+- no object that has a door's id, which only a file changed by hand holds. What lies under the box that the picture draws for it is left out too;
+- the map is named "Shared map" and the level "Level 1", with no seed and no height (`elevation` 0);
+- no stair link, no `trapDC`, `locked` false, and no other prop except a `variant` that the object's own list holds;
+- no mark for difficult ground on a square that nobody can enter, because the picture draws only the cross there;
+- an unknown floor becomes the setting's floor, an unknown setting becomes Dungeon, an unknown kind of door becomes `wood`, and an unknown kind of window becomes the plain window.
+
+**What lies under a piece.** A link opens as a map that can be edited, so a player could move a rug and see what is under it. The core cannot draw, so it does not ask how much of a piece still shows. It goes by squares. The pieces are taken from the top one down:
+
+- A piece is left out when every square on which it is drawn lies under pieces that are drawn after it and that hide. A lever under a crate is left out, and so is a chest under a gangplank. A table of 2 by 1 squares stays when candles stand on one of them.
+- A piece of its usual size that is left out adds nothing: no mark, no floor and no cover. So the link is the same with it and without it.
+- A piece of its usual size is drawn on all its squares. The one exception is the ring of toadstools, which draws nothing that can be seen in its middle square. That square neither counts for the ring nor is hidden by it. So a lever there stays, and the ring goes when its other eight squares are covered.
+- For another size, the table `RESIZED` in `map-link.ts` says where a piece is drawn. 49 kinds fill every size, 7 fill their squares while they are one square deep, 28 stay in their first square, and 7 stay in the middle. Every entry was measured. A "middle" piece with an even number of squares in width or height lies across several squares and holds little of each, so it is treated as not known. A stool of such a size is never told, because four hedges that cross in its middle hide it.
+- A piece of another size whose drawing nobody knows, also a kind that a later version adds, is left out as soon as one of its squares is covered or lies past the border of the level. So a piece that is larger than its level is left out. It may be drawn on its bare squares, so it still hides what lies under those. Apart from the mark for difficult ground beside a piece that was made smaller, this is the one case in which a piece that is left out changes the link.
+- A piece that draws on no square of its level is left out.
+- An object with a door's id is drawn as a box. It hides what lies under it as any piece does, and it adds nothing when it lies hidden itself. It is never in the link, and `coveredPieces` never names it.
+- `SEE_THROUGH` names two pieces that hide nothing when they lie on something alone: cobwebs and tracks. Two pieces over one square always hide, also two cobwebs.
+- A piece that gives light is left out like any other. The picture can still show its glow, and the link then does not.
+
+**Marks and floors.**
+
+- Under a piece that hides, the marks for "nobody can enter" and difficult ground are written as the floor usually has them. A lone cobweb or tracks are the exception.
+- The mark for difficult ground is not told next to a piece that is narrower or shorter than usual, whether that piece is kept or left out. Such a piece can be drawn over the mark. A cross is still told there.
+- The mark is also not told on a square with an open door or a hedge on its north or its east side. A cross is still told there.
+- A hidden floor becomes the nearest floor that shows, on the same side of any wall.
+- A floor is hidden on a square wholly inside a piece, under two or more pieces, and under a piece of another size that fills its squares or whose squares nobody knows. There, nothing tells either whether there is a floor at all.
+- Under one piece of its usual size, the kind of the floor is hidden only when all outer sides of the piece are closed by a wall, empty space or the end of the level.
+
+**What a game master may miss** in a players' link, although the picture shows it, at least in part:
+
+- a piece that shows a little beside a small one on top of it, such as a crate with candles on it, or a barrel on a wider trapdoor;
+- a piece of another size whose drawing nobody knows, with something on part of it or with a part past the border of the level;
+- the glow of a light that stands under something;
+- a cross or a triangle under a piece that leaves part of its square free, such as a chair;
+- the triangle for difficult ground beside a piece that was made smaller, an open door or a hedge;
+- a stool of an even size;
+- another kind of floor under a piece in a niche. In 658 maps (samples, generated maps, prebuilts and dressed rooms) this changed 64 of about 208,000 squares under pieces. No piece was left out of any of these maps.
+
+**What a players' link can still give away.** These gaps are known and accepted:
+
+- Creatures, markers and hidden traps are not in the link. So a lever or another piece that stood under one is in it, and can be seen.
+- A piece of another size than usual, of a kind that is not in `RESIZED`, can be covered in part. A counter, a bench or another "long" piece that is more than one square deep counts with them. It is never in the link itself, but marks, floors and pieces under its bare squares are missing from the link too. A player who compares the link with the picture can take that as a sign. The same holds for such a piece that reaches past the border of its level, and for a "middle" piece of an even size.
+- The kind of floor under a stack. A larger piece that is left out can show between the pieces on it, and hide the floor there. The link then tells that floor.
+- A web, brambles or another piece that lies flat on the floor can fade from the picture when four or more strong lights stand round it. The link still holds it.
+- A piece, a cross or a kind of floor right beside a piece that was made smaller can be told although the picture hides it. This happens only when the smaller piece is one of 13 older kinds whose drawing is wider than a small size: banquet table, bier, bonfire, burial niches, cart, catapult, open sarcophagus, orrery, ossuary wall, outfall pipe, pump cylinder, silt fan and unfinished golem. Released maps can hold these kinds, so their drawing stays as it is.
+- The triangle for difficult ground is missing beside a piece that was made smaller, also when that piece is left out. A player who sees one in the picture and not in the link can guess that such a piece is there.
+- The kind of floor under a pool, a lava field or a bridge that has one open side, when several pieces stand round that side. With nothing round the open side, a change of floor showed at least 48 pixels. With several pieces round it, as little as 10 were seen.
+- A file that was changed by hand and holds an object with a door's id: what lies under it is left out, and the box that stands for the object is left out too. A player can see that something is missing there.
+
+A players' link also holds a few numbers that the flat picture does not show: the feet of a square, and the level's darkness, fog colour, fog density and open sky, which the first-person view uses. The level's lighting is taken key by key: `ambient` and `fogDensity` as numbers, `openSky` as true or false, `fogColor` only as `#` and hexadecimal digits, and `openEdges` only when it is true. A lighting key that a later version adds is left out until `playerLighting()` names it. A locked door still shows as a locked door, as on every Player copy.
+
+A new piece should draw something in each of its squares at its usual size, because the rule expects it. All pieces do, except the ring of toadstools in its middle square, which the rule knows (`HOLLOW` in `map-link.ts`).
+
+**Limits.** A link is untrusted text. It is refused with a reason in these cases:
+
+- it has more than 100,000 characters, not counting the `#`;
+- it inflates to more than 2,000,000 bytes;
+- it has more than 20 levels or 10,000 objects;
+- a level is larger than 200 squares a side, or has more than 10,000 walls, doors and windows;
+- a level has more than 600 pieces that give light. The most found on a level of a generated map was 495 (a volcano of 200 by 200 squares);
+- a level has more than 500 pieces with a label. The most found on a level of the samples, prebuilts, dressed rooms and generated maps was 17;
+- a level has more than 500 secret doors. The most found on a level of a generated map was 10;
+- a value whose form the link does not fix, such as an unknown prop, nests lists and objects more than 100 deep;
+- the map it stands for would take more than 4,500,000 characters as the editor saves it. The browser's storage holds about 5,000,000, and a larger map would stop autosave;
+- a floor or object id is a name that every object has, such as `constructor`.
+
+No link is written that could not be read, so a map past one of these limits gets no link, and the file is the way to send it. For the Share dialog, `MAP_LINK_WARN_CHARS` (2,000) and `MAP_LINK_MAX_CHARS` (32,000) are lengths of the whole address.
+
+A link can pass every limit and still be slow. With 10,000 rugs on one level, the first step into Walk takes several seconds, once. With 500 labelled pieces among thousands of others, opening, an edit, zoom, undo or redo can hold Firefox for up to 1.7 seconds, and each move of the mouse over the map takes up to 0.6 seconds, because the editor places the labels again. With 600 pieces that give light, zoom, undo and redo can hold WebKit for up to 1.7 seconds.
+
+To change the form, raise the number after `map=` and keep reading the old one.
 
 ## Generator options
 

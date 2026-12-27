@@ -215,8 +215,8 @@ export interface ShareAddress {
 }
 
 /**
- * The start-up link: a generated-map link today (#v=2&s=...), and later links of optional parts such as #share=<token> (the accounts plan,
- * proposed). The text is routed by routeStartupLink (src/platform/startup-link.ts), the one parser for both adapters.
+ * The start-up link: a generated-map link (#v=2&s=...) or a map link (#map=1....), and later links of optional parts such as #share=<token>
+ * (the accounts plan, proposed). The text is routed by routeStartupLink (src/platform/startup-link.ts), the one parser for both adapters.
  * Web: location.hash and hashchange. Desktop: a deep link or a command-line argument.
  */
 export interface StartupLinks {
