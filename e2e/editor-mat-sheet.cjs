@@ -266,6 +266,33 @@ async function main() {
     check('the ticks do not close a box at an inside corner', drops.dm.corner.level && !drops.dm.corner.upright, drops.dm.corner);
     check('the Player copy draws the left-out secret door as the drop beside it', drops.player.secret.all === drops.player.drop.all && drops.dm.secret.all > drops.dm.drop.all, { player: drops.player.secret, beside: drops.player.drop, dm: drops.dm.secret });
 
+    // The key's own mark for Drop has ticks under its line, and on a map whose floor reaches the left edge the row numbers stand clear of the ticks there.
+    const sheet = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Ledge', width: 6, height: 6 }), L = map.levels[0];
+      for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) L.cells[y][x] = M.makeCell('stone');
+      const read = () => {
+        const pages = IO.matPages(map, 0, false, 'letter'), cell = pages.layout.cell, proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
+        let origin, key, cv;
+        try {
+          proto.fillText = function (value, x, y, ...rest) { if (!origin && this.textAlign === 'center') origin = this.getTransform(); if (value === 'Drop') key = { x: x - 33, y: y - 9 }; return original.call(this, value, x, y, ...rest); };
+          cv = pages.draw(0);
+        } finally { proto.fillText = original; }
+        const c = cv.getContext('2d'), dark = (x, y) => c.getImageData(Math.round(x), Math.round(y), 1, 1).data[0] < 110;
+        /** The dark pixels between the ticks and the row numbers, beside the middle of each of the first six rows. */
+        let between = 0;
+        for (let row = 0; row < 6; row++) {
+          const d = c.getImageData(Math.round(origin.e) - 36, Math.round(origin.f + (row + 0.5) * cell) - 12, 14, 24).data;
+          for (let i = 0; i < d.length; i += 4) if (d[i] < 140) between++;
+        }
+        return { between, mark: key && { tick: dark(key.x, key.y + 5), beside: dark(key.x + 7, key.y + 5) } };
+      };
+      const walls = read();
+      L.lighting.openEdges = true;
+      return { walls, drops: read() };
+    });
+    check('the key draws Drop as a line with ticks', sheet.drops.mark && sheet.drops.mark.tick && !sheet.drops.mark.beside, sheet.drops);
+    check('a row number stands clear of the ticks on the left edge, and where it stood without the switch', sheet.drops.between === 0 && sheet.walls.between > 0, sheet);
+
     const editorState = () => page.evaluate(() => {
       const { IO, Editor, History } = Gridwalk;
       return { json: IO.toJSON(Editor.state.map), ...History.sizes(), dirty: IO.isDirty() };

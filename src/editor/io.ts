@@ -859,8 +859,10 @@ const IO: IOSelf = (() => {
     c.font = "bold 32px sans-serif"; c.fillStyle = "#333"; c.textAlign = "center";
     for (let x = 0; x < s.w; x++) c.fillText(colName(s.x + x), (x + 0.5) * cell, -25);
     c.textAlign = "right"; c.textBaseline = "middle";
+    // With open edges a drop on the left edge ticks toward the row numbers, so they stand a tick further out.
+    const tick = Math.min(18, cell * 0.16), numbers = level.lighting.openEdges === true ? -24 - tick : -24;
     // @ts-expect-error fillText takes text, and the canvas turns the row number into its digits.
-    for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, -24, (y + 0.5) * cell);
+    for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, numbers, (y + 0.5) * cell);
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       const tile = level.cells[s.y + y][s.x + x];
       if (!tile) continue;
@@ -886,7 +888,6 @@ const IO: IOSelf = (() => {
     c.stroke();
     c.strokeStyle = "#161616";
     // A drop is a thin line with short ticks into the empty side, under the walls, so that a wall covers the end of a drop that meets it.
-    const tick = Math.min(18, cell * 0.16);
     c.lineWidth = 3; c.lineCap = "square"; c.beginPath();
     const across = new Set(s.walls.filter((e) => e.symbol.drop && e.side === "n").map((e) => e.x + "," + e.y));
     for (const e of s.walls) if (e.symbol.drop) {
