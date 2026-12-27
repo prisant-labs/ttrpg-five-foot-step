@@ -39,6 +39,7 @@ const BODY: Record<Role, string> = {
   DressTool: "const createDressTool = () => 1;\n",
   DressPanel: "const dressPanel = () => 1;\n",
   EditorTypes: "const editorTypes = 1;\n",
+  MapLinkCore: "const mapLink = () => 1;\n",
 };
 // The bootstrap has two halves. start() lives with IO, in src/editor/io.js. The last lines build window.Gridwalk and call it, and live in src/editor/main.js.
 const START_FN = "function start() { Editor.init(); IO.init(); }\n";
@@ -51,6 +52,7 @@ const EXPORTS: Record<Role, string[]> = {
   EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], 
   AreaCore: ["areaOf"], PersonalCore: ["personal"], AreaTool: ["createAreaTool"], MyPrebuilts: ["MyPrebuilts"], PrebuiltsDialog: ["openPrebuilts"],
   FencesCore: ["isFence"], VariantsCore: ["variantOf"], DressCore: ["dressRoom"], DressTool: ["createDressTool"], DressPanel: ["dressPanel"], EditorTypes: ["editorTypes"],
+  MapLinkCore: ["mapLink"],
 };
 /** The four core modules that the stand-in re-export file of viaCore covers. */
 const VIA_CORE: Role[] = ["Model", "Library", "History", "Generators"];

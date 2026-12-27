@@ -27,7 +27,13 @@
     "Image": "readonly",
     "ImageData": "readonly",
     "DOMMatrix": "readonly",
-    "atob": "readonly"
+    "atob": "readonly",
+    "btoa": "readonly",
+    "CompressionStream": "readonly",
+    "DecompressionStream": "readonly",
+    "ReadableStream": "readonly",
+    "TextDecoder": "readonly",
+    "TextEncoder": "readonly"
   },
   "rules": {
     "no-undef": "error"
