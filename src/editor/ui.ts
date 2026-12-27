@@ -55,7 +55,7 @@ interface ToolChoice { key: string; label?: string; name?: string; icon?: () => 
 /** The Style button's pictures: the map's setting they were drawn for, and one canvas per style. */
 interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanvasElement> }
 /** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
-interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
+interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; choices: number }
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
 /** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
@@ -68,7 +68,7 @@ type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "le
 type SidePanel = "levels" | "setting" | "map";
 type PanelKey = ToolId | SidePanel;
 /** The messages the page sends to the Bird's-eye frame. */
-type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string } | { type: "gridwalk:leave"; view: EditorState["view"] }
+type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string; n: number } | { type: "gridwalk:leave"; view: EditorState["view"] }
   | { type: "gridwalk:key"; key: string } | { type: "gridwalk:fly" | "gridwalk:photo" | "gridwalk:stop" };
 /** What the 3D viewer is handed through localStorage. at is dropped on the second try, player when it does not fit. */
 interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null }
@@ -514,7 +514,7 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) send3d({ type: "gridwalk:level", id: st.levelId }); }
+    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
     const stale = st.map.levels.map((l) => l.id).join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
     const key = "bird|" + levels3dPref() + "|" + stale;
     if (key === mapBarKey) return;
@@ -2285,9 +2285,9 @@ const UI: UISelf = (() => {
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
-    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; arrival = null; // ids: the levels the page was handed, in order
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), choices: 0 }; arrival = null; // ids: the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
-    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) sendLevel(S().levelId); } }); // the page that has loaded counts from nothing
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
@@ -2332,12 +2332,14 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
+  /** Tells the page which level was chosen. The number counts the choices, and the page sends the last one it got back with each arrival (followWalker). */
+  const sendLevel = (id: string) => send3d({ type: "gridwalk:level", id, n: ++view3d!.choices });
   /** A level that the walker arrived on, while the map waits to go there. from: the level that the map showed then, so a change since then drops the arrival. */
   let arrival: { id: string; from: string; map: GridMap } | null = null, arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
-      map still has counts. It is no edit, so there is no undo step. */
-  function followWalker(id: unknown) {
-    if (typeof id !== "string" || !view3d!.ids.includes(id)) return;
+      map still has counts. An arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step. */
+  function followWalker(id: unknown, choice: unknown) {
+    if (typeof id !== "string" || !view3d!.ids.includes(id) || Number(choice) < view3d!.choices) return;
     arrival = { id, from: S().levelId, map: S().map };
     settleArrival();
   }
@@ -2362,7 +2364,7 @@ const UI: UISelf = (() => {
   window.addEventListener("message", (ev) => {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.type === "ffs-close-3d") close3d();
-    else if (ev.data.type === "ffs-level" && view3d && view3d.map === S().map && ev.source === view3d.frame.contentWindow) followWalker(ev.data.id);
+    else if (ev.data.type === "ffs-level" && view3d && view3d.map === S().map && ev.source === view3d.frame.contentWindow) followWalker(ev.data.id, ev.data.n);
     // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
     else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
   });

@@ -421,6 +421,16 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         check('K30 a level added while the map waits stays on the map', added !== 'Cellar' && s.map === added, { added, s });
         await e.ctx.close();
       }
+      { // a pick in the same moment as the arrival: the message about the arrival is already on its way
+        const e = await inside();
+        await setOff(e);
+        for (let i = 0; i < 30 && await e.f.evaluate(() => !!Spike.state.travel && Spike.state.travel.t < 0.9); i++) await e.step(1);
+        await e.page.click('#btnLevel');
+        const still = await e.page.evaluate(() => { const w = document.querySelector('.view3d iframe').contentWindow, going = !!w.Spike.state.travel; w.__frames(2, 50); const there = !w.Spike.state.travel; document.querySelector('#levelPick button[data-i="2"]').click(); return going && there; });
+        await sleep(500); await e.step(5); const s = await e.now();
+        check('K26 a level picked in the very moment of arrival is the one that stays, on the map and in the picture', still && e.on(s, 'Attic'), { still, s });
+        await e.ctx.close();
+      }
       { // who may say which level the walker is on
         const e = await inside(), top = (await e.now()).walker;
         const ids = await e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
