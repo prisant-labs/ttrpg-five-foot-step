@@ -2324,17 +2324,28 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
+  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
+      map still has counts. It is no edit, so there is no undo step. */
+  function followWalker(id: unknown) {
+    const i = typeof id === "string" && view3d!.ids.includes(id) ? levelIds().indexOf(id) : -1;
+    if (i < 0 || i === S().levelIndex) return;
+    view3d!.levelId = id as string; // renderBirdBar takes it as known, and does not send it back to the page as a new choice, which would move the walker
+    following = true;
+    try { Editor.setLevel(i); } finally { following = false; }
+  }
   window.addEventListener("message", (ev) => {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.type === "ffs-close-3d") close3d();
+    else if (ev.data.type === "ffs-level" && view3d && view3d.map === S().map && ev.source === view3d.frame.contentWindow) followWalker(ev.data.id);
     // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
     else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
   });
   /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
       A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
   let tabNav = false, mapSilent = false, mouseBtn: HTMLElement | null = null;
+  let following = false; // the map is going to the walker's level (followWalker), and the keyboard stays where it is: in the 3D picture
   function focusMap() {
-    const cv = $("cv"); if (!cv || S().mode === "fp" || modalOpen()) return;
+    const cv = $("cv"); if (!cv || following || S().mode === "fp" || modalOpen()) return;
     mapSilent = true; try { cv.focus({ preventScroll: true }); } catch (e) { /* optional */ } mapSilent = false;
     $("stage").classList.remove("kbmap");
   }
