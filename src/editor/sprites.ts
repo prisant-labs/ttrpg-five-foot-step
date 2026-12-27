@@ -747,8 +747,8 @@ const SPRITES: Record<string, TexFn> = {
   },
   egg_sacs(c) { // squeezed by height over width (0.72 / 0.92): three pointed white sacs speckled violet, tied to the floor by silk
     c.save(); c.translate(T / 2, 0); c.scale(0.78, 1);
-    for (const p of [[-18, 24, -40, 63], [-18, 24, -24, 1], [17, 16, 40, 63], [17, 16, 28, 1], [-4, 44, -22, 64], [6, 44, 24, 64], [-22, 36, -41, 30], [24, 34, 41, 24]]) ln(c, "#f4f2f8", 1.5, p);
-    for (const [x, y, rx, ry, a] of [[-17, 37, 14, 23, -0.3], [16, 33, 15, 27, 0.26], [0, 47, 14, 17, 0]]) {
+    for (const p of [[-18, 26, -40, 63], [-14, 20, -28, 2], [13, 8, 40, 63], [15, 10, 30, 1], [-4, 46, -22, 64], [6, 46, 24, 64], [-22, 38, -41, 32], [23, 32, 41, 22]]) ln(c, "#f4f2f8", 1.5, p);
+    for (const [x, y, rx, ry, a] of [[-12, 39, 13, 23, -0.12], [12, 33, 14, 29, 0.05], [-1, 49, 12, 15, 0.16]]) { // upright and crowded, the right one the tallest, as in Bird's-eye
       c.save(); c.translate(x, y); c.rotate(a);
       const sac = () => { c.beginPath(); c.moveTo(0, -ry); c.bezierCurveTo(rx * 0.6, -ry * 0.85, rx, -ry * 0.35, rx, ry * 0.2); c.bezierCurveTo(rx, ry * 0.74, rx * 0.55, ry, 0, ry); c.bezierCurveTo(-rx * 0.55, ry, -rx, ry * 0.74, -rx, ry * 0.2); c.bezierCurveTo(-rx, -ry * 0.35, -rx * 0.6, -ry * 0.85, 0, -ry); c.closePath(); };
       KIT.body(c, sac, 1, -rx, -ry, rx * 2, ry * 2, "#ebe6f4", 0.4, 0.92, T, 1.1, true);
