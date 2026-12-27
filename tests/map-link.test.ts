@@ -599,7 +599,10 @@ describe("map link: a piece that lies hidden under another", () => {
       const upper = makeObject(e.typeId, 3, 3, turn), [w, h] = effSize(upper);
       if (objectLayer(upper) < objectLayer(makeObject(small, 0, 0))) continue;
       const without = told(room([e.typeId, 3, 3, turn]));
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (e.typeId === "toadstool_ring" && x === 1 && y === 1) continue; // it draws nothing there: see the next tests
+        if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
+      }
     }
     expect(kept).toEqual([]);
   }, 20_000); // about 1 second, and near the usual 5 on a busy computer
@@ -647,7 +650,10 @@ describe("map link: a piece that lies hidden under another", () => {
     // It is left out under a crate on these squares alone:
     expect([0, 90, 180, 270].map((turn) => free("lever", 3, 2, turn))).toEqual([["0,0"], ["1,0"], ["2,1"], ["0,2"]]); // the picture shows nothing of it then
     expect([free("torch", 3, 3), free("torch", 1, 1), free("bed", 3, 3), free("bed", 1, 1), free("counter", 5, 1), free("counter", 5, 1, 90)]).toEqual([["1,1"], ["0,0"], [], ["0,0"], [], []]);
-    expect([free("torch", 2, 2), free("torch", 1, 2)]).toEqual([[], []]); // in the middle of an even number of squares it is drawn across them
+    // In an even size the middle lies across squares that each hold little of the piece, so it is treated as a kind that nobody knows.
+    // Of a stool in an even size too little is drawn for four hedges that cross in its middle, so it is never told.
+    expect([[2, 2], [1, 2], [4, 1], [3, 3], [1, 3]].map(([w, h]) => inLink(sized(room(["stool", 3, 3]), 0, w, h)))).toEqual([[], [], [], ["stool"], ["stool"]]);
+    expect([free("torch", 2, 2), free("torch", 1, 2), free("torch", 2, 1)]).toEqual([["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"], ["0,0", "1,0"]]);
     // Nobody knows where these draw at this size, so any covered square is enough.
     expect([free("round_rug", 3, 1), free("counter", 2, 2), free("anvil", 1, 2)]).toEqual([["0,0", "1,0", "2,0"], ["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"]]);
     expect(inLink(sized(room(["anvil", 3, 3], ["crate", 6, 3]), 0, 3, 3))).toEqual(["anvil", "crate"]); // nothing lies on it
@@ -668,6 +674,81 @@ describe("map link: a piece that lies hidden under another", () => {
     expect(inLink(sized(room(["lever", 5, 4], ["tracks", 3, 3], ["cobweb", 5, 4], ["crate", 4, 4]), 1, 3, 3))).toEqual(["lever", "cobweb", "crate"]);
     // A counter that is kept hides the lever under its free end.
     expect(inLink(sized(room(["lever", 6, 3], ["counter", 2, 3], ["candles", 3, 3]), 1, 5, 1))).toEqual(["counter", "candles"]);
+  });
+
+  /** Crates on the eight outer squares of a ring of toadstools at 3,3. */
+  const eight: [string, number, number][] = [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 5], [4, 5], [5, 5]].map(([x, y]) => ["crate", x, y]);
+  const crates = eight.map(() => "crate");
+  it("is left out: a ring of toadstools under crates on its other eight squares, because its middle square shows nothing of it", () => {
+    for (const turn of [0, 90, 180, 270]) expect(inLink(room(["toadstool_ring", 3, 3, turn], ...eight)), String(turn)).toEqual(crates);
+    expect(told(room(["toadstool_ring", 3, 3], ...eight))).toBe(told(room(...eight)));
+    expect(coveredPieces(room(["toadstool_ring", 3, 3], ...eight).levels[0]).map((o) => o.typeId)).toEqual(["toadstool_ring"]);
+    // It stays while any one of the eight is free.
+    for (let free = 0; free < 8; free++) expect(inLink(room(["toadstool_ring", 3, 3], ...eight.filter((_, i) => i !== free)))[0], String(free)).toBe("toadstool_ring");
+  });
+  it("stays: a piece, a mark and a floor in the middle of a ring of toadstools, where the ring draws nothing", () => {
+    expect(inLink(room(["lever", 4, 4], ["toadstool_ring", 3, 3]))).toEqual(["lever", "toadstool_ring"]);
+    expect(inLink(room(["lever", 4, 4], ["toadstool_ring", 3, 3], ...eight))).toEqual(["lever", ...crates]);
+    const m = room(["toadstool_ring", 3, 3]);
+    Object.assign(m.levels[0].cells[4][4]!, { terrainId: "ice", passable: false });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]).toEqual({ ...makeCell("ice"), passable: false, difficult: false });
+    // In another size nobody knows where it is drawn, so its middle counts as any square does.
+    expect(inLink(sized(room(["lever", 4, 4], ["toadstool_ring", 3, 3]), 1, 4, 4))).toEqual(["toadstool_ring"]);
+  });
+  it("finds the ring's middle square by its place, also where that place lies past the border of the level", () => {
+    // On a level one square wide the middle of the ring is past the border, and the three squares on the level are its outer ones.
+    const narrow = (crateRows: number[]) => {
+      const m = makeMap({ width: 1, height: 3 });
+      m.levels[0].objects.push(makeObject("toadstool_ring", 0, 0), ...crateRows.map((y) => makeObject("crate", 0, y)));
+      return m;
+    };
+    expect(inLink(narrow([0, 1]))).toEqual(["toadstool_ring", "crate", "crate"]);
+    expect(inLink(narrow([0, 1, 2]))).toEqual(["crate", "crate", "crate"]);
+    // On a level two squares wide the middle is the fourth of the six squares there, not the fifth of nine.
+    const m = makeMap({ width: 2, height: 3 });
+    m.levels[0].objects.push(makeObject("lever", 1, 1), makeObject("lever", 0, 2), makeObject("toadstool_ring", 0, 0));
+    expect(linkPlayerCopy(m, 0).levels[0].objects.map((o) => o.typeId + " " + o.x + "," + o.y)).toEqual(["lever 1,1", "toadstool_ring 0,0"]);
+  });
+  it.each(["door_wood", "door_secret"])("is left out: a piece under an object with the id %s, which the picture draws as a box", (door) => {
+    for (const low of ["bloodstain", "lever", "bones"]) expect(inLink(room([low, 3, 3], [door, 3, 3])), low).toEqual([]);
+    expect(coveredPieces(room(["lever", 3, 3], [door, 3, 3]).levels[0]).map((o) => o.typeId)).toEqual(["lever"]);
+    // The box of a larger one fills every square of it.
+    expect(inLink(sized(room(["lever", 4, 4], ["bones", 5, 5], [door, 3, 3]), 2, 3, 3))).toEqual([]);
+    expect(inLink(sized(room(["table", 3, 3], [door, 3, 3]), 1, 3, 3))).toEqual([]);
+    // Under it a mark is hidden too.
+    const m = room([door, 3, 3]);
+    Object.assign(m.levels[0].cells[3][3]!, { passable: false });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[3][3]).toEqual(makeCell("stone"));
+  });
+  it("adds nothing for an object with a door's id that lies hidden itself, and never names one as left out", () => {
+    // Water under the pieces: a box that counted twice over them would hide the kind of this floor.
+    const wet = (m: GridMap) => { m.levels[0].cells[3][3] = makeCell("water"); return m; };
+    for (const over of [[["crate", 3, 3]], [["rug", 3, 2]], [["crate", 3, 3], ["cobweb", 3, 3]]] as [string, number, number][][]) {
+      const under = wet(room(["door_wood", 3, 3], ...over));
+      expect(told(under), over[0][0]).toBe(told(wet(room(...over))));
+      expect(coveredPieces(under.levels[0]), over[0][0]).toEqual([]);
+    }
+  });
+  it("is left out: a piece in an unknown size that reaches past the border of its level, as one larger than the level does", () => {
+    const small = (w: number, h: number) => sized(((m) => { m.levels[0].objects.push(makeObject("round_rug", 0, 0)); return m; })(makeMap({ width: 8, height: 8 })), 0, w, h);
+    expect([inLink(small(20, 1)), inLink(small(1, 20)), inLink(small(9, 9))]).toEqual([[], [], []]);
+    expect([inLink(small(8, 8)), inLink(small(8, 1))]).toEqual([["round_rug"], ["round_rug"]]);
+    // One square past the border is enough, on each side. linkPlayerCopy first moves such a piece onto the level, as opening a file does, so this asks
+    // coveredPieces() itself.
+    const named = (x: number, y: number) => coveredPieces(sized(room(["anvil", x, y]), 0, 3, 3).levels[0]).length;
+    expect([named(10, 3), named(3, 10), named(-1, 3), named(3, -1), named(9, 9), named(0, 0)]).toEqual([1, 1, 1, 1, 0, 0]);
+  });
+  it("is left out: a piece that draws in no square of its level", () => {
+    const tiny = (id: string, w: number, h: number, turn = 0) => {
+      const m = makeMap({ width: 3, height: 3 });
+      m.levels[0].objects.push(Object.assign(makeObject(id, 0, 0, turn), { w, h }));
+      return inLink(m);
+    };
+    // A lever keeps to its first square, and a torch to its middle one.
+    expect([tiny("lever", 5, 5, 90), tiny("lever", 5, 5, 180), tiny("torch", 9, 9)]).toEqual([[], [], []]);
+    expect([tiny("lever", 5, 5), tiny("torch", 5, 5)]).toEqual([["lever"], ["torch"]]);
+    // A rug fills its size, so it stays while some of it lies on the level.
+    expect(tiny("rug", 20, 20)).toEqual(["rug"]);
   });
 });
 
@@ -721,17 +802,26 @@ describe("map link: the floor under a piece", () => {
     expect(linkPlayerCopy(floor(room(["giant_bed", 3, 3]), 3, 3, "water"), 0).levels[0].cells[3][3]!.terrainId).toBe("water");
   });
   it("writes the nearest floor that shows, on this side of a wall", () => {
-    const m = room(["toadstool_ring", 3, 3]); // 3 by 3 squares, so the floor of the middle one alone is hidden
-    for (const [x, y] of [[4, 3], [3, 4], [5, 4], [4, 5]]) floor(m, x, y, "wood_planks");
-    floor(m, 4, 4, "ice");
+    const m = room(["giant_bed", 3, 3]); // 3 by 4 squares, so the floors of the two in its middle are hidden
+    for (const [x, y] of [[4, 3], [3, 4], [5, 4], [3, 5], [5, 5], [4, 6]]) floor(m, x, y, "wood_planks");
+    for (const y of [4, 5]) floor(m, 4, y, "ice");
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]).toEqual(makeCell("wood_planks"));
     // Water to the north lies behind a wall.
     floor(m, 4, 3, "water");
     setEdge(m.levels[0], 4, 4, "n", { type: "wall" });
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("wood_planks");
     // With a wall on every side, it is the nearest one behind a wall, and not the setting's stone.
-    for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
+    for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "w"], [5, 5, "w"], [4, 6, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("water");
+  });
+  it("tells nothing of a square wholly inside a piece that stands over empty space, also not that it has a floor", () => {
+    const over = (middle: string | null) => {
+      const m = room(["giant_bed", 3, 3]);
+      for (const row of m.levels[0].cells) row.fill(null);
+      return floor(floor(m, 4, 4, middle), 4, 5, middle);
+    };
+    expect(told(over("water"))).toBe(told(over(null)));
+    expect(linkPlayerCopy(over("water"), 0).levels[0].cells[4][4]).toBeNull();
   });
   it("takes a floor before empty space, and leaves empty space inside empty space", () => {
     const m = room(["table", 3, 3], ["candles", 3, 3]);
@@ -764,7 +854,7 @@ describe("map link: the floor under a piece", () => {
     expect(middle(room(["bridge", 4, 3], ["star_map", 4, 3]))).toBe("water"); // the picture still shows 607 pixels of the water
     expect(middle(sized(room(["bed", 3, 3], ["crate", 3, 3]), 0, 3, 3))).toBe("stone"); // the middle of a large bed, which is kept
   });
-  it("tells no mark for difficult ground that an open door, a hedge or a piece made smaller can cover, and still tells a cross there", () => {
+  it("tells no mark for difficult ground that an open door or a hedge can cover, and still tells a cross there", () => {
     const at = (m: GridMap, x: number, y: number, mark: object) => told(marked(m, x, y, mark)), hard = { difficult: true }, cross = { passable: false };
     const door = (state: "open" | "closed") => { const m = room(); setEdge(m.levels[0], 4, 4, "n", { type: "door", state, variant: "double" }); setEdge(m.levels[0], 4, 4, "w", { type: "door", state, variant: "gate" }); return m; };
     for (const [x, y] of [[4, 4], [3, 4]]) { // the square south of the one door, and the one west of the other
@@ -775,30 +865,40 @@ describe("map link: the floor under a piece", () => {
     expect(at(door("open"), 4, 3, hard)).not.toBe(told(door("open")));
     const hedge = () => { const m = room(); setEdge(m.levels[0], 4, 4, "n", { type: "window", variant: "hedge" }); setEdge(m.levels[0], 4, 4, "w", { type: "window", variant: "hedge" }); return m; };
     expect([at(hedge(), 4, 4, hard) === told(hedge()), at(hedge(), 3, 4, hard) === told(hedge()), at(hedge(), 4, 4, cross) === told(hedge())]).toEqual([true, true, false]);
-    // An unfinished golem is 2 by 2 squares. In one square it is drawn past it on every side.
-    const golem = () => sized(room(["unfinished_golem", 4, 4]), 0, 1, 1), large = () => sized(room(["unfinished_golem", 4, 4]), 0, 3, 3);
-    expect(at(golem(), 4, 5, hard)).toBe(told(golem()));
-    expect(at(golem(), 4, 5, cross)).not.toBe(told(golem()));
-    expect(at(golem(), 4, 6, hard)).not.toBe(told(golem()));
-    expect(at(large(), 4, 7, hard)).not.toBe(told(large()));
   });
-  it("tells no mark for difficult ground beside a piece made smaller that is left out, because it may cover that mark", () => {
-    const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1), hard = { difficult: true };
+  // An unfinished golem is 2 by 2 squares. Made smaller, it is drawn past its squares.
+  it.each([
+    [1, 1, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 5], [4, 5], [5, 5]], [[2, 4], [6, 4], [4, 2], [4, 6]]],
+    [1, 2, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 6], [4, 6], [5, 6]], [[2, 4], [6, 4], [4, 2], [4, 7]]],
+    [2, 1, [[3, 3], [5, 3], [6, 3], [3, 4], [6, 4], [3, 5], [4, 5], [6, 5]], [[2, 4], [7, 4], [4, 2], [4, 6]]],
+  ] as [number, number, [number, number][], [number, number][]][])("tells no mark for difficult ground beside a piece made smaller, here %i by %i, and still tells a cross there", (w, h, beside, past) => {
+    const golem = () => sized(room(["unfinished_golem", 4, 4]), 0, w, h);
+    for (const [x, y] of beside) expect(told(marked(golem(), x, y, { difficult: true })), x + "," + y).toBe(told(golem()));
+    for (const [x, y] of past) expect(told(marked(golem(), x, y, { difficult: true })), x + "," + y).not.toBe(told(golem()));
+    for (const [x, y] of [...beside, ...past]) expect(told(marked(golem(), x, y, { passable: false })), x + "," + y).not.toBe(told(golem()));
+  });
+  it("tells the mark for difficult ground beside a piece of a larger size", () => {
+    const large = sized(room(["unfinished_golem", 4, 4]), 0, 3, 3);
+    expect(told(marked(large, 4, 7, { difficult: true }))).not.toBe(told(sized(room(["unfinished_golem", 4, 4]), 0, 3, 3)));
+  });
+  it("tells no mark beside a piece made smaller that is left out, because it may cover that mark", () => {
+    const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1);
     expect(inLink(under())).toEqual(["crate"]);
-    expect(told(marked(under(), 4, 5, hard))).toBe(told(under()));
-    expect(told(marked(under(), 4, 5, { passable: false }))).not.toBe(told(under()));
-    expect(told(marked(under(), 4, 6, hard))).not.toBe(told(under()));
+    expect(told(marked(under(), 4, 5, { difficult: true }))).toBe(told(under()));
+    expect(told(marked(under(), 4, 6, { difficult: true }))).not.toBe(told(under()));
+    expect(told(marked(under(), 4, 5, { passable: false }))).not.toBe(told(under())); // a cross that is missing would say that something lies under the crate
   });
 });
 
 // Nothing in a players' link may say that a piece was left out of it. Otherwise a player who has the picture too can find the square of a secret. There are
-// two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size, of a kind not in RESIZED, that is covered in part.
+// two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size whose drawing nobody knows, that is covered in part or reaches past
+// the level. An object with a door's id is not counted here: the picture shows its box, and no link holds it.
 describe("map link: a piece that is left out changes nothing", () => {
   const where = (o: MapObject) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h].join(" ");
-  /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. */
+  /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. Door ids are not listed. */
   const gone = (m: GridMap, i = 0) => {
     const link = linkPlayerCopy(m, i).levels[0].objects.map(where);
-    return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0; });
+    return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0 && CATALOG_BY_ID[o.typeId].placement !== "edge"; });
   };
   const without = (m: GridMap, out: MapObject[], i = 0) => ({ ...m, levels: m.levels.map((L, j) => (j === i ? { ...L, objects: L.objects.filter((o) => !out.includes(o)) } : L)) });
   /** A piece that was made smaller. The mark for difficult ground beside it is left out of the link, whether or not the piece is in it. */
@@ -810,7 +910,7 @@ describe("map link: a piece that is left out changes nothing", () => {
     return JSON.stringify(packMap(copy));
   };
   /** The exception of the rule: a piece of an unusual size of which nobody knows where it is drawn. */
-  const unknown = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint, how = RESIZED.get(o.typeId); return (o.w !== w || o.h !== h) && (!how || (how === "long" && o.h > 1)); };
+  const unknown = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint, how = RESIZED.get(o.typeId); return (o.w !== w || o.h !== h) && (!how || (how === "long" && o.h > 1) || (how === "middle" && (o.w % 2 === 0 || o.h % 2 === 0))); };
   /** The left-out pieces that change the link, one at a time and then all of them at once. */
   const signs = (m: GridMap, i = 0): string[] => {
     const out = gone(m, i).filter((o) => !unknown(o)), one = out.filter((o) => all(without(m, [o], i), i, [o]) !== all(m, i, [o])).map(where);

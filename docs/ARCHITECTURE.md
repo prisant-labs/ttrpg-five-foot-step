@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,246,205 bytes raw, 565,306 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-26) |
-| Unit tests | 1,760 tests in 65 files, all passing (2026-12-27) |
+| Unit tests | 1,952 tests in 66 files, all passing (2026-12-27) |
 | Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -196,6 +196,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
+| `src/core/map-link.ts` | 542 | 39,996 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,455, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 3,181 | 295,650 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
@@ -376,6 +377,10 @@ Section 7 covers it.
 ### `src/core/dress.ts`
 
 The core of "Dress a room" and of the scatter brush (issue #40). `src/editor/dress-tool.ts` calls it, and `index.ts` re-exports it. `roomAt` flood-fills the floor around a square and stops at every edge, open archways included. A walled hall of up to 1,600 squares is taken whole. Open ground with more than 400 squares, such as a large cave or a street, ends about 10 squares from the click, and `cutOff` says so. What stands in the room already counts toward each theme's share, so dressing a room again soon adds nothing. The amount scales both the share and the most that a rule may place, but never below its minimum. Squares that nobody can walk on count as solid. `dressRoom` and `scatterDecor` take a map and a seed and return the objects to add. On a level with open edges, an edge of the floor where nothing is drawn counts as low, as a fence does, and `scatterDecor` hangs no cobweb on it. They do not change the map, so the caller can add the objects as one history step. The themes and scatter kinds are data in the same file. The temple also has `others`: lists with the same pieces and amounts in other places, from which the seed picks one, because the room alone fixes where an altar and its benches go. A solid piece is placed only where the squares beside it stay joined. That check uses the walls and solid squares of `buildNav`, with every door taken as openable. The seeded stream is a copy of the generators' own, so no generated map can change.
+
+### `src/core/map-link.ts`
+
+The share link that carries a whole map (issue #81). `encodeMapLink` and `decodeMapLink` are asynchronous, because they use the browser's `CompressionStream` and `DecompressionStream` with `deflate`, which is zlib with its checksum. Node has both, so the tests run them as they are, and no dependency is needed. `mapLinksSupported()` says whether this browser can do it. `linkPlayerCopy` builds the map of a players' link from known values only, and `coveredPieces` names the pieces that it leaves out because they lie under others, so that a dialog can say how many there are. The rule is inside `linkPlayerCopy`, so no caller has to apply it. `linkPlayerCopy` throws an `Error` with a plain sentence for a level that is not there, for a map that cannot be read and for a level with more than 500 secret doors, so a caller puts it in a `try`. `decodeMapLink` and `unpackMap` never throw: each refusal of a link from a stranger is a reason in plain words. The reader checks every size, count and number before it builds anything from it, it inflates the link a small piece at a time, so it stops soon after the limit, and it measures the finished map. The form and the limits are in [SCHEMA.md](SCHEMA.md), "Map links".
 
 ## 4. The editor
 
@@ -619,7 +624,7 @@ A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `
 
 ### Share links
 
-A link carries the generator's inputs, never the map.
+A seed link (`v=...`) carries the generator's inputs, never the map.
 
 ```
 v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
@@ -636,6 +641,8 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 `decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
+
+A second kind of link, `map=1....`, carries the map itself and not the generator's inputs. It is described under `src/core/map-link.ts` in section 3.
 
 ## 8. Saving, storage and the hosted viewer (`src/editor/io.ts`, `src/editor/ui.ts`)
 

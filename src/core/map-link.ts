@@ -34,12 +34,12 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
 /** The most pieces that give light on one level. Each one costs a drawing of its own, and zoom, undo and redo draw them all again. With 600 on a level,
-    zoomed in three times in the built editor (headless, medians of 5), those steps froze it for up to 1.4 seconds in WebKit, 0.9 in Chromium and 0.8 in
+    zoomed in three times in the built editor (headless), those steps froze it for up to 1.7 seconds in WebKit, 0.9 in Chromium and 0.9 in
     Firefox. The most found on a level of a generated map is 495, a volcano of 200 by 200 squares, and 152 at 100 by 100. */
 const MAP_LINK_MAX_LIGHTS = 600;
 /** The most pieces with a label on one level. The editor places each label clear of the others and of every piece, so the time grows with the labels
-    times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.3 seconds in
-    Firefox, 1.0 in WebKit and 0.5 in Chromium, and with 2,000 for 4.5 seconds in Firefox. A move of the mouse over the map took up to 0.6 seconds.
+    times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.7 seconds in
+    Firefox, 1.0 in WebKit and 0.6 in Chromium, and with 2,000 for 4.5 seconds in Firefox. A move of the mouse over the map took up to 0.6 seconds.
     The most on a level of the samples, the prebuilt rooms, dressed rooms and generated maps is 17. A players' link has no labels. */
 const MAP_LINK_MAX_LABELS = 500;
 /** The most lists and objects inside one another in a value whose form this module does not know, such as a prop that a later version adds. Copying a
@@ -302,7 +302,8 @@ function playerEdge(e: Edge): Edge {
 const SEE_THROUGH = new Set(["cobweb", "tracks"]);
 /** How a piece is drawn when it has another size than usual, measured in the four styles at up to 20 squares a side and in every turn. fills: every square of it
     holds at least 60 pixels of it. long: the same while it is one square deep. first and middle: it stays as small as one square, in its first square or in
-    the middle. The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
+    the middle. In an even number of squares the middle lies across several, which each hold little of it, so a middle piece of such a size is not known.
+    The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
 const RESIZED = new Map(Object.entries({
   fills: "alchemy_table altar bed bedroll bier bookshelf bridge bunk_bed burial_niches cage cart chair chest crate cupboard deep_water desk fallen_column fireplace fishing_net forge gangplank "
     + "gravestone hatch hay_bale hedge lava lectern market_stall mine_cart open_sarcophagus ossuary_wall pedestal pillar rail_track rigging rug sarcophagus stairs_down stairs_up statue table tent "
@@ -313,20 +314,23 @@ const RESIZED = new Map(Object.entries({
   middle: "campfire fire player_start spiral_stairs stool torch web",
 }).flatMap(([how, ids]) => ids.split(" ").map((id): [string, string] => [id, how])));
 
-/** The squares where a piece is drawn. usual: it is drawn there as in its usual size. known: false where nobody knows which of its squares hold something of it. */
+/** The one piece that draws nothing that can be seen in one square of its usual size: the ring of toadstools, in its middle (4 to 17 pixels). */
+const HOLLOW = "toadstool_ring";
+
+/** The squares where a piece is drawn, also those past the level. usual: it is drawn there as in its usual size. known: false where nobody knows which of
+    its squares hold something of it. */
 interface Drawn { x: number; y: number; w: number; h: number; usual: boolean; known: boolean }
 function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
   const [w, h] = effSize(o), whole = { x: o.x, y: o.y, w, h }, how = RESIZED.get(o.typeId);
   if (o.w === footprint[0] && o.h === footprint[1]) return { ...whole, usual: true, known: true };
   if (how === "first") return { x: o.x + (o.rotation === 90 || o.rotation === 180 ? w - 1 : 0), y: o.y + (o.rotation >= 180 ? h - 1 : 0), w: 1, h: 1, usual: true, known: true };
-  // The middle of an even number of squares lies across two of them.
-  if (how === "middle") return { x: o.x + ((w - 1) >> 1), y: o.y + ((h - 1) >> 1), w: 2 - (w % 2), h: 2 - (h % 2), usual: w % 2 === 1 && h % 2 === 1, known: true };
+  if (how === "middle" && w % 2 && h % 2) return { x: o.x + (w - 1) / 2, y: o.y + (h - 1) / 2, w: 1, h: 1, usual: true, known: true };
   return { ...whole, usual: false, known: how === "fills" || (how === "long" && o.h === 1) };
 }
 
-/** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that lie under others. marks: 1 for each square whose marks for
-    "nobody can enter" and difficult ground a piece hides, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows whether
-    it has a floor, and 2 for each one where only the kind of its floor is hidden. Squares are counted row by row. */
+/** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that the link leaves out. marks: 1 for each square whose marks
+    for "nobody can enter" and difficult ground are not told, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows
+    whether it has a floor, and 2 for each one where only the kind of its floor is hidden. Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
 function coverage(level: Level): Coverage {
   const { width, height } = level, size = width * height;
@@ -342,18 +346,26 @@ function coverage(level: Level): Coverage {
   for (const e of level.edges) if ((e.type === "door" && e.state === "open") || e.variant === "hedge") for (const at of squaresOf(e.side === "n" ? e.x : e.x - 1, e.y, 1, 1)) beside[at] = 2;
   const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]);
   for (const [o] of drawn) {
-    // A kind that the catalog does not have is skipped: playerView() takes it out. linkPlayerCopy leaves out the pieces with a door's id.
+    // A kind that the catalog does not have is skipped: playerView() takes it out. An object with a door's id, which only a file changed by hand holds, is
+    // drawn as a box, so it covers as any piece does. linkPlayerCopy leaves it out of the link, and it is never named among the hidden pieces.
     const entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
-    if (!entry || entry.placement === "edge") continue;
-    const on = drawnSquares(o, entry.footprint), squares = squaresOf(on.x, on.y, on.w, on.h), bare = squares.filter((at) => !covered[at]).length;
-    // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground. The mark is
-    // cleared also when the piece is left out: not telling a hidden thing comes first.
+    if (!entry) continue;
+    const on = drawnSquares(o, entry.footprint);
+    let squares = squaresOf(on.x, on.y, on.w, on.h);
+    // The ring of toadstools in its usual size neither shows in its middle square nor hides what is there. The square is found by its place, because a
+    // ring can reach past the border of the level.
+    if (o.typeId === HOLLOW && on.usual) squares = squares.filter((at) => at % width !== o.x + 1 || Math.floor(at / width) !== o.y + 1);
+    const bare = squares.filter((at) => !covered[at]).length;
+    // A piece that was made smaller can be drawn past its squares, over the mark for difficult ground beside it. The mark is not told there, also when the
+    // piece is left out: not telling a hidden thing comes first. A cross is larger. It is told, because it shows beside all but a few small pieces.
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
-    const left = !bare || (!on.known && bare < squares.length);
-    if (left) hidden.push(o);
+    // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out. A stool of an even
+    // size is so small on the corner between its middle squares that four hedges which cross there hid it, so it is left out always.
+    const left = !bare || (!on.known && (bare < on.w * on.h || o.typeId === "stool"));
+    if (left && entry.placement !== "edge") hidden.push(o);
     // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
-    // notice either. One is the mark above. The other is a piece that is covered in part and may be drawn on its bare squares: what lies under those
-    // may be hidden by it alone, so it still hides.
+    // notice either. One is the marks above. The other is a piece that is left out although it may be drawn on a bare square of the level: what lies
+    // under those squares may be hidden by it alone, so it still hides.
     if (left && (!bare || SEE_THROUGH.has(o.typeId))) continue;
     for (const at of squares) {
       if (over[at]) { covered[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
@@ -366,7 +378,8 @@ function coverage(level: Level): Coverage {
     }
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
-  // that edge. One open side was enough: with one side open, a change of floor still showed at least 48 pixels in its best style.
+  // that edge. One open side is enough. With nothing standing round that side, a change of floor still showed at least 48 pixels in its best style. With
+  // several pieces round it, as little as 10 were seen, and the link still tells the kind.
   const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   alone.forEach((o, at) => {
     if (!o) return;
@@ -380,8 +393,9 @@ function coverage(level: Level): Coverage {
 }
 /** The pieces that a players' link leaves out because they lie under others, for a dialog that says how many: give it the level as playerView() makes it, with
     creatures off. A piece is left out when every square of it lies under a piece that is drawn after it (a later layer, or later in the same layer), or under
-    several between them. Of a piece that has another size than usual, the squares count where it is drawn, and it is left out when any square of it lies under
-    another piece and nobody knows where that is. A piece that gives light is no exception. */
+    several between them. The middle square of the ring of toadstools does not count. Of a piece that has another size than usual, the squares count where it
+    is drawn. Where nobody knows that, it is left out when any square of it lies under another piece or past the level, and it is named here too. A piece that
+    draws on no square of the level is named as well. A piece that gives light is no exception. An object with a door's id is never named. */
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
@@ -429,7 +443,8 @@ function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
     id: uid("lvl"), name: "Level 1", elevation: 0, width: seen.width, height: seen.height,
     cells: playerCells(seen, cover, getSetting(settingId).defaultTerrain),
     edges: seen.edges.map(playerEdge),
-    // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret".
+    // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret". What lies
+    // under the box that the picture draws for it is left out too (coverage).
     objects: seen.objects.filter((o) => !hidden.has(o) && CATALOG_BY_ID[o.typeId].placement !== "edge").map((o) => {
       const variant = variantOf(o);
       const props: MapObject["props"] = { locked: false, trapDC: null, label: "", linkedLevelId: null, linkedObjectId: null };
