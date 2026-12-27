@@ -275,6 +275,14 @@ describe("map link: a link from a stranger", () => {
   ])("refuses %s with a reason, not an error", async (_name, text, reason) => {
     expect(await refusal(text as string)).toMatch(reason as RegExp);
   });
+  it("opens a map of exactly 10,000 objects", async () => {
+    const half = () => packedLevel({ 8: Array(MAP_LINK_MAX_OBJECTS / 2).fill(object()) });
+    expect((await open(crafted(packedMap([half(), half()])))).levels.map((L) => L.objects.length)).toEqual([5000, 5000]);
+  });
+  it("reads a link that inflates to exactly 2,000,000 bytes", async () => {
+    const json = JSON.stringify(packedMap());
+    expect((await open(written(json + " ".repeat(MAP_LINK_MAX_BYTES - json.length)))).levels).toHaveLength(1);
+  });
   it("counts the 100,000 characters without the #", async () => {
     const longest = "map=1." + "A".repeat(MAP_LINK_READ_MAX_CHARS - 6);
     for (const text of [longest, "#" + longest]) expect(await refusal(text)).not.toMatch(/too long/);
@@ -424,6 +432,38 @@ describe("map link: what the editor has to draw and keep", () => {
     expect(() => linkPlayerCopy(m, 0)).toThrow("This level has more than 500 secret doors, which is too many for a link.");
     m.levels[0].edges.pop();
     expect(linkPlayerCopy(m, 0).levels).toHaveLength(1);
+  });
+  it("counts the secret doors of a level over all their kinds", async () => {
+    // North walls in the first rows, and west walls in the first row for the second kind.
+    const west = (count: number) => Array.from({ length: count }, (_, i) => (i ? 2 : 1));
+    const two = (first: number, second: number) => crafted(packedMap([packedLevel({ 2: 200, 3: 200, 6: [0, 40000], 7: [["secret", null, null, steps(first)], ["secret", null, "later", west(second)]] })]));
+    expect((await open(two(300, 200))).levels[0].edges).toHaveLength(500);
+    expect(await refusal(two(300, 201))).toBe("a level of the map has more than 500 secret doors");
+  });
+  it("opens a level of 500 pieces with a label and refuses one more, when it reads and when it writes", async () => {
+    const reason = "a level of the map has more than 500 pieces with a label";
+    const level = (count: number, more: unknown[] = []) => packedLevel({ 8: [...Array(count).fill(object({ label: "a" })), ...more] });
+    // An empty label, a label that is no text and a piece without one do not count, and the limit is for one level.
+    const others = [object({ label: "" }), object({ label: 7 }), object({ variant: "x" }), object()];
+    expect((await open(crafted(packedMap([level(MAP_LINK_MAX_LABELS, others), level(5)])))).levels[0].objects).toHaveLength(504);
+    expect(await refusal(crafted(packedMap([packedLevel(), level(MAP_LINK_MAX_LABELS + 1)])))).toBe(reason);
+    const m = makeMap({ width: 30, height: 30 });
+    for (let i = 0; i <= MAP_LINK_MAX_LABELS; i++) { const o = makeObject("barrel", i % 30, Math.floor(i / 30)); o.props.label = "Barrel " + i; m.levels[0].objects.push(o); }
+    expect(await why(m)).toBe(reason);
+    expect((await encodeMapLink(linkPlayerCopy(m, 0))).ok).toBe(true); // a players' link carries no label
+    m.levels[0].objects.pop();
+    expect((await encodeMapLink(m)).ok).toBe(true);
+  });
+  it("spends the allowance for the saved map as that map will be written, before it builds it", () => {
+    const tooLarge = { ok: false, reason: "the map is too large for a link" };
+    // A note that each square repeats. Without the note, these squares would stay inside the allowance.
+    expect(unpackMap(packedMap([packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "n".repeat(500)]], 6: [0, 40000] })]))).toEqual(tooLarge);
+    // An empty square takes 5 characters, so 20 levels of them leave less than 10,000 walls take.
+    const empty = packedLevel({ 2: 200, 3: 200, 6: [-1, 40000] }), walled = packedLevel({ 2: 200, 3: 200, 6: [-1, 40000], 7: [["wall", null, null, steps(MAP_LINK_MAX_EDGES)]] });
+    expect(unpackMap(packedMap([...Array(19).fill(empty), walled]))).toEqual(tooLarge);
+    // A wall takes 60 characters, so 6 levels of 100 by 100 squares with 10,000 walls each still fit.
+    const full = packedLevel({ 2: 100, 3: 100, 6: [-1, 10000], 7: [["wall", null, null, Array.from({ length: 10000 }, (_, i) => (i ? (i % 100 ? 2 : 4) : 0))]] });
+    expect(unpackMap(packedMap(Array(6).fill(full))).ok).toBe(true);
   });
   it("refuses a short link for more squares than a map can be kept with, before it builds them", () => {
     const full = packedLevel({ 2: 200, 3: 200, 6: [0, 40000] });
@@ -708,6 +748,15 @@ describe("map link: the floor under a piece", () => {
     m.levels[0].objects.push(makeObject("crate", 0, 0), makeObject("cobweb", 0, 0));
     expect(linkPlayerCopy(m, 0).levels[0].cells[0][0]!.terrainId).toBe("wood_planks");
   });
+  it("takes a neighbour whose floor is hidden as open, because it may have a floor that shows the edge", () => {
+    // A crate with walls on three sides. East of it lies a square without a floor, under a large rug, so nobody can tell that it is empty.
+    const m = sized(room(["crate", 3, 3], ["rug", 4, 2]), 1, 3, 3), L = floor(m, 3, 3, "water").levels[0];
+    L.cells[3][4] = null;
+    setEdge(L, 3, 3, "w", { type: "wall" });
+    setEdge(L, 3, 3, "n", { type: "wall" });
+    setEdge(L, 3, 4, "n", { type: "wall" });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[3][3]!.terrainId).toBe("water");
+  });
   it("tells the floor at the edge of a piece as if nothing else lay under it", () => {
     const middle = (m: GridMap) => linkPlayerCopy(floor(m, 4, 4, "water"), 0).levels[0].cells[4][4]!.terrainId;
     expect(middle(room(["crate", 4, 4]))).toBe("water");
@@ -858,6 +907,11 @@ describe("map link: a link that was changed on the way", () => {
   it("takes away no - or _, which a link can end in", async () => {
     const ending = (end: string) => { for (let i = 0; i < 5000; i++) if (named(i).endsWith(end)) return named(i); throw new Error("no link ends in " + end); };
     for (const end of ["-", "_"]) expect((await open(ending(end) + ".")).name).toHaveLength(64);
+  });
+  it("finds a link behind a long run of brackets and quotes", async () => {
+    const link = await linkOf(twoLevels()), wrapped = "([<\"'".repeat(30) + link;
+    expect(isMapLink(wrapped)).toBe(true);
+    expect(withoutIds(await open(wrapped))).toBe(withoutIds(await open(link)));
   });
   it("says that a version it cannot have is damage, not a newer version", async () => {
     for (const v of ["0", "01"]) expect(await refusal(crafted(packedMap()).replace("=1.", "=" + v + ".")), v).toMatch(/damaged/);
