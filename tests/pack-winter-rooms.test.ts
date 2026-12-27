@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { sectionSource } from "./helpers/section-source";
-import { BLOCKS, LAYER, LIGHTS, TALL, WALL_H } from "../src/birdseye/data";
+import { BLOCKS, C, LAYER, LIGHTS, TALL, WALL_H } from "../src/birdseye/data";
 import { PROPS, kit } from "../src/birdseye/models";
 import { Render2D } from "../src/editor/render2d";
+import { SPRITES } from "../src/editor/sprites";
 import { CATALOG_BY_ID, DRESS_THEMES, Generators, Library, Model, SETTINGS, buildNav, canStand, catalogFor } from "../src/core";
 
 // The models ask materials.ts for their materials, and that module reads the page's address and settings. Here a material is its colour.
@@ -38,12 +40,12 @@ function model(id: string, [w, h]: readonly number[] = CATALOG_BY_ID[id].footpri
     painted: (col: number) => meshes.filter((m) => (m.material as unknown as { col: number }).col === col).map((m) => new THREE.Box3().setFromObject(m, true).getCenter(new THREE.Vector3())),
   };
 }
-// What a map stamp of a piece covers, by the points of its lines. The canvas transform is followed.
-function stampExtent(id: string, w: number, h: number) {
-  const xs: number[] = [], ys: number[] = [];
+// What a drawing covers, by the points of its lines and curves, and the colours it sets. The canvas transform is followed.
+function drawn(paintIt: (c: CanvasRenderingContext2D) => void) {
+  const xs: number[] = [], ys: number[] = [], colours = new Set<string>();
   let m = [1, 0, 0, 1, 0, 0];
   const stack: number[][] = [];
-  const note = (x: number, y: number) => { xs.push(m[0] * x + m[2] * y + m[4]); ys.push(m[1] * x + m[3] * y + m[5]); };
+  const note = (...p: number[]) => { for (let i = 0; i + 1 < p.length; i += 2) { xs.push(m[0] * p[i] + m[2] * p[i + 1] + m[4]); ys.push(m[1] * p[i] + m[3] * p[i + 1] + m[5]); } };
   const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
     get: (own, k) => {
       if (k === "getTransform") return undefined;
@@ -51,13 +53,17 @@ function stampExtent(id: string, w: number, h: number) {
       if (k === "restore") return () => { m = stack.pop() ?? m; };
       if (k === "translate") return (x: number, y: number) => { m = [m[0], m[1], m[2], m[3], m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; };
       if (k === "scale") return (x: number, y: number) => { m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]]; };
-      if (k === "moveTo" || k === "lineTo") return note;
+      if (k === "moveTo" || k === "lineTo" || k === "quadraticCurveTo" || k === "bezierCurveTo") return note;
+      if (k === "addColorStop") return (_: number, v: string) => { colours.add(v); }; // the shading kit fills with gradients
       return k in own ? own[k] : () => paint;
     },
+    set: (own, k, v) => { if ((k === "fillStyle" || k === "strokeStyle") && typeof v === "string") colours.add(v); own[k] = v; return true; },
   });
-  Render2D.stamp(paint as CanvasRenderingContext2D, { ...Model.makeObject(id, 0, 0, 0), w, h });
-  return { min: Math.min(...xs, ...ys), x: Math.max(...xs), y: Math.max(...ys) };
+  paintIt(paint as CanvasRenderingContext2D);
+  return { min: Math.min(...xs, ...ys), x: Math.max(...xs), y: Math.max(...ys), wide: Math.max(...xs) - Math.min(...xs), colours };
 }
+const stamped = (id: string, w: number, h: number) => drawn((c) => Render2D.stamp(c, { ...Model.makeObject(id, 0, 0, 0), w, h }));
+const walkSprite = (id: string) => drawn((c) => SPRITES[id](c, null));
 
 describe("Winter pack: eight pieces (#46)", () => {
   it.each(pieces)("registers %s with its footprint, height and tooltip", (id, category, w, h, kind, height, stops, sight) => {
@@ -105,15 +111,81 @@ describe("Winter pack: eight pieces (#46)", () => {
   });
 
   // From behind, a door, an opening or a curled runner that faced the wrong way would be plain to see. The front of a piece is south on the map.
-  it("puts the snow house's door, the traveller's opening and the sled's curled runners to the south", () => {
+  it("puts the snow house's door, the traveller's arms and the sled's curled runners to the south", () => {
     const dark = 0x0b0b0e, south = (at: THREE.Vector3[], from: number, what: string) => {
       expect(at.length, what).toBeGreaterThan(0);
       for (const p of at) expect(p.z, what).toBeGreaterThan(from);
     };
     south(model("snow_house").painted(dark), 1.8, "door");
-    south(model("frozen_figure").painted(dark), 0.65, "opening under the hood");
+    south(model("frozen_figure").painted(0x7195c8), 0.55, "arms wrapped round in front");
     const woodDark = 0x6b4622, sled = model("sled").meshes.filter((m) => (m.material as unknown as { col: number }).col === woodDark).map((m) => new THREE.Box3().setFromObject(m, true)).filter((q) => q.max.y > 0.2);
     south(sled.map((q) => q.getCenter(new THREE.Vector3())), 1.5, "curled runners");
+  });
+
+  // A dark ball under the hood read as an open mouth. The map and Walk show only a fold under the hood.
+  it("puts no dark mark on the frozen traveller, which would read as a face", () => {
+    expect(model("frozen_figure").painted(0x0b0b0e)).toEqual([]);
+  });
+
+  // The camera of Bird's-eye starts north-east of the map and looks down. A pelt that leans one way is seen edge-on there at two of the four turns.
+  it("shows the pelt of the hide rack to the camera where Bird's-eye starts, and from straight above, at all four turns", () => {
+    const [, yaw, pitch] = readFileSync("src/birdseye/walk.ts", "utf8").match(/yaw: (-?[\d.]+), pitch: (-?[\d.]+)/)!.map(Number);
+    const eye = new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw));
+    const pelts = model("hide_rack").meshes.filter((m) => (m.material as unknown as { col: number }).col === 0xa65f33);
+    expect(pelts.length).toBeGreaterThan(0);
+    for (const turn of [0, 90, 180, 270]) {
+      let total = 0, seen = 0, above = 0;
+      for (const mesh of pelts) {
+        const P = mesh.geometry.attributes.position, at = mesh.geometry.index ? Array.from(mesh.geometry.index.array) : Array.from({ length: P.count }, (_, i) => i);
+        for (let t = 0; t < at.length; t += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(P, at[t + k]).applyMatrix4(mesh.matrixWorld).applyAxisAngle(new THREE.Vector3(0, 1, 0), (-turn * Math.PI) / 180));
+          const normal = b.clone().sub(a).cross(c.clone().sub(a)), area = normal.length() / 2;
+          normal.normalize();
+          total += area; seen += Math.abs(normal.dot(eye)) * area; above += Math.abs(normal.y) * area;
+        }
+      }
+      expect(seen / total, "from where Bird's-eye starts, turn " + turn).toBeGreaterThan(0.3);
+      expect(above / total, "from straight above, turn " + turn).toBeGreaterThan(0.25);
+    }
+  });
+
+  it("loads the sled in Bird's-eye with its blanket and its bundle", () => {
+    expect(model("sled").painted(0xc09455).length, "the bundle").toBeGreaterThan(0);
+    expect(model("sled").painted(C.red).length, "the rolled blanket").toBeGreaterThan(0);
+  });
+
+  it("draws the door of the snow house on the map", () => {
+    expect([...stamped("snow_house", 2, 2).colours]).toContain("#10182a");
+  });
+
+  it.each(wide)("presses the map icon of %s into one square when a DM makes it that small", (id) => {
+    const map = stamped(id, 1, 1);
+    expect(map.min).toBeGreaterThanOrEqual(-0.05);
+    expect(map.x).toBeLessThanOrEqual(1.05);
+    expect(map.y).toBeLessThanOrEqual(1.05);
+  });
+
+  // In Walk a piece is one flat picture. Each one has to hold the part that tells what it is.
+  it.each([["snow_house", "#10182a"], ["snow_wall", "#a9773f"], ["sled", "#c09455"], ["hide_rack", "#a65f33"], ["frozen_figure", "#6783b0"], ["woodpile", "#7a4c20"]])("draws the telling part of %s in Walk", (id, colour) => {
+    expect([...walkSprite(id).colours]).toContain(colour);
+  });
+
+  // An end-on sled read as a padded stool. From the side its runners are long, in a picture that is wider than the sled's one square.
+  it("shows the sled from the side in Walk, with long runners", () => {
+    expect(CATALOG_BY_ID.sled.sprite3d.w).toBeGreaterThanOrEqual(1.4);
+    expect(walkSprite("sled").wide).toBeGreaterThan(56); // of the 64 units across the picture
+  });
+
+  // Without a width of its own, a traveller that a DM makes bigger is stretched sideways in Walk alone.
+  it("keeps the traveller's width in Walk when a DM makes it bigger", () => {
+    expect(CATALOG_BY_ID.frozen_figure.sprite3d.w).toBe(0.92);
+  });
+
+  // The object search looks in the name, the category and the tooltip.
+  it("finds the pieces by the words a game master would type", () => {
+    const find = (q: string) => ids.filter((id) => { const e = CATALOG_BY_ID[id]; return (e.name + "\n" + e.category + "\n" + e.hint).toLowerCase().includes(q); });
+    expect(find("winter")).toEqual(ids);
+    for (const [q, id] of [["igloo", "snow_house"], ["snow wall", "snow_wall"], ["wind break", "snow_wall"], ["sledge", "sled"], ["traveler", "frozen_figure"], ["firewood", "woodpile"]]) expect(find(q), q).toEqual([id]);
   });
 
   it("keeps the words that other searches look for out of the names and tooltips", () => {
@@ -178,7 +250,7 @@ describe("Winter pack: the two flat pieces (#46)", () => {
 
   it.each(flat)("draws %s over all the squares a DM gives it, in Bird's-eye and on the map (which Walk lays on the floor)", (id) => {
     for (const [w, h] of [[1, 1], [2, 2], [4, 4], [3, 5]]) {
-      const size = w + " by " + h, { box } = model(id, [w, h]), map = stampExtent(id, w, h);
+      const size = w + " by " + h, { box } = model(id, [w, h]), map = stamped(id, w, h);
       for (const [x, y, low] of [[box.max.x, box.max.z, Math.min(box.min.x, box.min.z)], [map.x, map.y, map.min]]) {
         expect(x, size).toBeGreaterThan(0.9 * w);
         expect(y, size).toBeGreaterThan(0.9 * h);
