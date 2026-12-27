@@ -44,9 +44,9 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
-| Catalog entries | 307 | Counted again on 2026-12-26, with the sewer pieces: doors 10, hazards 19, furniture 64, decor 25, structures 43, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Catalog entries | 315 | Counted again on 2026-12-26, with the desert pieces: doors 10, hazards 19, furniture 64, decor 27, structures 49, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
 | Light sources | 24 | Counted again on 2026-12-25. Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 88 | Counted again on 2026-12-26: Rooms 18, Dungeon 25, Buildings 17, Outdoors 14, Nature 14. |
+| Prebuilt rooms and scenes | 91 | Counted again on 2026-12-26: Rooms 18, Dungeon 25, Buildings 17, Outdoors 17, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -384,9 +384,11 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Sewer pieces (unreleased).** Eight objects for a sewer: a floor grate, a pipe manifold, a refuse heap, a drain mouth, a weir, a scum patch, flotsam and a sludge vat. The pipe manifold, the drain mouth and the sludge vat stop the party, in Walk and in Bird's-eye. The party can walk over the other five. The weir, the scum patch and the flotsam are made to lie on water. The floor grate, the weir, the scum and the flotsam lie flat, so Walk draws them on the floor or on the water.
 
+**Desert ruins pieces (unreleased).** Eight objects for ruins in the sand: a half-buried wall, a broken column, a buried head, a sand drift, a jackal statue, a carved stele, a digging hoist and pot shards. The buried head and the digging hoist fill 2 by 2 squares, and the half-buried wall and the sand drift fill 2 by 1. The party can walk over the sand drift and the pot shards, which lie flat. The other six stop the party, in Walk and in Bird's-eye. The marks on the stele are invented. On the map, a trap or another hazard that you lay on a sand drift or on pot shards is drawn under them, so lay it beside them. Walk and Bird's-eye show it on top.
+
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house and the three sewer rooms **(unreleased)**. A room is made for a setting when one of its objects belongs to that setting alone.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house and the three sewer rooms **(unreleased)**, and "desert" finds the three desert ruin rooms **(unreleased)**. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
@@ -412,6 +414,8 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 **Tower rooms (new in v0.9.0).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
 
 **Sewer rooms (unreleased).** The Dungeon group has three rooms that use the sewer pieces: Settling hall, Grated outfall and Thieves' hideout. Each is 7 squares wide and 6 high, with a door in the west and a channel of water that runs from north to south. The channel and its openings are where the Sluice pump house has them, so the four rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the channel runs from west to east, so place them side by side. A dry catwalk crosses the channel in each room.
+
+**Desert ruin rooms (unreleased).** The Outdoors group has three rooms that use the desert pieces: Buried gateway, Buried colonnade and Dig site. Each is 9 squares wide and 7 high and walled, with a paved way through the middle. The ground on both sides is sand, with dirt and gravel at the dig. An opening of three squares sits in the middle of the north side and of the south side, so the rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the way runs from west to east, so place them side by side.
 
 ### Settings
 

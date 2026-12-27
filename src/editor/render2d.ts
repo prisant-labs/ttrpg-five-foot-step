@@ -1246,6 +1246,117 @@ const Render2D: Render2DSelf = (() => {
       for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); }
       kBar(c, 1.14, 0.98, 1.86, 0.2, 0.1, MAT.wood); c.save(); c.translate(1.12, 1.0); c.rotate(-0.82); kBlock(c, -0.2, -0.11, 0.3, 0.22, MAT.woodDk, 0.04, 8); c.restore();
     },
+    half_buried_wall(c) { // a ruined wall seen a little from in front: a top broken into big steps, two courses of blocks, a painted frieze, a fallen block, and a bank of sand over its far end
+      const top: KitMat = [0, "#c89458"], face: KitMat = [0, "#99683a"];
+      kBlock(c, 0.08, 0.44, 1.84, 0.4, face, 0.01);
+      kPoly(c, [0.08, 0.3, 0.26, 0.3, 0.26, 0.2, 0.46, 0.2, 0.46, 0.04, 1.02, 0.04, 1.02, 0.18, 1.46, 0.18, 1.46, 0.3, 1.92, 0.3, 1.92, 0.46, 0.08, 0.46], top);
+      thin(c, 0.8, () => { for (const [x, y] of [[0.46, 0.2], [0.74, 0.05], [1.02, 0.18], [1.46, 0.3]]) line(c, [x, y, x, 0.45], INK); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.5, 1.6, 0.16, "#2a9d94", INK));
+      thin(c, 0.9, () => line(c, [0.14, 0.63, 0.27, 0.54, 0.4, 0.63, 0.53, 0.54, 0.66, 0.63, 0.79, 0.54, 0.92, 0.63, 1.05, 0.54, 1.18, 0.63], "#eafff6"));
+      thin(c, 0.8, () => { for (const x of [0.36, 0.72, 1.08]) line(c, [x, 0.67, x, 0.83], INK); });
+      kPoly(c, [0.98, 0.94, 1.14, 0.84, 1.3, 0.68, 1.44, 0.5, 1.58, 0.38, 1.72, 0.34, 1.84, 0.38, 1.93, 0.5, 1.97, 0.68, 1.94, 0.85, 1.8, 0.95, 1.5, 0.97, 1.2, 0.96], [0, "#eed99c"]);
+      if (DETAIL) thin(c, 0.7, () => { line(c, [1.26, 0.84, 1.38, 0.8, 1.5, 0.84, 1.62, 0.8, 1.74, 0.84, 1.86, 0.8], "#a97f3c"); line(c, [1.46, 0.62, 1.56, 0.58, 1.66, 0.62, 1.76, 0.58, 1.86, 0.62], "#a97f3c"); });
+      kPoly(c, [0.1, 0.83, 0.3, 0.8, 0.34, 0.96, 0.13, 0.98], top, 8);
+    },
+    broken_column(c) { // a slim fluted shaft snapped off on a slant, a lapis band low on it, and its fallen drum lying beside it
+      const ivory: KitMat = [0, "#eee6ce"], core = "#8c795a";
+      kBlock(c, 0.04, 0.76, 0.52, 0.2, [0, "#b08d5c"], 0.03);
+      kPoly(c, [0.1, 0.84, 0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.5, 0.84], ivory);
+      poly(c, [0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.4, 0.4, 0.28, 0.34, 0.18, 0.25, 0.1, 0.17], core, INK); // the broken face
+      thin(c, 0.8, () => { line(c, [0.23, 0.36, 0.23, 0.68], core); line(c, [0.37, 0.44, 0.37, 0.68], core); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.69, 0.4, 0.11, "#2f5fb0", INK));
+      c.save(); c.translate(0.66, 0.72); c.rotate(-0.3);
+      kBlock(c, -0.24, -0.17, 0.42, 0.34, ivory, 0.06, 2);
+      thin(c, 0.8, () => { line(c, [-0.21, -0.05, 0.11, -0.05], core); line(c, [-0.21, 0.07, 0.11, 0.07], core); });
+      kDisc(c, 0.18, 0, 0.17, ivory, 0); if (!PRINT) circ(c, 0.18, 0, 0.065, core, INK); // in print a circle in a circle reads as an eye
+      c.restore();
+    },
+    buried_head(c) { // a giant stone face lying back in the sand: a banded cap with a violet jewel, closed eyes, a long nose, and the chin under a drift
+      const stone: KitMat = [0, "#a39c8c"], dark: KitMat = [0, "#6f6a62"], sand: KitMat = [0, "#ecd596"];
+      kPoly(c, [0.04, 1.42, 0.26, 1.14, 0.46, 1.06, 1.0, 1.2, 1.56, 1.04, 1.8, 1.12, 1.96, 1.46, 1.8, 1.84, 1.2, 1.96, 0.52, 1.94, 0.12, 1.78], [0, "#bf9a58"]);
+      for (const x of [0.38, 1.62]) kDisc(c, x, 0.96, 0.15, stone);
+      kPoly(c, [0.42, 0.72, 0.52, 0.34, 0.8, 0.14, 1.2, 0.14, 1.48, 0.34, 1.58, 0.72, 1.54, 1.22, 1.34, 1.6, 1.12, 1.8, 0.88, 1.8, 0.66, 1.6, 0.46, 1.22], stone);
+      kPoly(c, [0.42, 0.7, 0.52, 0.34, 0.8, 0.13, 1.2, 0.13, 1.48, 0.34, 1.58, 0.7, 1.3, 0.56, 0.7, 0.56], dark);
+      thin(c, 0.6, () => { for (const x of [0.72, 0.9, 1.1, 1.28]) line(c, [x, 0.2, 1 + (x - 1) * 1.35, 0.52], INK); });
+      poly(c, [1, 0.33, 1.12, 0.47, 1, 0.61, 0.88, 0.47], "#9458c8", INK);
+      for (const s of [-1, 1]) { // the brows, and the closed eyes under them
+        thin(c, 0.9, () => line(c, [1 + s * 0.09, 0.84, 1 + s * 0.27, 0.76, 1 + s * 0.47, 0.84], INK));
+        poly(c, [1 + s * 0.14, 0.96, 1 + s * 0.28, 0.89, 1 + s * 0.44, 0.96, 1 + s * 0.28, 1.04], "#7c766a", INK);
+      }
+      kPoly(c, [0.94, 0.82, 1.06, 0.82, 1.17, 1.3, 1, 1.38, 0.83, 1.3], [0, "#c1bbaa"], 8);
+      poly(c, [0.76, 1.53, 0.9, 1.46, 1, 1.5, 1.1, 1.46, 1.24, 1.53, 1.1, 1.65, 0.9, 1.65], "#857468", INK);
+      thin(c, 0.7, () => line(c, [0.79, 1.53, 1, 1.56, 1.21, 1.53], INK));
+      kPoly(c, [0.18, 1.86, 0.3, 1.6, 0.56, 1.5, 0.76, 1.74, 1.06, 1.72, 1.34, 1.64, 1.46, 1.34, 1.72, 1.24, 1.9, 1.5, 1.82, 1.9, 1.1, 1.97, 0.44, 1.95], sand);
+      if (DETAIL) thin(c, 0.6, () => { line(c, [0.4, 1.8, 0.62, 1.68, 0.8, 1.86], "#a5803f"); line(c, [1.5, 1.64, 1.66, 1.46, 1.8, 1.54], "#a5803f"); line(c, [1.04, 1.86, 1.34, 1.8], "#a5803f"); });
+    },
+    sand_drift(c) { // a tongue of sand, broad at one end and thin at the other, with a dark lee edge and wavy wind ripples
+      const top: number[] = [], low: number[] = [], N = 28;
+      for (let i = 0; i <= N; i++) { // round at both ends, narrower toward the far one, with a slightly uneven edge
+        const t = i / N, x = 0.04 + 1.92 * t, mid = 0.51 + 0.05 * Math.sin(t * Math.PI * 1.5), half = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.96)))) * (0.43 - 0.27 * t);
+        top.push(x, mid - half * (1 + 0.09 * Math.sin(t * 17))); low.unshift(x, mid + half * (1 + 0.09 * Math.sin(t * 13 + 2)));
+      }
+      const p = top.concat(low);
+      if (PRINT) poly(c, p, "#e9d49a", INK);
+      else { // the dark side is the one away from the lamp, whichever way the drift is turned
+        poly(c, p, "#a2722f"); c.save(); c.clip(); c.translate(-LX * 0.12, -LY * 0.12); poly(c, p, "#f3e1a8"); c.restore();
+        thin(c, 0.8, () => poly(c, p, null, SKETCH ? INK : "#6e4a1e")); // Parchment mutes a colour, so its ink draws the outline there
+      }
+      for (const [x0, x1, y] of [[0.34, 1.02, 0.33], [0.17, 1.62, 0.52], [0.3, 1.14, 0.7]]) {
+        const q: number[] = []; for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; q.push(x, y + 0.045 * Math.sin((x - x0) * 11)); }
+        if (!PRINT) thin(c, 1.2, () => line(c, q.map((v, i) => v - (i % 2 ? LY : LX) * 0.055), "#fffcec")); // the lit edge of each ripple, on the lamp's side
+        thin(c, 1, () => line(c, q, "#94682c"));
+      }
+    },
+    jackal_statue(c) { // a black jackal sitting on a pale plinth, seen a little from in front: tall narrow ears, a long muzzle, a gold collar and its tail curled beside it
+      const coat: KitMat = [0, "#3a3742"];
+      kBlock(c, 0.1, 0.76, 0.8, 0.2, [0, "#c4ac7a"], 0.03);
+      const tail = [0.68, 0.58, 0.8, 0.57, 0.9, 0.63, 0.92, 0.73, 0.85, 0.81, 0.72, 0.82], lw = c.lineWidth; // one line, so that no ink crosses it
+      c.lineCap = c.lineJoin = "round"; c.lineWidth = 0.08 + lw * 1.6; line(c, tail, INK); c.lineWidth = 0.08; pathPts(c, tail, false, 0); c.strokeStyle = col("#3a3742"); c.stroke(); c.lineWidth = lw;
+      kPoly(c, [0.36, 0.46, 0.64, 0.46, 0.78, 0.82, 0.66, 0.86, 0.34, 0.86, 0.22, 0.82], coat);
+      for (const x of [0.33, 0.57]) kBlock(c, x, 0.64, 0.1, 0.24, coat, 0.04);
+      kPoly(c, [0.34, 0.34, 0.23, 0.02, 0.47, 0.22], coat); kPoly(c, [0.66, 0.34, 0.77, 0.02, 0.53, 0.22], coat);
+      if (!PRINT) { poly(c, [0.34, 0.25, 0.28, 0.1, 0.4, 0.21], "#f2c044"); poly(c, [0.66, 0.25, 0.72, 0.1, 0.6, 0.21], "#f2c044"); }
+      thin(c, 0.5, () => poly(c, [0.34, 0.47, 0.66, 0.47, 0.7, 0.55, 0.5, 0.74, 0.3, 0.55], "#f2c044", INK));
+      kPoly(c, [0.32, 0.28, 0.42, 0.19, 0.58, 0.19, 0.68, 0.28, 0.6, 0.38, 0.56, 0.42, 0.44, 0.42, 0.4, 0.38], coat, 8);
+      kPoly(c, [0.42, 0.34, 0.58, 0.34, 0.555, 0.64, 0.5, 0.69, 0.445, 0.64], [0, "#67616f"], 8);
+      circ(c, 0.405, 0.3, 0.032, "#f2c044"); circ(c, 0.595, 0.3, 0.032, "#f2c044"); circ(c, 0.5, 0.645, 0.042, "#0c0a10");
+    },
+    stone_stele(c) { // a slab of rose granite with a rounded head, seen a little from in front, cut with marks that belong to no script
+      const rose: KitMat = [0, "#b4634f"];
+      kBlock(c, 0.12, 0.68, 0.76, 0.24, [0, "#8c6a4a"], 0.03);
+      const arch = (x0: number, x1: number, y: number, low: number) => { const p = [x0, low], r = (x1 - x0) / 2; for (let i = 0; i <= 10; i++) { const a = Math.PI + i * Math.PI / 10; p.push(x0 + r + Math.cos(a) * r, y + Math.sin(a) * r); } p.push(x1, low); return p; };
+      kPoly(c, arch(0.22, 0.78, 0.34, 0.8), rose);
+      const cream = "#fbeccb";
+      thin(c, 0.9, () => {
+        circ(c, 0.5, 0.25, 0.085, null, cream); line(c, [0.415, 0.25, 0.32, 0.31], cream); line(c, [0.585, 0.25, 0.68, 0.31], cream);
+        line(c, [0.31, 0.46, 0.4, 0.4, 0.49, 0.46, 0.58, 0.4, 0.68, 0.46], cream);
+        line(c, [0.33, 0.55, 0.45, 0.55, 0.45, 0.65, 0.38, 0.65], cream);
+        line(c, [0.68, 0.53, 0.56, 0.53, 0.56, 0.68, 0.68, 0.68], cream);
+        line(c, [0.33, 0.72, 0.67, 0.72], cream);
+      });
+      circ(c, 0.5, 0.25, 0.03, cream); for (const x of [0.62, 0.34]) circ(c, x, x > 0.5 ? 0.6 : 0.63, 0.025, cream);
+    },
+    dig_hoist(c) { // a tripod over a square-cut pit: a pulley at its head, a rope down to a bucket, and the spoil heaped beside it
+      kPoly(c, [1.34, 0.16, 1.62, 0.06, 1.88, 0.28, 1.94, 0.62, 1.74, 0.78, 1.42, 0.66, 1.3, 0.42], [0, "#c39a55"]);
+      if (DETAIL) { thin(c, 0.7, () => { line(c, [1.42, 0.38, 1.56, 0.2, 1.66, 0.3], "#7d5a24"); line(c, [1.52, 0.6, 1.72, 0.42, 1.84, 0.52], "#7d5a24"); }); poly(c, [1.4, 0.52, 1.47, 0.46, 1.52, 0.55], "#8f6c36", INK); poly(c, [1.74, 0.64, 1.8, 0.58, 1.86, 0.66, 1.79, 0.7], "#8f6c36", INK); }
+      kBlock(c, 0.4, 0.52, 1.2, 1.12, MAT.wood, 0.05);
+      rect(c, 0.53, 0.65, 0.94, 0.86, "#140d08", INK);
+      for (const [x, y] of [[1, 0.1], [0.14, 1.8], [1.86, 1.8]]) kBar(c, x, y, 1, 0.86, 0.13, MAT.woodDk);
+      thin(c, 0.9, () => line(c, [1.07, 0.86, 1.07, 1.28], "#f3e2ac"));
+      kDisc(c, 1.07, 1.31, 0.23, MAT.wood, 9); circ(c, 1.07, 1.31, 0.15, "#e3c57c", INK);
+      thin(c, 0.7, () => line(c, [0.86, 1.31, 1.07, 1.1, 1.28, 1.31], "#f3e2ac"));
+      kDisc(c, 1, 0.86, 0.14, MAT.gold, 0); circ(c, 1, 0.86, 0.045, "#2a1a0c");
+      for (const [x, y] of [[1, 0.1], [0.14, 1.8], [1.86, 1.8]]) kDisc(c, x, y, 0.08, MAT.woodDk, 8);
+    },
+    pot_shards(c) { // the broken foot of a big red pot and the pieces of its wall, painted with a black zigzag
+      const red = "#c4502c", edge = SKETCH ? INK : "#3a140c"; // Parchment mutes a colour, so its ink draws the outline there
+      poly(c, [0.1, 0.46, 0.14, 0.24, 0.28, 0.1, 0.47, 0.07, 0.62, 0.14, 0.55, 0.25, 0.63, 0.33, 0.48, 0.4, 0.5, 0.53, 0.32, 0.47, 0.22, 0.56], red, edge);
+      if (!PRINT) poly(c, [0.22, 0.38, 0.27, 0.23, 0.42, 0.17, 0.5, 0.21, 0.45, 0.31, 0.36, 0.34, 0.34, 0.39], "#7d2a18"); // the inside of the pot
+      poly(c, [0.52, 0.62, 0.66, 0.42, 0.92, 0.46, 0.94, 0.68, 0.8, 0.84, 0.6, 0.8], red, edge);
+      poly(c, [0.08, 0.7, 0.34, 0.62, 0.42, 0.82, 0.22, 0.94], red, edge);
+      poly(c, [0.68, 0.1, 0.9, 0.18, 0.76, 0.34], red, edge); poly(c, [0.46, 0.86, 0.58, 0.88, 0.5, 0.96], red, edge);
+      thin(c, 1, () => { line(c, [0.55, 0.66, 0.62, 0.56, 0.68, 0.68, 0.75, 0.57, 0.82, 0.69, 0.9, 0.59], "#140a08"); line(c, [0.13, 0.76, 0.19, 0.7, 0.24, 0.82, 0.31, 0.72, 0.36, 0.8], "#140a08"); line(c, [0.15, 0.36, 0.2, 0.22, 0.31, 0.14, 0.44, 0.11], "#140a08"); });
+    },
     // ---- end #46
   };
 
@@ -1896,7 +2007,7 @@ const Render2D: Render2DSelf = (() => {
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
-  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07] });
+  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -2176,7 +2287,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat", "half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
