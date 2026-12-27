@@ -847,6 +847,27 @@ describe("map link: the floor under a piece", () => {
     L.cells[at[1]][at[0]] = null;
     expect(told(m)).toBe(plain);
   });
+  // The game master makes a piece larger, and its drawing stays small or fills nobody knows which squares. The picture shows bare rock beside it.
+  it.each([
+    ["a sand drift between two caves", "sand_drift", 5, 4, 4, 1],
+    ["a snow house at the end of the floor", "snow_house", 4, 3, 4, 4],
+    ["a treasure pile at the end of the floor", "treasure_pile", 5, 6, 4, 1],
+  ])("adds no floor under %s that was made larger and reaches over empty space", (_name, id, x, y, w, h) => {
+    const m = makeMap({ width: 15, height: 10, settingId: "cavern" }), L = m.levels[0];
+    for (let cy = 0; cy < 10; cy++) for (let cx = 0; cx < 15; cx++) L.cells[cy][cx] = cy >= 1 && cy <= 7 && ((cx >= 1 && cx <= 5) || (cx >= 7 && cx <= 12)) ? makeCell("cave_floor") : null;
+    L.objects.push(Object.assign(makeObject(id, x, y), { w, h }));
+    for (const openEdges of [false, true]) {
+      if (openEdges) L.lighting.openEdges = true;
+      const cells = linkPlayerCopy(m, 0).levels[0].cells;
+      expect(cells.map((row) => row.map((c) => (c ? "#" : ".")).join(""))).toEqual(L.cells.map((row) => row.map((c) => (c ? "#" : ".")).join("")));
+    }
+  });
+  it("still has a strip of floor under a bridge made longer over a gap, where the picture shows planks", () => {
+    const m = makeMap({ width: 9, height: 5, settingId: "cavern" }), L = m.levels[0];
+    L.cells = L.cells.map((row) => row.map((_c, x) => (x === 4 ? null : makeCell("cave_floor"))));
+    L.objects.push(Object.assign(makeObject("bridge", 3, 2), { w: 3, h: 1 }));
+    expect(linkPlayerCopy(m, 0).levels[0].cells.map((row) => !!row[4])).toEqual([false, false, true, false, false]);
+  });
   /** A house of 6 by 5 squares with drawn walls and no other floor on the level. */
   const house = (): GridMap => {
     const m = makeMap({ width: 16, height: 9, settingId: "tundra" }), L = m.levels[0];
