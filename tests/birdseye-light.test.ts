@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { castRay, Generators, getCell } from "../src/core";
+import { castRay, Generators, getCell, setEdge } from "../src/core";
 import { castLight, lightGrid, seesThrough } from "../src/birdseye/light";
 import { usableView } from "../src/birdseye/view";
 
@@ -29,6 +29,22 @@ describe("the baked light's rays", () => {
       }
     }
     expect(rays).toBeGreaterThan(1000); expect(stopped).toBeGreaterThan(100);
+  });
+
+  it("reach as far on a level with open edges, also where they leave a map with walls drawn on its border (issue #63)", () => {
+    let rays = 0, crossed = 0;
+    for (const setting of ["sky_island", "dungeon", "town", "cavern"]) for (const level of Generators.newMap(setting, "gridwalk", { levels: 2 }).levels) {
+      const L = { ...level, edges: level.edges.slice(), lighting: { ...level.lighting, openEdges: true as const } };
+      for (let y = 0; y < L.height; y += 2) { setEdge(L, 0, y, "w", { type: "wall" }); setEdge(L, L.width, y, "w", { type: "wall" }); }
+      for (let x = 0; x < L.width; x += 2) { setEdge(L, x, 0, "n", { type: "wall" }); setEdge(L, x, L.height, "n", { type: "wall" }); }
+      const grid = lightGrid(L, new Map(L.edges.map((e) => [e.x + "," + e.y + "," + e.side, e])));
+      for (let y = 0; y < L.height; y += 2) for (let x = 0; x < L.width; x += 2) for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2 + 0.0123, dx = Math.cos(a), dy = Math.sin(a), far = castLight(grid, x + 0.513, y + 0.517, dx, dy, 9);
+        if (far !== castRay(L, x + 0.513, y + 0.517, dx, dy, 9)) throw new Error([setting, level.name, x, y, i].join(" "));
+        rays++; if (far > castRay(level, x + 0.513, y + 0.517, dx, dy, 9)) crossed++;
+      }
+    }
+    expect(rays).toBeGreaterThan(1000); expect(crossed).toBeGreaterThan(100);
   });
 });
 
