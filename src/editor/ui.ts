@@ -1473,6 +1473,9 @@ const UI: UISelf = (() => {
   window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
   window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
+  /** Waits until a press is over, so that nothing changes under it: WebKit drops the click when the text under the pointer was replaced since the press, and a
+      row that moved gets a click that was meant for another one. At most two seconds, because a menu of the browser can swallow the release. */
+  const released = async () => { for (let i = 0; pointerHeld && i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 40)); };
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
      pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
      at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. So does a press
@@ -2182,13 +2185,13 @@ const UI: UISelf = (() => {
     // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
     setTimeout(async () => {
       if (!open()) return;
-      const made = await playersLink(base.url, map, at);
+      const made = await playersLink(base.url, map, at); await released();
       if (!open()) return;
       ({ offer: players, lone, hidden } = made); sync(); tell("players", "The link for players", players);
       if (whole.state !== "making") return;
       await new Promise((resolve) => setTimeout(resolve, 20)); // let the first link show before the next one is made
       if (!open()) return;
-      const other = await wholeMapLink(base.url, map, seedLink);
+      const other = await wholeMapLink(base.url, map, seedLink); await released();
       if (!open()) return;
       whole = other; sync(); tell("link", whole.state === "ready" && whole.original !== undefined ? "The link to the original layout" : "The link for another game master", whole);
     }, 30);

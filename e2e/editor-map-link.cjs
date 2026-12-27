@@ -780,6 +780,25 @@ function shape() {
       const mat = plain(await modalText(page));
       report('12. The mat sheet window says it too', mat.includes('a secret door prints as plain wall, or in a fence as more fence. At an open drop with nothing drawn beside it, it is left off.'), mat);
     }
+
+    // ---- 15. A link that gets ready while a mouse button is down does not swallow the click ----
+    {
+      const page = await fresh({ init: () => { // the first link starts 250 ms after the window opens, so that it is ready between press and release
+        const real = window.setTimeout; window.setTimeout = (f, ms, ...rest) => real(f, ms === 30 ? 250 : ms, ...rest);
+      } });
+      for (const [name, sel, want] of [['the title', '.share-way[data-way="link"] b', 'link'], ['the words', '.share-way[data-way="link"] small:not(.share-size)', 'link'], ['the File row', '.share-way[data-way="file"] b', 'file']]) {
+        await page.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('forest', 'held', { width: 36, height: 28, levels: 1 })));
+        await share(page);
+        const size = () => page.evaluate(() => document.querySelector('.share-way[data-way="players"] .share-size').textContent);
+        const box = await page.locator(sel).first().boundingBox(), before = await size();
+        await page.mouse.move(box.x + 8, box.y + 7); await page.mouse.down(); await page.waitForTimeout(700);
+        const during = await size();
+        await page.mouse.up(); await bothDone(page);
+        const on = await page.evaluate(() => (document.querySelector('.share-way.on') || { dataset: {} }).dataset.way);
+        report('15. A slow click on ' + name + ' counts, and the window changes only after the release', on === want && /making/.test(before) && during === before && /about/.test(await size()), { on, before, during });
+        await page.keyboard.press('Escape'); await closed(page);
+      }
+    }
   } catch (e) {
     report('the script ran to its end', false, String(e && e.stack || e).slice(0, 900));
   } finally {
