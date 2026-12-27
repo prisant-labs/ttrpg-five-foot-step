@@ -315,7 +315,7 @@ function shape() {
       await page.evaluate(() => { const L = Gridwalk.Editor.level(); let s = 7; const letter = () => String.fromCharCode(33 + ((s = (s * 48271) % 2147483647) % 90)); for (const row of L.cells) for (const c of row) if (c) c.note = Array.from({ length: 200 }, letter).join(''); });
       await share(page); await bothDone(page); await choose(page, 'link');
       v = await look(page);
-      report('3d. Over the limit it keeps the link to the original layout, with today\'s words', v.field === short && v.rows.link.text.startsWith('Link to the original layout (about ') && v.rows.link.text.endsWith('Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see them.') && !v.goOff, v.rows.link.text);
+      report('3d. Over the limit it keeps the link to the original layout, and says why first', v.field === short && v.rows.link.text.startsWith('Link to the original layout (about ') && v.rows.link.text.endsWith('This map is too large for a link with your edits. To share those, save the file and send it. Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see them.') && !v.goOff, v.rows.link.text);
       await page.screenshot({ path: 'e2e/out/link-original-layout.png' });
       await choose(page, 'players');
       report('3d. The players\' link leaves the notes out, so it is still offered', (await linkReady(page)).startsWith(BASE + '#map=1.') && !(await look(page)).goOff);

@@ -2048,7 +2048,7 @@ const UI: UISelf = (() => {
     if (!mapLinksSupported()) return without("This browser cannot make map links.", "This browser cannot make map links. ");
     const made = await encodeMapLink(map); // never throws
     if (made.ok && url.length + 1 + made.text.length <= MAP_LINK_MAX_CHARS) return { state: "ready", link: url + "#" + made.text };
-    if (made.ok || /too large/.test(made.reason)) return without("This map is too large for a link.", "");
+    if (made.ok || /too large/.test(made.reason)) return without("This map is too large for a link.", "This map is too large for a link with your edits. To share those, save the file and send it. ");
     return without("This map cannot go in a link: " + made.reason + ".", "Your edits cannot go in a link: " + made.reason + ". ");
   }
   function openShare() {
