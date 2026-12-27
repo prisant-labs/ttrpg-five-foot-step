@@ -83,6 +83,7 @@ interface Render2DSelf extends Render2DApi {
 }
 
 const Render2D: Render2DSelf = (() => {
+  const SKETCH_FACE = "Georgia, serif"; // the lettering of Parchment's names and measuring label, upright
   const TAU = Math.PI * 2, WALL_T = 0.16, SIGNAL = "#43d9e8", ERASE = "#ff6b57", LIGHT_REACH = 13;
   const DARK_INK = "#15161a";
   // Pen state for the shape helpers below. Set by usePen() before any drawing.
@@ -2895,7 +2896,7 @@ const Render2D: Render2DSelf = (() => {
     if (ov.measure) { // the distance label, sized in screen pixels so it reads at every zoom
       const m = ov.measure, text = measureLabel(map, m);
       const fs = 13 * dpr, padX = 8 * dpr, th = fs + 10 * dpr, ex = ox + (m.x1 + 0.5) * z, ey = oy + (m.y1 + 0.5) * z, off = 12 * dpr;
-      c.font = (sk ? "italic 700 " : "700 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.font = "700 " + fs + "px " + (sk ? SKETCH_FACE : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       const tw = c.measureText(text).width + padX * 2;
       // up and to the right of the end dot; flip to stay on screen, and below the editor's bar on the map (scene.safeTop)
@@ -2915,7 +2916,7 @@ const Render2D: Render2DSelf = (() => {
     // labels: try the spots in the order of cands and take the first with nothing in it. When none is free, take the one that harms least: a name must not lie on another creature, because it would then name the wrong one.
     if (z >= 16 * dpr) {
       const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, th = fs + pad * 1.4, g = 2 * dpr, placed: LabelBox[] = [];
-      c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.font = "600 " + fs + "px " + (sk ? SKETCH_FACE : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       // Every label is placed, also one off the screen, and in pixels from the level's corner. So a label keeps its place while the map is panned.
       const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature) }; });
