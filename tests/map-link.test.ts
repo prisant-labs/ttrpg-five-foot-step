@@ -4,10 +4,10 @@ import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
-  MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge,
-  isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap,
-  type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
+  CATALOG, CATALOG_BY_ID, FILLS_ANY_SIZE, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
+  MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, SEE_THROUGH, canonical, coveredPieces, decodeMapLink, effSize, encodeMapLink, getEdge,
+  isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, objectLayer, packMap, playerLighting, playerView, setEdge, unpackMap,
+  type CatalogEntry, type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
 } from "../src/core";
 
 /** The text of the link for a map. */
@@ -211,17 +211,21 @@ describe("map link: the players' link", () => {
     }
   });
   it("shows on every level of every sample the floors, walls and objects of its Player copy", async () => {
+    let otherFloor = 0;
     for (const s of Generators.SAMPLES) {
       const m = Generators.sample(s.id);
       for (let i = 0; i < m.levels.length; i++) {
         const seen = playerView(m.levels[i]), got = (await open(await linkOf(linkPlayerCopy(m, i)))).levels[0];
-        expect(got.cells, s.id).toEqual(seen.cells);
+        // A few pieces stand against walls on another floor than the one beside them, and that floor hardly shows. Everything else is the same.
+        const cells = seen.cells.map((row, y) => row.map((c, x) => { const id = got.cells[y][x]?.terrainId; if (!c || !id || id === c.terrainId) return c; otherFloor++; return makeCell(id); }));
+        expect(got.cells, s.id).toEqual(cells);
         expect(got.edges, s.id).toEqual(seen.edges);
         const where = (o: GridMap["levels"][number]["objects"][number]) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h];
         expect(got.objects.map(where), s.id).toEqual(seen.objects.map(where));
         expect(got.objects.filter((o) => o.props.label || o.props.linkedLevelId || CATALOG_BY_ID[o.typeId].dmOnly), s.id).toEqual([]);
       }
     }
+    expect(otherFloor).toBe(6); // of 12,590 squares with a floor
   });
 });
 
@@ -454,57 +458,217 @@ function room(...list: [string, number, number, number?][]): GridMap {
   return m;
 }
 const inLink = (m: GridMap) => linkPlayerCopy(m, 0).levels[0].objects.map((o) => o.typeId);
+/** Everything that a players' link says. */
+const told = (m: GridMap) => JSON.stringify(packMap(linkPlayerCopy(m, 0)));
+/** The object with this number in the room, in another size. */
+const sized = (m: GridMap, i: number, w: number, h: number) => { Object.assign(m.levels[0].objects[i], { w, h }); return m; };
 
-// The picture hides a piece that lies under a solid one. A link is a map that can be edited, so it must not hold what the picture hid.
+/** The least that shows of a lever, a trapdoor and a ladder under each piece that can lie over them, in pixels at 40 a square: in every turn, on every
+    square of the piece, in the map style that shows the least. Alone they draw 299, 1,184 and 676. Measured on 2026-12-26 with software drawing. */
+const SHOWS_UNDER = `
+  crate 0 256 96, tree 0 152 40, wheel 187 765 354, trapdoor 0 132 53, cauldron 24 606 222, urn 48 788 344, shackles 166 947 485, cobweb 290 1156 671,
+  pillar 0 168 72, tent 0 30 24, ballista 181 885 471, palm_tree 53 686 313, reeds 238 1060 585, anchor 168 905 460, coin_scatter 17 654 246,
+  beached_hull 0 166 28, giant_table 0 107 0, briar_throne 0 493 169, lobster_pots 14 494 244, outfall_pipe 0 188 15, grave_goods 61 459 188,
+  signal_fire 0 12 24, unfinished_golem 0 34 24, bookshelf 0 268 0, rocks 31 750 321, cannon 14 571 231, portal 222 935 552, keg_rack 0 478 142,
+  coffin 0 343 53, treasure_pile 19 631 247, flowers 203 973 513, obelisk 21 592 222, cart 0 195 47, mine_cart 0 344 96, bush 34 714 296,
+  cactus 67 832 390, capstan 39 727 326, scorch_mark 130 727 417, contraband 0 225 98, giant_chair 0 306 87, toadstool_ring 19 652 238,
+  telescope 40 639 307, silt_fan 0 270 71, battlement 78 478 268, orrery 126 645 360, rubble_scatter 142 796 399, table 0 0 12, altar 0 127 12,
+  cliff_edge 0 415 152, rigging 279 1028 596, round_table 34 433 221, weapon_rack 76 663 340, sarcophagus 0 64 0, rug 0 30 0, lily_pads 43 689 297,
+  gravestone 28 616 224, hay_bale 0 375 80, ore_pile 24 751 339, stump 48 788 344, ice_block 16 541 176, fishing_net 286 1138 671, portrait 23 492 100,
+  figurehead 36 658 269, giant_bed 0 0 0, plank_cot 0 234 35, coral 79 629 312, burial_niches 0 0 0, battlement_corner 28 201 122, star_map 0 0 0,
+  leaf_scatter 212 958 533, chair 2 504 134, throne 0 152 69, torch 137 979 519, gangplank 0 200 0, stool 93 937 483, armor_stand 85 884 437,
+  lectern 1 590 194, round_rug 13 367 184, rail_track 77 536 180, fence 137 869 474, trough 15 482 85, totem 50 708 306, log 51 693 320,
+  nest 88 613 244, candles 60 878 446, spiral_stairs 0 199 74, dust_sheet 0 387 70, tide_pool 0 348 96, giant_tankard 6 419 116, bucket 10 516 180,
+  kelp 182 813 418, ossuary_wall 0 0 0, banquet_table 0 0 0, crystal_ball 0 20 48, bench 51 698 306, counter 14 470 62, brazier 33 658 260,
+  hatch 0 28 48, desk 0 125 12, workbench 0 64 0, alchemy_table 0 121 0, banner 26 745 310, tracks 296 1175 676, hedge 0 293 0, scarecrow 108 894 468,
+  shrine 7 545 172, boulder 31 449 225, street_lamp 139 986 520, rope 60 690 278, grand_stair 0 106 0, wind_bent_tree 42 636 284, giant_hearth 0 0 0,
+  key_rack 32 466 202, giant_clam 0 360 105, open_sarcophagus 0 0 0, gate_winch 0 353 71, magic_mirror 18 440 102, bed 0 0 0, market_stall 0 0 16,
+  campfire 61 790 384, stairs_up 0 0 12, wardrobe 0 191 0, bunk_bed 0 0 0, cage 0 168 72, ritual_circle 8 324 158, well 8 408 140, palisade 87 746 362,
+  hitching_post 223 1002 559, basin 29 635 239, stalagmite 29 635 239, bonfire 134 753 468, player_start 10 456 153, tall_clock 14 458 64,
+  floating_rock 17 546 212, moonbloom 0 177 61, stocks 6 380 18, fallen_column 0 204 17, bier 0 206 84, murder_hole 0 28 48, scroll_rack 0 121 0,
+  chest 0 408 96, anvil 52 836 398, lantern 115 994 512, stairs_down 0 0 12, cupboard 0 108 48, bedroll 0 315 38, pedestal 7 545 168,
+  bloodstain 66 868 413, fountain 8 320 158, bridge 0 0 0, archery_target 23 537 167, pine_tree 12 430 147, crystal 67 822 382,
+  chandelier 254 1053 603, dragon_eggs 0 198 70, harpsichord 0 264 63, mooring_post 4 381 130, wisp_light 0 260 93, great_lamp 8 319 158,
+  sluice_wheel 23 390 124, censer 25 521 205, arrow_barrel 0 268 100, specimen_tank 0 115 48, barrel 14 492 164, forge 0 0 12, mast 37 640 256,
+  ladder 91 699 192, fireplace 0 117 5, sacks 10 625 251, lever 61 940 468, bones 145 946 485, statue 0 398 120, signpost 124 965 503,
+  training_dummy 98 875 443, dead_tree 121 763 377, mushrooms 50 750 335, rowboat 0 195 0, great_skull 179 640 367, candelabra 111 704 341,
+  rope_bridge 48 180 136, living_arch 48 652 243, signal_bell 34 574 266, pump_cylinder 0 172 66, sealed_slab 0 0 0, catapult 14 280 114,
+  book_stacks 7 404 170`;
+
+// The picture hides a piece that lies under another one. A link is a map that can be edited, so it must not hold what the picture hid.
 describe("map link: a piece that lies hidden under another", () => {
   it.each([
     ["a ladder under a rug", ["ladder", 3, 3], ["rug", 3, 2]],
     ["a trapdoor under a rug's corner", ["trapdoor", 3, 2], ["rug", 3, 2]],
-    ["a trapdoor under a forge", ["trapdoor", 4, 4], ["forge", 3, 3]],
+    ["a lever under a crate", ["lever", 3, 3], ["crate", 3, 3]],
+    ["a trapdoor under a barrel", ["trapdoor", 3, 3], ["barrel", 3, 3]],
     ["a trapdoor under a bridge", ["trapdoor", 3, 3], ["bridge", 3, 2]],
-    ["stairs under a bridge", ["stairs_down", 3, 2], ["bridge", 3, 2]],
-    ["a chest in the middle of a giant bed", ["chest", 4, 3], ["giant_bed", 3, 2]],
     ["stairs under a giant bed", ["stairs_down", 4, 3], ["giant_bed", 3, 2]],
-    ["a chest under the middle of a star map", ["chest", 4, 4], ["star_map", 3, 3]],
-    ["stairs under a star map", ["stairs_down", 4, 4], ["star_map", 3, 3]],
+    ["a chest under the corner of a giant bed", ["chest", 3, 2], ["giant_bed", 3, 2]],
+    ["a chest under a gangplank", ["chest", 3, 3], ["gangplank", 3, 2]],
     ["a ladder under a rug that is turned", ["ladder", 5, 3], ["rug", 3, 2, 90]],
-    ["a ladder under a gangplank", ["ladder", 3, 3], ["gangplank", 3, 2]],
-    ["a ladder under a rowboat", ["ladder", 3, 3], ["rowboat", 3, 2]],
-    ["a ladder under a bedroll", ["ladder", 3, 3], ["bedroll", 3, 3]],
+    ["a table under a rug that is turned", ["table", 3, 3], ["rug", 3, 2, 90]],
+    ["a torch under a rug, although it gives light", ["torch", 3, 3], ["rug", 3, 2]],
     ["deep water under a bed, which is drawn above it although it was placed first", ["bed", 3, 3], ["deep_water", 3, 3]],
   ] as [string, [string, number, number, number?], [string, number, number, number?]][])("is left out: %s", (_name, a, b) => {
     const m = room(a, b), hidden = a[0] === "bed" ? b : a, over = a[0] === "bed" ? a : b;
     expect(inLink(m)).toEqual([over[0]]);
+    expect(told(m)).toBe(told(room(over))); // nothing tells that a piece was there
     expect(coveredPieces(playerView(m.levels[0])).map((o) => o.typeId)).toEqual([hidden[0]]);
     expect(playerView(m.levels[0]).objects).toHaveLength(2); // the Player copy of the editor is as before
   });
   it.each([
     ["a ladder on top of a rug", ["rug", 3, 2], ["ladder", 3, 3]],
-    ["a chest under a gangplank, which only a ladder is narrow enough to vanish under", ["chest", 3, 3], ["gangplank", 3, 2]],
     ["a table with candles on it", ["table", 3, 3], ["candles", 3, 3]],
     ["a chest under a cobweb, which hides almost nothing", ["chest", 3, 3], ["cobweb", 3, 3]],
-    ["a trapdoor under a barrel, which leaves much of it in view", ["trapdoor", 3, 3], ["barrel", 3, 3]],
+    ["a trapdoor under tracks, which hide almost nothing", ["trapdoor", 3, 3], ["tracks", 3, 3]],
     ["a table that reaches out from under a bed", ["table", 3, 3], ["bed", 3, 3]],
-    ["a chest under the corner of a giant bed", ["chest", 3, 2], ["giant_bed", 3, 2]],
-    ["a chest under the corner of a star map", ["chest", 6, 6], ["star_map", 3, 3]],
-    ["a torch under a rug, because its light shows", ["torch", 3, 3], ["rug", 3, 2]],
   ] as [string, [string, number, number], [string, number, number]][])("stays: %s", (_name, a, b) => {
     const m = room(a, b);
     expect(inLink(m)).toEqual([a[0], b[0]]);
     expect(coveredPieces(playerView(m.levels[0]))).toEqual([]);
   });
+  it("is left out under every square of every kind of piece, except the ones that are named as see-through", () => {
+    const uppers = CATALOG.filter((e) => !e.dmOnly && !e.creature && e.placement !== "edge" && !SEE_THROUGH.has(e.typeId));
+    expect(uppers.length).toBeGreaterThan(150);
+    const kept: string[] = [];
+    // A web lies on the floor as acid and fire do, so it can lie under them. The others are always drawn above those.
+    for (const e of uppers) for (const turn of [0, 90]) for (const small of ["lever", "trapdoor", "ladder", "web"]) {
+      const upper = makeObject(e.typeId, 3, 3, turn), [w, h] = effSize(upper);
+      if (objectLayer(upper) < objectLayer(makeObject(small, 0, 0))) continue;
+      const without = told(room([e.typeId, 3, 3, turn]));
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
+    }
+    expect(kept).toEqual([]);
+  });
+  it("names as see-through only pieces under which a lever, a trapdoor and a ladder were measured to show", () => {
+    expect([...SEE_THROUGH]).toEqual(["cobweb", "tracks"]);
+    const shows = new Map(SHOWS_UNDER.trim().split(/,\s+/).map((row) => { const [id, ...px] = row.split(" "); return [id, px.map(Number)]; }));
+    expect(shows.size).toBe(186);
+    expect(shows.get("crate")![0]).toBe(0);
+    for (const id of SEE_THROUGH) {
+      const [lever, trapdoor, ladder] = shows.get(id) || [0, 0, 0];
+      expect([lever > 280, trapdoor > 1100, ladder > 640], id).toEqual([true, true, true]); // nearly all of each
+    }
+  });
+  it("is left out under a kind of piece that a later version adds, without a change to a list", () => {
+    CATALOG_BY_ID.from_later = { ...CATALOG_BY_ID.crate, typeId: "from_later" } as CatalogEntry;
+    try { expect(inLink(room(["lever", 3, 3], ["from_later", 3, 3]))).toEqual(["from_later"]); } finally { delete CATALOG_BY_ID.from_later; }
+  });
   it("counts the squares that several pieces cover between them", () => {
     expect(inLink(room(["table", 3, 3], ["crystal_ball", 3, 3]))).toEqual(["table", "crystal_ball"]);
     expect(inLink(room(["table", 3, 3], ["crystal_ball", 3, 3], ["throne", 4, 3]))).toEqual(["crystal_ball", "throne"]);
-    // A hidden piece still hides what lies under it: the chest is under the lower rug only, and that rug is under the upper one.
     expect(inLink(room(["chest", 3, 3], ["rug", 3, 2], ["rug", 3, 2]))).toEqual(["rug"]);
   });
-  it("names only pieces that a players' link can hold", () => {
-    expect([...HIDES_LADDER].filter((id) => COVERS.has(id))).toEqual([]);
-    for (const id of [...COVERS, ...HIDES_LADDER]) {
-      expect(Object.hasOwn(CATALOG_BY_ID, id), id).toBe(true);
-      expect(!!(CATALOG_BY_ID[id].dmOnly || CATALOG_BY_ID[id].creature || CATALOG_BY_ID[id].placement), id).toBe(false);
+  it("is left out under two see-through pieces, because many of them together hide a lever", () => {
+    expect(inLink(room(["lever", 3, 3], ["cobweb", 3, 3], ["cobweb", 3, 3]))).toEqual(["cobweb", "cobweb"]);
+    expect(inLink(room(["lever", 3, 3], ["tracks", 3, 3], ["cobweb", 3, 3]))).toEqual(["tracks", "cobweb"]);
+  });
+  it("counts only the squares inside the level", () => {
+    const m = makeMap({ width: 2, height: 2 });
+    m.levels[0].objects.push(makeObject("rug", 0, 0), makeObject("bed", 0, 0), makeObject("bed", 1, 0));
+    expect(inLink(m)).toEqual(["bed", "bed"]); // the third row of the rug is outside the level, where nothing is drawn
+  });
+  it("is left out in an unusual size when any square of it is covered, because its drawing may be on that square alone", () => {
+    expect(inLink(sized(room(["lever", 3, 3], ["table", 3, 3]), 0, 2, 2))).toEqual(["table"]); // the picture shows nothing of this lever
+    expect(inLink(sized(room(["lever", 3, 3], ["table", 5, 3]), 0, 2, 2))).toEqual(["lever", "table"]); // nothing lies on it
+    expect(inLink(sized(room(["lever", 3, 3], ["cobweb", 3, 3]), 0, 2, 2))).toEqual(["lever", "cobweb"]);
+    expect(inLink(sized(room(["giant_bed", 3, 3], ["crate", 3, 3]), 0, 2, 2))).toEqual(["crate"]); // smaller than usual
+    expect([[2, 1], [1, 2]].map(([w, h]) => inLink(sized(room(["lever", 3, 3], ["crate", 3, 3]), 0, w, h)))).toEqual([["crate"], ["crate"]]); // one side alone
+    expect(inLink(sized(room(["bed", 3, 3], ["crate", 3, 3]), 0, 2, 1))).toEqual(["crate"]); // the other way round, but not turned
+  });
+  it("stays in an unusual size while a square of it is free, for the pieces whose drawing fills any size", () => {
+    expect([...FILLS_ANY_SIZE]).toEqual(["deep_water", "rug", "table"]);
+    for (const id of FILLS_ANY_SIZE) {
+      expect(inLink(sized(room([id, 2, 2], ["crate", 3, 3]), 0, 5, 4)), id).toEqual([id, "crate"]);
+      expect(inLink(sized(sized(room([id, 2, 2], ["market_stall", 2, 2]), 0, 3, 3), 1, 3, 3)), id).toEqual(["market_stall"]);
     }
+  });
+});
+
+// A mark or a floor that a piece hides is as secret as a piece.
+describe("map link: the floor under a piece", () => {
+  const marked = (m: GridMap, x: number, y: number, more: object) => { Object.assign(m.levels[0].cells[y][x]!, more); return m; };
+  const floor = (m: GridMap, x: number, y: number, terrainId: string | null) => { m.levels[0].cells[y][x] = terrainId && makeCell(terrainId) || null; return m; };
+  it.each([["nobody can enter", { passable: false }], ["difficult ground", { difficult: true }]])("tells no mark for %s", (_name, mark) => {
+    for (const [id, x, y] of [["rug", 3, 3], ["crate", 2, 2], ["forge", 3, 2], ["star_map", 5, 5]] as const) expect(told(marked(room([id, 2, 2]), x, y, mark)), id).toBe(told(room([id, 2, 2])));
+    expect(told(marked(room(["tracks", 2, 2], ["cobweb", 2, 2]), 2, 2, mark))).toBe(told(room(["tracks", 2, 2], ["cobweb", 2, 2])));
+    // It still tells one that shows: beside a piece, and under one that hides nothing.
+    expect(told(marked(room(["rug", 2, 2]), 4, 3, mark))).not.toBe(told(room(["rug", 2, 2])));
+    expect(told(marked(room(["cobweb", 2, 2]), 2, 2, mark))).not.toBe(told(room(["cobweb", 2, 2])));
+  });
+  it("gives a square with a hidden mark what its floor usually is, so water stays difficult", () => {
+    const cell = linkPlayerCopy(marked(floor(room(["crate", 2, 2]), 2, 2, "water"), 2, 2, { difficult: false }), 0).levels[0].cells[2][2];
+    expect(cell).toEqual(makeCell("water")); // the edge of the floor shows round the crate, so the water stays
+  });
+  it.each([
+    ["in the middle of a giant bed", room(["giant_bed", 3, 3]), 4, 4],
+    ["in the middle of a star map", room(["star_map", 3, 3]), 5, 4],
+    ["in the middle of a large rug", sized(room(["rug", 3, 3]), 0, 5, 5), 5, 5],
+    ["at the edge of a large bridge, which fills its size", sized(room(["bridge", 3, 3]), 0, 5, 5), 4, 7],
+    ["where two rugs overlap", room(["rug", 3, 3], ["rug", 4, 3]), 4, 4],
+  ])("tells no floor that is hidden %s, and no empty square", (_name, m, x, y) => {
+    const plain = told(m), was = m.levels[0].cells[y][x];
+    for (const id of ["water", "wood_planks", "floor_from_later", null]) expect(told(floor(m, x, y, id)), String(id)).toBe(plain);
+    m.levels[0].cells[y][x] = was;
+  });
+  it("tells no floor at the edge of a piece where a wall, empty space or the end of the level hides that edge", () => {
+    // A bridge fills its squares from end to end. It shows the floor at its left and right side only, and hardly there.
+    const bridge = (x: number) => room(["bridge", x, 3]), other = (m: GridMap, x: number) => told(floor(m, x, 4, "water"));
+    expect(other(bridge(3), 3)).not.toBe(told(bridge(3)));
+    const walled = (m: GridMap, ...sides: number[]) => { for (const x of sides) setEdge(m.levels[0], x, 4, "w", { type: "wall" }); return m; };
+    expect(other(walled(bridge(3), 3), 3)).toBe(told(walled(bridge(3), 3)));
+    expect(other(walled(bridge(3), 3, 4), 3)).toBe(told(walled(bridge(3), 3, 4)));
+    expect(other(walled(bridge(0), 1), 0)).toBe(told(walled(bridge(0), 1)));
+    // With empty space on both sides the square keeps a floor, and the kind of it is that of the ends of the bridge.
+    const over = floor(floor(bridge(3), 2, 4, null), 4, 4, null);
+    expect(linkPlayerCopy(floor(over, 3, 4, "water"), 0).levels[0].cells[4][3]).toEqual(makeCell("stone"));
+    const island = room(["bridge", 3, 3]);
+    for (const row of island.levels[0].cells) row.fill(null);
+    expect(linkPlayerCopy(floor(island, 3, 4, "water"), 0).levels[0].cells[4][3]).toEqual(makeCell("stone"));
+    // A piece in a corner still has two open sides.
+    const corner = () => room(["crate", 0, 0]);
+    expect(told(floor(corner(), 0, 0, "water"))).not.toBe(told(corner()));
+    // Whether there is a floor at all shows, so the bridge still spans a gap.
+    expect(linkPlayerCopy(floor(over, 3, 4, null), 0).levels[0].cells[4][3]).toBeNull();
+  });
+  it("tells the floor at the edge of a piece, which shows", () => {
+    expect(linkPlayerCopy(floor(room(["giant_bed", 3, 3]), 3, 3, "water"), 0).levels[0].cells[3][3]!.terrainId).toBe("water");
+  });
+  it("writes the nearest floor that shows, on this side of a wall", () => {
+    const m = room(["toadstool_ring", 3, 3]); // 3 by 3 squares, so the floor of the middle one alone is hidden
+    for (const [x, y] of [[4, 3], [3, 4], [5, 4], [4, 5]]) floor(m, x, y, "wood_planks");
+    floor(m, 4, 4, "ice");
+    expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]).toEqual(makeCell("wood_planks"));
+    // Water to the north lies behind a wall.
+    floor(m, 4, 3, "water");
+    setEdge(m.levels[0], 4, 4, "n", { type: "wall" });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("wood_planks");
+    // With a wall on every side, it is the nearest one behind a wall, and not the setting's stone.
+    for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("water");
+  });
+  it("takes a floor before empty space, and leaves empty space inside empty space", () => {
+    const m = room(["table", 3, 3], ["candles", 3, 3]);
+    floor(m, 3, 2, null);
+    floor(m, 3, 4, null);
+    expect(linkPlayerCopy(m, 0).levels[0].cells[3][3]).toEqual(makeCell("stone"));
+    const bridge = sized(room(["bridge", 3, 3]), 0, 3, 3);
+    for (let y = 2; y < 7; y++) for (let x = 2; x < 7; x++) floor(bridge, x, y, null);
+    expect(linkPlayerCopy(bridge, 0).levels[0].cells[4][4]).toBeNull();
+  });
+  it("uses the setting's floor where the whole level lies under two pieces", () => {
+    const m = makeMap({ width: 1, height: 1, settingId: "ship" });
+    m.levels[0].cells[0][0] = makeCell("ice");
+    m.levels[0].objects.push(makeObject("crate", 0, 0), makeObject("cobweb", 0, 0));
+    expect(linkPlayerCopy(m, 0).levels[0].cells[0][0]!.terrainId).toBe("wood_planks");
+  });
+  it("tells no floor under a piece that is left out, because that piece can hide it", () => {
+    const middle = (m: GridMap) => linkPlayerCopy(floor(m, 4, 4, "water"), 0).levels[0].cells[4][4]!.terrainId;
+    expect(middle(room(["crate", 4, 4]))).toBe("water");
+    expect(middle(room(["bridge", 4, 3], ["star_map", 4, 3]))).toBe("stone"); // the bridge shows at the edge of the star map, and the water does not
+    // A large bed with a crate on its corner is left out, and the picture shows its middle and not the water under it.
+    expect(middle(sized(room(["bed", 3, 3], ["crate", 3, 3]), 0, 3, 3))).toBe("stone");
   });
 });
 

@@ -1,5 +1,5 @@
 import { FENCES } from "./fences";
-import { canonical, CATALOG_BY_ID, DOOR_VARIANTS, EDGE_TYPES, effSize, getSetting, makeEdge, MAX_SIZE, migrate, objectLayer, playerView, SCHEMA_VERSION, SETTING_BY_ID, TERRAIN_BY_ID, uid, WINDOW_VARIANTS } from "./model";
+import { canonical, CATALOG_BY_ID, DOOR_VARIANTS, EDGE_TYPES, effSize, getSetting, makeCell, makeEdge, MAX_SIZE, migrate, objectLayer, playerView, SCHEMA_VERSION, SETTING_BY_ID, TERRAIN_BY_ID, uid, WINDOW_VARIANTS } from "./model";
 import type { Cell, Edge, GridMap, Level, Lighting, MapObject } from "./types";
 import { variantOf } from "./variants";
 
@@ -269,31 +269,92 @@ function playerEdge(e: Edge): Edge {
   return makeEdge(e.x, e.y, e.side, e.type, e.state, known);
 }
 
-/** The pieces whose drawing hides what lies under them on the map. Measured in the four map styles with a trapdoor, a ladder and a chest under each
-    square: at most about a third of one still shows (the giant bed's edges; elsewhere under 31 in 100). A new piece that is as solid belongs here. */
-const COVERS = new Set([
-  "alchemy_table", "altar", "banquet_table", "battlement_corner", "bed", "bridge", "bunk_bed", "burial_niches", "crystal_ball", "cupboard", "desk",
-  "dragon_eggs", "fireplace", "forge", "giant_bed", "giant_hearth", "hatch", "market_stall", "murder_hole", "open_sarcophagus", "ossuary_wall", "rug",
-  "sarcophagus", "scroll_rack", "sealed_slab", "signal_fire", "specimen_tank", "stairs_down", "stairs_up", "star_map", "table", "tent", "throne",
-  "tree", "unfinished_golem", "workbench",
-]);
-/** A ladder is narrow, so these hide it too, and nothing larger: on at least one of their squares, under 10 in 100 of a ladder still shows. */
-const HIDES_LADDER = new Set(["bedroll", "coffin", "gangplank", "plank_cot", "rowboat"]);
-/** The pieces of a level that lie hidden: every square of one is under a piece in COVERS (for a ladder, or in HIDES_LADDER) that is drawn after it (a later layer, or later in the same
-    layer). The four corners of a piece of 3 by 3 squares or more do not count as covered. A piece that gives light is never hidden, because its light
-    shows. A players' link leaves these pieces out: give this the level as playerView() makes it, with creatures off, to count them. */
-function coveredPieces(level: Level): MapObject[] {
-  const under = new Set<string>(), overLadder = new Set<string>(), hidden: MapObject[] = [];
-  const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]); // the top one first
+/* What lies under another piece stays out of a players' link. The core cannot draw, so it does not ask how much of it shows: a piece hides what is under
+   it, also one that a later version adds, unless it is named here. Leaving out too much is a small loss, and carrying what the game master hid is not.
+   The figures were measured in the four map styles at 40 pixels a square, with every visible piece under every other one. */
+/** The pieces that hide nothing when they lie on something alone. Under tracks every piece still showed at least 217 pixels, and under a cobweb 238 (a lever
+    draws about 300 in all). Under a crate, a rug or a table a lever shows none. Two of these on one square do hide, because many together left 0 pixels. */
+const SEE_THROUGH = new Set(["cobweb", "tracks"]);
+/** The pieces whose drawing fills whatever size they are given. With one square free, each of them still showed at least 1,600 pixels at every size tried, up
+    to 8 by 8 squares. Many other pieces keep their drawing small, in one square, when they are made larger, so a free square of theirs proves nothing. */
+const FILLS_ANY_SIZE = new Set(["deep_water", "rug", "table"]);
+
+/** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that lie under others. marks: 1 for each square whose marks for
+    "nobody can enter" and difficult ground a piece hides. floors: 1 for each square where nothing shows whether it has a floor, and 2 for each one where only
+    the kind of its floor is hidden. Squares are counted row by row. */
+interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
+function coverage(level: Level): Coverage {
+  const { width, height } = level, size = width * height;
+  // Of the pieces drawn so far, the top one first: whether a square is under one that hides, and how many are over it (2 means 2 or more).
+  const marks = new Uint8Array(size), over = new Uint8Array(size), floors = new Uint8Array(size), hidden: MapObject[] = [];
+  const alone = new Array<MapObject | undefined>(size); // the piece that hides each square, where it is the only one there
+  const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]);
   for (const [o] of drawn) {
-    const [w, h] = effSize(o), squares: [number, number][] = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) squares.push([x, y]);
-    const light = Object.hasOwn(CATALOG_BY_ID, o.typeId) && CATALOG_BY_ID[o.typeId].light;
-    if (!light && squares.every(([x, y]) => { const at = o.x + x + "," + (o.y + y); return under.has(at) || (o.typeId === "ladder" && overLadder.has(at)); })) hidden.push(o);
-    const covers = COVERS.has(o.typeId) ? under : HIDES_LADDER.has(o.typeId) ? overLadder : null;
-    if (covers) for (const [x, y] of squares) if (!(w > 2 && h > 2 && (x === 0 || x === w - 1) && (y === 0 || y === h - 1))) covers.add(o.x + x + "," + (o.y + y));
+    const [w, h] = effSize(o), entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
+    const usual = !!entry && o.w === entry.footprint[0] && o.h === entry.footprint[1];
+    const squares: number[] = [];
+    let under = 0;
+    for (let y = Math.max(0, o.y); y < Math.min(height, o.y + h); y++) for (let x = Math.max(0, o.x); x < Math.min(width, o.x + w); x++) {
+      squares.push(y * width + x);
+      if (marks[y * width + x]) under++;
+    }
+    if (under === squares.length || (under && !usual && !FILLS_ANY_SIZE.has(o.typeId))) hidden.push(o);
+    // A piece that is left out hides the floor too: it can show at the edge of the one above it, where the picture then does not show the floor.
+    for (const at of squares) {
+      if (over[at]) { marks[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
+      else {
+        over[at] = 1;
+        if (SEE_THROUGH.has(o.typeId)) continue;
+        marks[at] = 1;
+        if (usual) alone[at] = o; else floors[at] = 1; // a bridge of 3 squares wide showed no floor at its ends
+      }
+    }
   }
-  return hidden;
+  // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
+  // that edge. With such a side, one open side is not enough: at the end of a bridge between two walls the floor showed nowhere.
+  const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
+  alone.forEach((o, at) => {
+    if (!o) return;
+    const [w, h] = effSize(o), x = at % width, y = Math.floor(at / width);
+    const outer = [[x === o.x, x - 1, y, x + "," + y + "w"], [x === o.x + w - 1, x + 1, y, x + 1 + "," + y + "w"], [y === o.y, x, y - 1, x + "," + y + "n"], [y === o.y + h - 1, x, y + 1, x + "," + (y + 1) + "n"]]
+      .filter((side) => side[0]) as [boolean, number, number, string][];
+    const open = outer.filter(([, nx, ny, edge]) => !edges.has(edge) && nx >= 0 && ny >= 0 && nx < width && ny < height && (level.cells[ny][nx] || floors[ny * width + nx] === 1)).length;
+    if (!outer.length) floors[at] = 1; else if (open < 2 && open < outer.length && level.cells[y][x]) floors[at] = 2;
+  });
+  return { hidden, marks, floors };
+}
+/** The pieces that a players' link leaves out because they lie under others, for a dialog that says how many: give it the level as playerView() makes it, with
+    creatures off. A piece is left out when every square of it lies under a piece that is drawn after it (a later layer, or later in the same layer), or under
+    several between them. One that has another size than usual is left out when any square of it does. A piece that gives light is no exception. */
+const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
+
+/** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
+    this side of any wall. So the link says nothing about a hidden floor or mark, and looks as if the floor beside the piece went on under it. */
+function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
+  const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
+  /** The floor of each square: null for none, and undefined while it is not known. */
+  const kinds: (string | null | undefined)[] = level.cells.flat().map((c, at) => (floors[at] ? undefined : c && (Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground)));
+  const spread = (through: boolean): void => {
+    // The squares with a floor come first, so where a floor and empty space are as near as each other, the floor is taken.
+    const from = [...kinds.keys()].filter((at) => typeof kinds[at] === "string").concat([...kinds.keys()].filter((at) => kinds[at] === null));
+    for (const at of from) { // it grows while it runs
+      const x = at % width, y = Math.floor(at / width);
+      for (const [nx, ny, wall] of [[x, y - 1, x + "," + y + "n"], [x - 1, y, x + "," + y + "w"], [x + 1, y, x + 1 + "," + y + "w"], [x, y + 1, x + "," + (y + 1) + "n"]] as const) {
+        const next = ny * width + nx;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height || kinds[next] !== undefined || (!through && walls.has(wall)) || (floors[next] === 2 && kinds[at] === null)) continue;
+        kinds[next] = kinds[at];
+        from.push(next);
+      }
+    }
+  };
+  if (floors.some(Boolean)) { spread(false); spread(true); }
+  return level.cells.map((row, y) => row.map((c, x) => {
+    const at = y * width + x, kind = kinds[at] === undefined ? ground : kinds[at];
+    if (kind === null) return null;
+    const { passable, difficult } = c && !marks[at] ? c : makeCell(kind);
+    // A square that nobody can enter draws as a cross, and never with the mark for difficult ground.
+    return { terrainId: kind, passable, difficult: passable && difficult, note: "" };
+  }));
 }
 
 /** One level of a map as a players' link carries it: what the Player copy picture of that level shows, and no text of the game master's.
@@ -307,11 +368,10 @@ function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
   const settingId = SETTING_BY_ID[whole.settingId] ? whole.settingId : "dungeon";
   // playerView() takes long over thousands of secret doors beside fences. A map with so many gets no link anyway.
   if (source.edges.filter((e) => e.type === "secret").length > MAP_LINK_MAX_SECRETS) throw new Error("This level has more than " + MAP_LINK_MAX_SECRETS + " secret doors, which is too many for a link.");
-  const ground = getSetting(settingId).defaultTerrain, seen = playerView(source, { creatures: false }), hidden = new Set(coveredPieces(seen));
+  const seen = playerView(source, { creatures: false }), cover = coverage(seen), hidden = new Set(cover.hidden);
   const level: Level = {
     id: uid("lvl"), name: "Level 1", elevation: 0, width: seen.width, height: seen.height,
-    // A square that nobody can enter draws as a cross, and never with the mark for difficult ground.
-    cells: seen.cells.map((row) => row.map((c) => c && { terrainId: Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground, passable: c.passable, difficult: c.passable && c.difficult, note: "" })),
+    cells: playerCells(seen, cover, getSetting(settingId).defaultTerrain),
     edges: seen.edges.map(playerEdge),
     // A door is an edge. An object with a door's id, which only a file changed by hand holds, is left out, because its name would say "secret".
     objects: seen.objects.filter((o) => !hidden.has(o) && CATALOG_BY_ID[o.typeId].placement !== "edge").map((o) => {
@@ -407,5 +467,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, COVERS, HIDES_LADDER, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, unpackMap };
+export { coveredPieces, decodeMapLink, encodeMapLink, FILLS_ANY_SIZE, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, SEE_THROUGH, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };
