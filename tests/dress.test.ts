@@ -491,6 +491,16 @@ describe("beside a drop", () => {
     const { map, L } = hall(9, 6), open = clone(map); open.levels[0].lighting.openEdges = true;
     for (const t of DRESS_THEMES) expect(dressRoom(open, L.id, 4, 3, t.id, "a")).toEqual(dressRoom(map, L.id, 4, 3, t.id, "a"));
   });
+  it("hangs no cobweb on a drop when a room is dressed, and does when the edges are walls", () => {
+    /** The cobwebs on the north row, over every theme, density and a few seeds. */
+    const webs = (openEdges: boolean) => {
+      const { map, L } = ledge(9, 6, openEdges);
+      return ["a", "b", "c", "d", "e", "f"].flatMap((seed) => DRESS_THEMES.flatMap((t) => DENSITIES.flatMap((density) =>
+        dressRoom(map, L.id, 4, 3, t.id, seed, { density }).objects.filter((o) => o.typeId === "cobweb" && o.y === 1).map((o) => t.id + " " + o.x))));
+    };
+    expect(webs(false).length).toBeGreaterThan(0);
+    expect(webs(true)).toEqual([]);
+  });
   it("hangs no cobweb on a drop, from a brush", () => {
     const north = Array.from({ length: 7 }, (_, i) => ({ x: i + 1, y: 1 })); // the north row without its two corners, which have a side wall
     const walls = ledge(9, 6, false), drop = ledge(9, 6, true);
