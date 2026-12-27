@@ -278,6 +278,48 @@ function helpers() {
       report(name, !r.healthy.length && r.broken.length === 1 && /^Every object draws: .*statue: planted/.test(r.broken[0]), r);
     });
 
+    add('12. every kind of object draws at every size from 1 by 1 to 4 by 4 squares, and as a strip of 20, in every look', async (name) => {
+      const page = await fresh();
+      const r = await page.evaluate(() => {
+        const { Model: M, Render2D: R } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 20, height: 20 }), L = map.levels[0], bad = [];
+        const sizes = [[1, 20], [20, 1]]; for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) sizes.push([w, h]);
+        let drawn = 0;
+        for (const e of M.CATALOG) if (e.placement !== 'edge') for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
+          // All sizes of a kind stand in one picture. Only when that throws is each size drawn by itself, to name it.
+          const all = sizes.map(([w, h]) => Object.assign(M.makeObject(e.typeId, 0, 0), { w, h })), draw = (objects) => { L.objects = objects; R.renderToCanvas(map, L, 8, { styleId, showGrid: false, labels: false }); };
+          try { draw(all); } catch (err) { for (const o of all) try { draw([o]); } catch (one) { bad.push(e.typeId + ' ' + o.w + 'x' + o.h + ' ' + styleId + ': ' + one.message.slice(0, 80)); } }
+          drawn += all.length;
+        }
+        return { drawn, bad: bad.slice(0, 8), n: bad.length };
+      });
+      report(name, r.drawn > 20000 && r.n === 0, r);
+    });
+
+    add('13. an object that is made smaller stays inside its squares', async (name) => {
+      const page = await fresh();
+      const r = await page.evaluate(() => {
+        // The older kinds whose drawing is wider than a small size. A new kind has to fit, or it would cover the squares beside it, and what stands there.
+        const { Model: M, Render2D: R } = Gridwalk, KNOWN = new Set(['banquet_table', 'bier', 'bonfire', 'burial_niches', 'cart', 'catapult', 'open_sarcophagus', 'orrery', 'ossuary_wall', 'outfall_pipe', 'pump_cylinder', 'silt_fan', 'unfinished_golem']), Z = 24, map = M.makeMap({ settingId: 'dungeon', width: 12, height: 12 }), L = map.levels[0], out = {};
+        for (const row of L.cells) row.fill(M.makeCell('stone'));
+        // Print draws no shadow. A line at the edge of a square may reach a little over it.
+        const data = () => { const cv = R.renderToCanvas(map, L, Z, { styleId: 'print', showGrid: false, labels: false }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+        const empty = data(), slack = Math.round(0.15 * Z);
+        let tried = 0;
+        for (const e of M.CATALOG) if (e.placement !== 'edge' && !e.creature) for (let w = 1; w <= e.footprint[0]; w++) for (let h = 1; h <= e.footprint[1]; h++) {
+          if (w === e.footprint[0] && h === e.footprint[1]) continue;
+          L.objects = [Object.assign(M.makeObject(e.typeId, 4, 4), { w, h })]; tried++;
+          const d = data(); let n = 0;
+          for (let y = 0; y < 12 * Z; y++) for (let x = 0; x < 12 * Z; x++) {
+            if (x >= 4 * Z - slack && x < (4 + w) * Z + slack && y >= 4 * Z - slack && y < (4 + h) * Z + slack) continue;
+            const i = (y * 12 * Z + x) * 4; if (d[i] !== empty[i] || d[i + 1] !== empty[i + 1] || d[i + 2] !== empty[i + 2]) n++;
+          }
+          if (n > 3) out[e.typeId] = Math.max(out[e.typeId] || 0, n);
+        }
+        return { tried, reach: Object.keys(out).filter((k) => !KNOWN.has(k)).map((k) => k + ' ' + out[k]), gone: [...KNOWN].filter((k) => !out[k]) };
+      });
+      report(name, r.tried > 100 && !r.reach.length && !r.gone.length, r);
+    });
+
     const only = process.env.GUARD_ONLY ? new RegExp(process.env.GUARD_ONLY) : null;
     for (const c of checks) {
       if (only && !only.test(c.name)) continue;

@@ -2009,6 +2009,11 @@ const Render2D: Render2DSelf = (() => {
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
+  // These are drawn for their usual size alone. One that is made smaller is pressed together, so that it stays inside its squares and hides nothing beside them (#46).
+  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist"]) {
+    const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
+    ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
+  }
   Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
@@ -2480,7 +2485,7 @@ const Render2D: Render2DSelf = (() => {
     const ht = (entry.sprite3d && entry.sprite3d.height) || 0.4, off = 0.05 + 0.11 * ht, spread = 0.05 + 0.1 * ht;
     c.save(); c.translate(off * 0.85, off); objectFrame(c, o);
     featherFill(c, 0.05, spread, (e) => {
-      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.min(o.w, o.h) / 2 - sh + e, 0, TAU);
+      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.max(0, Math.min(o.w, o.h) / 2 - sh + e), 0, TAU); // made small enough, a piece has no shadow left
       else if (sh[1] < 0) c.rect(sh[0] - e, o.h / 2 + sh[1] / 2 - e, o.w - sh[0] * 2 + e * 2, -sh[1] + e * 2);
       else c.rect(sh[0] - e, sh[1] - e, o.w - sh[0] * 2 + e * 2, o.h - sh[1] * 2 + e * 2);
     });
