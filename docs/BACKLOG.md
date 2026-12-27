@@ -69,6 +69,10 @@ The tests of the work on rows 14, 17, 21 and 22 found or noted these, and no row
 - **A heavier page.** After many new maps in one tab, about 880 page elements stay behind for each new map. Version 0.9.0 does it too.
 - **Unnamed windows.** Dialogs do not tell a screen reader their name.
 - **Very large maps.** The editor can stand still for a while on a map with a very large number of labels, walls or lights.
+- **A level that you delete while Bird’s-eye is open.** Until you press Refresh, the walker can still climb to it. The level button and Share then name another level than the picture. Version 0.9.0 does it too.
+- **A level that you rename while Bird’s-eye is open.** The picture keeps the old name until you press Refresh, and nothing marks Refresh.
+- **Print at one inch a square names no level.** Export and Share do. The right level prints.
+- **A copy that the browser refuses, on a phone.** The Share window selects the link, but its message lies under the window and names Ctrl+C, which a phone does not have.
 - **An unusual object kind.** `canonical()` in `src/core/model.ts` fails on an object whose kind is a name that every JavaScript object has, such as “constructor”.
 
 ## Closed without building
