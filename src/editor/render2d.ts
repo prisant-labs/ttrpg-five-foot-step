@@ -2109,7 +2109,7 @@ const Render2D: Render2DSelf = (() => {
   /* ---- drops (#63): on a level with open edges, where the floor ends and nobody drew anything ---- */
   /** out: the side with no floor, -1 above or left of the line, 1 below or right. */
   type Drop = EdgeAt & { out: -1 | 1 };
-  const isDrop = (lv: Level, x: number, y: number, side: EdgeSide) => lv.lighting.openEdges === true && !getEdge(lv, x, y, side) && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y));
+  const isDrop = (lv: Level, x: number, y: number, side: EdgeSide) => lv.lighting.openEdges === true && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) && !getEdge(lv, x, y, side);
   /** The drops of the floor squares in a rectangle, and of one square round it, whose marks can reach into it. */
   function dropsIn(lv: Level, x0: number, y0: number, x1: number, y1: number): Drop[] {
     const out: Drop[] = [], add = (x: number, y: number, side: EdgeSide, way: -1 | 1) => { if (isDrop(lv, x, y, side)) out.push({ x, y, side, out: way }); };
