@@ -486,7 +486,7 @@ describe("a Player copy that an older editor stored for Bird's-eye", () => {
   });
 });
 
-// Open edges (issue #63): the copy carries the level's switch, and the switch changes nothing else that the copy takes or leaves.
+// Open edges (issue #63): the copy carries the level's switch. The switch changes one thing that the copy takes or leaves: a secret door with the outline drawn at both its ends stays, as a wall.
 describe("a Player copy of a level with open edges", () => {
   const opened = (L: Level): Level => ({ ...L, lighting: { ...L.lighting, openEdges: true } });
   const parts = (L: Level) => JSON.stringify([L.cells, L.edges, L.objects]);
