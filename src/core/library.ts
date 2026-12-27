@@ -28,6 +28,8 @@ const Library: LibraryApi = (() => {
   const CHANNEL = "F 0 0 6 5 brick; F 2 0 3 5 water; F 2 3 3 3 brick; W 0 0 6 5; D 0 3 w iron; X 2 0 n; X 3 0 n; X 2 5 s; X 3 5 s; ";
   // The three desert rooms, 9 by 7: sand with a paved way down the middle, walls, and a gap of three squares in the middle of the north and south sides
   const DESERT = "F 0 0 8 6 sand; F 3 0 5 6 stone; W 0 0 8 6; X 3 0 n; X 4 0 n; X 5 0 n; X 3 6 s; X 4 6 s; X 5 6 s; ";
+  // The three cave rooms, 8 by 8: rock walls, a gravel way from west to east, and an opening of two squares at each end of it
+  const CAVE = "F 0 0 7 7 cave; F 0 3 7 4 gravel; W 0 0 7 7; X 0 3 w; X 0 4 w; X 7 3 e; X 7 4 e; ";
   const PREFABS: PrebuiltDef[] = [
     // ---- Rooms
     P("bedroom", "Bedroom", "Rooms", 5, 4, "F 0 0 4 3 wood_planks; W 0 0 4 3; D 2 3 s; N 2 0 n; bed 0 0; wardrobe 3 0; chest 0 3; rug 1 1 90; candles 4 3"),
@@ -129,6 +131,9 @@ const Library: LibraryApi = (() => {
     P("desert_gate", "Buried gateway", "Outdoors", 9, 7, DESERT + "sand_drift 0 0; stone_stele 1 0; sand_drift 6 0; half_buried_wall 0 3; jackal_statue 2 3; jackal_statue 6 3; half_buried_wall 7 3; sand_drift 0 4 90; pot_shards 1 5; sand_drift 6 5 180"),
     P("desert_court", "Buried colonnade", "Outdoors", 9, 7, DESERT + "buried_head 0 0; broken_column 2 1; broken_column 6 1; broken_column 2 3; broken_column 6 3; broken_column 2 5; broken_column 6 5; sand_drift 7 0; pot_shards 8 2; sand_drift 0 3; pot_shards 7 4; pot_shards 1 6; sand_drift 7 6 180"),
     P("desert_dig", "Dig site", "Outdoors", 9, 7, DESERT + "F 0 1 2 4 dirt; F 6 2 7 4 gravel; half_buried_wall 0 0; tent 7 0; dig_hoist 0 2; pot_shards 2 4; crate 8 3; pot_shards 6 3; pot_shards 7 3; crate 7 6; crate 8 6; sand_drift 0 6; sand_drift 6 5"),
+    P("cave_grove", "Fungus grove", "Dungeon", 8, 8, CAVE + "shelf_fungus 1 0; shelf_fungus 5 0; glow_lichen 2 1; puffballs 6 1; cave_column 1 2; puffballs 5 2; puffballs 1 5; glow_lichen 3 5; cave_column 6 5; puffballs 0 6; shelf_fungus 2 7 180; shelf_fungus 6 7 180"),
+    P("cave_gallery", "Dripping gallery", "Dungeon", 8, 8, CAVE + "flowstone 1 0; flowstone 5 0; rimstone_pool 3 1; cave_column 1 2; cave_column 6 2; cave_column 1 5; cave_column 6 5; rimstone_pool 0 6; chasm 5 6 90; flowstone 2 7 180"),
+    P("cave_hollow", "Webbed hollow", "Dungeon", 8, 8, CAVE + "egg_sacs 0 0; cocoon 2 0; web 4 1; egg_sacs 6 1; cocoon 7 1; web 1 2; monster_spawn 5 2 0 Spiders; cocoon 0 5; web 5 5; egg_sacs 1 6; egg_sacs 4 7; cocoon 6 7"),
     // ---- end #46
   ];
   const BY_ID: Record<string, PrebuiltDef> = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
