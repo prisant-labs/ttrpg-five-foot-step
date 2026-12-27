@@ -224,7 +224,7 @@ async function main() {
     // Open floor edges (#63): where nobody drew anything the key says Drop and the grid shows a thin line with ticks, also where the Player copy leaves out a secret door.
     const drops = await page.evaluate(() => {
       const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Cliff post', width: 10, height: 8 }), L = map.levels[0];
-      for (let y = 1; y <= 6; y++) for (let x = 1; x <= 8; x++) L.cells[y][x] = M.makeCell('stone');
+      for (let y = 1; y <= 6; y++) for (let x = 1; x <= 8; x++) if (!(x > 5 && y > 4)) L.cells[y][x] = M.makeCell('stone');   // a notch, so there is an inside corner
       for (let x = 1; x <= 8; x++) M.setEdge(L, x, 1, 'n', { type: 'wall' });   // the north side has walls, the others have nothing drawn
       M.setEdge(L, 4, 7, 'n', { type: 'secret' });
       const read = (player) => {
@@ -242,7 +242,18 @@ async function main() {
             if (data[4 * (py * cv.width + px)] < 110) { if (py < line - 7) above++; else if (py > line + 7) below++; else above += 0.5, below += 0.5; }
           return { above, below, all: above + below };
         };
-        return { words: ['Drop', 'Wall', 'Secret door'].filter((w) => words.includes(w)), wall: ink(2, 1), drop: ink(2, 7), secret: ink(4, 7) };
+        /** The same for the upright line u, along the square in row y: columns left of the line and columns right of it. */
+        const side = (u, y) => {
+          let left = 0, right = 0; const line = origin.e + u * cell;
+          for (let py = Math.round(origin.f + y * cell + 8); py < origin.f + (y + 1) * cell - 8; py++) for (let px = Math.round(line - cell / 4); px < line + cell / 4; px++)
+            if (data[4 * (py * cv.width + px)] < 110) { if (px < line - 7) left++; else if (px > line + 7) right++; }
+          return { left, right };
+        };
+        /** Whether there is a dark pixel at (x, y) in the grid, in pixels, or within two of it. */
+        const dark = (x, y) => [-2, 0, 2].some((i) => [-2, 0, 2].some((j) => data[4 * ((Math.round(origin.f + y) + j) * cv.width + Math.round(origin.e + x) + i)] < 110));
+        // The inside corner at column 6, row 5: nine pixels into the empty square from each of the two edges, on their nearest ticks.
+        const corner = { upright: dark(6 * cell + 9, (5 + 1 / 6) * cell), level: dark((6 + 1 / 6) * cell, 5 * cell + 9) };
+        return { corner, words: ['Drop', 'Wall', 'Secret door'].filter((w) => words.includes(w)), wall: ink(2, 1), drop: ink(2, 7), secret: ink(4, 7), west: side(1, 3), east: side(9, 3) };
       };
       const walls = read(false);
       L.lighting.openEdges = true;
@@ -251,6 +262,8 @@ async function main() {
     check('without the switch the sheet says Wall and no Drop, and both sides are drawn alike', drops.walls.words.join() === 'Wall,Secret door' && Math.abs(drops.walls.drop.all - drops.walls.wall.all) < drops.walls.wall.all * 0.1, drops.walls);
     check('with open edges the key says Drop beside Wall', drops.dm.words.join() === 'Drop,Wall,Secret door' && drops.player.words.join() === 'Drop,Wall', { dm: drops.dm.words, player: drops.player.words });
     check('a drop holds less ink than a wall, with ticks on the empty side only', drops.dm.drop.all < drops.dm.wall.all * 0.65 && drops.dm.drop.below > 20 && drops.dm.drop.above < drops.dm.drop.below, { wall: drops.dm.wall, drop: drops.dm.drop });
+    check('the ticks of an upright drop point to the empty side, west and east', drops.dm.west.left > 20 && drops.dm.west.right === 0 && drops.dm.east.right > 20 && drops.dm.east.left === 0, { west: drops.dm.west, east: drops.dm.east });
+    check('the ticks do not close a box at an inside corner', drops.dm.corner.level && !drops.dm.corner.upright, drops.dm.corner);
     check('the Player copy draws the left-out secret door as the drop beside it', drops.player.secret.all === drops.player.drop.all && drops.dm.secret.all > drops.dm.drop.all, { player: drops.player.secret, beside: drops.player.drop, dm: drops.dm.secret });
 
     const editorState = () => page.evaluate(() => {

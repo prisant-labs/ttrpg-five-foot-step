@@ -313,6 +313,17 @@ async function main() {
       assert.ok(ink.wallInk >= 1.8 * ink.dropInk, 'a square of wall holds far more ink than a square of drop at ' + Z + ': ' + ink.wallInk + ' against ' + ink.dropInk);
       assert.equal(ink.gap, 0, 'the drop meets the wall with no gap at ' + Z);
       assert.ok(ink.borderLine.all >= 1 && ink.borderTick.above >= 0.11 * Z, 'on the edge of the map the drop stands in, and its ticks are whole, at ' + Z + ': ' + ink.borderTick.above);
+      // An L of floor has a corner where two drops tick into the same square. Only one of the two nearest ticks is drawn there, or they would close a little box.
+      const corner = await page.evaluate((Z) => {
+        const { Model, Render2D } = Gridwalk, map = Model.makeMap({ width: 8, height: 6, settingId: 'dungeon' }), L = map.levels[0];
+        for (let y = 1; y < 5; y++) for (let x = 1; x < 7; x++) if (!(x > 3 && y > 2)) L.cells[y][x] = Model.makeCell('stone');
+        L.lighting.openEdges = true;
+        const cv = Render2D.renderToCanvas(map, L, Z, { styleId: 'print', showGrid: false, labels: false }), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        /** Whether any pixel within one pixel of (u, v), in squares, is black. */
+        const black = (u, v) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => d[((Math.round(v * Z) + j) * cv.width + Math.round(u * Z) + i) * 4] < 60));
+        return { upright: black(4.11, 3 + 1 / 6), level: black(4 + 1 / 6, 3.11), middle: black(4.11, 3.5), farEnd: black(4.11, 3 + 5 / 6) };
+      }, Z);
+      assert.deepEqual(corner, { upright: false, level: true, middle: true, farEnd: true }, 'the ticks do not close a box at an inside corner, at ' + Z);
     }
     console.log('PASS a drop prints as a thin line with ticks beside a thick wall');
     await saveIconSheets(page);

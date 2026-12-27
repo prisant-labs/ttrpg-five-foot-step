@@ -888,10 +888,15 @@ const IO: IOSelf = (() => {
     // A drop is a thin line with short ticks into the empty side, under the walls, so that a wall covers the end of a drop that meets it.
     const tick = Math.min(18, cell * 0.16);
     c.lineWidth = 3; c.lineCap = "square"; c.beginPath();
+    const across = new Set(s.walls.filter((e) => e.symbol.drop && e.side === "n").map((e) => e.x + "," + e.y));
     for (const e of s.walls) if (e.symbol.drop) {
       const north = e.side === "n", x = e.x * cell, y = e.y * cell, out = e.out! * tick;
       c.moveTo(x, y); c.lineTo(north ? x + cell : x, north ? y : y + cell);
-      for (const t of [1 / 6, 1 / 2, 5 / 6]) { const tx = north ? x + t * cell : x, ty = north ? y : y + t * cell; c.moveTo(tx, ty); c.lineTo(north ? tx : tx + out, north ? ty + out : ty); }
+      for (const t of [1 / 6, 1 / 2, 5 / 6]) {
+        // At a corner where both edges tick into one square, the two nearest ticks would close a little box, so the upright edge gives up its one.
+        if (!north && t !== 1 / 2 && across.has((e.x + (e.out! > 0 ? 0 : -1)) + "," + (e.y + (t > 1 / 2 ? 1 : 0)))) continue;
+        const tx = north ? x + t * cell : x, ty = north ? y : y + t * cell; c.moveTo(tx, ty); c.lineTo(north ? tx : tx + out, north ? ty + out : ty);
+      }
     }
     c.stroke();
     for (const low of [true, false]) {

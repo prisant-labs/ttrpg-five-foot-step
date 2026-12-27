@@ -2145,6 +2145,8 @@ const Render2D: Render2DSelf = (() => {
       });
       bar(e.side, across, a, b, lw);
       for (let i = 0; i < ticks; i++) {
+        // At a corner where both edges tick into one square, the two nearest ticks would close a little box, so the upright edge gives up its one.
+        if (!north && (i === 0 || i === ticks - 1) && isDrop(lv, e.out > 0 ? e.x : e.x - 1, i ? e.y + 1 : e.y, "n")) continue;
         const u = (north ? e.x : e.y) + (i + 0.5) / ticks;
         if (u < a + 0.08 || u > b - 0.08) continue;
         const line = Math.round((north ? oy : ox) + across * z - lw / 2), at = Math.round((north ? ox : oy) + u * z - tw / 2), long = reach - Math.round(lw / 2), from = e.out > 0 ? line + lw : line - long;
