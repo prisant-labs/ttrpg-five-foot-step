@@ -57,7 +57,7 @@ interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanv
 /** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
 interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
 /** What the Share dialog can honestly offer for the open map. */
-interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null; reason?: string | null }
+interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
 /** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
     original: the link is the short link to the generated layout, because no link can carry the edits. Its text is why, or "". */
 type LinkOffer = { state: "making" } | { state: "ready"; link: string; original?: string } | { state: "no"; why: string };
@@ -2019,7 +2019,7 @@ const UI: UISelf = (() => {
     const hash = params ? Generators.encodeLink(params) : null;
     if (hash && exact) return { kind: "exact", hash };
     if (hash) return { kind: "edited", hash };
-    return { kind: "edited", hash: null, reason: mem && Generators.linkProblem(mem) };
+    return { kind: "edited", hash: null };
   }
   /** The last two words stay together, so that no line holds one word alone. */
   const tie = (text: string) => text.replace(/ (\S+)$/, "\u00a0$1");
@@ -2108,7 +2108,7 @@ const UI: UISelf = (() => {
       go.id = offer ? "share-copy" : "share-go";
       go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
       go.disabled = !way || (!!offer && !link);
-      go.onclick = offer ? () => copy(link) : way === "file" ? () => { closeModal(); IO.save(); } : () => openExport(false);
+      go.onclick = offer ? () => copy(link) : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
