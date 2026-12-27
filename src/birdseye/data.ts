@@ -102,11 +102,8 @@ export const LAYER = {
   grate: 0.012,       // #46 floor grate: the black drop under its bars. It shares the pit's height, because the two never share a square
   grateBars: 0.016,   // #46 floor grate: the tops of the bars that run one way
   grateTop: 0.02,     // #46 floor grate: the tops of the cross bar and of the stone frame. The whole grate stays under a warding glyph's rune (0.022), webs, stains and tracks, so those show whole on it. A net or a rug laid on a grate does not
-  driftEdge: 0.003,   // #46 sand drift: its dark lee edge. The drift and the shards lie under every hazard's surface (the lowest is a glyph's disc at 0.01) and every decal, so those show whole on them. A rug laid on a drift is under it
-  driftSand: 0.005,   // #46 sand drift: the pale sand, over its edge
-  driftRipple: 0.007, // #46 sand drift: the wind ripples, under the dark rims of quicksand and falling rocks
-  shards: 0.008,      // #46 pot shards: the pieces, over a drift that shares their square
-  shardPaint: 0.009,  // #46 pot shards: the black zigzag painted on them
+  drift: 0.003,       // #46 sand drift: its dark lee edge, the pale sand and the ripples share one height, because their outlines never overlap. The drift and the shards lie under every hazard's surface (the lowest are the rims of quicksand and falling rocks at 0.008) and every decal, so those show whole on them. A rug laid on a drift is under it, and a round rug covers it
+  shards: 0.005,      // #46 pot shards: the pieces and the black zigzags cut into them, which share one height the same way, over a drift that shares their square
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   leaves: 0.055,      // #40 fallen leaves: their middles, above a creature's soft shadow and below its base disc. Their edges curl up to 0.03 higher, which is still under the top of that disc (0.088)
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it

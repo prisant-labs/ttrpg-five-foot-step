@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { GATE_AT, gateLeaf } from "../core/fences.js";
-import { C, LAYER, TAU, WALL_H, lift } from "./data.js";
+import { C, TAU, WALL_H } from "./data.js";
 
 export const GEO: Dict = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
 GEO.hoop = new THREE.TorusGeometry(1, 0.06, 6, 24).rotateX(Math.PI / 2); // thin flat band for barrel hoops and rims
@@ -113,10 +113,10 @@ function compose(list?: Loose) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
-/** A flat filled outline (points [x, z] in cell units, optionally with a hole) at y = 0 facing up: one panel of a rug. A part sets its height with its y (see LAYER). */
-function flatShape(pts?: Loose, hole?: Loose) {
+/** A flat filled outline (points [x, z] in cell units, optionally with holes) at y = 0 facing up: one panel of a rug. A part sets its height with its y (see LAYER). */
+function flatShape(pts?: Loose, ...holes: Loose[]) {
   const sh = new THREE.Shape(pts.map((p?: Loose) => new THREE.Vector2(p[0], -p[1])));
-  if (hole) sh.holes.push(new THREE.Path(hole.map((p?: Loose) => new THREE.Vector2(p[0], -p[1]))));
+  for (const hole of holes) sh.holes.push(new THREE.Path(hole.map((p?: Loose) => new THREE.Vector2(p[0], -p[1]))));
   return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
 }
 const rectPts = (x0?: Loose, z0?: Loose, x1?: Loose, z1?: Loose) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -220,21 +220,51 @@ GEO.drape = (() => { // a curtain: one cloth in five deep folds, 1.4 tall, hangi
   g.computeVertexNormals(); return g;
 })();
 GEO.crown = ringOf(GEO.pyr, 5, 0.32, 1, 0.5); // five points round a circle of radius 1, one tall: the boss's crown
-{ // #46 desert pack. The sand drift: the tongue of its icon, the same tongue drawn in toward the north-west (so a dark edge is left on the other side), and its three wavy ripples
-  const top: Loose = [], low: Loose = [], N = 28;
+/** The closed outline of a line drawn wd wide, with mitred corners: its points moved to one side, then back along the other. */
+function ribbon(line?: Loose, wd?: Loose) {
+  const nrm = (a: Loose, b: Loose) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return [-dz / l, dx / l]; };
+  const side = (s: number) => line.map((p: Loose, i: number) => {
+    const a = i ? nrm(line[i - 1], p) : nrm(p, line[1]), b = i < line.length - 1 ? nrm(p, line[i + 1]) : a, l = Math.hypot(a[0] + b[0], a[1] + b[1]), mx = (a[0] + b[0]) / l, mz = (a[1] + b[1]) / l, k = s * wd / 2 / Math.max(0.5, a[0] * mx + a[1] * mz);
+    return [p[0] + mx * k, p[1] + mz * k];
+  });
+  return side(1).concat(side(-1).reverse());
+}
+{ // #46 desert pack. The sand drift: the tongue of its icon and its three wavy ripples. Its two shapes never overlap, so they lie at one height:
+  // the dark one is the rim left round the tongue drawn in toward the north-west, with the ripples, and the pale sand has holes where the ripples are
+  const top: Loose = [], low: Loose = [], sandTop: Loose = [], sandLow: Loose = [], N = 28;
   for (let i = 0; i <= N; i++) {
     const t = i / N, x = 0.04 + 1.92 * t, mid = 0.51 + 0.05 * Math.sin(t * Math.PI * 1.5), half = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.96)))) * (0.43 - 0.27 * t);
-    top.push([x, mid - half * (1 + 0.09 * Math.sin(t * 17))]); low.unshift([x, mid + half * (1 + 0.09 * Math.sin(t * 13 + 2))]);
+    const north = half * (1 + 0.09 * Math.sin(t * 17)), south = half * (1 + 0.09 * Math.sin(t * 13 + 2)), sx = 1 + (x - 1) * 0.95 - 0.02; // the sand stays inside: a thin rim on the north, a wide dark side on the south
+    top.push([x, mid - north]); low.unshift([x, mid + south]); sandTop.push([sx, mid - north * 0.84]); sandLow.unshift([sx, mid + south * 0.68]);
   }
-  const tongue = top.concat(low);
-  GEO.driftSand = flatShape(tongue.map((p: Loose) => [1 + (p[0] - 1) * 0.95 - 0.03, 0.51 + (p[1] - 0.51) * 0.82 - 0.035]));
-  const ripples = strips([[0.34, 1.02, 0.31], [0.17, 1.62, 0.49], [0.3, 1.14, 0.66]].map(([x0, x1, z]) => Array.from({ length: 25 }, (_, i) => { const x = x0 + (x1 - x0) * i / 24; return [x, z + 0.045 * Math.sin((x - x0) * 11)]; })), 0.045);
-  // The dark edge and the ripples have one colour, so they are one shape: the edge where the model puts it, and the ripples above the pale sand
-  GEO.driftDark = compose([[flatShape(tongue), 0, 0, 0, 1, 1, 1], [ripples, 0, lift(LAYER.driftRipple, LAYER.driftEdge), 0, 1, 1, 1]]);
-  // The pot shards: the five pieces and the chip of the icon, and the black zigzags painted on three of them. One shape each, so two calls for the whole piece
+  const tongue = top.concat(low), sand = sandTop.concat(sandLow);
+  const ripples = [[0.34, 1.02, 0.37], [0.17, 1.62, 0.5], [0.3, 1.14, 0.66]].map(([x0, x1, z]) => ribbon(Array.from({ length: 25 }, (_, i) => { const x = x0 + (x1 - x0) * i / 24; return [x, z + 0.04 * Math.sin((x - x0) * 11)]; }), 0.045));
+  GEO.driftSand = flatShape(sand, ...ripples);
+  GEO.driftDark = compose([flatShape(tongue, sand), ...ripples.map((r) => flatShape(r))].map((g) => [g, 0, 0, 0, 1, 1, 1]));
+  // The pot shards: the five pieces and the chip of the icon, and the black zigzags on three of them. The pieces have holes where the zigzags lie. One shape each, so two calls for the whole piece
   const pieces = [[[0.1, 0.46], [0.14, 0.24], [0.28, 0.1], [0.47, 0.07], [0.62, 0.14], [0.55, 0.25], [0.63, 0.33], [0.48, 0.4], [0.5, 0.53], [0.32, 0.47], [0.22, 0.56]], [[0.52, 0.62], [0.66, 0.42], [0.92, 0.46], [0.94, 0.68], [0.8, 0.84], [0.6, 0.8]], [[0.08, 0.7], [0.34, 0.62], [0.42, 0.82], [0.22, 0.94]], [[0.68, 0.1], [0.9, 0.18], [0.76, 0.34]], [[0.46, 0.86], [0.58, 0.88], [0.5, 0.96]]];
-  GEO.shards = compose(pieces.map((p) => [flatShape(p), 0, 0, 0, 1, 1, 1]));
-  GEO.shardPaint = strips([[[0.55, 0.66], [0.62, 0.56], [0.68, 0.68], [0.75, 0.57], [0.82, 0.69], [0.9, 0.59]], [[0.13, 0.76], [0.19, 0.7], [0.24, 0.82], [0.31, 0.72], [0.36, 0.8]], [[0.15, 0.36], [0.2, 0.22], [0.31, 0.14], [0.44, 0.11]]], 0.035);
+  const zigzags = [[[0.16, 0.36], [0.21, 0.23], [0.31, 0.15], [0.44, 0.12]], [[0.58, 0.65], [0.63, 0.57], [0.69, 0.68], [0.75, 0.57], [0.82, 0.69], [0.89, 0.6]], [[0.15, 0.75], [0.2, 0.71], [0.25, 0.82], [0.31, 0.72], [0.36, 0.8]]].map((z) => ribbon(z, 0.035));
+  GEO.shardPaint = compose(zigzags.map((z) => [flatShape(z), 0, 0, 0, 1, 1, 1]));
+  GEO.shards = compose(pieces.map((p, i) => [flatShape(p, ...zigzags.filter((_, j) => j === i)), 0, 0, 0, 1, 1, 1]));
+  // The broken column: a fluted shaft that snapped off on a slant, high in the west, and its fallen drum beside it. The stone is one shape, the two dark broken faces another
+  const stem = fluted(0.34, 0.36, 0.2, (a: number, i: number) => 0.8 - 0.24 * Math.cos(a) + (i % 2 ? 0.035 : -0.035));
+  const drum = fluted(0, 0, 0.16, () => 0.42), lay = (g: Loose) => g.translate(0, -0.21, 0).rotateZ(-Math.PI / 2); // turned on its side, its length east to west
+  GEO.column = compose([[stem.side, 0, 0.1, 0, 1, 1, 1], ...[drum.side, drum.top, drum.foot].map((g) => [lay(g), 0.68, 0.16, 0.77, 1, 1, 1, 0.3])]);
+  const hole = lay(fluted(0, 0, 0.065, () => 0.424).top);
+  GEO.columnBreak = compose([[stem.top, 0, 0.1, 0, 1, 1, 1], [hole, 0.68, 0.16, 0.77, 1, 1, 1, 0.3]]);
+}
+/** A column of 16 flutes round (cx, cz), r wide from its middle to a ridge, standing from 0 up to top(angle, corner): its side, its top and its foot. */
+function fluted(cx: number, cz: number, r: number, top: (a: number, i: number) => number) {
+  const N = 16, at = (i: number) => { const a = (i % N) * TAU / N, k = r * (i % 2 ? 0.82 : 1); return { x: cx + Math.cos(a) * k, z: cz + Math.sin(a) * k, y: top(a, i % N) }; };
+  const side: number[] = [], lid: number[] = [], foot: number[] = [], mid = Array.from({ length: N }, (_, i) => at(i).y).reduce((s, y) => s + y, 0) / N;
+  for (let i = 0; i < N; i++) {
+    const p = at(i), q = at(i + 1);
+    side.push(p.x, 0, p.z, p.x, p.y, p.z, q.x, q.y, q.z, p.x, 0, p.z, q.x, q.y, q.z, q.x, 0, q.z);
+    lid.push(cx, mid, cz, q.x, q.y, q.z, p.x, p.y, p.z);
+    foot.push(cx, 0, cz, p.x, 0, p.z, q.x, 0, q.z);
+  }
+  const geo = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
+  return { side: geo(side), top: geo(lid), foot: geo(foot) };
 }
 const lathes = new Map(), lumps = new Map();
 /** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */

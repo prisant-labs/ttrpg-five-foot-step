@@ -1187,24 +1187,21 @@ export const PROPS: Dict = {
     k.rod(1.1, 0.5, 1.06, 1.86, 0.82, 0.22, 0.045, C.wood, { low: true }); k.mesh(GEO.box, C.wood, 1.1, 0.55, 1.06, 0.3, 0.07, 0.2, F).rotation.y = 0.83;
   },
   // #46 desert pack. The pieces share a few colours (sandstone, its shade, ivory, sand, dark coat, gold) and shapes (box, lowcyl, lowball, dome, pyr), so that pieces standing near each other draw together.
-  half_buried_wall(k: Loose) { // stepped courses that sink toward the east, a painted frieze on the front only, and sand banked over the low end
+  half_buried_wall(k: Loose) { // stepped courses that sink toward the east, a painted frieze on the front only, a fallen block, and sand banked over the low end
     const S = 0xbd8c51, J = 0x7d5a32, T = 0x2a9d94, F = { small: true };
-    for (const [x, w, h] of [[0.08, 0.2, 0.74], [0.28, 0.6, 0.98], [0.88, 0.48, 0.88], [1.36, 0.54, 0.76]]) k.box(x, 0, 0.3, w, h, 0.36, S);
+    for (const [x, w, h] of [[0.08, 0.18, 0.74], [0.26, 0.2, 0.86], [0.46, 0.56, 1.06], [1.02, 0.44, 0.88], [1.46, 0.44, 0.74]]) k.box(x, 0, 0.3, w, h, 0.36, S);
     k.box(0.1, 0.34, 0.65, 1.66, 0.28, 0.03, T, F);
     for (let i = 0; i < 9; i++) { const m = k.mesh(GEO.box, 0xece4cc, 0.2 + i * 0.165, 0.48, 0.684, 0.2, 0.035, 0.012, F); m.rotation.z = i % 2 ? -0.7 : 0.7; } // the zigzag
-    for (const z of [0.296, 0.656]) { k.box(0.1, 0.17, z, 1.78, 0.022, 0.008, J, F); k.box(0.1, 0.68, z, 1.24, 0.022, 0.008, J, F); for (const x of [0.55, 1.08]) k.box(x, 0, z, 0.026, 0.17, 0.008, J, F); }
-    for (const x of [0.6, 1.14]) k.box(x, 0.7, 0.292, 0.026, 0.19, 0.376, J, F); // joints that show from above
+    for (const z of [0.296, 0.656]) { k.box(0.1, 0.17, z, 1.78, 0.022, 0.008, J, F); k.box(0.1, 0.68, z, 1.36, 0.022, 0.008, J, F); for (const x of [0.36, 0.72, 1.08]) k.box(x, 0, z, 0.026, 0.17, 0.008, J, F); }
+    for (const [x, h] of [[0.46, 1.06], [0.74, 1.06], [1.02, 1.06], [1.46, 0.88]]) k.box(x - 0.013, 0.68, 0.292, 0.026, h - 0.67, 0.376, J, F); // joints that show from above
+    k.mesh(GEO.box, S, 0.2, 0.07, 0.86, 0.2, 0.14, 0.17).rotation.y = 0.25; // the fallen block
     k.mesh(GEO.dome, SAND, 1.6, 0, 0.56, 0.4, 0.6, 0.44); k.mesh(GEO.dome, SAND, 1.3, 0, 0.72, 0.36, 0.24, 0.27);
   },
-  broken_column(k: Loose) { // a fluted stump with a lapis band, snapped off in splinters round a darker core, and a fallen chunk
-    const I = 0xece4cc, J = 0x7d5a32, F = { small: true };
-    k.box(0.1, 0, 0.1, 0.8, 0.1, 0.8, 0xbd8c51);
-    k.cyl(0.47, 0.1, 0.47, 0.29, 0.72, I, { low: true });
-    for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.39; k.mesh(GEO.box, J, 0.47 + Math.cos(a) * 0.272, 0.46, 0.47 + Math.sin(a) * 0.272, 0.022, 0.72, 0.022, F).rotation.y = -a; } // the flutes
-    k.cyl(0.47, 0.34, 0.47, 0.302, 0.14, 0x2f5fb0, { low: true, small: true });
-    for (const a of [0, TAU / 8]) k.mesh(GEO.box, J, 0.47, 0.825, 0.47, 0.3, 0.012, 0.3, F).rotation.y = a; // the dark core
-    for (const [a, h] of [[3.5, 0.3], [4.3, 0.2], [5.1, 0.17], [5.9, 0.09], [0.5, 0.07], [1.4, 0.1], [2.3, 0.12], [2.9, 0.19]]) k.spike(0.47 + Math.cos(a) * 0.2, 0.81, 0.47 + Math.sin(a) * 0.2, 0.47 + Math.cos(a) * 0.22, 0.82 + h, 0.47 + Math.sin(a) * 0.22, 0.13, I, { thin: true });
-    const c = k.mesh(GEO.box, I, 0.82, 0.17, 0.82, 0.18, 0.14, 0.15, F); c.rotation.y = 0.6; c.rotation.z = 0.3;
+  broken_column(k: Loose) { // a slim fluted shaft snapped off on a slant, a lapis band low on it, and its fallen drum lying beside it
+    const I = 0xece4cc;
+    k.box(0.08, 0, 0.1, 0.52, 0.1, 0.52, 0xbd8c51);
+    k.mesh(GEO.column, I, 0, 0, 0, 1, 1, 1); k.mesh(GEO.columnBreak, 0x8c795a, 0, 0, 0, 1, 1, 1, { small: true });
+    k.cyl(0.34, 0.16, 0.36, 0.215, 0.11, 0x2f5fb0, { low: true, small: true });
   },
   buried_head(k: Loose) { // a giant face that lies back in the sand, so it shows from above, from the front and from behind
     const P = 0xa8a18f, D = 0x6f6a62, F = { small: true }, a = 0.9, ca = Math.cos(a), sa = Math.sin(a);
@@ -1214,6 +1211,12 @@ export const PROPS: Dict = {
     at(GEO.dome, D, 0, 0.3, -0.02, 0.53, 0.45, 0.45); // the cap of stone over the brow
     at(GEO.box, D, 0, 0.3, 0.3, 0.86, 0.09, 0.2, F);
     at(GEO.gem, 0x9458c8, 0, 0.36, 0.43, 0.09, 0.12, 0.06, F);
+    // The folds of its headdress, over the cap from the brow to the back, so that it reads as a head from above and from behind too
+    for (const x of [-0.3, -0.1, 0.1, 0.3]) for (let i = 0; i < 3; i++) {
+      const t = -0.1 - i * 0.4, k2 = Math.sqrt(1 - (x / 0.53) ** 2);
+      at(GEO.box, P, x, 0.3 + Math.cos(t) * 0.45 * k2, -0.02 + Math.sin(t) * 0.45 * k2, 0.06, 0.04, 0.21 * k2, F).rotation.x = t - a;
+    }
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) at(GEO.box, i % 2 ? P : D, s * (0.5 + i * 0.035), 0.16 - i * 0.17, -0.1, 0.09, 0.15, 0.3, F); // the striped lappets beside the ears
     for (const s of [-1, 1]) {
       const brow = at(GEO.box, D, s * 0.19, 0.16, 0.41, 0.28, 0.055, 0.07, F); brow.rotation.z = -s * 0.2;
       at(GEO.box, D, s * 0.2, 0.048, 0.39, 0.22, 0.09, 0.04, F); at(GEO.box, P, s * 0.2, 0.082, 0.405, 0.25, 0.028, 0.04, F); // a closed eye under its lid
@@ -1225,7 +1228,7 @@ export const PROPS: Dict = {
   },
   sand_drift(k: Loose) { // flat, so that what a DM lays on it shows whole: the dark edge and the ripples in one shape, and the pale sand between them
     const F = { flat: true, ds: false };
-    k.mesh(GEO.driftDark, 0xa2722f, 0, LAYER.driftEdge, 0, 1, 1, 1, F); k.mesh(GEO.driftSand, 0xf3e1a8, 0, LAYER.driftSand, 0, 1, 1, 1, F);
+    k.mesh(GEO.driftDark, 0xa2722f, 0, LAYER.drift, 0, 1, 1, 1, F); k.mesh(GEO.driftSand, 0xf3e1a8, 0, LAYER.drift, 0, 1, 1, 1, F);
   },
   jackal_statue(k: Loose) { // a seated jackal on a plinth: tall ears, a long muzzle, a gold collar and its tail curled round
     const B = 0x3a3742, G = C.gold, F = { small: true }, L = { low: true };
@@ -1265,7 +1268,7 @@ export const PROPS: Dict = {
   },
   pot_shards(k: Loose) { // flat pieces of a red pot with its black zigzag, low enough for a stain or a track to show whole on them
     const F = { flat: true };
-    k.mesh(GEO.shards, 0xc4502c, 0, LAYER.shards, 0, 1, 1, 1, F); k.mesh(GEO.shardPaint, C.dark, 0, LAYER.shardPaint, 0, 1, 1, 1, F);
+    k.mesh(GEO.shards, 0xc4502c, 0, LAYER.shards, 0, 1, 1, 1, F); k.mesh(GEO.shardPaint, C.dark, 0, LAYER.shards, 0, 1, 1, 1, F);
   },
   // ---- end #46
 };

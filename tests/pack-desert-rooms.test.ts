@@ -49,6 +49,10 @@ describe("Desert pack: eight pieces (#46)", () => {
     expect(e.hint).toMatch(/^[A-Z].*\.$/);
   });
 
+  it("is found by a search for half buried, typed without the hyphen", () => {
+    expect(CATALOG_BY_ID.half_buried_wall.hint!.toLowerCase()).toContain("half buried");
+  });
+
   it("agrees with Bird's-eye on what blocks and how tall it is", () => {
     for (const id of ids) {
       const e = CATALOG_BY_ID[id];
@@ -86,17 +90,49 @@ describe("Desert pack: eight pieces (#46)", () => {
   it.each(["sand_drift", "pot_shards"])("keeps every part of the model of %s under the hazards, webs, stains, tracks and bones laid on it", (id) => {
     const tops = partsOf(id).map((p) => { p.geo!.computeBoundingBox(); return p.y + p.sy * p.geo!.boundingBox!.max.y; });
     expect(tops.length).toBeGreaterThan(1);
-    const surfaces = ["glyphDisc", "acidRim", "collapse", "pit", "chasmPit", "netCords", "iceFrame", "glyphRing", "quickTop", "deepWater", "glyphRune", "web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const;
+    const surfaces = ["dashes", "quickRim", "glyphDisc", "acidRim", "collapse", "pit", "chasmPit", "netCords", "iceFrame", "glyphRing", "quickTop", "deepWater", "glyphRune", "web", "railTie", "ritual", "scorch", "tracks", "blood", "cobweb", "bones", "coins", "leaves"] as const;
     expect(Math.max(...tops)).toBeLessThanOrEqual(Math.min(...surfaces.map((name) => LAYER[name])) - 0.001 + 1e-6);
-    expect(Math.min(...tops)).toBeGreaterThanOrEqual(LAYER.driftEdge - 1e-9); // and over the floor
+    expect(Math.min(...tops)).toBeGreaterThanOrEqual(LAYER.drift - 1e-9); // and over the floor
   });
 
   // Nothing lower than a hazard is left at the usual gap of 0.002, so these use the half steps, as the star map does.
-  it("gives the flat parts of the drift and the shards heights of their own, the shards over the drift", () => {
-    const heights = [LAYER.driftEdge, LAYER.driftSand, LAYER.driftRipple, LAYER.shards, LAYER.shardPaint];
-    for (let i = 1; i < heights.length; i++) expect(heights[i] - heights[i - 1]).toBeGreaterThanOrEqual(0.001 - 1e-9);
-    for (const h of [LAYER.driftEdge, LAYER.driftSand, LAYER.driftRipple]) for (const other of [LAYER.starMap, LAYER.rug, LAYER.hangRing, LAYER.roundRug, LAYER.quickRim]) expect(Math.abs(h - other)).toBeGreaterThanOrEqual(0.001 - 1e-9);
-    expect(LAYER.driftRipple).toBeLessThan(LAYER.quickRim);
+  it("gives the drift and the shards heights of their own, the shards over the drift", () => {
+    expect(LAYER.shards - LAYER.drift).toBeGreaterThanOrEqual(0.001 - 1e-9);
+    for (const h of [LAYER.drift, LAYER.shards]) {
+      for (const other of [LAYER.starMap, LAYER.rug, LAYER.hangRing, LAYER.roundRug, LAYER.dashes, LAYER.quickRim]) expect(Math.abs(h - other)).toBeGreaterThanOrEqual(0.001 - 1e-9);
+    }
+  });
+
+  // Each piece lies at one height, so no two of its parts may cover the same spot, and the holes that make room for a part must lie inside their outline.
+  it.each([["sand_drift", 2], ["pot_shards", 1]] as const)("never lays one flat part of %s over another, or a part beside bare floor", (id, width) => {
+    const STEP = 0.008, nx = Math.ceil(width / STEP), ny = Math.ceil(1 / STEP);
+    const layers = partsOf(id).map((p) => {
+      const geo = p.geo as unknown as { index: { array: ArrayLike<number> } | null; attributes: { position: { count: number; getX(i: number): number; getZ(i: number): number } } };
+      const at = geo.index ? Array.from(geo.index.array) : Array.from({ length: geo.attributes.position.count }, (_, i) => i), P = geo.attributes.position;
+      const hits = new Uint8Array(nx * ny);
+      for (let t = 0; t < at.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => [P.getX(at[t + k]), P.getZ(at[t + k])]);
+        const side = (u: number[], v: number[], x: number, y: number) => (v[0] - u[0]) * (y - u[1]) - (v[1] - u[1]) * (x - u[0]);
+        const lo = (k: number) => Math.max(0, Math.floor(Math.min(a[k], b[k], c[k]) / STEP) - 1), hi = (k: number, n: number) => Math.min(n - 1, Math.ceil(Math.max(a[k], b[k], c[k]) / STEP));
+        for (let j = lo(1); j <= hi(1, ny); j++) for (let i = lo(0); i <= hi(0, nx); i++) {
+          const x = (i + 0.5137) * STEP, y = (j + 0.4871) * STEP, s = [side(a, b, x, y), side(b, c, x, y), side(c, a, x, y)];
+          if (s.every((v) => v > 0) || s.every((v) => v < 0)) hits[j * nx + i]++;
+        }
+      }
+      return hits;
+    });
+    expect(layers).toHaveLength(2);
+    const covered = (i: number) => layers[0][i] + layers[1][i];
+    let twice = 0, loose = 0;
+    // the pale sand of the drift and the black paint of the shards are the parts that another part surrounds
+    const inner = layers[1];
+    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (covered(k) > 1) twice++;
+      if (inner[k] && [k - 1, k + 1, k - nx, k + nx].some((n) => !covered(n))) loose++;
+    }
+    expect(inner.reduce((s, v) => s + v, 0)).toBeGreaterThan(50);
+    expect([twice, loose]).toEqual([0, 0]);
   });
 
   // The front of a piece is south on the map. Bird's-eye has to show the same face there, so that it turns with the object.
@@ -203,6 +239,11 @@ describe("Desert pack: three rooms (#46)", () => {
 
   it.each([[0, "ns"], [1, "we"], [2, "ns"], [3, "we"]] as const)("meets the next room with paving on paving, and the three can be walked through (%i quarter turns: %s)", (turns, way) => {
     const floor = (id: string) => Library.get(id, turns)!.cells;
+    for (const id of rooms) { // the paved way reaches both openings
+      const A = floor(id);
+      const ends = way === "ns" ? [A[0].slice(3, 6), A[A.length - 1].slice(3, 6)] : [A.slice(3, 6).map((row) => row[0]), A.slice(3, 6).map((row) => row[row.length - 1])];
+      expect(ends, id).toEqual(Array(2).fill(Array(3).fill("stone")));
+    }
     for (const a of rooms) for (const b of rooms) {
       const A = floor(a), B = floor(b);
       if (way === "ns") expect(A[A.length - 1].slice(3, 6), a + " over " + b).toEqual(B[0].slice(3, 6));
