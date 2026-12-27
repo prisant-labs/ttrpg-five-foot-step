@@ -35,7 +35,7 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
 const MAP_LINK_MAX_EDGES = 10_000;
 /** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds, and 1,000 for about
     1 second at most, also beside 10,000 walls or fences. Of 66 generated maps of 200 by 200 squares, busy and with many hazards, the most on a level was 495
-    (a volcano), and of 225 of 100 by 100 squares it was 152. */
+    (a volcano), and of 210 of 100 by 100 squares it was 152. */
 const MAP_LINK_MAX_LIGHTS = 1_000;
 /** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
     7. In the same generated maps the most on a level was 10. */
