@@ -33,12 +33,12 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
 /** The most walls, doors and windows on one level. A link costs a click and can be very short, and a level with far more of them freezes the editor
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
-/** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds. Of 225 generated maps of
-    100 by 100 squares, busy and with many hazards, the most on a level was 152 (a volcano). With 10,000 pieces of fence on 200 by
-    200 squares as well, 1,000 of them froze Firefox for up to 2 seconds, and 500 for less than 1. */
-const MAP_LINK_MAX_LIGHTS = 500;
+/** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds, and 1,000 for about
+    1 second at most, also beside 10,000 walls or fences. Of 66 generated maps of 200 by 200 squares, busy and with many hazards, the most on a level was 495
+    (a volcano), and of 225 of 100 by 100 squares it was 152. */
+const MAP_LINK_MAX_LIGHTS = 1_000;
 /** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
-    7. In the same 225 maps the most on a level was 10. */
+    7. In the same generated maps the most on a level was 10. */
 const MAP_LINK_MAX_SECRETS = 500;
 /** The most characters of the map a link stands for, as the editor saves it (JSON). A link writes each kind of square and wall only once, so without
     this a short link could stand for a map that fills the browser's storage, which holds about 5,000,000 characters, and stops autosave. */
