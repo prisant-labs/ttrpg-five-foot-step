@@ -331,6 +331,96 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         check('K11 and the keyboard goes where a pick has always put it', s.focus === 'CANVAS#cv', s.focus);
         await e.ctx.close();
       }
+      /** E on the stairs and the first frames of the climb, so that the walker is still on the way. */
+      const setOff = async (e) => { await e.toStairs(); await e.page.keyboard.press('e'); await e.step(3); };
+      /** The rest of the climb, and time for the message about it to reach the editor. */
+      const arrive = async (e) => { await e.step(40); await sleep(400); await e.step(2); return e.now(); };
+      const follows = (e, name) => e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, { timeout: 5000 }).then(() => true, () => false);
+      const widths = (e) => e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.width));
+      { // a window that is open when the climb ends (the names it shows and the file it saves are of one level)
+        const e = await inside(), top = (await e.now()).walker;
+        await setOff(e); const mid = await e.now();
+        await e.page.click('#btnFile'); await e.page.click('#btnExport'); await e.page.waitForSelector('#exp-size');
+        let s = await arrive(e);
+        const open = await e.page.evaluate(() => document.getElementById('exp-size').textContent.replace(/\u00a0/g, ' '));
+        check('K16 a window that is open when the climb ends keeps the editor on the level that it names', mid.going && s.walker === 'Cellar' && s.map === top && open.includes(top), { mid, s, open });
+        const file = e.page.waitForEvent('download', { timeout: 30000 });
+        await e.page.click('.modal .btn.primary');
+        const name = (await file).suggestedFilename();
+        check('K17 and the picture that it saves is of that level', name.includes(top.toLowerCase().replace(/[^a-z0-9]+/g, '-')) && !/cellar/.test(name), name);
+        const then = await follows(e, 'Cellar'); s = await e.now();
+        check('K18 when the window closes, the editor goes to the walker\'s level', then && e.on(s, 'Cellar'), s);
+        await e.ctx.close();
+      }
+      for (const [field, typed] of [['prop-level-w', '4'], ['prop-level-name', 'New name typed']]) { // a field that is being typed in when the climb ends
+        const e = await inside(), top = (await e.now()).walker;
+        await e.page.waitForSelector('#' + field); // in Bird's-eye the panel of a drawing tool shows Levels
+        await e.page.evaluate(() => document.querySelector('.view3d iframe').focus()); await sleep(100);
+        await setOff(e); const mid = await e.now();
+        await e.page.click('#' + field); await e.page.keyboard.press('Control+a'); await e.page.keyboard.type(typed);
+        let s = await arrive(e);
+        const held = await e.page.evaluate((id) => ({ value: document.getElementById(id).value, focus: document.activeElement.id }), field);
+        check('K19 ' + field + ': text typed across the arrival stays, with the keyboard in the field', mid.going && s.walker === 'Cellar' && s.map === top && held.value === typed && held.focus === field, { mid, s, held });
+        if (field === 'prop-level-w') {
+          await e.page.keyboard.press('Tab'); await sleep(400);
+          const w = await widths(e);
+          check('K20 Tab out of the field then cuts the level that the width was typed for, and no other', w[0] === 4 && w[1] === 24, w);
+        } else {
+          await e.page.keyboard.press('Enter'); await sleep(200);
+          const names = await e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.name));
+          check('K21 Enter then gives the name to the level that it was typed for', names[0] === typed && names[1] === 'Cellar', names);
+        }
+        await e.page.evaluate(() => document.querySelector('.view3d iframe').focus());
+        const then = await follows(e, 'Cellar'); s = await e.now();
+        check('K22 ' + field + ': once the keyboard has left the panel, the editor goes to the walker\'s level', then && e.on(s, 'Cellar'), s);
+        await e.ctx.close();
+      }
+      { // the level list, open with the keyboard when the climb ends
+        const e = await inside(), top = (await e.now()).walker;
+        await setOff(e);
+        await e.page.focus('#btnLevel'); await e.page.keyboard.press('Enter'); await e.page.keyboard.press('ArrowDown');
+        let s = await arrive(e);
+        const inList = () => e.page.evaluate(() => !!document.activeElement.closest('#levelPick'));
+        check('K23 an open level list keeps the keyboard when the climb ends', (await inList()) && s.map === top && s.walker === 'Cellar', s);
+        await e.page.keyboard.press('Escape'); const then = await follows(e, 'Cellar'); s = await e.now();
+        check('K24 Esc closes it, and the editor goes to the walker\'s level', then && e.on(s, 'Cellar'), s);
+        await e.ctx.close();
+      }
+      { // the level that the editor still shows, picked after the walker has arrived elsewhere
+        const e = await inside(), top = (await e.now()).walker;
+        await setOff(e); await e.page.click('#btnLevel'); await arrive(e);
+        await e.page.click('#levelPick button[data-i="0"]'); await sleep(400); await e.step(5);
+        const s = await e.now();
+        check('K25 a pick of the level that the editor still shows takes the walker there', e.on(s, top), s);
+        await e.ctx.close();
+      }
+      { // a button of the mouse that is still down when the climb ends
+        const e = await inside(), top = (await e.now()).walker;
+        await setOff(e);
+        await e.page.hover('#levelsSection h2'); await e.page.mouse.down();
+        let s = await arrive(e);
+        check('K27 a press that is not over keeps the map where it is', s.walker === 'Cellar' && s.map === top, s);
+        await e.page.mouse.up(); const then = await follows(e, 'Cellar'); s = await e.now();
+        check('K28 and the release lets the map go to the walker\'s level', then && e.on(s, 'Cellar'), s);
+        await e.ctx.close();
+      }
+      { // leaving Bird's-eye with a list open: the map shows the level of the walker
+        const e = await inside();
+        await setOff(e); await e.page.click('#btnLevel'); await arrive(e);
+        await e.page.click('#btnView2d'); const then = await follows(e, 'Cellar');
+        check('K29 the Map button, pressed while a list is open, shows the walker\'s level', then && (await e.page.locator('.view3d').count()) === 0, await e.page.evaluate(() => Gridwalk.Editor.level().name));
+        await e.ctx.close();
+      }
+      { // a level that the DM changes while the map waits is not taken away again
+        const e = await inside();
+        await e.page.waitForSelector('#prop-level-name');
+        await setOff(e); await e.page.click('#prop-level-name'); await arrive(e);
+        await e.page.click('#btnAddLevel'); const added = await e.page.evaluate(() => Gridwalk.Editor.level().name);
+        await e.page.evaluate(() => document.querySelector('.view3d iframe').focus()); await sleep(600);
+        const s = await e.now();
+        check('K30 a level added while the map waits stays on the map', added !== 'Cellar' && s.map === added, { added, s });
+        await e.ctx.close();
+      }
       { // who may say which level the walker is on
         const e = await inside(), top = (await e.now()).walker;
         const ids = await e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));

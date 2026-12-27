@@ -228,6 +228,8 @@ const UI: UISelf = (() => {
   /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
       see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
   function pickLevel(i: number) {
+    // The walker is on a level that the map has not gone to yet: this pick goes to the 3D picture, also when it is the level that the map still shows.
+    if (arrival) { arrival = null; if (view3d) view3d.levelId = ""; }
     if (S().mode !== "fp") { Editor.setLevel(i); return true; }
     const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
     if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
@@ -1465,6 +1467,11 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- modals ---------------- */
+  /* Whether a button of the mouse, a finger or a pen is down (settleArrival). These listen ahead of the guard below, which can stop an event. */
+  let pointerHeld = false;
+  window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
+  window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
      pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
      at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. So does a press
@@ -2273,12 +2280,12 @@ const UI: UISelf = (() => {
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
     const src = viewerUrl(true, !view3d && S().view);
-    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); arrival = null; renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
-    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; // ids: the levels the page was handed, in order
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; arrival = null; // ids: the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
     frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
     $("stage").append(box);
@@ -2305,6 +2312,7 @@ const UI: UISelf = (() => {
       frame that ignores the mouse; the first press or key removes it. */
   function close3d(now?: number | boolean) {
     if (!view3d) return;
+    settleArrival(); arrival = null; // the map that shows again is on the walker's level, unless that would disturb something
     const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; for (const t of ["pointerdown", "keydown"]) window.removeEventListener(t, gone, true); };
     if (now || reduceMotionOn()) gone();
     else {
@@ -2324,12 +2332,30 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
+  /** A level that the walker arrived on, while the map waits to go there. from: the level that the map showed then, so a change since then drops the arrival. */
+  let arrival: { id: string; from: string; map: GridMap } | null = null, arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
       map still has counts. It is no edit, so there is no undo step. */
   function followWalker(id: unknown) {
-    const i = typeof id === "string" && view3d!.ids.includes(id) ? levelIds().indexOf(id) : -1;
-    if (i < 0 || i === S().levelIndex) return;
-    view3d!.levelId = id as string; // renderBirdBar takes it as known, and does not send it back to the page as a new choice, which would move the walker
+    if (typeof id !== "string" || !view3d!.ids.includes(id)) return;
+    arrival = { id, from: S().levelId, map: S().map };
+    settleArrival();
+  }
+  /** Whether going to another level now would change or lose something in use: a window names the level and saves it, a menu or list is open, the panel is
+      drawn again, a field loses its text or takes it to another level, or a press is not over. */
+  function inUse() {
+    const a = document.activeElement;
+    return modalOpen() || !!menuEl || pointerHeld || (!!a && (!!a.closest("#left") || /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)));
+  }
+  /** Takes the map to the walker's level as soon as nothing is in use. Until then it looks again every tenth of a second. */
+  function settleArrival() {
+    clearTimeout(arrivalTimer);
+    const to = arrival; if (!to) return;
+    const i = levelIds().indexOf(to.id);
+    if (to.map !== S().map || to.from !== S().levelId || S().mode === "fp" || i < 0 || i === S().levelIndex) { arrival = null; return; }
+    if (inUse()) { arrivalTimer = setTimeout(settleArrival, 100); return; }
+    arrival = null;
+    if (view3d) view3d.levelId = to.id; // renderBirdBar takes it as known, and does not send it back to the page as a new choice, which would move the walker
     following = true;
     try { Editor.setLevel(i); } finally { following = false; }
   }
