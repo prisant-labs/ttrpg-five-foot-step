@@ -854,7 +854,7 @@ describe("map link: the floor under a piece", () => {
     ["a treasure pile at the end of the floor", "treasure_pile", 5, 6, 4, 1],
   ])("adds no floor under %s that was made larger and reaches over empty space", (_name, id, x, y, w, h) => {
     const m = makeMap({ width: 15, height: 10, settingId: "cavern" }), L = m.levels[0];
-    for (let cy = 0; cy < 10; cy++) for (let cx = 0; cx < 15; cx++) L.cells[cy][cx] = cy >= 1 && cy <= 7 && ((cx >= 1 && cx <= 5) || (cx >= 7 && cx <= 12)) ? makeCell("cave_floor") : null;
+    for (let cy = 0; cy < 10; cy++) for (let cx = 0; cx < 15; cx++) L.cells[cy][cx] = cy >= 1 && cy <= 7 && ((cx >= 1 && cx <= 5) || (cx >= 7 && cx <= 12)) ? makeCell("cave") : null;
     L.objects.push(Object.assign(makeObject(id, x, y), { w, h }));
     for (const openEdges of [false, true]) {
       if (openEdges) L.lighting.openEdges = true;
@@ -862,9 +862,28 @@ describe("map link: the floor under a piece", () => {
       expect(cells.map((row) => row.map((c) => (c ? "#" : ".")).join(""))).toEqual(L.cells.map((row) => row.map((c) => (c ? "#" : ".")).join("")));
     }
   });
+  // The picture that shows the empty squares under such a piece shows the floor beside them too. Only its kind stays hidden.
+  it.each([
+    ["a vault behind a door, under a treasure pile that is wider than the vault", "treasure_pile", 6, 2, 3, 3, ["..........", ".#####....", ".#######..", ".#####....", ".........."]],
+    ["a small cave beside a larger one, under one treasure pile", "treasure_pile", 5, 0, 4, 4, ["####......", "####..##..", "####..##..", "####......", ".........."]],
+    ["a ledge of one square under a sand drift", "sand_drift", 4, 2, 4, 1, ["####......", "####......", "####...#..", "####......", ".........."]],
+    ["an island alone on the level, under a snow house", "snow_house", 3, 0, 4, 4, ["..........", "....##....", "....##....", "..........", ".........."]],
+  ] as [string, string, number, number, number, number, string[]][])("keeps %s", (_name, id, x, y, w, h, plan) => {
+    const m = makeMap({ width: 10, height: 5, settingId: "cavern" }), L = m.levels[0];
+    L.cells = plan.map((row) => [...row].map((c) => (c === "#" ? makeCell("cave") : null)));
+    if (id === "treasure_pile" && x === 6) setEdge(L, 6, 2, "w", { type: "door", state: "closed" });
+    const o = Object.assign(makeObject(id, x, y), { w, h });
+    L.objects.push(o);
+    const link = () => linkPlayerCopy(m, 0).levels[0].cells.map((row) => row.map((c) => (c ? "#" : ".")).join(""));
+    expect(link()).toEqual(plan);
+    // The kind of that floor is not told.
+    const plain = told(m);
+    for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (L.cells[cy]?.[cx]) L.cells[cy][cx] = makeCell("water");
+    expect(told(m)).toBe(plain);
+  });
   it("still has a strip of floor under a bridge made longer over a gap, where the picture shows planks", () => {
     const m = makeMap({ width: 9, height: 5, settingId: "cavern" }), L = m.levels[0];
-    L.cells = L.cells.map((row) => row.map((_c, x) => (x === 4 ? null : makeCell("cave_floor"))));
+    L.cells = L.cells.map((row) => row.map((_c, x) => (x === 4 ? null : makeCell("cave"))));
     L.objects.push(Object.assign(makeObject("bridge", 3, 2), { w: 3, h: 1 }));
     expect(linkPlayerCopy(m, 0).levels[0].cells.map((row) => !!row[4])).toEqual([false, false, true, false, false]);
   });

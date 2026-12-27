@@ -331,8 +331,8 @@ function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
 /** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that the link leaves out. marks: 1 for each square whose marks
     for "nobody can enter" and difficult ground are not told, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows
     whether it has a floor, 2 for each one where only the kind of its floor is hidden, and 3 for each one under a piece whose drawing nobody knows. There,
-    empty space that is joined to empty space beside the piece is told, because the picture shows it: in all 2,367 such squares that were measured, a floor
-    changed at least 888 pixels. An empty square that lies wholly under the piece is not told. Squares are counted row by row. */
+    empty space that is joined to empty space beside the piece is told, because the picture shows where the floor ends: in about 20,000 such squares that were
+    measured, a floor changed at least 100 pixels in its best style. An empty square with floor all round it is not told. Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
 function coverage(level: Level): Coverage {
   const { width, height } = level, size = width * height;
@@ -404,20 +404,23 @@ const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
     this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
     empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. But a piece made larger
     can reach past the floor while its drawing stays small. There the empty squares stay empty (3 in floors), or two caves would get a passage between them.
+    A floor right beside such a square stays a floor, or a small room that lies wholly under the piece would be gone: the end of a floor shows both sides of it.
     A place that walls close on every side takes the nearest floor behind a wall, or else the floor of the setting. */
 function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
   const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   /** The floor of each square: null for none, and undefined while it is not known. */
   const kinds: (string | null | undefined)[] = level.cells.flat().map((c, at) => (floors[at] ? undefined : c && (Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground)));
-  /** through: also past walls. empty: spread the empty space, not the floors. shown: only over empty squares that the picture shows. */
+  /** The hidden squares that have a floor for certain, so empty space never spreads over them. */
+  const kept = new Set([...kinds.keys()].filter((at) => floors[at] === 2));
+  /** through: also past walls. empty: spread the empty space, not the floors. shown: only over empty squares that the picture shows, and keep the floors beside them. */
   const spread = (through: boolean, empty: boolean, shown = false): void => {
     const from = [...kinds.keys()].filter((at) => (empty ? kinds[at] === null : typeof kinds[at] === "string"));
     for (const at of from) { // it grows while it runs
       const x = at % width, y = Math.floor(at / width);
       for (const [nx, ny, wall] of [[x, y - 1, x + "," + y + "n"], [x - 1, y, x + "," + y + "w"], [x + 1, y, x + 1 + "," + y + "w"], [x, y + 1, x + "," + (y + 1) + "n"]] as const) {
         const next = ny * width + nx;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height || kinds[next] !== undefined || (!through && walls.has(wall)) || (floors[next] === 2 && kinds[at] === null)) continue;
-        if (shown && (floors[next] !== 3 || level.cells[ny][nx])) continue;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height || kinds[next] !== undefined || (!through && walls.has(wall)) || (kept.has(next) && kinds[at] === null)) continue;
+        if (shown && (floors[next] !== 3 || level.cells[ny][nx])) { if (floors[next] === 3) kept.add(next); continue; }
         kinds[next] = kinds[at];
         from.push(next);
       }
