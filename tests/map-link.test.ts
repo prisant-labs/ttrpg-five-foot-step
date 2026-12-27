@@ -832,6 +832,44 @@ describe("map link: the floor under a piece", () => {
     for (let y = 2; y < 7; y++) for (let x = 2; x < 7; x++) floor(bridge, x, y, null);
     expect(linkPlayerCopy(bridge, 0).levels[0].cells[4][4]).toBeNull();
   });
+  it.each([
+    ["a large snow drift at the end of the floor", "snow_drift", 5, 1, 4, 3],
+    ["a large ice hole in a corner of the floor", "ice_hole", 1, 1, 3, 3],
+    ["a large rug at the end of the floor", "rug", 4, 6, 3, 3],
+    ["a long rug in a corridor of one square", "rug", 9, 4, 6, 1],
+  ])("keeps the floor under %s, where empty space is as near or nearer", (_name, id, x, y, w, h) => {
+    const m = makeMap({ width: 18, height: 10, settingId: "tundra" }), L = m.levels[0];
+    for (let cy = 0; cy < 10; cy++) for (let cx = 0; cx < 18; cx++) L.cells[cy][cx] = (cx >= 1 && cx <= 8 && cy >= 1 && cy <= 8) || (cy === 4 && cx >= 1 && cx <= 16) ? makeCell("snow") : null;
+    L.objects.push(Object.assign(makeObject(id, x, y), { w, h }));
+    expect(linkPlayerCopy(m, 0).levels[0].cells).toEqual(L.cells);
+    // It is a guess from what shows, so an empty square under the piece gives the same link.
+    const plain = told(m), at = [x + 1, y + (h > 1 ? 1 : 0)];
+    L.cells[at[1]][at[0]] = null;
+    expect(told(m)).toBe(plain);
+  });
+  it("loses no floor in random places without walls, whatever stands on it", () => {
+    let seed = 7919, kept = 0;
+    const pick = (n: number) => Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * n), ids = CATALOG.filter((e) => !e.dmOnly && !e.creature && e.placement !== "edge").map((e) => e.typeId), lost: string[] = [];
+    for (let i = 0; i < 1200; i++) {
+      const m = makeMap({ width: 12, height: 12, settingId: "tundra" }), L = m.levels[0];
+      for (const row of L.cells) row.fill(null);
+      for (let r = 0; r < 3; r++) { const x = pick(9), y = pick(9), w = 1 + pick(6), h = 1 + pick(6); for (let cy = y; cy < Math.min(12, y + h); cy++) for (let cx = x; cx < Math.min(12, x + w); cx++) L.cells[cy][cx] = makeCell("snow"); }
+      const on = new Set<number>();
+      for (let n = 0; n < 4; n++) {
+        const o = Object.assign(makeObject(ids[pick(ids.length)], pick(12), pick(12)), { w: 1 + pick(5), h: 1 + pick(5) }), squares: number[] = [];
+        for (let cy = o.y; cy < o.y + o.h; cy++) for (let cx = o.x; cx < o.x + o.w; cx++) squares.push(L.cells[cy]?.[cx] ? cy * 12 + cx : -1);
+        if (squares.includes(-1)) continue; // only pieces that stand wholly on a floor
+        L.objects.push(o); squares.forEach((s) => on.add(s));
+      }
+      // Every floor that is joined to a square beside the pieces has something to take its floor from.
+      const reach = L.cells.flat().map((c, s) => (c && !on.has(s) ? s : -1)).filter((s) => s >= 0), seen = new Set(reach);
+      for (const s of reach) for (const next of [s - 12, s + 12, ...(s % 12 ? [s - 1] : []), ...(s % 12 < 11 ? [s + 1] : [])]) if (on.has(next) && !seen.has(next)) { seen.add(next); reach.push(next); }
+      const cells = linkPlayerCopy(m, 0).levels[0].cells.flat();
+      for (const s of seen) if (on.has(s)) { if (cells[s]) kept++; else lost.push("map " + i + ", square " + (s % 12) + "," + Math.floor(s / 12)); }
+    }
+    expect(lost).toEqual([]);
+    expect(kept).toBeGreaterThan(1000);
+  });
   it("uses the setting's floor where the whole level lies under two pieces", () => {
     const m = makeMap({ width: 1, height: 1, settingId: "ship" });
     m.levels[0].cells[0][0] = makeCell("ice");

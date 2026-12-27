@@ -399,14 +399,14 @@ function coverage(level: Level): Coverage {
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
-    this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. */
+    this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
+    empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. */
 function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
   const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   /** The floor of each square: null for none, and undefined while it is not known. */
   const kinds: (string | null | undefined)[] = level.cells.flat().map((c, at) => (floors[at] ? undefined : c && (Object.hasOwn(TERRAIN_BY_ID, c.terrainId) ? c.terrainId : ground)));
-  const spread = (through: boolean): void => {
-    // The squares with a floor come first, so where a floor and empty space are as near as each other, the floor is taken.
-    const from = [...kinds.keys()].filter((at) => typeof kinds[at] === "string").concat([...kinds.keys()].filter((at) => kinds[at] === null));
+  const spread = (through: boolean, empty: boolean): void => {
+    const from = [...kinds.keys()].filter((at) => (empty ? kinds[at] === null : typeof kinds[at] === "string"));
     for (const at of from) { // it grows while it runs
       const x = at % width, y = Math.floor(at / width);
       for (const [nx, ny, wall] of [[x, y - 1, x + "," + y + "n"], [x - 1, y, x + "," + y + "w"], [x + 1, y, x + 1 + "," + y + "w"], [x, y + 1, x + "," + (y + 1) + "n"]] as const) {
@@ -417,7 +417,7 @@ function playerCells(level: Level, { marks, floors }: Coverage, ground: string):
       }
     }
   };
-  if (floors.some(Boolean)) { spread(false); spread(true); }
+  if (floors.some(Boolean)) for (const through of [false, true]) { spread(through, false); spread(through, true); }
   return level.cells.map((row, y) => row.map((c, x) => {
     const at = y * width + x, kind = kinds[at] === undefined ? ground : kinds[at];
     if (kind === null) return null;

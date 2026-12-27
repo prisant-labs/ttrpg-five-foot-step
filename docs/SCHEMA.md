@@ -341,7 +341,7 @@ Opening a link gives the map fresh ids and runs it through `migrate()`, so a lin
 - Under a piece that hides, the marks for "nobody can enter" and difficult ground are written as the floor usually has them. A lone cobweb or tracks are the exception.
 - The mark for difficult ground is not told next to a piece that is narrower or shorter than usual, whether that piece is kept or left out. Such a piece can be drawn over the mark. A cross is still told there.
 - The mark is also not told on a square with an open door or a hedge on its north or its east side. A cross is still told there.
-- A hidden floor becomes the nearest floor that shows, on the same side of any wall.
+- A hidden floor becomes the nearest floor that shows, on the same side of any wall. A hidden square becomes empty only where no floor on that side of a wall reaches it. So a large piece at the end of a floor keeps its ground, and so does a piece that spans a gap, such as a bridge made longer: the link then has a strip of floor under it.
 - A floor is hidden on a square wholly inside a piece, under two or more pieces, and under a piece of another size that fills its squares or whose squares nobody knows. There, nothing tells either whether there is a floor at all.
 - Under one piece of its usual size, the kind of the floor is hidden only when all outer sides of the piece are closed by a wall, empty space or the end of the level.
 
