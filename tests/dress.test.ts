@@ -466,3 +466,45 @@ describe("over generated maps", () => {
     expect(pieces, "the runs placed something").toBeGreaterThan(3000);
   }, 120000);
 });
+
+/** A hall with walls on three sides and nothing drawn on the north, where the floor ends: rock there, or a drop on a level with open edges (#63). */
+function ledge(w: number, h: number, openEdges: boolean): { map: GridMap; L: Level } {
+  const { map, L } = hall(w, h + 1);
+  for (let x = 0; x < w; x++) { L.cells[0][x] = null; setEdge(L, x, 0, "n", null); }
+  setEdge(L, 0, 0, "w", null); setEdge(L, w, 0, "w", null);
+  if (openEdges) L.lighting.openEdges = true;
+  return { map, L };
+}
+describe("beside a drop", () => {
+  const TALL = ["bookshelf", "wardrobe", "cupboard", "fireplace", "burial_niches", "ossuary_wall"];
+  /** The tall pieces that stand on the north row with their back to the north, over every theme, density and a few seeds. */
+  const backs = (openEdges: boolean) => {
+    const { map, L } = ledge(9, 6, openEdges);
+    return ["a", "b", "c", "d", "e", "f"].flatMap((seed) => DRESS_THEMES.flatMap((t) => DENSITIES.flatMap((density) =>
+      dressRoom(map, L.id, 4, 3, t.id, seed, { density }).objects.filter((o) => o.y === 1 && o.rotation === 0 && TALL.includes(o.typeId)).map((o) => t.id + " " + o.typeId))));
+  };
+  it("stands no shelf, wardrobe or fireplace with its back to the drop, and does when the edges are walls", () => {
+    expect(new Set(backs(false).map((s) => s.split(" ")[1])).size).toBeGreaterThan(2); // without the switch the north side is a wall like any other
+    expect(backs(true)).toEqual([]);
+  });
+  it("changes nothing where every side has a drawn wall", () => {
+    const { map, L } = hall(9, 6), open = clone(map); open.levels[0].lighting.openEdges = true;
+    for (const t of DRESS_THEMES) expect(dressRoom(open, L.id, 4, 3, t.id, "a")).toEqual(dressRoom(map, L.id, 4, 3, t.id, "a"));
+  });
+  it("hangs no cobweb on a drop when a room is dressed, and does when the edges are walls", () => {
+    /** The cobwebs on the north row, over every theme, density and a few seeds. */
+    const webs = (openEdges: boolean) => {
+      const { map, L } = ledge(9, 6, openEdges);
+      return ["a", "b", "c", "d", "e", "f"].flatMap((seed) => DRESS_THEMES.flatMap((t) => DENSITIES.flatMap((density) =>
+        dressRoom(map, L.id, 4, 3, t.id, seed, { density }).objects.filter((o) => o.typeId === "cobweb" && o.y === 1).map((o) => t.id + " " + o.x))));
+    };
+    expect(webs(false).length).toBeGreaterThan(0);
+    expect(webs(true)).toEqual([]);
+  });
+  it("hangs no cobweb on a drop, from a brush", () => {
+    const north = Array.from({ length: 7 }, (_, i) => ({ x: i + 1, y: 1 })); // the north row without its two corners, which have a side wall
+    const walls = ledge(9, 6, false), drop = ledge(9, 6, true);
+    expect(scatterDecor(walls.map, walls.L.id, north, "cobwebs", "s", "crowded").length).toBeGreaterThan(0);
+    expect(scatterDecor(drop.map, drop.L.id, north, "cobwebs", "s", "crowded")).toEqual([]);
+  });
+});
