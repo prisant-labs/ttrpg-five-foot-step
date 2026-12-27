@@ -110,6 +110,8 @@ const UI: UISelf = (() => {
   const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
   /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
   let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  /** The map that the open Share window offers, or null with no such window. */
+  let sharedMap: GridMap | null = null;
   function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
   let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
@@ -2059,10 +2061,20 @@ const UI: UISelf = (() => {
     const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
     const PLAYERS_TEXT = tie("Only the level you are looking at, as your players may see it. Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
     const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
+    // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
+    const linkName = sc.kind === "exact" ? getSetting(map.settingId).name + " " + map.seed : "";
+    const renamed = !!linkName && map.name !== linkName && map.name !== "Untitled map";
+    const SHORT_TEXT = renamed ? tie("Anyone who opens this link gets this map, with every level and every edit. The link does not carry the name of your map: it opens as “" + linkName + "”.") + secrets : WHOLE_TEXT;
     const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
     field.onfocus = () => field.select();
-    const copy = async (link: string) => { try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); } catch (e) { field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy."); } };
+    const copy = async (link: string) => {
+      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); }
+      catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
+        if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
+        field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
+      }
+    };
     const go = h("button", { class: "btn primary", type: "button" });
     const row = (id: ShareWay, name: string, text: string) => {
       const radio = h("input", { type: "radio", name: "share-way", value: id, id: "share-" + id + "-way", checked: id === way, "data-autofocus": id === way });
@@ -2077,10 +2089,16 @@ const UI: UISelf = (() => {
       row("image", "Image (.png)", tie("A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
     const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
     forPlayers.words.append(hiddenLine, loneLine);
-    const long = h("p", { class: "hint share-long", "aria-live": "polite" });
+    const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
+    const news = h("p", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
-    const linkBox = h("div", { class: "share-linkbox" }, field, long, publicNote);
-    const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox);
+    const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
+    const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
+    /** Tell a screen reader about a link that has just been made or refused. */
+    function tell(id: ShareWay, name: string, offer: LinkOffer) {
+      if (offer.state === "making") return;
+      news.append(h("span", { text: offer.state === "no" ? name + " cannot be made. " + offer.why + " " : name + " is ready. " + (way === id && !long.hidden ? long.textContent + " " : "") }));
+    }
     function sync() {
       for (const [r, offer] of [[forPlayers, players], [forDm, whole]] as const) {
         if (offer.state === "no" && way === r.id) way = null;
@@ -2093,7 +2111,7 @@ const UI: UISelf = (() => {
       const original = whole.state === "ready" && whole.original !== undefined;
       forPlayers.about.textContent = players.state === "no" ? tie(players.why) : PLAYERS_TEXT;
       forDm.title.textContent = original ? "Link to the original layout" : "Link for another game master";
-      forDm.about.textContent = whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : WHOLE_TEXT;
+      forDm.about.textContent = whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : SHORT_TEXT;
       hiddenLine.textContent = hidden === 1 ? "1 piece lies hidden under another and is left\u00a0out." : hidden ? hidden + " pieces lie hidden under others and are left\u00a0out." : "";
       hiddenLine.hidden = !hidden || players.state !== "ready";
       if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
@@ -2102,8 +2120,11 @@ const UI: UISelf = (() => {
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
       if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
-      long.hidden = link.length <= MAP_LINK_WARN_CHARS;
-      long.textContent = long.hidden ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
+      const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
+      const appears = !!warning && long.textContent !== warning;
+      long.hidden = !warning; long.textContent = warning;
+      if (warning) (way === "players" ? forPlayers : forDm).words.append(long);
+      if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
       if (publicNote) publicNote.hidden = !link;
       go.id = offer ? "share-copy" : "share-go";
       go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
@@ -2112,20 +2133,21 @@ const UI: UISelf = (() => {
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
-    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], null, "share");
+    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; }, "share");
+    sharedMap = map;
     const open = whileOpen()!;
     // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
     setTimeout(async () => {
       if (!open()) return;
       const made = await playersLink(base.url, map, at);
       if (!open()) return;
-      ({ offer: players, lone, hidden } = made); sync();
+      ({ offer: players, lone, hidden } = made); sync(); tell("players", "The link for players", players);
       if (whole.state !== "making") return;
       await new Promise((resolve) => setTimeout(resolve, 20)); // let the first link show before the next one is made
       if (!open()) return;
       const other = await wholeMapLink(base.url, map, seedLink);
       if (!open()) return;
-      whole = other; sync();
+      whole = other; sync(); tell("link", whole.state === "ready" && whole.original !== undefined ? "The link to the original layout" : "The link for another game master", whole);
     }, 30);
   }
   function openImage(title: string, message: string, url: string) {
@@ -2485,6 +2507,7 @@ const UI: UISelf = (() => {
     else if (window.matchMedia && window.matchMedia("(max-width: 860px)").matches) $("app").classList.add("hide-left"); // a narrow window starts with the map, not remembered
 
     Bus.on("map", () => {
+      if (sharedMap && sharedMap !== S().map) closeModal(); // a file that was read slowly arrived behind the Share window: its links are the old map's
       if (editorMap && editorMap !== S().map) { retirePlayerCopy(); if (typedIn) leaveTyping(); }
       editorMap = S().map;
       refreshAll(); focusMap(); compareNumbers();

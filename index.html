@@ -470,11 +470,13 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .share-way b { font-weight: 600; }
 .share-way small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
 .share-way small.share-size { display: inline; font-size: 12.5px; }
-.share-way small { text-wrap: pretty; }
+.share-way small { text-wrap: pretty; overflow-wrap: anywhere; } /* a long seed stays inside its row */
 .share-way small[hidden] { display: none; }
 .share-way small.share-hidden { color: var(--text); }
 .share-way small.share-lone { color: var(--text); }
 .share-way small.share-lone.dm { color: var(--brass); }
+.share-way small.share-long { color: var(--brass); }
+.modal .share-news { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A link row that cannot be chosen: it stays in its place and says why. */
 .share-way.off { cursor: default; background: none; }
 .share-way.off:hover { border-color: var(--line); }
@@ -482,7 +484,6 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .share-way.off small { color: var(--text); }
 .modal.share textarea.share-link::placeholder { color: var(--muted); }
 .modal .share-linkbox p { margin: 6px 0 0; text-wrap: pretty; }
-.modal .share-linkbox .share-long { color: var(--brass); }
 /* Close and the chosen way's button stay in view while a short window scrolls. */
 .modal.share { padding-bottom: 0; scroll-padding-bottom: 76px; }
 .modal.share .foot { position: sticky; bottom: 0; background: var(--panel); margin: 10px -4px 0; padding: 10px 4px 16px; }
