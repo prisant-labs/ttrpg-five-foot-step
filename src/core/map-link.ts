@@ -39,8 +39,8 @@ const MAP_LINK_MAX_EDGES = 10_000;
 const MAP_LINK_MAX_LIGHTS = 600;
 /** The most pieces with a label on one level. The editor places each label clear of the others and of every piece, so the time grows with the labels
     times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.3 seconds in
-    Firefox, 0.9 in WebKit and 0.5 in Chromium, and with 2,000 for 4.5 seconds in Firefox. The most on a level of the samples, the prebuilt rooms,
-    dressed rooms and generated maps is 17. A players' link has no labels. */
+    Firefox, 1.0 in WebKit and 0.5 in Chromium, and with 2,000 for 4.5 seconds in Firefox. A move of the mouse over the map took up to 0.6 seconds.
+    The most on a level of the samples, the prebuilt rooms, dressed rooms and generated maps is 17. A players' link has no labels. */
 const MAP_LINK_MAX_LABELS = 500;
 /** The most lists and objects inside one another in a value whose form this module does not know, such as a prop that a later version adds. Copying a
     value that nests thousands deep fails in one browser and works in another, so this gives the same answer in all of them. */
