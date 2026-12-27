@@ -2093,7 +2093,7 @@ const Render2D: Render2DSelf = (() => {
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
   // These are drawn for their usual size alone. One that is made smaller is pressed together, so that it stays inside its squares and hides nothing beside them (#46).
-  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "glow_lichen", "flowstone", "rimstone_pool"]) {
+  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "flowstone"]) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
   }
@@ -2101,6 +2101,11 @@ const Render2D: Render2DSelf = (() => {
   // #46 cave pack. The column reaches the roof, so its shadow is the widest
   Object.assign(SHADOWS, { shelf_fungus: [0.1, 0.12], cave_column: 0.04, flowstone: [0.05, 0.08], cocoon: 0.2 });
 
+  // The glowing lichen and the rimstone pools lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
+  for (const id of ["glow_lichen", "rimstone_pool"]) {
+    const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
+    ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
+  }
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
     const e = CATALOG_BY_ID[o.typeId];

@@ -141,6 +141,47 @@ describe("Deep cave pack: eight pieces (#46)", () => {
 describe("Deep cave pack: the lamp side of the map icons (#46)", () => {
   function strokesOf(id: string, rotation: 0 | 90 | 180 | 270) {
     const strokes: { colour: unknown; at: number[] }[] = [];
+  // From behind, a fungus whose brackets all hide in front of the rock is a plain rock.
+  it("lets the brackets of the shelf fungus stick out past its rock to the west, the east and the south", () => {
+    const span = (col: number, axis: "x" | "z") => {
+      const values = partsOf("shelf_fungus").filter((p) => p.col === col).flatMap((p) => Array.from({ length: p.geo.attributes.position.count }, (_, i) => (axis === "x" ? p.geo.attributes.position.getX(i) : p.geo.attributes.position.getZ(i))));
+      return [Math.min(...values), Math.max(...values)];
+    };
+    const [west, east] = span(0xb9d466, "x"), [rockWest, rockEast] = span(0x6b6259, "x");
+    expect(west).toBeLessThan(rockWest - 0.1);
+    expect(east).toBeGreaterThan(rockEast + 0.1);
+    expect(span(0xb9d466, "z")[1]).toBeGreaterThan(span(0x6b6259, "z")[1] + 0.2);
+  });
+
+  // The map icon is also what Walk stamps on the floor. The light comes from the middle of the squares, so a drawing that stayed small would lie beside its own light.
+  it.each(["glow_lichen", "rimstone_pool"])("draws the map icon of %s over all the squares a DM gives it", (id) => {
+    for (const [w, h] of [[1, 1], [2, 2], [4, 4], [3, 5]]) {
+      const xs: number[] = [], ys: number[] = [];
+      let m = [1, 0, 0, 1, 0, 0]; // the canvas transform: a, b, c, d, e, f
+      const stack: number[][] = [];
+      const note = (x: number, y: number) => { xs.push(m[0] * x + m[2] * y + m[4]); ys.push(m[1] * x + m[3] * y + m[5]); };
+      const move = (x: number, y: number) => { m = [m[0], m[1], m[2], m[3], m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; };
+      const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (own, k) => {
+          if (k === "getTransform") return undefined;
+          if (k === "save") return () => { stack.push(m); };
+          if (k === "restore") return () => { m = stack.pop() ?? m; };
+          if (k === "translate") return move;
+          if (k === "scale") return (x: number, y: number) => { m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]]; };
+          if (k === "moveTo" || k === "lineTo") return note;
+          return k in own ? own[k] : () => paint;
+        },
+      });
+      Render2D.stamp(paint as CanvasRenderingContext2D, { ...Model.makeObject(id, 0, 0, 0), w, h });
+      const size = w + " by " + h;
+      expect(Math.max(...xs), size).toBeGreaterThan(0.9 * w);
+      expect(Math.max(...ys), size).toBeGreaterThan(0.9 * h);
+      expect(Math.max(...xs), size).toBeLessThanOrEqual(w);
+      expect(Math.max(...ys), size).toBeLessThanOrEqual(h);
+      expect(Math.min(...xs, ...ys), size).toBeGreaterThanOrEqual(0);
+    }
+  });
+
     let at: number[] | null = null;
     const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
       get: (own, key) => {
