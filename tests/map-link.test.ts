@@ -599,7 +599,10 @@ describe("map link: a piece that lies hidden under another", () => {
       const upper = makeObject(e.typeId, 3, 3, turn), [w, h] = effSize(upper);
       if (objectLayer(upper) < objectLayer(makeObject(small, 0, 0))) continue;
       const without = told(room([e.typeId, 3, 3, turn]));
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (e.typeId === "toadstool_ring" && x === 1 && y === 1) continue; // it draws nothing there: see the next tests
+        if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
+      }
     }
     expect(kept).toEqual([]);
   }, 20_000); // about 1 second, and near the usual 5 on a busy computer
@@ -669,6 +672,36 @@ describe("map link: a piece that lies hidden under another", () => {
     // A counter that is kept hides the lever under its free end.
     expect(inLink(sized(room(["lever", 6, 3], ["counter", 2, 3], ["candles", 3, 3]), 1, 5, 1))).toEqual(["counter", "candles"]);
   });
+
+  /** Crates on the eight outer squares of a ring of toadstools at 3,3. */
+  const eight: [string, number, number][] = [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 5], [4, 5], [5, 5]].map(([x, y]) => ["crate", x, y]);
+  const crates = eight.map(() => "crate");
+  it("is left out: a ring of toadstools under crates on its other eight squares, because its middle square shows nothing of it", () => {
+    for (const turn of [0, 90, 180, 270]) expect(inLink(room(["toadstool_ring", 3, 3, turn], ...eight)), String(turn)).toEqual(crates);
+    expect(told(room(["toadstool_ring", 3, 3], ...eight))).toBe(told(room(...eight)));
+    expect(coveredPieces(room(["toadstool_ring", 3, 3], ...eight).levels[0]).map((o) => o.typeId)).toEqual(["toadstool_ring"]);
+    // It stays while any one of the eight is free.
+    for (let free = 0; free < 8; free++) expect(inLink(room(["toadstool_ring", 3, 3], ...eight.filter((_, i) => i !== free)))[0], String(free)).toBe("toadstool_ring");
+  });
+  it("stays: a piece, a mark and a floor in the middle of a ring of toadstools, where the ring draws nothing", () => {
+    expect(inLink(room(["lever", 4, 4], ["toadstool_ring", 3, 3]))).toEqual(["lever", "toadstool_ring"]);
+    expect(inLink(room(["lever", 4, 4], ["toadstool_ring", 3, 3], ...eight))).toEqual(["lever", ...crates]);
+    const m = room(["toadstool_ring", 3, 3]);
+    Object.assign(m.levels[0].cells[4][4]!, { terrainId: "ice", passable: false });
+    expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]).toEqual({ ...makeCell("ice"), passable: false, difficult: false });
+    // In another size nobody knows where it is drawn, so its middle counts as any square does.
+    expect(inLink(sized(room(["lever", 4, 4], ["toadstool_ring", 3, 3]), 1, 4, 4))).toEqual(["toadstool_ring"]);
+  });
+  it("finds the ring's middle square by its place, also where that place lies past the border of the level", () => {
+    // On a level one square wide the middle of the ring is past the border, and the three squares on the level are its outer ones.
+    const narrow = (crateRows: number[]) => {
+      const m = makeMap({ width: 1, height: 3 });
+      m.levels[0].objects.push(makeObject("toadstool_ring", 0, 0), ...crateRows.map((y) => makeObject("crate", 0, y)));
+      return m;
+    };
+    expect(inLink(narrow([0, 1]))).toEqual(["toadstool_ring", "crate", "crate"]);
+    expect(inLink(narrow([0, 1, 2]))).toEqual(["crate", "crate", "crate"]);
+  });
 });
 
 // A mark or a floor that a piece hides is as secret as a piece.
@@ -721,16 +754,16 @@ describe("map link: the floor under a piece", () => {
     expect(linkPlayerCopy(floor(room(["giant_bed", 3, 3]), 3, 3, "water"), 0).levels[0].cells[3][3]!.terrainId).toBe("water");
   });
   it("writes the nearest floor that shows, on this side of a wall", () => {
-    const m = room(["toadstool_ring", 3, 3]); // 3 by 3 squares, so the floor of the middle one alone is hidden
-    for (const [x, y] of [[4, 3], [3, 4], [5, 4], [4, 5]]) floor(m, x, y, "wood_planks");
-    floor(m, 4, 4, "ice");
+    const m = room(["giant_bed", 3, 3]); // 3 by 4 squares, so the floors of the two in its middle are hidden
+    for (const [x, y] of [[4, 3], [3, 4], [5, 4], [3, 5], [5, 5], [4, 6]]) floor(m, x, y, "wood_planks");
+    for (const y of [4, 5]) floor(m, 4, y, "ice");
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]).toEqual(makeCell("wood_planks"));
     // Water to the north lies behind a wall.
     floor(m, 4, 3, "water");
     setEdge(m.levels[0], 4, 4, "n", { type: "wall" });
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("wood_planks");
     // With a wall on every side, it is the nearest one behind a wall, and not the setting's stone.
-    for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
+    for (const [x, y, side] of [[4, 4, "w"], [5, 4, "w"], [4, 5, "w"], [5, 5, "w"], [4, 6, "n"]] as const) setEdge(m.levels[0], x, y, side, { type: "wall" });
     expect(linkPlayerCopy(m, 0).levels[0].cells[4][4]!.terrainId).toBe("water");
   });
   it("takes a floor before empty space, and leaves empty space inside empty space", () => {

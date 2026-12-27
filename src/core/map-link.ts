@@ -313,6 +313,9 @@ const RESIZED = new Map(Object.entries({
   middle: "campfire fire player_start spiral_stairs stool torch web",
 }).flatMap(([how, ids]) => ids.split(" ").map((id): [string, string] => [id, how])));
 
+/** The one piece that draws nothing that can be seen in one square of its usual size: the ring of toadstools, in its middle (4 to 17 pixels). */
+const HOLLOW = "toadstool_ring";
+
 /** The squares where a piece is drawn. usual: it is drawn there as in its usual size. known: false where nobody knows which of its squares hold something of it. */
 interface Drawn { x: number; y: number; w: number; h: number; usual: boolean; known: boolean }
 function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
@@ -345,7 +348,12 @@ function coverage(level: Level): Coverage {
     // A kind that the catalog does not have is skipped: playerView() takes it out. linkPlayerCopy leaves out the pieces with a door's id.
     const entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
     if (!entry || entry.placement === "edge") continue;
-    const on = drawnSquares(o, entry.footprint), squares = squaresOf(on.x, on.y, on.w, on.h), bare = squares.filter((at) => !covered[at]).length;
+    const on = drawnSquares(o, entry.footprint);
+    let squares = squaresOf(on.x, on.y, on.w, on.h);
+    // The ring of toadstools in its usual size neither shows in its middle square nor hides what is there. The square is found by its place, because a
+    // ring can reach past the border of the level.
+    if (o.typeId === HOLLOW && on.usual) squares = squares.filter((at) => at % width !== o.x + 1 || Math.floor(at / width) !== o.y + 1);
+    const bare = squares.filter((at) => !covered[at]).length;
     // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground. The mark is
     // cleared also when the piece is left out: not telling a hidden thing comes first.
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
