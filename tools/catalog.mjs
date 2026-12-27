@@ -24,6 +24,8 @@ export const sections = [
     title: "Released versions",
     note: "Each one is the whole site as that release published it. The preview was never released.",
     entries: [
+      { id: "v0.9.0", from: "build:v0.9.0", date: "2026-12-26", name: "0.9.0", text: "Fences and gates between the squares, your own prebuilts as a file to keep or share, and many repairs on touch screens.",
+        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.8.0", from: "build:v0.8.0", date: "2026-12-25", name: "0.8.0", text: "Prints at one inch a square, shows a map on a TV, keeps every map you work on, and moves or furnishes whole rooms at once.",
         pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "unreleased", from: "build:next", date: "2026-12-24", name: "Preview of 0.8.0",
