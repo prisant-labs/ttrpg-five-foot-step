@@ -571,6 +571,52 @@ const SPRITES: Record<string, TexFn> = {
     for (const [k, p] of [[K.stoneD, [-30, 56, -20, 26, 6, 14, 26, 30, 30, 58]], [K.stone, [-106, 62, -96, 34, -70, 18, -46, 28, -38, 62]], [K.stone, [44, 60, 52, 26, 78, 20, 92, 60]], [K.sand, [8, 64, 14, 40, 40, 34, 56, 48, 58, 64]], [K.sand, [-50, 64, -44, 44, -22, 40, -10, 64]], [K.stoneD, [94, 64, 98, 48, 112, 46, 118, 64]], [K.stoneD, [-124, 64, -120, 52, -108, 52, -104, 64]]] as [string, number[]][]) kPg(c, k, p, 2);
     c.restore(); kGround(c);
   },
+  pipe_manifold(c) { // squeezed by height over width (1.05 / 1.7), so that wheels and collars stay round on the wide billboard
+    const rust = "#a9582c"; c.save(); c.translate(T / 2, 0); c.scale(0.618, 1);
+    kBox(c, -50, 4, 100, 13, rust, 2); for (const x of [-52, 46]) kBox(c, x, 1, 6, 19, K.iron);
+    for (const x of [-31, 0, 31]) { // down from the header, a collar, then the pipe turns toward the viewer and ends in an open flange
+      kCyl(c, x - 7, 16, 14, 32, rust); kBox(c, x - 10, 20, 20, 5, K.iron); kBox(c, x - 4, 56, 8, 8, K.iron);
+      kOrb(c, x, 47, 13, K.iron, 0); kOrb(c, x, 47, 10, rust); orb(c, x, 47, 6, "#140c09");
+    }
+    for (const [x, y, r] of [[-33, 33, 2.5], [-29, 38, 1.5], [33, 31, 3], [29, 37, 1.5], [-16, 10, 2.5], [18, 11, 3]] as [number, number, number][]) orb(c, x, y, r, "#e08a3c");
+    c.strokeStyle = "#dc503d"; c.lineWidth = 4; c.beginPath(); c.arc(0, 28, 11, 0, 7); c.stroke(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + 0.3; ln(c, "#dc503d", 2, [-Math.cos(a) * 10, 28 - Math.sin(a) * 10, Math.cos(a) * 10, 28 + Math.sin(a) * 10]); } kOrb(c, 0, 28, 3.5, K.gold);
+    c.restore(); kGround(c);
+  },
+  refuse_heap(c) { // squeezed by height over width (0.45 / 0.92): rags, half a plate, a cracked pot and shards
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    kPg(c, "#6a5540", [-63, 64, -54, 46, -38, 36, -22, 18, 2, 12, 20, 22, 36, 18, 50, 40, 63, 64], 2);
+    kPg(c, K.red, [-50, 50, -30, 32, -8, 38, -16, 50, -24, 46, -34, 62, -42, 56]); kPg(c, "#4f7d55", [8, 40, 34, 34, 50, 56, 36, 54, 30, 64, 14, 56]);
+    // half a plate standing on edge, with its blue ring
+    const plate = () => { c.beginPath(); c.arc(-4, 30, 24, Math.PI * 1.02, Math.PI * 1.9); c.lineTo(8, 28); c.lineTo(1, 36); c.lineTo(-9, 27); c.closePath(); };
+    plate(); c.fillStyle = "#f4efe0"; c.fill(); c.strokeStyle = "#3f6fa8"; c.lineWidth = 2.5; c.beginPath(); c.arc(-4, 30, 17, Math.PI * 1.08, Math.PI * 1.82); c.stroke(); c.strokeStyle = "#6b6456"; c.lineWidth = 1.5; plate(); c.stroke();
+    kOrb(c, 33, 40, 15, K.clay, 3); c.fillStyle = "#24150e"; c.beginPath(); c.ellipse(33, 28, 9, 4, 0, 0, 7); c.fill(); pg(c, "#6a5540", [36, 26, 52, 30, 40, 40]);
+    for (const p of [[-52, 62, -44, 50, -36, 63], [-14, 63, -6, 48, 4, 60], [48, 64, 54, 52, 60, 62]]) { pg(c, "#f4efe0", p); ln(c, "#8a8272", 1.2, [...p, p[0], p[1]]); }
+    c.restore(); kGround(c);
+  },
+  drain_mouth(c) { // squeezed by height over width (1.05 / 0.92), so that the arch is round
+    const brick = "#8c4635"; c.save(); c.translate(T / 2, 0); c.scale(1.14, 1);
+    kBox(c, -28, 2, 56, 62, brick);
+    for (let y = 2, row = 0; y < 62; y += 8, row++) { ln(c, "#d8b39a", 1, [-27, y + 8, 27, y + 8]); for (let x = -28 + (row % 2 ? 7 : 14); x < 27; x += 14) ln(c, "#d8b39a", 1, [x, y, x, y + 8]); }
+    const arch = (r: number) => { c.beginPath(); c.moveTo(-r, 64); c.arc(0, 34, r, Math.PI, 0); c.lineTo(r, 64); c.closePath(); };
+    arch(25); c.fillStyle = K.stone; c.fill(); c.strokeStyle = K.stoneD; c.lineWidth = 1.5; c.stroke();
+    for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; ln(c, K.stoneD, 1.5, [Math.cos(a) * 18, 34 + Math.sin(a) * 18, Math.cos(a) * 25, 34 + Math.sin(a) * 25]); }
+    arch(18); c.fillStyle = "#0b0807"; c.fill();
+    pg(c, "#4f7f5a", [-15, 64, -7, 54, 8, 54, 15, 64]); ln(c, "#bfe4d0", 1.5, [-3, 56, -6, 64]); ln(c, "#bfe4d0", 1.5, [4, 56, 6, 64]);
+    for (const x of [-11, -3.7, 3.7, 11]) { const top = 34 - Math.sqrt(18 * 18 - x * x); kCyl(c, x - 1.6, top, 3.2, 64 - top, K.ironL); }
+    kBox(c, -18, 40, 36, 3.5, K.ironL);
+    c.restore(); kGround(c);
+  },
+  sludge_vat(c) { // squeezed by height over width (0.675 / 1.9): the brick front, the coping, muck heaped above it and running over
+    const brick = "#8c4635", muck = "#6d7a26", lit = "#c3cc62"; c.save(); c.translate(T / 2, 0); c.scale(0.355, 1);
+    kBox(c, -86, 24, 172, 40, brick);
+    for (let y = 26, row = 0; y < 62; y += 10, row++) { ln(c, "#d8b39a", 1.5, [-85, y + 10, 85, y + 10]); for (let x = -86 + (row % 2 ? 14 : 28); x < 84; x += 28) ln(c, "#d8b39a", 3, [x, y, x, y + 10]); }
+    kPg(c, muck, [-78, 18, -62, 10, -40, 14, -14, 6, 14, 13, 40, 9, 62, 13, 78, 18], 2);
+    ln(c, K.woodD, 8, [30, 16, 74, 0]); ln(c, K.wood, 3, [31, 14, 73, -1]);
+    for (const [x, y, r] of [[-46, 11, 7], [-10, 7, 6], [20, 12, 4.5], [50, 12, 5], [-66, 14, 3.5]] as [number, number, number][]) { kOrb(c, x, y, r, lit); orb(c, x - r * 0.3, y - r * 0.3, r * 0.28, "#f6fbd0"); }
+    kBox(c, -90, 17, 180, 10, K.stone); for (let x = -60; x < 90; x += 30) ln(c, K.stoneD, 2.5, [x, 18, x, 26]);
+    for (const [x, len, wd] of [[-58, 22, 11], [6, 14, 8], [48, 30, 9]] as [number, number, number][]) { c.fillStyle = muck; c.beginPath(); c.moveTo(x - wd / 2, 16); c.lineTo(x + wd / 2, 16); c.lineTo(x + wd / 2 - 1.5, 17 + len); c.quadraticCurveTo(x, 17 + len + 6, x - wd / 2 + 1.5, 17 + len); c.closePath(); c.fill(); ln(c, lit, 1.5, [x - 1.5, 20, x - 1.5, 14 + len]); }
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.

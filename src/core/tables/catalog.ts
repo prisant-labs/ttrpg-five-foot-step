@@ -291,6 +291,15 @@ const CATALOG: CatalogEntry[] = [
   entry("rubble_scatter", "decor", "Loose rubble", 1, 1, false, false, { ...bb(0.15), w: 0.9 }, ALL, { hint: "Small stones to step over. Rocks stop the party, and a Rubble floor slows it." }),
   entry("leaf_scatter", "decor", "Fallen leaves", 1, 1, false, false, flat(), ALL, { hint: "A few dry leaves, on whatever floor is there. The Leaf litter floor covers whole squares." }),
   door("door_gate", "Gate", "door", "gate", "closed"),
+  // Sewers. The manifold, the drain mouth and the vat stop the party, the other five can be walked over
+  entry("floor_grate", "structure", "Floor grate", 1, 1, false, false, flat(), ["sewer"], { hint: "Iron bars over a black drop." }),
+  entry("pipe_manifold", "structure", "Pipe manifold", 2, 1, true, false, { ...bb(0.7), w: 1.7 }, ["sewer"], { hint: "Three collared, rusty pipes." }),
+  entry("refuse_heap", "decor", "Refuse heap", 1, 1, false, false, bb(0.3), ["sewer"], { hint: "Rags and broken crockery." }),
+  entry("drain_mouth", "structure", "Drain mouth", 1, 1, true, false, bb(0.7), ["sewer"], { hint: "A barred brick tunnel." }),
+  entry("channel_weir", "structure", "Weir", 2, 1, false, false, flat(), ["sewer"], { hint: "A stone lip with white water." }),
+  entry("scum_patch", "decor", "Scum patch", 1, 1, false, false, flat(), ["sewer"], { hint: "Bubbling green-brown skin." }),
+  entry("flotsam", "decor", "Flotsam", 1, 1, false, false, flat(), ["sewer"], { hint: "Loose planks and rags, afloat." }),
+  entry("sludge_vat", "structure", "Sludge vat", 2, 2, true, false, { ...bb(0.45), w: 1.9 }, ["sewer"], { hint: "A square brick tank of muck." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
