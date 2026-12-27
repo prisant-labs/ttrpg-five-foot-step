@@ -25,6 +25,8 @@ export function kit(g?: Loose, v?: Variant | null) {
   const to = v && paints(v), mat = (col?: Loose, o?: Loose) => matOf(to?.get(col) ?? col, o);
   const add = (geo?: Loose, m?: Loose, x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, sh?: Loose) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.scale.set(sx, sy, sz); me.castShadow = sh !== false; me.receiveShadow = true; g.add(me); return me; };
   const k = {
+    // #46: a piece drawn for its usual size of fw by fh squares is pressed together when a DM makes it smaller, as its map icon is, so that it stays inside its squares
+    press: (w: Loose, h: Loose, fw: number, fh: number) => { g.scale.set(Math.min(1, w / fw), 1, Math.min(1, h / fh)); },
     box: (x?: Loose, y?: Loose, z?: Loose, sx?: Loose, sy?: Loose, sz?: Loose, col?: Loose, o?: Loose) => add(GEO.box, mat(col, o), x + sx / 2, y + sy / 2, z + sz / 2, sx, sy, sz, !(o && (o.flat || o.opacity || o.small))),
     cyl: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, h?: Loose, col?: Loose, o?: Loose) => add(o && o.low ? GEO.lowcyl : GEO.cyl, mat(col, o), x, y + h / 2, z, r, h, r, !(o && o.small)),
     cone: (x?: Loose, y?: Loose, z?: Loose, r?: Loose, h?: Loose, col?: Loose, o?: Loose) => add(GEO.cone, mat(col, o), x, y + h / 2, z, r, h, r),
@@ -1301,13 +1303,15 @@ export const PROPS: Dict = {
     k.mesh(GEO.cocoonBody, 0xd9ccaa, 0.5, 0, 0.5, 1, 1, 1); k.mesh(GEO.cocoonWraps, 0x7a6c50, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.cocoonSilk, 0xf4f2f8, 0, 0, 0, 1, 1, 1, { small: true });
   },
   // #46 winter pack. Snow is white with blue on its sides, so that it shows on a white floor. Boxes, balls and rods in colours that other pieces use are batched with theirs
-  snow_house(k: Loose) { // the dome and its tunnel, the blue joints of its blocks, the dark door to the south and the hide rolled over it
+  snow_house(k: Loose, w: Loose, h: Loose) { // the dome and its tunnel, the blue joints of its blocks, the dark door to the south and the hide rolled over it
+    k.press(w, h, 2, 2);
     k.mesh(GEO.snowHouse, SNOW_CUT, 0, 0, 0, 1, 1, 1); k.mesh(GEO.snowJoints, SNOW_SIDE, 0, 0, 0, 1, 1, 1, { small: true });
     k.box(0.79, 0, 1.955, 0.42, 0.36, 0.012, C.dark, { small: true }); k.box(0.86, 0.36, 1.955, 0.28, 0.1, 0.012, C.dark, { small: true });
     k.rod(0.72, 0.52, 1.98, 1.28, 0.52, 1.98, 0.07, HIDE_ROLL, { low: true, small: true });
     for (const x of [0.86, 1.12]) k.box(x, 0.44, 1.95, 0.025, 0.16, 0.07, C.rope, { small: true });
   },
-  snow_wall(k: Loose) { // a curve of cut blocks with a blue face to the south, and the wooden shovel in its shelter
+  snow_wall(k: Loose, w: Loose, h: Loose) { // a curve of cut blocks with a blue face to the south, and the wooden shovel in its shelter
+    k.press(w, h, 2, 1);
     k.mesh(GEO.wallBlocks, SNOW_CUT, 0, 0, 0, 1, 1, 1); k.mesh(GEO.wallFace, SNOW_SIDE, 0, 0, 0, 1, 1, 1, { small: true });
     k.rod(0.82, 0.05, 0.93, 1.42, 0.42, 0.62, 0.025, C.wood, { low: true, small: true }); k.box(0.6, 0, 0.84, 0.26, 0.04, 0.17, C.wood); k.rod(1.36, 0.44, 0.6, 1.5, 0.4, 0.66, 0.025, C.wood, { low: true, small: true });
   },
@@ -1323,7 +1327,8 @@ export const PROPS: Dict = {
     k.rod(0.76 * w, 0, 0.22 * h, 0.76 * w, 0.16, 0.22 * h, 0.022, C.woodD, { low: true, small: true });
     k.rod(0.45 * w, 0.2, 0.42 * h, 0.42 * w, 0, 0.56 * h, 0.006, C.rope, { low: true, small: true });
   },
-  sled(k: Loose) { // two runners that curl up at the south end, slats, the rolled blanket and the load roped down
+  sled(k: Loose, w: Loose, h: Loose) { // two runners that curl up at the south end, slats, the rolled blanket and the load roped down
+    k.press(w, h, 1, 2);
     for (const x of [0.12, 0.8]) {
       k.box(x, 0, 0.08, 0.08, 0.08, 1.55, C.woodD);
       k.rod(x + 0.04, 0.04, 1.6, x + 0.04, 0.22, 1.86, 0.045, C.woodD, { low: true }); k.rod(x + 0.04, 0.22, 1.86, x + 0.04, 0.45, 1.88, 0.045, C.woodD, { low: true }); k.rod(x + 0.04, 0.45, 1.88, x + 0.04, 0.5, 1.72, 0.04, C.woodD, { low: true, small: true });
@@ -1335,7 +1340,8 @@ export const PROPS: Dict = {
     for (const z of [0.74, 1.12]) { k.box(0.25, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.71, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.27, 0.45, z, 0.46, 0.03, 0.05, C.rope, { small: true }); }
     k.rod(0.16, 0.34, 1.86, 0.5, 0.12, 1.98, 0.018, C.rope, { low: true, small: true }); k.rod(0.5, 0.12, 1.98, 0.84, 0.34, 1.86, 0.018, C.rope, { low: true, small: true });
   },
-  hide_rack(k: Loose) { // a frame of poles that leans back on two props, so that the pelt shows from the front and from above
+  hide_rack(k: Loose, w: Loose, h: Loose) { // a frame of poles that leans back on two props, so that the pelt shows from the front and from above
+    k.press(w, h, 2, 1);
     const s = Math.sin(RACK_LEAN), c = Math.cos(RACK_LEAN), z = (y: number) => RACK_FOOT - y / c * s;
     for (const x of [0.13, 1.87]) { k.rod(x, 0, z(0), x, 1.23, z(1.23), 0.055, C.woodD, { low: true }); k.rod(x, 1.05, z(1.05), x, 0, 0.04, 0.03, C.woodD, { low: true, small: true }); }
     for (const y of [1.14, 0.1]) k.rod(0.06, y, z(y), 1.94, y, z(y), 0.04, C.wood, { low: true });
@@ -1352,7 +1358,8 @@ export const PROPS: Dict = {
     for (const [x, y] of [[0.19, 0.7], [0.8, 0.7], [0.4, 0.47]]) k.spike(x, y, 0.66, x, y - 0.14, 0.68, 0.028, SNOW, { thin: true, small: true });
     k.rod(0.9, 0, 0.58, 0.88, 1.42, 0.5, 0.03, C.wood, { low: true });
   },
-  woodpile(k: Loose) { // two rows of logs that lie from north to south, pale at both ends, under a lumpy cap of snow with blue below it
+  woodpile(k: Loose, w: Loose, h: Loose) { // two rows of logs that lie from north to south, pale at both ends, under a lumpy cap of snow with blue below it
+    k.press(w, h, 2, 1);
     for (const [y, xs] of [[0.18, [0.22, 0.61, 1, 1.39, 1.78]], [0.47, [0.42, 0.81, 1.19, 1.58]]] as [number, number[]][]) for (const x of xs) {
       k.rod(x, y, 0.16, x, y, 0.86, 0.18, C.woodD, { low: true });
       for (const [z, turn] of [[0.864, 0], [0.156, Math.PI]]) { k.mesh(GEO.disc, C.woodL, x, y, z, 0.135, 0.135, 0.135, { small: true }).rotation.y = turn; }

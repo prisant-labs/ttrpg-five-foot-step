@@ -319,7 +319,7 @@ const CATALOG: CatalogEntry[] = [
   entry("egg_sacs", "decor", "Egg sacs", 1, 1, false, false, bb(0.4), ["cavern"], { hint: "White sacs on strands." }),
   entry("cocoon", "decor", "Cocoon", 1, 1, true, false, bb(0.5), ["cavern"], { hint: "A silk-wrapped body." }),
   // Winter. The snow house, the windbreak, the sled, the rack, the traveller and the woodpile stop the party, and only the snow house blocks sight. The drift and the ice hole lie flat
-  entry("snow_house", "structure", "Snow house", 2, 2, true, true, { ...bb(0.7), w: 1.8 }, ["tundra"], { hint: "A dome of snow blocks with a door that cannot be entered." }),
+  entry("snow_house", "structure", "Snow house", 2, 2, true, true, bb(0.7), ["tundra"], { hint: "A dome of snow blocks with a door that cannot be entered." }),
   entry("snow_wall", "structure", "Snow windbreak", 2, 1, true, false, { ...bb(0.45), w: 1.8 }, ["tundra"], { hint: "A low, curved wall of cut snow blocks." }),
   entry("snow_drift", "terrain", "Snow drift", 2, 1, false, false, flat(), ["tundra"], { hint: "A ridge of drifted snow with a blue shadow." }),
   entry("ice_hole", "terrain", "Ice hole", 1, 1, false, false, flat(), ["tundra"], { hint: "A fishing hole cut in the ice, with a rod and line." }),

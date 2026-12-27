@@ -772,7 +772,7 @@ const SPRITES: Record<string, TexFn> = {
     for (const [y0, y1] of [[5, 13], [17, 9], [26, 36], [38, 27], [34, 46], [50, 40], [49, 59]]) { ln(c, "#fbf6e4", 3, [-22, y0 - 2.4, 22, y1 - 2.4]); ln(c, "#7a6c50", 1.6, [-22, y0, 22, y1]); }
     c.restore(); c.restore(); kGround(c);
   },
-  snow_house(c) { // squeezed by height over width (1.26 / 1.8): the dome of cut blocks, its low tunnel to the front, the dark door and the hide rolled over it
+  snow_house(c) { // squeezed by height over width (1.26 / 1.84, the width of a piece of 2 by 2): the dome of cut blocks, its low tunnel to the front, the dark door and the hide rolled over it
     const seam = "#5b7ba8"; c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
     const dome = () => { c.beginPath(); c.moveTo(-44, 64); c.bezierCurveTo(-46, 26, -28, 2, 0, 2); c.bezierCurveTo(28, 2, 46, 26, 44, 64); c.closePath(); };
     snowShape(c, dome, -7);

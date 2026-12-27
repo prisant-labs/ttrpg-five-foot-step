@@ -419,7 +419,8 @@ export const RACK_LEAN = 0.5, RACK_FOOT = 0.8;
   const rim = [[0.05, 0.56], [0.14, 0.3], [0.32, 0.2], [0.44, 0.08], [0.62, 0.17], [0.82, 0.22], [0.87, 0.44], [0.93, 0.62], [0.8, 0.7], [0.66, 0.8], [0.6, 0.94], [0.47, 0.9], [0.24, 0.93], [0.13, 0.76]];
   const ripples = [[[0.3, 0.64], [0.4, 0.6], [0.5, 0.65]], [[0.46, 0.73], [0.55, 0.69], [0.63, 0.72]]].map((l) => ribbon(l, 0.028));
   const fish = [[0.66, 0.91], [0.74, 0.84], [0.85, 0.82], [0.91, 0.77], [0.97, 0.75], [0.96, 0.96], [0.9, 0.91], [0.8, 0.97], [0.71, 0.96]];
-  GEO.holeWater = flatOf([flatShape(water, ...ripples), flatShape(fish)]);
+  const edge = rim.map(([x, y]) => [0.5 + (x - 0.5) * 1.07, 0.56 + (y - 0.56) * 1.07]);
+  GEO.holeWater = flatOf([flatShape(water, ...ripples), flatShape(fish), flatShape(edge, rim)]);
   GEO.holeRim = flatShape(rim, water);
   // The pelt: the outline of the icon stretched in the plane of the rack, which leans back, and a darker stripe along its back a hair in front of it
   const lean = (pts: number[][], out: number) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)))); return g.translate(0, 0, out).rotateX(-RACK_LEAN).translate(0, 0, RACK_FOOT); };
