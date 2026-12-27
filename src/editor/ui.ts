@@ -1,5 +1,6 @@
 import { FENCES, gateFor, GATES, isFence, isGate, lowName } from "../core/fences";
 import { variantOf, variantsOf } from "../core/variants";
+import { SEARCH_WORDS } from "../core/search-words";
 import { fenceNear, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
@@ -55,7 +56,7 @@ interface ToolChoice { key: string; label?: string; name?: string; icon?: () => 
 /** The Style button's pictures: the map's setting they were drawn for, and one canvas per style. */
 interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanvasElement> }
 /** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
-interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[] }
+interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; choices: number }
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
 /** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
@@ -68,7 +69,7 @@ type StoreKey = "reduceMotion" | "ambienceVolume" | "fpDetail" | "fpMouse" | "le
 type SidePanel = "levels" | "setting" | "map";
 type PanelKey = ToolId | SidePanel;
 /** The messages the page sends to the Bird's-eye frame. */
-type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string } | { type: "gridwalk:leave"; view: EditorState["view"] }
+type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string; n: number } | { type: "gridwalk:leave"; view: EditorState["view"] }
   | { type: "gridwalk:key"; key: string } | { type: "gridwalk:fly" | "gridwalk:photo" | "gridwalk:stop" };
 /** What the 3D viewer is handed through localStorage. at is dropped on the second try, player when it does not fit. */
 interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null }
@@ -228,6 +229,8 @@ const UI: UISelf = (() => {
   /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
       see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
   function pickLevel(i: number) {
+    // The walker is on a level that the map has not gone to yet: this pick goes to the 3D picture, also when it is the level that the map still shows.
+    if (arrival) { arrival = null; if (view3d) view3d.levelId = ""; }
     if (S().mode !== "fp") { Editor.setLevel(i); return true; }
     const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
     if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
@@ -512,7 +515,7 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) send3d({ type: "gridwalk:level", id: st.levelId }); }
+    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
     const stale = st.map.levels.map((l) => l.id).join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
     const key = "bird|" + levels3dPref() + "|" + stale;
     if (key === mapBarKey) return;
@@ -1111,8 +1114,8 @@ const UI: UISelf = (() => {
     $("catalogSearch").setAttribute("aria-label", $("catalogSearch").placeholder);
     const kids: HTMLElement[] = [];
     if (kind === "prefabs") {
-      // By name or group, or by the start of a word in a setting it is made for.
-      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
+      // By name or group, or by the start of a word in a setting it is made for or among its search words.
+      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q) || (SEARCH_WORDS.rooms[d.id] || "").includes(" " + q));
       const mine = myPrebuiltGroups((name, group) => !q || plain(name).includes(q) || plain(group).includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
       if (!q) kids.push(...shelfTrouble(prebuiltsKit));
       if (own.length) {
@@ -1136,7 +1139,7 @@ const UI: UISelf = (() => {
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
-      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q);
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q) || (SEARCH_WORDS.pieces[e.typeId] || "").includes(" " + q);
       const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
       const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
       const groups: [string, string, CatalogEntry[], boolean][] = [
@@ -1234,6 +1237,11 @@ const UI: UISelf = (() => {
   const tagged = (input: HTMLInputElement, tag: string) => { input.dataset.tag = tag; return input; };
   const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
+
+  /** A seed for a new map, when the DM types none: eight letters and digits, without the pairs that look alike. A link for players holds a floor plan, and a
+      short seed can be found by making maps until one fits that plan. A seed that a person types is used as typed. */
+  const SEED_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+  const randomSeed = () => Array.from({ length: 8 }, () => SEED_LETTERS[Math.floor(Math.random() * SEED_LETTERS.length)]).join("");
 
   /** The catalog entry of the first of these objects when they all choose from the same colours or materials, such as a table and a round table; else undefined. */
   function sameKind(ids: string[]): CatalogEntry | undefined {
@@ -1364,6 +1372,10 @@ const UI: UISelf = (() => {
     $("mapProps").replaceChildren(); $("levelProps").replaceChildren();
     if (shown === "map" || shown === "levels") {
       const lid = L.id, lvl = () => Editor.level(), choices = Generators.levelChoices(map.settingId);
+      // Open drop changes nothing on screen where a wall is drawn, so the panel says why.
+      const edgesHint = h("p", { id: "prop-level-edges-hint", class: "hint", style: "margin:0 0 6px", text: "Walls that are already drawn\u00a0stay." });
+      const showEdgesHint = () => { edgesHint.hidden = !lvl().lighting.openEdges; };
+      showEdgesHint(); binders.push(showEdgesHint);
       const count = () => { let n = 0; for (const r of lvl().cells) for (const c of r) if (c) n++; return n; };
       const seedIn = h("input", { id: "gen-seed", type: "text", value: map.seed || "", placeholder: "any word or number", autocomplete: "off" });
       const lvIn = h("select", { id: "gen-levels" }, choices.map((n) => h("option", { value: n, text: n + (n === 1 ? " level" : " levels") })));
@@ -1371,14 +1383,14 @@ const UI: UISelf = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
-      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || randomSeed(), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
         fOut("Grid", () => S().map.gridFeetPerCell + " ft per square"),
         h("h3", { text: "Starter layout for " + getSetting(map.settingId).name }),
         row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
-        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
+        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = randomSeed(); doGen(); })),
         h("p", { class: "hint", style: "margin-top:12px", text: "Each level's name, elevation and size are in the Levels panel." })));
       else $("levelProps").replaceChildren(h("div", {},
         h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
@@ -1387,6 +1399,7 @@ const UI: UISelf = (() => {
         fPair("Size\u00a0(squares)", tagged(numInput("prop-level-w", () => lvl().width, (v) => Editor.resizeLevel(v, lvl().height), { min: 1, max: MAX_SIZE }), "W"), tagged(numInput("prop-level-h", () => lvl().height, (v) => Editor.resizeLevel(lvl().width, v), { min: 1, max: MAX_SIZE }), "H")),
         fSelect("prop-level-sky", "Overhead", [["", "Setting default"], ["open", "Open sky"], ["closed", "Ceiling"]], () => (lvl().lighting.openSky == null ? "" : lvl().lighting.openSky ? "open" : "closed"), (v) => Editor.setProp(lid, "lighting.openSky", v === "" ? null : v === "open")),
         fSelect("prop-level-edges", "Floor edges", [["", "Walls"], ["open", "Open drop"]], () => (lvl().lighting.openEdges ? "open" : ""), (v) => Editor.setProp(lid, "lighting.openEdges", v === "open" ? true : null)),
+        edgesHint,
         fOut("Contents", () => count() + " floor, " + lvl().edges.length + " edges, " + lvl().objects.length + " objects"), // no-break spaces keep each number with its noun when the line wraps
         h("div", { class: "btn-row" }, btn("Fill empty squares with " + TERRAIN_BY_ID[getSetting(map.settingId).defaultTerrain].name.toLowerCase(), () => Editor.fillEmptyCells()), btn("Walk this level", () => goFirstPerson(), null, "Walk this level at eye height. With the map focused, Tab does the same.")),
         map.levels.length > 1 ? h("p", { class: "hint", style: "margin-top:12px", text: "The faint blue shapes on empty squares are the level below. Below, in the top bar, turns them on and off." }) : null));
@@ -1455,6 +1468,14 @@ const UI: UISelf = (() => {
   }
 
   /* ---------------- modals ---------------- */
+  /* Whether a button of the mouse, a finger or a pen is down (settleArrival). These listen ahead of the guard below, which can stop an event. */
+  let pointerHeld = false;
+  window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
+  window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
+  /** Waits until a press is over, so that nothing changes under it: WebKit drops the click when the text under the pointer was replaced since the press, and a
+      row that moved gets a click that was meant for another one. At most two seconds, because a menu of the browser can swallow the release. */
+  const released = async () => { for (let i = 0; pointerHeld && i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 40)); };
   /* The second press of a double click belongs to what the first one hit, not to the question, the window or the map that has just come up under the
      pointer: it may not answer, close or draw anything. So for a moment after any window closes, or Home or a question that protects a map opens, a press
      at the place of the last one does nothing. A key in between ends it: that is somebody who answered by keyboard and clicks again. So does a press
@@ -1696,7 +1717,7 @@ const UI: UISelf = (() => {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (!blank) {
         if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
-        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
+        const sd = seed.value.trim() || randomSeed();
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
         rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
@@ -1858,7 +1879,7 @@ const UI: UISelf = (() => {
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; out.textContent = out.textContent!.replace(/ (\S+)$/, "\u00a0$1"); }; // the last two words stay together
     ppc.onchange = size; style.onchange = size; size();
     openModal([
-      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One square is 5 ft, so pick the pixels per square your table or virtual tabletop\u00a0expects." }),
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports one level. One square is 5 ft, so pick the pixels per square your table or virtual tabletop\u00a0expects." }),
       h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
       h("p", { class: "hint", text: PLAYER_HINT }),
       out,
@@ -2048,7 +2069,7 @@ const UI: UISelf = (() => {
     if (!mapLinksSupported()) return without("This browser cannot make map links.", "This browser cannot make map links. ");
     const made = await encodeMapLink(map); // never throws
     if (made.ok && url.length + 1 + made.text.length <= MAP_LINK_MAX_CHARS) return { state: "ready", link: url + "#" + made.text };
-    if (made.ok || /too large/.test(made.reason)) return without("This map is too large for a link.", "");
+    if (made.ok || /too large/.test(made.reason)) return without("This map is too large for a link.", "This map is too large for a link with your edits. To share those, save the file and send it. ");
     return without("This map cannot go in a link: " + made.reason + ".", "Your edits cannot go in a link: " + made.reason + ". ");
   }
   function openShare() {
@@ -2059,7 +2080,10 @@ const UI: UISelf = (() => {
     let lone = 0, hidden = 0;
     let way: ShareWay | null = "players"; // null: the players' link cannot be made, and nothing else is chosen for the DM
     const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
-    const PLAYERS_TEXT = tie("Only the level you are looking at, as your players may see it. Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
+    // The row names the level that the link holds. The DM may be looking at another one: Bird's-eye has a picture of its own, and it can show an older map.
+    const levelName = Array.from(map.levels[at].name), short = levelName.length > 40 ? levelName.slice(0, 40).join("").trimEnd() + "…" : levelName.join("");
+    const which = map.levels.length > 1 ? "Only this level: “" + short + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
+    const PLAYERS_TEXT = tie(which + " Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
     const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
     // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
     const linkName = sc.kind === "exact" ? getSetting(map.settingId).name + " " + map.seed : "";
@@ -2068,14 +2092,32 @@ const UI: UISelf = (() => {
     const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
     field.onfocus = () => field.select();
+    const go = h("button", { class: "btn primary", type: "button" });
+    // For two seconds after a copy the button reads "Copied": on a phone the message at the bottom lies under the window.
+    let copied: { way: ShareWay; link: string; timer: ReturnType<typeof setTimeout> } | null = null, asked = 0, goLabel = "";
+    const forget = () => { if (copied) clearTimeout(copied.timer); copied = null; };
+    function label() {
+      if (copied && (copied.way !== way || copied.link !== field.value)) forget(); // another row, or another link
+      go.textContent = copied ? "Copied" : goLabel;
+      if (!copied) go.style.minWidth = "";
+    }
     const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
-      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + "."); }
+      const from = way, mine = ++asked; // only the answer to the last click moves the button
+      try {
+        await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
+        if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
+        if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
+        forget();
+        copied = { way: from, link, timer: setTimeout(() => { copied = null; label(); }, 2000) };
+        label();
+      }
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
+        if (mine === asked) { forget(); label(); }
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
         field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
       }
     };
-    const go = h("button", { class: "btn primary", type: "button" });
     const row = (id: ShareWay, name: string, text: string) => {
       const radio = h("input", { type: "radio", name: "share-way", value: id, id: "share-" + id + "-way", checked: id === way, "data-autofocus": id === way });
       radio.onchange = () => { way = id; sync(); };
@@ -2086,9 +2128,11 @@ const UI: UISelf = (() => {
     const forPlayers = row("players", "Link for players", PLAYERS_TEXT), forDm = row("link", "Link for another game master", WHOLE_TEXT);
     const rows = [forPlayers, forDm,
       row("file", "File (.json)", tie("Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them.")),
-      row("image", "Image (.png)", tie("A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
+      row("image", "Image (.png)", tie("A picture of one level, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
     const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
-    forPlayers.words.append(hiddenLine, loneLine);
+    // The link carries the setting, which gives the map its look, and the editor that opens it names the setting in its top bar. So the players see it.
+    const settingLine = h("small", { class: "share-setting", text: tie("Players also see the setting: " + getSetting(map.settingId).name + ".") });
+    forPlayers.words.append(hiddenLine, loneLine, settingLine);
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
     const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
@@ -2117,6 +2161,7 @@ const UI: UISelf = (() => {
       hiddenLine.hidden = !hidden || players.state !== "ready";
       if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
       loneLine.hidden = !lone || players.state !== "ready";
+      settingLine.hidden = players.state === "no"; // no link, so the players see nothing
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
@@ -2128,25 +2173,25 @@ const UI: UISelf = (() => {
       if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
       if (publicNote) publicNote.hidden = !link;
       go.id = offer ? "share-copy" : "share-go";
-      go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
+      goLabel = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way"; label();
       go.disabled = !way || (!!offer && !link);
       go.onclick = offer ? () => copy(link, way === "players" ? "players" : "another game master") : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
-    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; }, "share");
+    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; forget(); }, "share");
     sharedMap = map;
     const open = whileOpen()!;
     // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
     setTimeout(async () => {
       if (!open()) return;
-      const made = await playersLink(base.url, map, at);
+      const made = await playersLink(base.url, map, at); await released();
       if (!open()) return;
       ({ offer: players, lone, hidden } = made); sync(); tell("players", "The link for players", players);
       if (whole.state !== "making") return;
       await new Promise((resolve) => setTimeout(resolve, 20)); // let the first link show before the next one is made
       if (!open()) return;
-      const other = await wholeMapLink(base.url, map, seedLink);
+      const other = await wholeMapLink(base.url, map, seedLink); await released();
       if (!open()) return;
       whole = other; sync(); tell("link", whole.state === "ready" && whole.original !== undefined ? "The link to the original layout" : "The link for another game master", whole);
     }, 30);
@@ -2240,14 +2285,14 @@ const UI: UISelf = (() => {
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
     const src = viewerUrl(true, !view3d && S().view);
-    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); renderMapBar(); toast("3D view refreshed from the map."); return; }
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); arrival = null; renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
-    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds() }; // ids: the levels the page was handed, in order
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), choices: 0 }; arrival = null; // ids: the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
-    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) send3d({ type: "gridwalk:level", id: S().levelId }); } });
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) sendLevel(S().levelId); } }); // the page that has loaded counts from nothing
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
@@ -2272,6 +2317,7 @@ const UI: UISelf = (() => {
       frame that ignores the mouse; the first press or key removes it. */
   function close3d(now?: number | boolean) {
     if (!view3d) return;
+    settleArrival(); arrival = null; // the map that shows again is on the walker's level, unless that would disturb something
     const b = view3d.box, win = view3d.frame.contentWindow, gone = () => { b.remove(); if (leaving === win) leaving = null; for (const t of ["pointerdown", "keydown"]) window.removeEventListener(t, gone, true); };
     if (now || reduceMotionOn()) gone();
     else {
@@ -2291,17 +2337,48 @@ const UI: UISelf = (() => {
     const win = view3d && view3d.frame.contentWindow;
     if (win && location.origin !== "null") win.postMessage(msg, location.origin);
   }
+  /** Tells the page which level was chosen. The number counts the choices, and the page sends the last one it got back with each arrival (followWalker). */
+  const sendLevel = (id: string) => send3d({ type: "gridwalk:level", id, n: ++view3d!.choices });
+  /** A level that the walker arrived on, while the map waits to go there. from: the level that the map showed then, so a change since then drops the arrival. */
+  let arrival: { id: string; from: string; map: GridMap } | null = null, arrivalTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
+      map still has counts. An arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step. */
+  function followWalker(id: unknown, choice: unknown) {
+    if (typeof id !== "string" || !view3d!.ids.includes(id) || Number(choice) < view3d!.choices) return;
+    arrival = { id, from: S().levelId, map: S().map };
+    settleArrival();
+  }
+  /** Whether going to another level now would change or lose something in use: a window names the level and saves it, a menu or list is open, the panel is
+      drawn again, a field loses its text or takes it to another level, or a press is not over. */
+  function inUse() {
+    const a = document.activeElement;
+    return modalOpen() || !!menuEl || pointerHeld || (!!a && (!!a.closest("#left") || /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)));
+  }
+  /** Takes the map to the walker's level as soon as nothing is in use. Until then it looks again every tenth of a second. */
+  function settleArrival() {
+    clearTimeout(arrivalTimer);
+    const to = arrival; if (!to) return;
+    const i = levelIds().indexOf(to.id);
+    if (to.map !== S().map || to.from !== S().levelId || S().mode === "fp" || i < 0 || i === S().levelIndex) { arrival = null; return; }
+    if (inUse()) { arrivalTimer = setTimeout(settleArrival, 100); return; }
+    arrival = null;
+    if (view3d) view3d.levelId = to.id; // renderBirdBar takes it as known, and does not send it back to the page as a new choice, which would move the walker
+    following = true;
+    try { Editor.setLevel(i); } finally { following = false; }
+  }
   window.addEventListener("message", (ev) => {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.type === "ffs-close-3d") close3d();
+    else if (ev.data.type === "ffs-level" && view3d && view3d.map === S().map && ev.source === view3d.frame.contentWindow) followWalker(ev.data.id, ev.data.n);
     // Ctrl+S or Ctrl+O with the keyboard in the 3D picture (src/birdseye/input.ts). Only the open view's own frame may ask.
     else if (ev.data.type === "ffs-file-key" && view3d && !tvKeys && ev.source === view3d.frame.contentWindow && (ev.data.key === "s" || ev.data.key === "o")) runFileKey(ev.data.key);
   });
   /** The map holds the keyboard when nothing else needs it: Tab on it starts Walk, and the single-letter shortcuts read from it.
       A focus the page gives it shows no ring; the ring (stage class kbmap) shows only when Tab reached the map. */
   let tabNav = false, mapSilent = false, mouseBtn: HTMLElement | null = null;
+  let following = false; // the map is going to the walker's level (followWalker), and the keyboard stays where it is: in the 3D picture
   function focusMap() {
-    const cv = $("cv"); if (!cv || S().mode === "fp" || modalOpen()) return;
+    const cv = $("cv"); if (!cv || following || S().mode === "fp" || modalOpen()) return;
     mapSilent = true; try { cv.focus({ preventScroll: true }); } catch (e) { /* optional */ } mapSilent = false;
     $("stage").classList.remove("kbmap");
   }

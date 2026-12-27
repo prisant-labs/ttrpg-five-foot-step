@@ -80,12 +80,23 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.click('#rail-levels');
     const field = () => G(() => { const s = document.getElementById('prop-level-edges'); return s && { value: s.value, label: s.labels[0]?.textContent, options: [...s.options].map((o) => o.textContent) }; });
     check('the level has a Floor edges setting beside Overhead, on Walls', same(await field(), { value: '', label: 'Floor edges', options: ['Walls', 'Open drop'] }), await field());
+    // the line under the switch that says why nothing on screen may change
+    const hint = () => G(() => { const p = document.getElementById('prop-level-edges-hint'), s = document.getElementById('prop-level-edges'); return p && p.getClientRects().length ? { words: p.textContent.replace(/\s+/g, ' '), under: p.getBoundingClientRect().top >= s.getBoundingClientRect().bottom - 1 } : null; });
+    check('on Walls no line stands under it', (await hint()) === null, await hint());
     await page.selectOption('#prop-level-edges', 'open'); await wait();
     check('choosing Open drop turns it on for this level', (await on()) && (await text()).levels[0].lighting.openEdges === true, await field());
     await page.click('#btnUndo'); await wait();
     check('one Undo takes it back, and a save is again as before', !(await on()) && same(await text(), plain) && (await field()).value === '', await field());
     await page.click('#btnRedo'); await wait();
     check('and Redo sets it again', (await on()) && (await field()).value === 'open', await field());
+    check('on Open drop one line under the switch says that drawn walls stay', same(await hint(), { words: 'Walls that are already drawn stay.', under: true }), await hint());
+    await page.click('#btnUndo'); await wait();
+    check('the line goes with Walls, also when Undo brings them back', (await hint()) === null, await hint());
+    await page.click('#btnRedo'); await wait();
+    await page.selectOption('#prop-level-edges', ''); await wait();
+    check('and when Walls is chosen in the list', (await hint()) === null, await hint());
+    await page.click('#btnUndo'); await wait(); // Open drop again, with no step of its own left in the history
+    check('one Undo brings the line back with Open drop', (await on()) && (await hint()) !== null, await hint());
 
     // 3. Walk: the drop, the rock below the far land, and the edge that still stops you
     await walk();

@@ -130,11 +130,13 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     for (let i = 0; i < 4 && mesh.scale.y === initial; i++) await new Promise(requestAnimationFrame);
     return { n: flames.length, moved: mesh.scale.y !== initial, attached: !!mesh.parent };
   });
+  // Reduce motion shows with the next frame, and a slow computer can need longer than any fixed wait for one. So this waits for two frames, not for a time.
+  const stopMotion = () => page.evaluate(async () => { Spike.fx.setReduced(true); for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); });
   { // embers drift with motion on and hold one pose under Reduce motion, now that the parts around them are batched
     await load(page, 'taste-showcase');
     const e1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const e2 = await page.evaluate(() => Spike.fx.sample());
     check('embers still drift', JSON.stringify(e1) !== JSON.stringify(e2));
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); const h1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const h2 = await page.evaluate(() => Spike.fx.sample());
+    await stopMotion(); const h1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const h2 = await page.evaluate(() => Spike.fx.sample());
     check('embers hold still under Reduce motion', JSON.stringify(h1) === JSON.stringify(h2));
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
@@ -143,7 +145,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const s1 = await page.evaluate(() => Spike.fx.smoke()); await page.waitForTimeout(700); const s2 = await page.evaluate(() => Spike.fx.smoke());
     check('smoke drifts with motion on', JSON.stringify(s1) !== JSON.stringify(s2));
     const c1 = await page.evaluate(() => Spike.fx.clock); await page.waitForTimeout(500); const c2 = await page.evaluate(() => Spike.fx.clock); check('the water and lava clock runs with motion on', c1 !== c2);
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    await stopMotion();
     const k1 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]); await page.waitForTimeout(700); const k2 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]);
     check('smoke, water and lava hold still under Reduce motion', JSON.stringify(k1) === JSON.stringify(k2) && k1[0] === 6.5);
     await page.evaluate(() => Spike.fx.setReduced(false));
@@ -263,7 +265,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('the help line names L', /L light/.test(await page.textContent('#help')));
     const hash = () => page.evaluate(() => Spike.photo.bake(0));
     const h1 = await hash(); await page.waitForTimeout(1000); check('the baked light is the same after a second of frames, so it is static', h1 === await hash());
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
+    await stopMotion(); check('and under Reduce motion', h1 === await hash());
     check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
     await page.context().close();
     page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:' + PORT + '/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
@@ -321,7 +323,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return out; });
       check('a marker behind a pillar has a pin, and one behind a lamp post or a ladder has none (' + shown.join() + ')', shown.join() === 'byPillar');
     }
-    await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    await doorMap('door', 'curtain', 'open'); await stopMotion();
     const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
     check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
     { // the player photo builds its own doors; a curtain the DM opened while walking has to stand open there too
