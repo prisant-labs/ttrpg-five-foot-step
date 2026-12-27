@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { C, HAZ_TINT, LAYER, RAMP, TAU, WALL_H, lift } from "./data.js";
-import { GEO, HANG_CUE, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";
+import { GEO, HANG_CUE, RACK_FOOT, RACK_LEAN, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";
 import { mat as matOf, prng } from "./materials.js";
 import type { Variant } from "../core/variants.js";
 
@@ -43,6 +43,8 @@ export function kit(g?: Loose, v?: Variant | null) {
 }
 /** #46 desert pack: the colour of the sand heaped against its pieces, a little deeper than the sand floor. */
 const SAND = 0xe3c67e;
+/** #46 winter pack: snow, the paler blue of cut blocks and caps (so that their tops show on a white floor), its blue sides, the water in an ice hole, the hides, the sled's load and the traveller's cloak, as on the map. */
+const SNOW = 0xf8fbff, SNOW_CUT = 0xd9e6f9, SNOW_SIDE = 0x7195c8, ICE_WATER = 0x17385c, HIDE = 0xa65f33, HIDE_DARK = 0x70401f, HIDE_ROLL = 0x8a4a26, SLED_LOAD = 0xc09455, CLOAK = 0x4a6189;
 export const PROPS: Dict = {
   barrel(k: Loose) {
     k.lathe(0.5, 0, 0.5, [[0.2, 0], [0.26, 0.05], [0.3, 0.16], [0.32, 0.31], [0.3, 0.46], [0.26, 0.57], [0.225, 0.62], [0, 0.62]], C.wood);
@@ -1297,6 +1299,67 @@ export const PROPS: Dict = {
   },
   cocoon(k: Loose) {
     k.mesh(GEO.cocoonBody, 0xd9ccaa, 0.5, 0, 0.5, 1, 1, 1); k.mesh(GEO.cocoonWraps, 0x7a6c50, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.cocoonSilk, 0xf4f2f8, 0, 0, 0, 1, 1, 1, { small: true });
+  },
+  // #46 winter pack. Snow is white with blue on its sides, so that it shows on a white floor. Boxes, balls and rods in colours that other pieces use are batched with theirs
+  snow_house(k: Loose) { // the dome and its tunnel, the blue joints of its blocks, the dark door to the south and the hide rolled over it
+    k.mesh(GEO.snowHouse, SNOW_CUT, 0, 0, 0, 1, 1, 1); k.mesh(GEO.snowJoints, SNOW_SIDE, 0, 0, 0, 1, 1, 1, { small: true });
+    k.box(0.79, 0, 1.955, 0.42, 0.36, 0.012, C.dark, { small: true }); k.box(0.86, 0.36, 1.955, 0.28, 0.1, 0.012, C.dark, { small: true });
+    k.rod(0.72, 0.52, 1.98, 1.28, 0.52, 1.98, 0.07, HIDE_ROLL, { low: true, small: true });
+    for (const x of [0.86, 1.12]) k.box(x, 0.44, 1.95, 0.025, 0.16, 0.07, C.rope, { small: true });
+  },
+  snow_wall(k: Loose) { // a curve of cut blocks with a blue face to the south, and the wooden shovel in its shelter
+    k.mesh(GEO.wallBlocks, SNOW_CUT, 0, 0, 0, 1, 1, 1); k.mesh(GEO.wallFace, SNOW_SIDE, 0, 0, 0, 1, 1, 1, { small: true });
+    k.rod(0.82, 0.05, 0.93, 1.42, 0.42, 0.62, 0.025, C.wood, { low: true, small: true }); k.box(0.6, 0, 0.84, 0.26, 0.04, 0.17, C.wood); k.rod(1.36, 0.44, 0.6, 1.5, 0.4, 0.66, 0.025, C.wood, { low: true, small: true });
+  },
+  snow_drift(k: Loose, w: Loose, h: Loose) { // flat, so that what a DM lays on it shows whole, in the size a DM gives it, and the twigs that stick out of it
+    const F = { flat: true }, sx = w / 2, sz = h;
+    k.mesh(GEO.snowWhite, SNOW, 0, LAYER.snowDrift, 0, sx, 1, sz, F); k.mesh(GEO.snowBlue, SNOW_SIDE, 0, LAYER.snowDrift, 0, sx, 1, sz, F);
+    for (const [x, y, z] of [[0.38, 0.2, 0.16], [0.56, 0.25, 0.1], [0.74, 0.18, 0.18]]) k.rod(0.56 * sx, 0, 0.36 * sz, x * sx, y, z * sz, 0.018, C.woodD, { low: true, small: true });
+  },
+  ice_hole(k: Loose, w: Loose, h: Loose) { // flat water, ice and fish in the size a DM gives them, and a rod on a peg with its line in the water
+    const F = { flat: true };
+    k.mesh(GEO.holeWater, ICE_WATER, 0, LAYER.iceHole, 0, w, 1, h, F); k.mesh(GEO.holeRim, SNOW, 0, LAYER.iceHole, 0, w, 1, h, F);
+    k.rod(0.93 * w, 0.14, 0.08 * h, 0.45 * w, 0.2, 0.42 * h, 0.024, C.wood, { low: true, small: true });
+    k.rod(0.76 * w, 0, 0.22 * h, 0.76 * w, 0.16, 0.22 * h, 0.022, C.woodD, { low: true, small: true });
+    k.rod(0.45 * w, 0.2, 0.42 * h, 0.42 * w, 0, 0.56 * h, 0.006, C.rope, { low: true, small: true });
+  },
+  sled(k: Loose) { // two runners that curl up at the south end, slats, the rolled blanket and the load roped down
+    for (const x of [0.12, 0.8]) {
+      k.box(x, 0, 0.08, 0.08, 0.08, 1.55, C.woodD);
+      k.rod(x + 0.04, 0.04, 1.6, x + 0.04, 0.22, 1.86, 0.045, C.woodD, { low: true }); k.rod(x + 0.04, 0.22, 1.86, x + 0.04, 0.45, 1.88, 0.045, C.woodD, { low: true }); k.rod(x + 0.04, 0.45, 1.88, x + 0.04, 0.5, 1.72, 0.04, C.woodD, { low: true, small: true });
+    }
+    for (const z of [0.16, 0.52, 0.9, 1.28]) k.box(0.13, 0.08, z, 0.74, 0.05, 0.11, C.wood);
+    k.box(0.14, 0.26, 1.72, 0.72, 0.05, 0.06, C.wood);
+    k.mesh(GEO.lowball, SLED_LOAD, 0.5, 0.26, 0.95, 0.24, 0.22, 0.5);
+    k.rod(0.24, 0.3, 0.32, 0.76, 0.3, 0.32, 0.13, C.red, { low: true });
+    for (const z of [0.74, 1.12]) { k.box(0.25, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.71, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.27, 0.45, z, 0.46, 0.03, 0.05, C.rope, { small: true }); }
+    k.rod(0.16, 0.34, 1.86, 0.5, 0.12, 1.98, 0.018, C.rope, { low: true, small: true }); k.rod(0.5, 0.12, 1.98, 0.84, 0.34, 1.86, 0.018, C.rope, { low: true, small: true });
+  },
+  hide_rack(k: Loose) { // a frame of poles that leans back on two props, so that the pelt shows from the front and from above
+    const s = Math.sin(RACK_LEAN), c = Math.cos(RACK_LEAN), z = (y: number) => RACK_FOOT - y / c * s;
+    for (const x of [0.13, 1.87]) { k.rod(x, 0, z(0), x, 1.23, z(1.23), 0.055, C.woodD, { low: true }); k.rod(x, 1.05, z(1.05), x, 0, 0.04, 0.03, C.woodD, { low: true, small: true }); }
+    for (const y of [1.14, 0.1]) k.rod(0.06, y, z(y), 1.94, y, z(y), 0.04, C.wood, { low: true });
+    k.mesh(GEO.pelt, HIDE, 0, 0, 0, 1, 1, 1, { ds: true }); k.mesh(GEO.peltStripe, HIDE_DARK, 0, 0, 0, 1, 1, 1, { small: true });
+    for (const [x0, y0, x1, y1] of [[0.31, 0.89, 0.15, 0.97], [1.69, 0.89, 1.85, 0.97], [0.35, 0.17, 0.15, 0.1], [1.65, 0.17, 1.85, 0.1], [1, 0.92, 1, 0.98], [1, 0.13, 1, 0.08]]) k.rod(x0, y0 * 1.13, z(y0 * 1.13), x1, y1 * 1.16, z(y1 * 1.16), 0.012, C.rope, { low: true, small: true });
+  },
+  frozen_figure(k: Loose) { // the cloak and hood in one shape, the arms wrapped round, frost on hood and shoulders, icicles and the staff
+    k.mesh(GEO.cloak, CLOAK, 0, 0, 0, 1, 1, 1);
+    const arm = (x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) => k.rod(x0, y0, z0, x1, y1, z1, 0.065, SNOW_SIDE, { low: true, small: true });
+    arm(0.22, 0.72, 0.4, 0.5, 0.56, 0.76); arm(0.4, 0.5, 0.68, 0.54, 0.76, 0.74); arm(0.68, 0.54, 0.78, 0.72, 0.74, 0.56);
+    k.mesh(GEO.lowball, C.dark, 0.5, 0.96, 0.7, 0.09, 0.055, 0.035, { small: true }); // the dark under the hood's low brim: no face
+    k.mesh(GEO.lowball, SNOW, 0.5, 1.34, 0.49, 0.17, 0.1, 0.18, { small: true });
+    for (const x of [0.26, 0.74]) k.mesh(GEO.lowball, SNOW, x, 0.84, 0.45, 0.12, 0.07, 0.15, { small: true });
+    for (const [x, y] of [[0.19, 0.7], [0.8, 0.7], [0.4, 0.47]]) k.spike(x, y, 0.66, x, y - 0.14, 0.68, 0.028, SNOW, { thin: true, small: true });
+    k.rod(0.9, 0, 0.58, 0.88, 1.42, 0.5, 0.03, C.wood, { low: true });
+  },
+  woodpile(k: Loose) { // two rows of logs that lie from north to south, pale at both ends, under a lumpy cap of snow with blue below it
+    for (const [y, xs] of [[0.18, [0.22, 0.61, 1, 1.39, 1.78]], [0.47, [0.42, 0.81, 1.19, 1.58]]] as [number, number[]][]) for (const x of xs) {
+      k.rod(x, y, 0.16, x, y, 0.86, 0.18, C.woodD, { low: true });
+      for (const [z, turn] of [[0.864, 0], [0.156, Math.PI]]) { k.mesh(GEO.disc, C.woodL, x, y, z, 0.135, 0.135, 0.135, { small: true }).rotation.y = turn; }
+      k.box(x - 0.008, y - 0.09, 0.864, 0.016, 0.1, 0.006, C.woodD, { small: true });
+    }
+    k.box(0.08, 0.6, 0.14, 1.84, 0.035, 0.7, SNOW_SIDE, { small: true });
+    for (const [x, sx, sz] of [[0.36, 0.34, 0.4], [0.82, 0.38, 0.43], [1.3, 0.36, 0.39], [1.7, 0.28, 0.4]]) k.mesh(GEO.lowball, SNOW_CUT, x, 0.63, 0.5, sx, 0.09, sz, { small: true });
   },
   // ---- end #46
 };

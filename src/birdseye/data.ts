@@ -50,6 +50,8 @@ export const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "book
 ["half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => BLOCKS.add(id));
 // #46 cave pack
 ["shelf_fungus", "cave_column", "flowstone", "cocoon"].forEach((id) => BLOCKS.add(id));
+// #46 winter pack
+["snow_house", "snow_wall", "sled", "hide_rack", "frozen_figure", "woodpile"].forEach((id) => BLOCKS.add(id));
 export const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 export const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
 // The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
@@ -65,6 +67,8 @@ Object.assign(TALL, { pipe_manifold: 0.7, refuse_heap: 0.3, drain_mouth: 0.7, sl
 Object.assign(TALL, { half_buried_wall: 0.5, broken_column: 0.55, buried_head: 0.7, jackal_statue: 0.8, stone_stele: 0.8, dig_hoist: 0.85 });
 // #46 cave pack
 Object.assign(TALL, { shelf_fungus: 0.6, puffballs: 0.3, cave_column: 1, flowstone: 0.8, egg_sacs: 0.4, cocoon: 0.5 });
+// #46 winter pack
+Object.assign(TALL, { snow_house: 0.7, snow_wall: 0.45, sled: 0.3, hide_rack: 0.7, frozen_figure: 0.8, woodpile: 0.4 });
 export const NAMES: Dict = { stairs_up: "Stairs up", stairs_down: "Stairs down", spiral_stairs: "Spiral stairs", ladder: "Ladder", rope: "Climbing rope", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
@@ -112,6 +116,8 @@ export const LAYER = {
   shards: 0.005,      // #46 pot shards: the pieces and the black zigzags cut into them, which share one height the same way, over a drift that shares their square
   rimstone: 0.0045,   // #46 rimstone pools: the rims, the water and the spills, side by side at one height. It is their own, because a DM can lay them on any other flat piece; every step of 0.001 below the rims is taken, so it lies between two. Every hazard's surface and every decal lies above it
   lichen: 0.007,      // #46 glowing lichen: its crust and its pale hearts at one height, its own, over a pool, pot shards and a round rug that share its square. Every hazard's surface and every decal lies above it
+  snowDrift: 0.0035,  // #46 snow drift: its white top, its blue lee side and the twig's shadow, side by side at one height. It is its own, half way between the sand drift and a chandelier's ring, because every step of 0.001 below the hazards is taken. Every hazard's surface and every decal lies above it
+  iceHole: 0.0055,    // #46 ice hole: the water, the rim of chipped ice and the fish, side by side at one height, its own, over a snow drift, a sand drift, pot shards and a rug that share its square. Every hazard's surface and every decal lies above it
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   leaves: 0.055,      // #40 fallen leaves: their middles, above a creature's soft shadow and below its base disc. Their edges curl up to 0.03 higher, which is still under the top of that disc (0.088)
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it
