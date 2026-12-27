@@ -2068,8 +2068,8 @@ const UI: UISelf = (() => {
     const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
     field.onfocus = () => field.select();
-    const copy = async (link: string) => {
-      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied."); }
+    const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
+      try { await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + "."); }
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
         field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
@@ -2112,7 +2112,8 @@ const UI: UISelf = (() => {
       forPlayers.about.textContent = players.state === "no" ? tie(players.why) : PLAYERS_TEXT;
       forDm.title.textContent = original ? "Link to the original layout" : "Link for another game master";
       forDm.about.textContent = whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : SHORT_TEXT;
-      hiddenLine.textContent = hidden === 1 ? "1 piece lies hidden under another and is left\u00a0out." : hidden ? hidden + " pieces lie hidden under others and are left\u00a0out." : "";
+      // The size is named because the core also leaves out a few pieces of an odd size that lie under nothing: see coverage() in map-link.ts.
+      hiddenLine.textContent = hidden === 1 ? "Also left out: 1 piece, because it lies under another or has an unusual\u00a0size." : hidden ? "Also left out: " + hidden + " pieces, because they lie under others or have an unusual\u00a0size." : "";
       hiddenLine.hidden = !hidden || players.state !== "ready";
       if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
       loneLine.hidden = !lone || players.state !== "ready";
@@ -2129,7 +2130,7 @@ const UI: UISelf = (() => {
       go.id = offer ? "share-copy" : "share-go";
       go.textContent = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way";
       go.disabled = !way || (!!offer && !link);
-      go.onclick = offer ? () => copy(link) : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
+      go.onclick = offer ? () => copy(link, way === "players" ? "players" : "another game master") : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();

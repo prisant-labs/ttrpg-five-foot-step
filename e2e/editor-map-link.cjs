@@ -167,11 +167,12 @@ function shape() {
       return page.evaluate(() => { const t = document.getElementById('paste-here'), v = t.value; t.remove(); return v || null; });
     }
     async function copyAndCheck(page, what) {
-      const link = await field(page);
+      const link = await field(page), whom = await page.evaluate(() => document.getElementById('share-players-way').checked) ? 'players' : 'another game master';
       await listen(page);
       await page.click('#share-copy');
-      await page.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent));
+      await page.waitForFunction((words) => { const t = document.getElementById('stTool').textContent; return t.includes(words) || /Selected for you/.test(t); }, 'Link copied for ' + whom + '.', { timeout: 10000 }).catch(() => {}); // the message of an earlier copy can still stand there
       const said = await status(page), given = await page.evaluate(() => window.__given);
+      report(what + ': the message says whom the copied link is for', said.includes('Link copied for ' + whom + '.'), said);
       report(what + ': Copy link hands the clipboard exactly the text in the field', /Link copied/.test(said) && given.length === 1 && given[0] === link, { said, times: given.length });
       await close(page);
       const held = await readBack(page);
@@ -194,7 +195,7 @@ function shape() {
       report('1. The players\' link is chosen at the start, and it is a map link to this page', v.rows.players.checked && v.rows.players.on && !v.rows.link.checked && link.startsWith(BASE + '#map=1.') && v.goId === 'share-copy' && !v.goOff && v.kase === 'hand' && v.has === 'yes', v);
       report('1. Under each link row stands its length', v.rows.players.text.includes('(about ' + link.length.toLocaleString('en-US') + ' characters)') && /\(about [\d,]+ characters\)/.test(v.rows.link.text), [v.rows.players.text, v.rows.link.text, link.length]);
       report('1. The players\' row says what is left out', ['secret doors', 'hidden traps', 'DM markers', 'labels', 'notes', 'creatures', 'the names of the map and the level', 'hidden under other pieces', 'Only the level you are looking at'].every((w) => v.rows.players.text.includes(w)), v.rows.players.text);
-      report('1. It says that one piece lies hidden and that one secret door shows as a lone wall', v.rows.players.text.includes('1 piece lies hidden under another and is left out.') && v.rows.players.text.includes('This is the Player copy, but a secret door shows as a lone wall. Draw walls beside it to hide it.'), v.rows.players.text);
+      report('1. It says that one piece lies hidden and that one secret door shows as a lone wall', v.rows.players.text.includes('Also left out: 1 piece, because it lies under another or has an unusual size.') && v.rows.players.text.includes('This is the Player copy, but a secret door shows as a lone wall. Draw walls beside it to hide it.'), v.rows.players.text);
       await page.screenshot({ path: 'e2e/out/link-drawn.png' });
       const packed = decode(link), [version, , name, , , seed, levels] = packed, text = JSON.stringify(packed);
       const [levelName, , , , lighting, floors, , edges, objects] = levels[0];
@@ -226,6 +227,20 @@ function shape() {
       report('2. It names the map', /^Opened the shared map “Smugglers under the mill”\./.test(await status(third)), await status(third));
     }
 
+    // ---- 2b. A piece that is left out although it lies under nothing ---------------------------------------------------------
+    {
+      const page = await fresh();
+      await page.evaluate(() => { // a stool made two squares wide and high: its picture is so small on that corner that a players' link never carries one
+        const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'One stool', width: 12, height: 10 }), L = map.levels[0], stool = M.makeObject('stool', 5, 4);
+        for (let y = 1; y < 9; y++) for (let x = 1; x < 11; x++) L.cells[y][x] = M.makeCell('stone');
+        stool.w = stool.h = 2; L.objects.push(stool); Editor.setMap(M.migrate(M.serialize(map)));
+      });
+      await share(page);
+      const inLink = JSON.stringify(decode(await linkReady(page))).includes('stool'), row = (await look(page)).rows.players.text;
+      report('2b. A stool of 2 by 2 squares is left out, and the window does not claim that it lies under another', !inLink && row.includes('Also left out: 1 piece, because it lies under another or has an unusual size.') && !row.includes('1 piece lies hidden'), { inLink, row });
+      await close(page);
+    }
+
     // ---- 3. Long links -----------------------------------------------------------------------------------------------------
     {
       const page = await fresh();
@@ -236,6 +251,7 @@ function shape() {
       let v = await look(page);
       const n = link.length;
       report('3a. A link over 2,000 characters is offered, with its sentence', n > 2000 && n <= 32000 && !v.goOff && v.rows.players.text.includes('This link is ' + n.toLocaleString('en-US') + ' characters long. Some chat apps cannot send that in one message. If it arrives broken, send a Player copy picture instead.') && !v.rows.link.text.includes('characters long'), { n, row: v.rows.players.text.slice(-260) });
+      report('3a. A screen reader hears that the link is ready, and that it is long', (await news(page)).includes('The link for players is ready. This link is ' + n.toLocaleString('en-US') + ' characters long.'), await news(page));
       await page.screenshot({ path: 'e2e/out/link-over-2000.png' });
       await choose(page, 'link');
       v = await look(page);
