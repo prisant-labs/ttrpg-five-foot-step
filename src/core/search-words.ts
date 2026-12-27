@@ -17,9 +17,11 @@ const ROWS: [words: string, pieces: string, rooms: string][] = [
 ];
 
 /** The words of each piece (by its type) and of each room (by its id), each word led by a space. */
-export const SEARCH_WORDS: { pieces: Record<string, string>; rooms: Record<string, string> } = { pieces: {}, rooms: {} };
+const SEARCH_WORDS: { pieces: Record<string, string>; rooms: Record<string, string> } = { pieces: {}, rooms: {} };
 for (const [words, pieces, rooms] of ROWS) {
   for (const [ids, to] of [[pieces, SEARCH_WORDS.pieces], [rooms, SEARCH_WORDS.rooms]] as const) {
     for (const id of ids.split(" ").filter(Boolean)) to[id] = (to[id] || "") + " " + words;
   }
 }
+
+export { SEARCH_WORDS };

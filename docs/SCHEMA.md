@@ -314,7 +314,7 @@ A chat app or a mail program can change a link a little. Before reading, the dec
 
 Opening a link gives the map fresh ids and runs it through `migrate()`, so a link from an older schema is upgraded as a file is. Apart from the ids and a stair link whose target is gone, the map equals `canonical(map)`.
 
-**A players' link** is the same form, of the map that `linkPlayerCopy(map, level)` builds. Everything in it is built anew from known values. It holds no more than the Player copy picture of that level shows, apart from a few numbers and the cases that are named further down. In some places it holds less:
+**A players' link** is the same form, of the map that `linkPlayerCopy(map, level)` builds. Everything in it is built anew from known values. It does carry the setting id, which gives the map its look. So the editor that opens the link shows the name of the setting, and the Share window says that players see it. It holds no more than the Player copy picture of that level shows, apart from a few numbers and the cases that are named further down. In some places it holds less:
 
 - one level only, through `playerView()` with creatures off, so no secret door, note, label, hidden trap, game master's marker, creature or unknown object;
 - no piece that lies under others, and no mark or floor that a piece hides (see below);
