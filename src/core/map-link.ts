@@ -328,9 +328,9 @@ function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
   return { ...whole, usual: false, known: how === "fills" || (how === "long" && o.h === 1) };
 }
 
-/** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that lie under others. marks: 1 for each square whose marks for
-    "nobody can enter" and difficult ground a piece hides, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows whether
-    it has a floor, and 2 for each one where only the kind of its floor is hidden. Squares are counted row by row. */
+/** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that the link leaves out. marks: 1 for each square whose marks
+    for "nobody can enter" and difficult ground are not told, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows
+    whether it has a floor, and 2 for each one where only the kind of its floor is hidden. Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
 function coverage(level: Level): Coverage {
   const { width, height } = level, size = width * height;
@@ -356,9 +356,9 @@ function coverage(level: Level): Coverage {
     // ring can reach past the border of the level.
     if (o.typeId === HOLLOW && on.usual) squares = squares.filter((at) => at % width !== o.x + 1 || Math.floor(at / width) !== o.y + 1);
     const bare = squares.filter((at) => !covered[at]).length;
-    // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground. The mark is
-    // cleared also when the piece is left out: not telling a hidden thing comes first.
-    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
+    // A piece that was made smaller can be drawn past its squares, over a cross or a mark for difficult ground. Neither is told beside it, also when the
+    // piece is left out: not telling a hidden thing comes first.
+    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 1;
     // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out.
     const left = !bare || (!on.known && bare < on.w * on.h);
     if (left && entry.placement !== "edge") hidden.push(o);

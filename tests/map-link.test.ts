@@ -839,7 +839,7 @@ describe("map link: the floor under a piece", () => {
     expect(middle(room(["bridge", 4, 3], ["star_map", 4, 3]))).toBe("water"); // the picture still shows 607 pixels of the water
     expect(middle(sized(room(["bed", 3, 3], ["crate", 3, 3]), 0, 3, 3))).toBe("stone"); // the middle of a large bed, which is kept
   });
-  it("tells no mark for difficult ground that an open door, a hedge or a piece made smaller can cover, and still tells a cross there", () => {
+  it("tells no mark for difficult ground that an open door or a hedge can cover, and still tells a cross there", () => {
     const at = (m: GridMap, x: number, y: number, mark: object) => told(marked(m, x, y, mark)), hard = { difficult: true }, cross = { passable: false };
     const door = (state: "open" | "closed") => { const m = room(); setEdge(m.levels[0], 4, 4, "n", { type: "door", state, variant: "double" }); setEdge(m.levels[0], 4, 4, "w", { type: "door", state, variant: "gate" }); return m; };
     for (const [x, y] of [[4, 4], [3, 4]]) { // the square south of the one door, and the one west of the other
@@ -850,24 +850,38 @@ describe("map link: the floor under a piece", () => {
     expect(at(door("open"), 4, 3, hard)).not.toBe(told(door("open")));
     const hedge = () => { const m = room(); setEdge(m.levels[0], 4, 4, "n", { type: "window", variant: "hedge" }); setEdge(m.levels[0], 4, 4, "w", { type: "window", variant: "hedge" }); return m; };
     expect([at(hedge(), 4, 4, hard) === told(hedge()), at(hedge(), 3, 4, hard) === told(hedge()), at(hedge(), 4, 4, cross) === told(hedge())]).toEqual([true, true, false]);
-    // An unfinished golem is 2 by 2 squares. In one square it is drawn past it on every side.
-    const golem = () => sized(room(["unfinished_golem", 4, 4]), 0, 1, 1), large = () => sized(room(["unfinished_golem", 4, 4]), 0, 3, 3);
-    expect(at(golem(), 4, 5, hard)).toBe(told(golem()));
-    expect(at(golem(), 4, 5, cross)).not.toBe(told(golem()));
-    expect(at(golem(), 4, 6, hard)).not.toBe(told(golem()));
-    expect(at(large(), 4, 7, hard)).not.toBe(told(large()));
   });
-  it("tells no mark for difficult ground beside a piece made smaller that is left out, because it may cover that mark", () => {
-    const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1), hard = { difficult: true };
+  // An unfinished golem is 2 by 2 squares. Made smaller, it is drawn past its squares.
+  it.each([
+    [1, 1, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 5], [4, 5], [5, 5]], [[2, 4], [6, 4], [4, 2], [4, 6]]],
+    [1, 2, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 6], [4, 6], [5, 6]], [[2, 4], [6, 4], [4, 2], [4, 7]]],
+    [2, 1, [[3, 3], [5, 3], [6, 3], [3, 4], [6, 4], [3, 5], [4, 5], [6, 5]], [[2, 4], [7, 4], [4, 2], [4, 6]]],
+  ] as [number, number, [number, number][], [number, number][]][])("tells no cross and no mark for difficult ground beside a piece made smaller, here %i by %i", (w, h, beside, past) => {
+    const golem = () => sized(room(["unfinished_golem", 4, 4]), 0, w, h);
+    for (const mark of [{ difficult: true }, { passable: false }]) {
+      for (const [x, y] of beside) expect(told(marked(golem(), x, y, mark)), x + "," + y).toBe(told(golem()));
+      for (const [x, y] of past) expect(told(marked(golem(), x, y, mark)), x + "," + y).not.toBe(told(golem()));
+    }
+  });
+  it("tells no mark beside a piece of a larger size, and clears both beside a smaller one also where an open door stands", () => {
+    const large = sized(room(["unfinished_golem", 4, 4]), 0, 3, 3);
+    expect(told(marked(large, 4, 7, { difficult: true }))).not.toBe(told(sized(room(["unfinished_golem", 4, 4]), 0, 3, 3)));
+    const both = () => { const m = sized(room(["unfinished_golem", 4, 4]), 0, 1, 1); setEdge(m.levels[0], 4, 5, "n", { type: "door", state: "open" }); return m; };
+    expect(told(marked(both(), 4, 5, { passable: false }))).toBe(told(both()));
+  });
+  it("tells no mark beside a piece made smaller that is left out, because it may cover that mark", () => {
+    const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1);
     expect(inLink(under())).toEqual(["crate"]);
-    expect(told(marked(under(), 4, 5, hard))).toBe(told(under()));
-    expect(told(marked(under(), 4, 5, { passable: false }))).not.toBe(told(under()));
-    expect(told(marked(under(), 4, 6, hard))).not.toBe(told(under()));
+    for (const mark of [{ difficult: true }, { passable: false }]) {
+      expect(told(marked(under(), 4, 5, mark))).toBe(told(under()));
+      expect(told(marked(under(), 4, 6, mark))).not.toBe(told(under()));
+    }
   });
 });
 
 // Nothing in a players' link may say that a piece was left out of it. Otherwise a player who has the picture too can find the square of a secret. There are
-// two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size, of a kind not in RESIZED, that is covered in part.
+// two exceptions: the marks beside a piece made smaller, and a piece in another size whose drawing nobody knows, that is covered in part or reaches past
+// the level. An object with a door's id is not counted here: the picture shows its box, and no link holds it.
 describe("map link: a piece that is left out changes nothing", () => {
   const where = (o: MapObject) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h].join(" ");
   /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. Door ids are not listed. */
@@ -876,12 +890,12 @@ describe("map link: a piece that is left out changes nothing", () => {
     return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0 && CATALOG_BY_ID[o.typeId].placement !== "edge"; });
   };
   const without = (m: GridMap, out: MapObject[], i = 0) => ({ ...m, levels: m.levels.map((L, j) => (j === i ? { ...L, objects: L.objects.filter((o) => !out.includes(o)) } : L)) });
-  /** A piece that was made smaller. The mark for difficult ground beside it is left out of the link, whether or not the piece is in it. */
+  /** A piece that was made smaller. The marks beside it are left out of the link, whether or not the piece is in it. */
   const smaller = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint; return o.w < w || o.h < h; };
-  /** Everything that the link says, without the marks for difficult ground beside these pieces. */
+  /** Everything that the link says, with the marks beside these pieces as their floors usually have them. */
   const all = (m: GridMap, i = 0, beside: MapObject[] = []) => {
     const copy = linkPlayerCopy(m, i);
-    for (const o of beside.filter(smaller)) { const [w, h] = effSize(o); copy.levels[0].cells.forEach((row, y) => row.forEach((c, x) => { if (c && x >= o.x - 1 && x <= o.x + w && y >= o.y - 1 && y <= o.y + h) c.difficult = false; })); }
+    for (const o of beside.filter(smaller)) { const [w, h] = effSize(o); copy.levels[0].cells.forEach((row, y) => row.forEach((c, x) => { if (c && x >= o.x - 1 && x <= o.x + w && y >= o.y - 1 && y <= o.y + h) { const usual = makeCell(c.terrainId); c.passable = usual.passable; c.difficult = usual.passable && usual.difficult; } })); }
     return JSON.stringify(packMap(copy));
   };
   /** The exception of the rule: a piece of an unusual size of which nobody knows where it is drawn. */
