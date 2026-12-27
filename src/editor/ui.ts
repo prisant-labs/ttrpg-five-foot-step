@@ -1235,6 +1235,11 @@ const UI: UISelf = (() => {
   const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
 
+  /** A seed for a new map, when the DM types none: eight letters and digits, without the pairs that look alike. A link for players holds a floor plan, and a
+      short seed can be found by making maps until one fits that plan. A seed that a person types is used as typed. */
+  const SEED_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
+  const randomSeed = () => Array.from({ length: 8 }, () => SEED_LETTERS[Math.floor(Math.random() * SEED_LETTERS.length)]).join("");
+
   /** The catalog entry of the first of these objects when they all choose from the same colours or materials, such as a table and a round table; else undefined. */
   function sameKind(ids: string[]): CatalogEntry | undefined {
     const L = Editor.level(), sets = ids.map((id) => variantsOf(findObject(L, id)?.typeId ?? ""));
@@ -1375,14 +1380,14 @@ const UI: UISelf = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
-      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || String(Math.floor(Math.random() * 1e6)), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || randomSeed(), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
         fOut("Grid", () => S().map.gridFeetPerCell + " ft per square"),
         h("h3", { text: "Starter layout for " + getSetting(map.settingId).name }),
         row("Seed", seedIn, "gen-seed"), row("Levels", lvIn, "gen-levels"), row("Objects", densIn, "gen-density"), row("Hazards", hazIn, "gen-hazards"),
-        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = String(Math.floor(Math.random() * 1e6)); doGen(); })),
+        h("div", { class: "btn-row" }, btn("Generate starter layout", doGen, "primary", "Replaces every level. The same seed and setting always give the same map."), btn("New seed", () => { seedIn.value = randomSeed(); doGen(); })),
         h("p", { class: "hint", style: "margin-top:12px", text: "Each level's name, elevation and size are in the Levels panel." })));
       else $("levelProps").replaceChildren(h("div", {},
         h("h3", { text: "Level " + (st.levelIndex + 1) + " of " + map.levels.length }),
@@ -1701,7 +1706,7 @@ const UI: UISelf = (() => {
       const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
       if (!blank) {
         if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
-        const sd = seed.value.trim() || String(Math.floor(Math.random() * 1e6));
+        const sd = seed.value.trim() || randomSeed();
         const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
         rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
