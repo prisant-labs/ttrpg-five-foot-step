@@ -249,7 +249,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
         await page.setViewportSize({ width: w, height: 720 });
         await page.click('#btnShare'); await page.waitForSelector('#share-body'); await settle(page);
         const link = plain(await page.locator('.share-way[data-way="link"]').innerText());
-        report('7. At ' + w + ' px the Link choice says that it shows the secrets', link.endsWith('It shows secret doors, traps and labels, so send it only to someone who may see them.'), link);
+        report('7. At ' + w + ' px the Link choice says that it shows the secrets', link.endsWith('It shows secret doors, traps, labels and notes, so it is only for someone who may see them.'), link);
         await shot(page, 'share-' + w);
         await page.click('.share-way[data-way="image"]'); await page.click('#share-go'); await page.waitForSelector('#exp-player'); await settle(page);
         const line = () => page.locator('#exp-copy').innerText({ timeout: 1000 }).then(plain, () => 'no line'), modal = async () => plain(await page.locator('#modalRoot .modal').innerText());
@@ -267,7 +267,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       await ev(page, () => { const { Editor } = Gridwalk, L = Editor.level(), y = L.cells.findIndex((r) => r.some(Boolean)), x = L.cells[y].findIndex(Boolean); Editor.updateCell(x, y, (c) => { c.note = 'mine'; }); });
       await page.click('#btnShare'); await page.waitForSelector('#share-body');
       const edited = plain(await page.locator('.share-way[data-way="link"]').innerText({ timeout: 1000 }).catch(() => ''));
-      report('7. A link to the original layout says it too', /It shows secret doors, traps and labels/.test(edited), edited);
+      report('7. The link for an edited map says it too', /It shows secret doors, traps, labels and notes/.test(edited), edited);
     });
 
     add('8. A secret door on the edge of a brushed floor', async () => {
