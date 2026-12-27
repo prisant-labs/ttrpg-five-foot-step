@@ -1,6 +1,7 @@
 // Browser check of open floor edges (#63), with the real mouse and keyboard, on a Sky island. Run `npm run build` first (npm run e2e does).
 // Sets "Floor edges" in the Levels panel, walks to the edge, looks across a gap at a drawn wall, takes it all back with Undo, and saves and opens the map again.
 // Then it holds the rules of the drawing on small maps made for them: what a drop is lost in, where the rock is cut off, how deep it goes, how far off it shows and what lights it.
+// Last, the flat map: light falls on no empty square in any look, and Parchment hatches no rock beside a drop. Print's sign is in editor-print-look.cjs.
 // The rules without a browser are in tests/open-edges.test.ts, and Bird's-eye's side of it is in birdseye-smoke.cjs. Pictures: x-edges-*.png.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs'), fs = require('fs');
@@ -202,6 +203,107 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const unlit = await scene({ setting: 'dungeon', width: 9, land: [[0, 2], [6, 8]], pitch: -120 }), lit = await scene({ setting: 'dungeon', width: 9, land: [[0, 2], [6, 8]], pitch: -120, fire: 6 });
     const a = unlit.column[onRock(unlit, 4.5, 0.2)], b = lit.column[onRock(lit, 4.5, 0.2)];
     check('a fire at the edge of the far land lights the rock below it', b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]) > 30, { unlit: a, lit: b });
+    // 9. the flat map: two pieces of floor, a gap of three squares between them, and a campfire at the gap's edge whose light reaches across
+    const flat = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, out = {};
+      for (const style of ['tactical', 'parchment', 'painted']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40, m = style === 'parchment' ? 1 : 0;
+        for (let y = 0; y < 3; y++) for (let x = 0; x < 9; x++) if (x < 3 || x > 5) L.cells[y][x] = M.makeCell('stone');
+        L.lighting.openEdges = true;
+        /** The pixels of the squares from column x, in the middle row, without the 8 pixels at their sides that a shadow of the floor's own things could reach. */
+        const read = (cv, x, squares) => cv.getContext('2d').getImageData((x + m) * z + 8, (1 + m) * z + 8, squares * z - 16, z - 16).data.join();
+        const draw = (fire) => { L.objects = fire ? [M.makeObject('campfire', 2, 1)] : []; return Render2D.renderToCanvas(map, L, z, { styleId: style, showGrid: false, labels: false }); };
+        const dark = draw(false), lit = draw(true);
+        out[style] = { gap: read(dark, 3, 3) === read(lit, 3, 3), far: read(dark, 6, 1) !== read(lit, 6, 1) };
+      }
+      return out;
+    });
+    for (const [style, seen] of Object.entries(flat)) {
+      check(style + ': an empty square beside a light has the same colour with the light and without it', seen.gap, seen);
+      check(style + ': and the light still crosses the gap to the floor on the far side', seen.far, seen);
+    }
+    const rock = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40;
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 9; x++) if (x < 3 || x > 5) L.cells[y][x] = M.makeCell('stone');
+      /** The dark pixels in the middle of the empty square in column x, past where the strokes of a drop end. Parchment has a square of margin. */
+      const ink = (x) => {
+        const d = Render2D.renderToCanvas(map, L, z, { styleId: 'parchment', showGrid: false, labels: false }).getContext('2d').getImageData((x + 1) * z + 14, 2 * z + 4, z - 28, z - 8).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 170) n++; return n;
+      };
+      const walls = ink(3);
+      L.lighting.openEdges = true;
+      const drop = ink(3);
+      M.setEdge(L, 3, 1, 'w', { type: 'wall' });
+      return { walls, drop, drawn: ink(3), other: ink(5) };
+    });
+    check('parchment: rock is hatched beyond a wall, not beyond a drop, and again beyond a wall that was drawn on a level with open edges', rock.walls > 20 && rock.drop === 0 && rock.drawn > 20 && rock.other === 0, rock);
+    const marks = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, z = 40;
+      /** The dark pixels of a rectangle of a Parchment picture of a level, in squares from the level's corner. Parchment has a square of margin. */
+      const dark = (map, x, y, w, h) => {
+        const d = Render2D.renderToCanvas(map, map.levels[0], z, { styleId: 'parchment', showGrid: false, labels: false }).getContext('2d').getImageData(Math.round((x + 1) * z), Math.round((y + 1) * z), Math.round(w * z), Math.round(h * z)).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 170) n++; return n;
+      };
+      const level = (squares) => {
+        const map = M.makeMap({ settingId: 'dungeon', width: 6, height: 5 }), L = map.levels[0];
+        for (const [x, y] of squares) L.cells[y][x] = M.makeCell('stone');
+        L.lighting.openEdges = true;
+        return map;
+      };
+      // The strokes of a drop stand a little way out from its line, in the empty square: between a tenth and a quarter of a square east of one square of floor.
+      const one = level([[1, 1]]), strokes = dark(one, 2.1, 1.1, 0.15, 0.8);
+      // Beyond each kind of fence, and a gate, on the edge of the floor: the middle of the empty square. Beyond a wall it is rock.
+      const beyond = {};
+      for (const [name, edge] of [['wall', { type: 'wall' }], ['railing', { type: 'window', variant: 'railing' }], ['fence', { type: 'window', variant: 'fence' }], ['hedge', { type: 'window', variant: 'hedge' }], ['gate', { type: 'door', variant: 'gate', state: 'closed' }]]) {
+        const map = level([[1, 1]]); M.setEdge(map.levels[0], 2, 1, 'w', edge);
+        beyond[name] = dark(map, 2.35, 1.3, 0.4, 0.4);
+      }
+      // The square at (2, 2) touches the floor at one corner only: sky when nothing is drawn there or only a fence, rock when a wall comes to that corner.
+      const corner = {};
+      for (const [name, edge] of [['nothing', null], ['railing', { type: 'window', variant: 'railing' }], ['wall', { type: 'wall' }]]) {
+        const map = level([[1, 1]]); if (edge) M.setEdge(map.levels[0], 2, 1, 'w', edge);
+        corner[name] = dark(map, 2.35, 2.35, 0.4, 0.4);
+      }
+      return { strokes, beyond, corner };
+    });
+    check('parchment: short strokes hang from a drop into the empty side', marks.strokes > 10, marks);
+    check('parchment: no rock is hatched beyond a fence, a railing, a hedge or a gate, and it is beyond a wall', marks.beyond.wall > 10 && ['railing', 'fence', 'hedge', 'gate'].every((k) => marks.beyond[k] === 0), marks.beyond);
+    check('parchment: a square that touches floor at a corner only is rock only where a wall comes to that corner', marks.corner.wall > 10 && marks.corner.nothing === 0 && marks.corner.railing === 0, marks.corner);
+    // A light's cut to the floor takes only the floor squares that light can reach: with the whole floor in each, a large map with many lights drew many times slower.
+    const reachCut = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 60, height: 60 }), L = map.levels[0];
+      for (const row of L.cells) row.fill(M.makeCell('stone'));
+      for (const [x, y] of [[10, 10], [45, 10], [10, 45], [45, 45]]) L.objects.push(M.makeObject('torch', x, y));
+      const proto = CanvasRenderingContext2D.prototype, rect = proto.rect, out = { reach: M.CATALOG_BY_ID.torch.light.radius };
+      for (const style of ['tactical', 'painted']) {
+        const count = (open) => {
+          let n = 0; L.lighting.openEdges = open;
+          try { proto.rect = function (...a) { n++; return rect.apply(this, a); }; Render2D.renderToCanvas(map, L, 12, { styleId: style, showGrid: false, labels: false }); } finally { proto.rect = rect; }
+          return n;
+        };
+        out[style] = count(true) - count(false);
+      }
+      return out;
+    });
+    // And no floor square within that reach is left out: the second square from each end of a torch's light is lighter with the torch than without it.
+    const ends = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, r = M.CATALOG_BY_ID.torch.light.radius, size = 2 * Math.ceil(r) + 5, at = Math.ceil(r) + 2, z = 24, out = {};
+      for (const style of ['tactical', 'parchment', 'painted']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0], m = style === 'parchment' ? 1 : 0;
+        for (const row of L.cells) row.fill(M.makeCell('stone'));
+        L.lighting.openEdges = true;
+        const draw = (lit) => { L.objects = lit ? [M.makeObject('torch', at, at)] : []; return Render2D.renderToCanvas(map, L, z, { styleId: style, showGrid: false, labels: false }).getContext('2d'); };
+        const sum = (c, x, y) => { const d = c.getImageData((x + m) * z, (y + m) * z, z, z).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n; };
+        const dark = draw(false), lit = draw(true), near = Math.floor(at + 0.5 - r) + 1, far = Math.ceil(at + 0.5 + r) - 2;
+        out[style] = { west: [near, at], north: [at, near], east: [far, at], south: [at, far] };
+        for (const [side, [x, y]] of Object.entries(out[style])) out[style][side] = sum(lit, x, y) !== sum(dark, x, y);
+      }
+      return out;
+    });
+    check('and it leaves out no square that the light reaches, on any side', Object.values(ends).every((s) => s.west && s.north && s.east && s.south), ends);
+    // Four lights, one pass in Tactical and two in Painted.
+    const most = 4 * (2 * reachCut.reach + 2) ** 2;
+    check('the cut of a light to the floor holds only the squares within its reach', reachCut.tactical > 0 && reachCut.tactical <= most && reachCut.painted > 0 && reachCut.painted <= 2 * most, { reachCut, most });
     check('no errors in the editor', !errors.length, errors);
   } finally { await browser.close(); }
   console.log(failed ? failed + ' check(s) failed' : 'all open edge checks passed');

@@ -198,7 +198,12 @@ function drawPrintPage(o: PrintPageOptions): HTMLCanvasElement {
     map: o.map, level: o.level, pxPerCell: DPI, originX: cx + dots(plan.extraX) - dots(page.map.x0), originY: cy + dots(plan.extraY) - dots(page.map.y0),
     dpr: Math.max(1, DPI / 40), styleId: o.styleId, showGrid: o.showGrid, showLight: o.showLight, overlay: {}, bandX: plan.extraX, bandY: plan.extraY,
   };
-  Render2D.drawTile(c, scene, { x: cx, y: cy, w: cw, h: ch }, o.labels);
+  // With open edges a drop on the level's edge ticks outward in Print. Where the planner made the band narrower than the look asks for, the drawing takes the difference from the paper's
+  // margin at the map's own edges. Without it the drop would stand further in than a wall on the same edge.
+  const drops = o.styleId === "print" && o.level.lighting.openEdges === true, short = (band: number) => (drops ? Math.max(0, dots(printExtra(o.styleId)) - dots(band)) : 0);
+  const left = page.col === 0 ? short(plan.extraX) : 0, right = page.col === plan.cols - 1 ? short(plan.extraX) : 0, top = page.row === 0 ? short(plan.extraY) : 0;
+  const bottom = page.row === plan.rows - 1 ? Math.min(short(plan.extraY), FOOT_MARGIN - EDGE - 7 - FOOT_PX) : 0; // no further than the footer's letters begin
+  Render2D.drawTile(c, { ...scene, bleed: drops }, { x: cx - left, y: cy - top, w: cw + left + right, h: ch + top + bottom }, o.labels);
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
   drawMarks(c, o, cx, cy, cw, ch);
   return cv;
