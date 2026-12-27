@@ -48,20 +48,20 @@ const srv = birdseyeServer(PORT); // the Vite build: dist/birdseye/ and dist/ass
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });
 
-/** Open floor edges (#63): three pieces of land and one drawn wall on the far one, with walls and then open. Under them lies a level with the near piece, less one corner, and one square in the gap. That square lies directly beside
-    the islet, which touches the far piece at a corner only, and one square away from the far piece.
-    With walls there is no rock and every outline edge has a wall. Open, only the drawn wall stands, a rim of rock hangs under each level, and all of it under one piece of land has one depth: thin when the lower level has floor under the
+/** Open floor edges (#63): four pieces of land and one drawn wall on the far one, with walls and then open. Under them lies a level with the near piece, less its first corner, and one square in the gap. That square lies directly beside
+    the islet, which touches the far piece at a corner only, and one square away from the far piece. A third level, the lowest, has floor under the single square only.
+    With walls there is no rock and every outline edge has a wall. Open, only the drawn wall stands, a rim of rock hangs under each level, and all of it under one piece of land has one depth: thin when a lower level has floor under the
     piece or directly beside it, deep otherwise. So the near piece is thin over the missing corner too. A setting with painted walls gets grey rock, and the walker still stops at the edge. A failed check ends the run. */
 async function openEdges(page) {
   const must = (name, ok, detail) => { if (!ok) throw new Error('open edges: ' + name + ' ' + JSON.stringify(detail)); console.log('open edges: ' + name); };
   const before = [], note = (e) => before.push(e.message); page.on('pageerror', note);
-  const near = (x, y) => y > 0 && y < 4 && x > 0 && x < 5, far = (x, y) => y > 0 && y < 4 && x > 7 && x < 11, islet = (x, y) => (x === 6 && y === 3) || (y === 4 && (x === 6 || x === 7)), pieces = { near, islet, far };
+  const near = (x, y) => y > 0 && y < 4 && x > 0 && x < 5, far = (x, y) => y > 0 && y < 4 && x > 7 && x < 11, islet = (x, y) => (x === 6 && y === 3) || (y === 4 && (x === 6 || x === 7)), single = (x, y) => x === 0 && y === 5, pieces = { near, islet, far, single };
   const level = (id, elevation, openEdges, land, edges) => ({ id, name: id, elevation, width: 12, height: 6, objects: [], edges,
     cells: Array.from({ length: 6 }, (_, y) => Array.from({ length: 12 }, (_, x) => (land(x, y) ? { terrainId: 'stone', passable: true, difficult: false, note: '' } : null))),
     lighting: Object.assign({ ambient: null, fogColor: null, fogDensity: null, openSky: null }, openEdges ? { openEdges: true } : {}) });
   const load = async (name, open, settingId) => {
     const map = { schemaVersion: 2, id: 'gap', name, settingId: settingId || 'sky_island', gridFeetPerCell: 5, seed: 'gap',
-      levels: [level('ground', 0, open, (x, y) => (near(x, y) && !(x === 4 && y === 3)) || (x === 6 && y === 2), []), level('above', 20, open, (x, y) => near(x, y) || islet(x, y) || far(x, y), [{ x: 11, y: 2, side: 'w', type: 'wall' }])] };
+      levels: [level('ground', 0, open, (x, y) => (near(x, y) && !(x === 1 && y === 1)) || (x === 6 && y === 2), []), level('above', 20, open, (x, y) => near(x, y) || islet(x, y) || far(x, y) || single(x, y), [{ x: 11, y: 2, side: 'w', type: 'wall' }]), level('deep', -20, open, single, [])] };
     await page.setInputFiles('#file', { name: 'gap.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(map)) });
     await page.waitForFunction((n) => Spike.world.map.name === n, name, { timeout: 15000 }); await page.waitForTimeout(800);
     return page.evaluate(() => Spike.world.levels.map((lv) => ({ walls: lv.group.children.filter((c) => c.isInstancedMesh && c.material === lv.wallMat).reduce((n, c) => n + c.count, 0), rim: lv.group.children.filter((c) => c.userData.rim).map((c) => {
@@ -71,14 +71,14 @@ async function openEdges(page) {
     }) })));
   };
   const walls = await load('With walls', false);
-  must('with walls, the walls stand round all the land and there is no rock', walls.every((l) => !l.rim.length) && walls[0].walls === 18 && walls[1].walls === 34, walls); // the sides of each outline (14 and 4; 14, 8 and 12); the drawn wall is one of the 34
+  must('with walls, the walls stand round all the land and there is no rock', walls.every((l) => !l.rim.length) && walls[0].walls === 18 && walls[1].walls === 38 && walls[2].walls === 4, walls); // the sides of each outline (14 and 4; 14, 8, 12 and 4; 4); the drawn wall is one of the 38
   const rock = async (name, settingId) => (await load(name, true, settingId))[1].rim[0]?.rock, grey = '#8a8782 #55524d';
   for (const id of ['town', 'manor', 'fey_glade']) { const got = await rock('Rock of ' + id, id); must('the rock of ' + id + ' is grey, not the paint or the leaves of its walls', got === grey, got); }
   const open = await load('Open drop', true), count = (faces) => faces.reduce((n, [, , d]) => Object.assign(n, { [d]: (n[d] || 0) + 1 }), {}), hung = open.map((l) => l.rim.flatMap((r) => r.faces));
-  must('open, only the drawn wall stands', open[0].walls === 0 && open[1].walls === 1, open);
-  must('under the lowest level the rock is deep on all 18 sides', JSON.stringify(count(hung[0])) === '{"1.5":18}', hung[0]);
-  const above = Object.fromEntries(Object.entries(pieces).map(([name, on]) => [name, count(hung[1].filter(([x, y]) => on(x, y)))])), want = { near: { 0.2: 14 }, islet: { 0.2: 8 }, far: { 1.5: 12 } }; // sides of each depth
-  must('above it, each piece of land has rock of one depth: thin over the lower level or directly beside it, deep elsewhere', JSON.stringify(above) === JSON.stringify(want) && hung[1].length === 34, above);
+  must('open, only the drawn wall stands', open[0].walls === 0 && open[1].walls === 1 && open[2].walls === 0, open);
+  must('where no lower level is under it or beside it, the rock is deep on all sides', JSON.stringify([count(hung[0]), count(hung[2])]) === '[{"1.5":18},{"1.5":4}]', [hung[0], hung[2]]);
+  const above = Object.fromEntries(Object.entries(pieces).map(([name, on]) => [name, count(hung[1].filter(([x, y]) => on(x, y)))])), want = { near: { 0.2: 14 }, islet: { 0.2: 8 }, far: { 1.5: 12 }, single: { 0.2: 4 } }; // sides of each depth
+  must('above it, each piece of land has rock of one depth: thin over any lower level or directly beside it, deep elsewhere', JSON.stringify(above) === JSON.stringify(want) && hung[1].length === 38, above);
   must('the rock of a sky island has the colours of its walls', open[1].rim[0].rock === '#9d9c99 #686e7a', open[1].rim[0].rock);
   await page.click('#bWalk'); await page.waitForFunction(() => Spike.state.mode === 'walk'); await page.waitForTimeout(800);
   await page.evaluate(() => Object.assign(Spike.state.P, { x: 3.5, z: 2.5, a: 0, pitch: -0.1, vx: 0, vz: 0 }));
