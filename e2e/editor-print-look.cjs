@@ -300,7 +300,16 @@ async function main() {
         inner.L.lighting.openEdges = true; const open = read(inner);
         let gap = 0; for (let x = Math.round(3.5 * Z); x <= Math.round(4.5 * Z); x++) if (!open.black(x, Z) && !open.black(x, Z - 1)) gap++;
         const border = room(0); border.L.lighting.openEdges = true; const top = read(border);
+        // A wall that ends where a drop goes on is a dead end: it reaches half its own width past the corner. On the edge of the map the drop stands in, and a step joins it to the wall.
+        const cap = Z >= 100 ? open.black(Math.round(4.045 * Z), Math.round(0.955 * Z)) : null, step = top.black(4 * Z, Math.round(0.11 * Z));
+        // As the editor and TV mode draw it, with no band named and room round the level: a drop on the edge of the map stays on the grid line, in line with a wall there.
+        const { map, L } = border, pad = Z, cv = document.createElement('canvas'); cv.width = 8 * Z + 2 * pad; cv.height = 6 * Z + 2 * pad;
+        const c = cv.getContext('2d'); c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+        Render2D.drawTile(c, { map, level: L, pxPerCell: Z, originX: pad, originY: pad, dpr: Math.max(1, Z / 40), styleId: 'print', showGrid: false, showLight: false, overlay: {} }, { x: 0, y: 0, w: cv.width, h: cv.height }, false);
+        const d = c.getImageData(0, 0, cv.width, cv.height).data, black = (u, v) => d[(Math.round(v * Z + pad) * cv.width + Math.round(u * Z + pad)) * 4] < 60;
+        const screen = { line: black(4 + 1 / 3, 0), tick: [-1, 0, 1].some((i) => black(4.5 + i / Z, -0.11)), in: black(4 + 1 / 3, 0.15) };
         return {
+          cap, step, screen,
           same: walls === off, wall: column(open, 2.5, 1, 0.3), line: column(open, 4 + 1 / 3, 1, 0.3), tick: column(open, 4.5, 1, 0.3),
           wallInk: along(open, 2, 1), dropInk: along(open, 5, 1), gap, borderLine: column(top, 4 + 1 / 3, 0.15, 0.08), borderTick: column(top, 4.5, 0.15, 0.15),
         };
@@ -312,6 +321,9 @@ async function main() {
       assert.ok(ink.tick.above >= 0.11 * Z && ink.tick.below <= ink.line.all, 'its ticks point to the empty side, and only there, at ' + Z + ': ' + ink.tick.above + ' above, ' + ink.tick.below + ' below');
       assert.ok(ink.wallInk >= 1.8 * ink.dropInk, 'a square of wall holds far more ink than a square of drop at ' + Z + ': ' + ink.wallInk + ' against ' + ink.dropInk);
       assert.equal(ink.gap, 0, 'the drop meets the wall with no gap at ' + Z);
+      assert.ok(ink.cap !== false, 'a wall that ends at a drop reaches half its own width past the corner, at ' + Z);
+      assert.ok(ink.step, 'a step joins the wall on the edge of the map to the drop that stands in, at ' + Z);
+      assert.deepEqual(ink.screen, { line: true, tick: true, in: false }, 'on screen a drop on the edge of the map stays in line with the wall, with its ticks outside, at ' + Z);
       assert.ok(ink.borderLine.all >= 1 && ink.borderTick.above >= 0.11 * Z, 'on the edge of the map the drop stands in, and its ticks are whole, at ' + Z + ': ' + ink.borderTick.above);
       // An L of floor has a corner where two drops tick into the same square. Only one of the two nearest ticks is drawn there, or they would close a little box.
       const corner = await page.evaluate((Z) => {
@@ -326,6 +338,58 @@ async function main() {
       assert.deepEqual(corner, { upright: false, level: true, middle: true, farEnd: true }, 'the ticks do not close a box at an inside corner, at ' + Z);
     }
     console.log('PASS a drop prints as a thin line with ticks beside a thick wall');
+
+    // A fence that goes on from a drop: its post lies over the end of the line, in Print and in Parchment.
+    const posts = await page.evaluate(() => {
+      const { Model, Render2D } = Gridwalk, Z = 300, out = {};
+      for (const style of ['print', 'parchment']) {
+        const map = Model.makeMap({ width: 7, height: 4, settingId: 'dungeon' }), L = map.levels[0], m = style === 'parchment' ? 1 : 0;
+        for (let y = 1; y < 3; y++) for (let x = 1; x < 6; x++) L.cells[y][x] = Model.makeCell('stone');
+        Model.setEdge(L, 4, 1, 'n', { type: 'window', variant: 'fence' });
+        L.lighting.openEdges = true;
+        const d = Render2D.renderToCanvas(map, L, Z, { styleId: style, showGrid: false, labels: false }).getContext('2d');
+        // Just inside the post at the corner where the drop ends, on the drop's own line, and the same way along the drop, where only the line is. The darkest of a few pixels across the
+        // line, because a line drawn by hand wavers.
+        const darkest = (u) => { const px = d.getImageData(Math.round((u + m) * Z), (1 + m) * Z - 6, 1, 13).data; let least = 255; for (let i = 0; i < px.length; i += 4) least = Math.min(least, px[i]); return least; };
+        out[style] = { post: darkest(3.94), line: darkest(3.75) };
+      }
+      return out;
+    });
+    console.log('Drop beside a fence post', posts);
+    for (const [style, seen] of Object.entries(posts)) assert.ok(seen.post > 100 && seen.line < 100, style + ': the post of a fence covers the end of the drop: ' + JSON.stringify(seen));
+    console.log('PASS the post of a fence lies over the end of a drop');
+
+    // A page at one inch a square, through the Print dialog. The level is 10 squares high and all but fills the sheet, so the planner leaves a band narrower than a tick at its top and bottom.
+    // The drop there still stands in line with the wall on the same edge: its ticks take the rest from the paper's margin.
+    await page.evaluate(() => {
+      const { Model, Editor } = Gridwalk, map = Model.makeMap({ name: 'Ledge', width: 6, height: 10, settingId: 'dungeon' }), L = map.levels[0];
+      for (const row of L.cells) row.fill(Model.makeCell('stone'));
+      for (let x = 0; x < 3; x++) Model.setEdge(L, x, 0, 'n', { type: 'wall' });
+      L.lighting.openEdges = true;
+      Editor.setMap(map);
+    });
+    await page.keyboard.press('Escape');
+    await page.click('#btnFile'); await page.click('#btnPrintMap'); await page.waitForSelector('#print-preview');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#print-png')]);
+    const png = require('fs').readFileSync(await file.path()).toString('base64');
+    const sheet = await page.evaluate(async (png) => {
+      const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+      const cv = document.createElement('canvas'); cv.width = image.width; cv.height = image.height;
+      const c = cv.getContext('2d'); c.drawImage(image, 0, 0);
+      const d = c.getImageData(0, 0, cv.width, cv.height).data, black = (x, y) => d[(y * cv.width + x) * 4] < 60;
+      /** The first run of black pixels down a column, within the top inch: its first and last row. */
+      const run = (x) => { let a = 0; while (a < 300 && !black(x, a)) a++; let b = a; while (black(x, b + 1)) b++; return [a, b]; };
+      // Six squares of 300 dots stand in the middle of the sheet. The wall is half way along the third square, the drop's line between two ticks and a tick in the fifth.
+      const left = Math.round((cv.width - 6 * 300) / 2);
+      return { wall: run(left + 750), line: run(left + 1300), tick: run(left + 1350) };
+    }, png);
+    console.log('Top of a page at one inch a square', sheet);
+    const middle = ([a, b]) => (a + b) / 2;
+    assert.ok(sheet.wall[1] - sheet.wall[0] >= 30 && sheet.line[1] - sheet.line[0] >= 8 && sheet.line[1] - sheet.line[0] <= 20, 'the page has a thick wall and a thin drop on its top edge: ' + JSON.stringify(sheet));
+    assert.ok(Math.abs(middle(sheet.wall) - middle(sheet.line)) <= 3, 'on a page the drop on the edge of the map is in line with the wall: ' + JSON.stringify(sheet));
+    assert.ok(sheet.line[0] - sheet.tick[0] >= 33, 'and its tick is whole: ' + JSON.stringify(sheet));
+    console.log('PASS a page keeps a drop on the edge of the map in line with the wall');
+    await page.keyboard.press('Escape');
     await saveIconSheets(page);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

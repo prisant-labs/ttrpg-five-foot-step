@@ -237,6 +237,57 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       return { walls, drop, drawn: ink(3), other: ink(5) };
     });
     check('parchment: rock is hatched beyond a wall, not beyond a drop, and again beyond a wall that was drawn on a level with open edges', rock.walls > 20 && rock.drop === 0 && rock.drawn > 20 && rock.other === 0, rock);
+    const marks = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, z = 40;
+      /** The dark pixels of a rectangle of a Parchment picture of a level, in squares from the level's corner. Parchment has a square of margin. */
+      const dark = (map, x, y, w, h) => {
+        const d = Render2D.renderToCanvas(map, map.levels[0], z, { styleId: 'parchment', showGrid: false, labels: false }).getContext('2d').getImageData(Math.round((x + 1) * z), Math.round((y + 1) * z), Math.round(w * z), Math.round(h * z)).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 170) n++; return n;
+      };
+      const level = (squares) => {
+        const map = M.makeMap({ settingId: 'dungeon', width: 6, height: 5 }), L = map.levels[0];
+        for (const [x, y] of squares) L.cells[y][x] = M.makeCell('stone');
+        L.lighting.openEdges = true;
+        return map;
+      };
+      // The strokes of a drop stand a little way out from its line, in the empty square: between a tenth and a quarter of a square east of one square of floor.
+      const one = level([[1, 1]]), strokes = dark(one, 2.1, 1.1, 0.15, 0.8);
+      // Beyond each kind of fence, and a gate, on the edge of the floor: the middle of the empty square. Beyond a wall it is rock.
+      const beyond = {};
+      for (const [name, edge] of [['wall', { type: 'wall' }], ['railing', { type: 'window', variant: 'railing' }], ['fence', { type: 'window', variant: 'fence' }], ['hedge', { type: 'window', variant: 'hedge' }], ['gate', { type: 'door', variant: 'gate', state: 'closed' }]]) {
+        const map = level([[1, 1]]); M.setEdge(map.levels[0], 2, 1, 'w', edge);
+        beyond[name] = dark(map, 2.35, 1.3, 0.4, 0.4);
+      }
+      // The square at (2, 2) touches the floor at one corner only: sky when nothing is drawn there or only a fence, rock when a wall comes to that corner.
+      const corner = {};
+      for (const [name, edge] of [['nothing', null], ['railing', { type: 'window', variant: 'railing' }], ['wall', { type: 'wall' }]]) {
+        const map = level([[1, 1]]); if (edge) M.setEdge(map.levels[0], 2, 1, 'w', edge);
+        corner[name] = dark(map, 2.35, 2.35, 0.4, 0.4);
+      }
+      return { strokes, beyond, corner };
+    });
+    check('parchment: short strokes hang from a drop into the empty side', marks.strokes > 10, marks);
+    check('parchment: no rock is hatched beyond a fence, a railing, a hedge or a gate, and it is beyond a wall', marks.beyond.wall > 10 && ['railing', 'fence', 'hedge', 'gate'].every((k) => marks.beyond[k] === 0), marks.beyond);
+    check('parchment: a square that touches floor at a corner only is rock only where a wall comes to that corner', marks.corner.wall > 10 && marks.corner.nothing === 0 && marks.corner.railing === 0, marks.corner);
+    // A light's cut to the floor takes only the floor squares that light can reach: with the whole floor in each, a large map with many lights drew many times slower.
+    const reachCut = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 60, height: 60 }), L = map.levels[0];
+      for (const row of L.cells) row.fill(M.makeCell('stone'));
+      for (const [x, y] of [[10, 10], [45, 10], [10, 45], [45, 45]]) L.objects.push(M.makeObject('torch', x, y));
+      const proto = CanvasRenderingContext2D.prototype, rect = proto.rect, out = { reach: M.CATALOG_BY_ID.torch.light.radius };
+      for (const style of ['tactical', 'painted']) {
+        const count = (open) => {
+          let n = 0; L.lighting.openEdges = open;
+          try { proto.rect = function (...a) { n++; return rect.apply(this, a); }; Render2D.renderToCanvas(map, L, 12, { styleId: style, showGrid: false, labels: false }); } finally { proto.rect = rect; }
+          return n;
+        };
+        out[style] = count(true) - count(false);
+      }
+      return out;
+    });
+    // Four lights, one pass in Tactical and two in Painted.
+    const most = 4 * (2 * reachCut.reach + 2) ** 2;
+    check('the cut of a light to the floor holds only the squares within its reach', reachCut.tactical > 0 && reachCut.tactical <= most && reachCut.painted > 0 && reachCut.painted <= 2 * most, { reachCut, most });
     check('no errors in the editor', !errors.length, errors);
   } finally { await browser.close(); }
   console.log(failed ? failed + ' check(s) failed' : 'all open edge checks passed');

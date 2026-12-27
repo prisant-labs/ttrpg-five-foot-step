@@ -70,7 +70,8 @@ interface KitSelf extends ShadingKit {
 // The Print look's clip to the level's edge opens by them, so an outer wall keeps its thickness.
 // whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it, and a label stays inside the level and its band, because paper ends there.
 // wholeTokens: a picture file that ends where the level does (RenderOptions).
-interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean; wholeTokens?: boolean }
+// bleed: whether the canvas has room past the level's edge for the ticks of a drop there (Print, open edges). Left out: yes, unless the scene names a band.
+interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean; wholeTokens?: boolean; bleed?: boolean }
 // The members only render2d.ts and the tests read, beside the shared Render2DApi.
 interface Render2DSelf extends Render2DApi {
   drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
@@ -2121,7 +2122,7 @@ const Render2D: Render2DSelf = (() => {
   }
   /* A drop in Print is the usual sign of a plan: a thin line where the floor ends, with short ticks that point to the empty side. In squares; a tick is measured from the grid line. */
   const DROP_LINE = 0.045, DROP_TICK = 0.15, DROP_TICK_W = 0.035;
-  /** Print's drops, on whole device pixels as its walls are. bandX and bandY: the squares the picture shows beyond the level's edge. Where that is less than a tick, a drop on the
+  /** Print's drops, on whole device pixels as its walls are. bandX and bandY: the squares past the level's edge that the picture can use. Where that is less than a tick, a drop on the
       level's edge stands that much further in, or its ticks would be cut off. */
   function printDrops(c: Ctx, lv: Level, drops: Drop[], z: number, ox: number, oy: number, bandX: number, bandY: number) {
     const inX = Math.max(0, DROP_TICK - bandX), inY = Math.max(0, DROP_TICK - bandY);
@@ -2175,16 +2176,18 @@ const Render2D: Render2DSelf = (() => {
     }
     c.lineCap = "butt";
   }
-  /** Whether an empty square of a level with open edges is sky and not rock: a drop lies on one of its sides, or it touches floor only at its corners and nothing is drawn there. */
+  /** Whether an empty square of a level with open edges is sky and not rock: a side of it that meets floor is a drop or has only a fence, a railing, a hedge or a gate, or it touches
+      floor only at its corners and nothing taller than those is drawn there. Walk shows open sky beyond them all. */
   function skySquare(lv: Level, x: number, y: number): boolean {
     if (lv.lighting.openEdges !== true) return false;
+    const tall = (ex: number, ey: number, side: EdgeSide) => { const e = getEdge(lv, ex, ey, side); return !!e && !isLow(e); };
     let walled = false;
     for (const [ex, ey, side, fx, fy] of [[x, y, "n", x, y - 1], [x, y + 1, "n", x, y + 1], [x, y, "w", x - 1, y], [x + 1, y, "w", x + 1, y]] as [number, number, EdgeSide, number, number][]) {
       if (!printCell(lv, fx, fy)) continue;
-      if (!getEdge(lv, ex, ey, side)) return true;
+      if (!tall(ex, ey, side)) return true;
       walled = true;
     }
-    return !walled && ![[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([vx, vy]) => getEdge(lv, vx - 1, vy, "n") || getEdge(lv, vx, vy, "n") || getEdge(lv, vx, vy - 1, "w") || getEdge(lv, vx, vy, "w"));
+    return !walled && ![[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([vx, vy]) => tall(vx - 1, vy, "n") || tall(vx, vy, "n") || tall(vx, vy - 1, "w") || tall(vx, vy, "w"));
   }
   /** How wide a fence's shadow is on the floor. */
   const fenceWide = (e: Edge) => (e.variant === "hedge" ? 0.26 : 0.09);
@@ -2609,8 +2612,12 @@ const Render2D: Render2DSelf = (() => {
     const cellAt = (x: number, y: number): Cell | null => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
     const px1 = dpr / z;
     device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
+    // Print: the squares past the level's edge that the picture can use, left and right and top and bottom. With open edges a drop on the level's edge ticks outward: the editor and TV mode
+    // name no band and have the room, a picture file (bleed false) is the level's own size and has none, and a page of a print says for itself.
+    const bleed = PRINT && level.lighting.openEdges === true && (scene.bleed ?? scene.bandX === undefined) ? DROP_TICK : 0;
+    const bandX = Math.max(scene.bandX || 0, bleed), bandY = Math.max(scene.bandY || 0, bleed);
     if (PRINT) {
-      const bx = Math.round((scene.bandX || 0) * z), by = Math.round((scene.bandY || 0) * z);
+      const bx = Math.round(bandX * z), by = Math.round(bandY * z);
       c.save(); c.beginPath(); c.rect(sx(0) - bx, sy(0) - by, sx(level.width) - sx(0) + 2 * bx, sy(level.height) - sy(0) + 2 * by); c.clip();
     }
     if (pt) { world(); c.fillStyle = paintPattern(c, "rock"); c.fillRect(0, 0, level.width, level.height); device(); }
@@ -2785,7 +2792,12 @@ const Render2D: Render2DSelf = (() => {
     for (const o of level.objects) { const [ew, eh] = effSize(o); if (near(o.x, o.y, o.x + ew, o.y + eh, 1)) byLayer[objectLayer(o)].push(o); }
     for (const o of byLayer[0]) drawObject(c, o, 1);
     // With open edges a light's rays cross the empty squares (castRay), but there is no floor there to light, so both light passes below are cut to the floor.
-    const floorOnly = level.lighting.openEdges === true ? (g: Ctx) => { g.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) g.rect(x, y, 1, 1); g.clip(); } : null;
+    // Only the floor squares within the light's reach go into the cut: a large map with many lights would be slow to draw with all of them in each.
+    const floorOnly = level.lighting.openEdges === true ? (g: Ctx, lx: number, ly: number, r: number) => {
+      g.beginPath();
+      for (let y = Math.max(y0, Math.floor(ly - r)); y < Math.min(y1, Math.ceil(ly + r)); y++) for (let x = Math.max(x0, Math.floor(lx - r)); x < Math.min(x1, Math.ceil(lx + r)); x++) if (level.cells[y][x]) g.rect(x, y, 1, 1);
+      g.clip();
+    } : null;
     if (!PRINT && scene.showLight !== false) {
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, dark = sk || pt ? 0 : clamp((0.75 - amb) * 0.45, 0, 0.22);
       if (dark > 0.01) { c.fillStyle = "rgba(4,6,14," + dark + ")"; c.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) c.rect(x, y, 1, 1); c.fill(); }
@@ -2796,7 +2808,7 @@ const Render2D: Render2DSelf = (() => {
         if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
         const pts = lightPolygon(level, lx, ly, li.radius);
         if (!pts) continue;
-        c.save(); floorOnly?.(c); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
+        c.save(); floorOnly?.(c, lx, ly, li.radius); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
         const g = c.createRadialGradient(lx, ly, 0, lx, ly, li.radius), k = sk ? 0.3 : pt ? 0.2 : 0.34;
         g.addColorStop(0, rgba(li.color, k)); g.addColorStop(0.5, rgba(li.color, k * 0.42)); g.addColorStop(1, rgba(li.color, 0));
         if (!sk) c.globalCompositeOperation = "lighter";
@@ -2806,7 +2818,10 @@ const Render2D: Render2DSelf = (() => {
     if (pt) { for (const o of byLayer[1]) { if (shadowOf(o) == null) continue; const [ew, eh] = effSize(o); c.save(); c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = z * 0.2; c.shadowOffsetX = z * 0.06; c.shadowOffsetY = z * 0.09; c.fillStyle = "rgba(0,0,0,.4)"; roundPath(c, o.x + 0.16, o.y + 0.16, ew - 0.32, eh - 0.32, 0.1); c.fill(); c.restore(); } }
     else if (!sk && !PRINT) for (const o of byLayer[1]) drawShadow(c, o);
     for (const o of byLayer[1]) drawObject(c, o, 1);
-    // 9. fences, so that a wall covers the end of one that runs into it, then walls and doors
+    // 9. the drops of a level with open edges, so that the post of a fence covers the end of one, then fences, so that a wall covers the end of one that runs into it, then walls and doors
+    const open = level.lighting.openEdges === true;
+    if (open && PRINT) { device(); c.fillStyle = "#000000"; printDrops(c, level, dropsIn(level, x0, y0, x1, y1), z, ox, oy, bandX, bandY); world(); }
+    else if (open && sk) hachureDrops(c, level, dropsIn(level, x0, y0, x1, y1), pal.ink, px1, z >= 7 * dpr);
     drawFences(c, edgesNear.filter(isLow), level);
     if (PRINT) {
       // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
@@ -2818,8 +2833,7 @@ const Render2D: Render2DSelf = (() => {
         else { const l = sx(x - a), t = sy(y - hw); c.fillRect(l, t, sx(x + 1 + b) - l, Math.max(1, sy(y + hw) - t)); }
       };
       for (const e of edgesNear) if (e.type === "wall") wall(e.x, e.y, e.side === "w");
-      if (level.lighting.openEdges === true) printDrops(c, level, dropsIn(level, x0, y0, x1, y1), z, ox, oy, scene.bandX || 0, scene.bandY || 0);
-      else for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (!open) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!cellAt(x, y)) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) wall(x, y, false);
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) wall(x, y + 1, false);
@@ -2828,9 +2842,8 @@ const Render2D: Render2DSelf = (() => {
       }
       world();
     } else if (sk) {
-      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [], open = level.lighting.openEdges === true;
-      if (open) hachureDrops(c, level, dropsIn(level, x0, y0, x1, y1), pal.ink, px1, z >= 7 * dpr);
-      else for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [];
+      if (!open) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) thinSegs.push({ x, y: y + 1, side: "n" });
@@ -2863,7 +2876,7 @@ const Render2D: Render2DSelf = (() => {
           const li = (CATALOG_BY_ID[o.typeId] || {}).light; if (!li) continue;
           const [lx, ly] = lightCentre(o); if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
           const pts = lightPolygon(level, lx, ly, li.radius); if (!pts) continue;
-          mc.save(); floorOnly?.(mc); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
+          mc.save(); floorOnly?.(mc, lx, ly, li.radius); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
           const g = mc.createRadialGradient(lx, ly, 0, lx, ly, li.radius); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(0.55, "rgba(0,0,0,.72)"); g.addColorStop(1, "rgba(0,0,0,0)");
           mc.fillStyle = g; mc.fillRect(lx - li.radius, ly - li.radius, li.radius * 2, li.radius * 2); mc.restore();
         }
@@ -3124,7 +3137,7 @@ const Render2D: Render2DSelf = (() => {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
-    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {}, wholeTokens: !!opts.wholeTokens };
+    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {}, wholeTokens: !!opts.wholeTokens, bleed: false };
     const c = cv.getContext("2d")!, was = kitSharp; kitSharp = true;
     FILE_LEVEL = opts.wholeTokens && !m ? level : null; // Parchment has a square of margin, so its rings are whole as they are
     try {
