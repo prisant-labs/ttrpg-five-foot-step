@@ -27,10 +27,10 @@ const turned = rooms.flatMap((id) => [0, 1, 2, 3].map((turns) => [id, turns] as 
 // A stand-in for the model kit that notes each part: its colour, its height and its shape.
 type Box = { min: { y: number; z: number }; max: { y: number; z: number } };
 type Geo = { computeBoundingBox(): void; boundingBox: Box | null; index: { array: ArrayLike<number> } | null; attributes: { position: { count: number; getX(i: number): number; getZ(i: number): number } } };
-type Part = { col: number; y: number; z: number; sy: number; sz: number; geo: Geo };
-function partsOf(id: string) {
+type Part = { col: number; y: number; z: number; sx: number; sy: number; sz: number; geo: Geo };
+function partsOf(id: string, [w, h]: readonly number[] = CATALOG_BY_ID[id].footprint) {
   const parts: Part[] = [];
-  PROPS[id]({ mesh: (geo: Geo, col: number, _x: number, y: number, z: number, _sx: number, sy: number, sz: number) => { geo.computeBoundingBox(); parts.push({ col, y, z, sy, sz, geo }); return {}; } }, 1, 1);
+  PROPS[id]({ mesh: (geo: Geo, col: number, _x: number, y: number, z: number, sx: number, sy: number, sz: number) => { geo.computeBoundingBox(); parts.push({ col, y, z, sx, sy, sz, geo }); return {}; } }, w, h);
   return parts;
 }
 const top = (p: Part) => p.y + p.sy * p.geo.boundingBox!.max.y;
@@ -122,6 +122,10 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     }
     expect(Math.min(...seen)).toBeGreaterThan(50);
     expect(hits.filter((v) => v > 1).length).toBe(0);
+  });
+
+  it.each(["glow_lichen", "rimstone_pool"])("draws %s in the size a DM gives it, as the map and Walk do", (id) => {
+    for (const [w, h] of [[1, 1], [2, 2], [3, 5]]) for (const p of partsOf(id, [w, h])) expect([p.sx, p.sz]).toEqual([w / 2, h / 2]);
   });
 
   // The front of a piece is south on the map. Bird's-eye has to show the same face there, so that it turns with the object.

@@ -1275,9 +1275,9 @@ export const PROPS: Dict = {
     k.mesh(GEO.fungusRock, 0x6b6259, 0, 0, 0, 1, 1, 1);
     k.mesh(GEO.fungusShelves, 0xb9d466, 0, 0, 0, 1, 1, 1, { emissive: 0.18 }); k.mesh(GEO.fungusCrowns, 0x7d9a24, 0, 0, 0, 1, 1, 1, { emissive: 0.22, small: true });
   },
-  glow_lichen(k: Loose) { // flat rosettes, pale at their hearts, at one height, so that what a DM lays on them shows whole
+  glow_lichen(k: Loose, w: Loose, h: Loose) { // flat rosettes, pale at their hearts, at one height, so that what a DM lays on them shows whole. They fill the size a DM gives them
     const F = { flat: true, emissive: 0.25 };
-    k.mesh(GEO.lichenCrust, 0x12806e, 0, LAYER.lichen, 0, 1, 1, 1, F); k.mesh(GEO.lichenHeart, 0x3cbfa8, 0, LAYER.lichen, 0, 1, 1, 1, F);
+    k.mesh(GEO.lichenCrust, 0x12806e, 0, LAYER.lichen, 0, w / 2, 1, h / 2, F); k.mesh(GEO.lichenHeart, 0x3cbfa8, 0, LAYER.lichen, 0, w / 2, 1, h / 2, F);
   },
   puffballs(k: Loose) {
     k.mesh(GEO.puffGlobes, 0xded3b2, 0, 0, 0, 1, 1, 1); k.mesh(GEO.puffMouths, 0x4a3018, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.puffDust, 0xa8641f, 0, 0, 0, 1, 1, 1, { small: true, emissive: 0.15 });
@@ -1288,9 +1288,9 @@ export const PROPS: Dict = {
   flowstone(k: Loose) { // cream folds that reach south from a dark back, striped with amber
     k.mesh(GEO.flowRock, 0x6b6259, 0, 0, 0, 1, 1, 1); k.mesh(GEO.flowFolds, 0xd6bf90, 0, 0, 0, 1, 1, 1); k.mesh(GEO.flowStripes, 0xc8933f, 0, 0, 0, 1, 1, 1, { small: true });
   },
-  rimstone_pool(k: Loose) { // four rimmed basins and the spills between them, all side by side at one height
+  rimstone_pool(k: Loose, w: Loose, h: Loose) { // four rimmed basins and the spills between them, all side by side at one height, in the size a DM gives them
     const F = { flat: true };
-    k.mesh(GEO.rimRims, 0xa8946a, 0, LAYER.rimstone, 0, 1, 1, 1, F); k.mesh(GEO.rimDeep, 0x1f5a6a, 0, LAYER.rimstone, 0, 1, 1, 1, F); k.mesh(GEO.rimPale, 0x3f8a99, 0, LAYER.rimstone, 0, 1, 1, 1, F);
+    k.mesh(GEO.rimRims, 0xa8946a, 0, LAYER.rimstone, 0, w / 2, 1, h / 2, F); k.mesh(GEO.rimDeep, 0x1f5a6a, 0, LAYER.rimstone, 0, w / 2, 1, h / 2, F); k.mesh(GEO.rimPale, 0x3f8a99, 0, LAYER.rimstone, 0, w / 2, 1, h / 2, F);
   },
   egg_sacs(k: Loose) {
     k.mesh(GEO.eggSacs, 0xd5cde6, 0, 0, 0, 1, 1, 1); k.mesh(GEO.eggSpots, 0x6d3f94, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.eggSilk, 0xf4f2f8, 0, 0, 0, 1, 1, 1, { small: true });
