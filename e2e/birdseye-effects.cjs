@@ -86,7 +86,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 795 calls with Tactical and 796 with Parchment, 35 more than before.
   // 2026-12-26, the eight Desert ruins pieces of #46: the map of 227 objects draws 828 calls with Tactical and 829 with Parchment, 33 more than before.
   // 2026-12-27, the eight Deep cave pieces of #46: the map of 235 objects draws 850 calls with Tactical and 851 with Parchment, 22 more than before.
-  const LIMIT = 866;
+  // 2026-12-27, the eight Winter pieces of #46: the map of 243 objects draws 885 calls with Tactical and 886 with Parchment, 35 more than before.
+  const LIMIT = 901;
   // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
   { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
     for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
