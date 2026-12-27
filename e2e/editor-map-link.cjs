@@ -70,6 +70,21 @@ function noisy(sizes) {
   });
   Editor.setMap(map);
 }
+/** Holds the reading of a file until window.__releaseFile(), so that the Share window can be opened while a file is still on its way. */
+function slowFiles() {
+  let go;
+  const wait = new Promise((done) => { go = done; });
+  window.__releaseFile = go;
+  const text = Blob.prototype.text, read = FileReader.prototype.readAsText;
+  Blob.prototype.text = function () { return wait.then(() => text.call(this)); };
+  FileReader.prototype.readAsText = function (...args) { wait.then(() => read.apply(this, args)); };
+}
+/** A browser whose clipboard says no, when window.__refuse() is called. */
+function refusing() {
+  const waiting = [];
+  window.__refuse = () => waiting.splice(0).forEach((no) => no(new Error('refused')));
+  navigator.clipboard.writeText = () => new Promise((ok, no) => waiting.push(no));
+}
 /** The map on screen with every id replaced by its place, so that two maps can be compared apart from their ids. */
 function shape() {
   const m = Gridwalk.Model.canonical(Gridwalk.Editor.state.map), names = new Map();
@@ -119,6 +134,13 @@ function shape() {
     /** Both link rows are past "being made". */
     const bothDone = (page) => page.waitForFunction(() => ![...document.querySelectorAll('.share-size')].some((e) => /making/.test(e.textContent)) && !!document.querySelector('.share-way'), null, { timeout: 60000 });
     const choose = (page, way) => page.click('.share-way[data-way="' + way + '"] b');
+    /** What a screen reader has been told in the open Share window. */
+    const news = (page) => page.evaluate(() => (document.querySelector('.share-news') || {}).textContent || '');
+    /** Where the sentence about a long link stands: in which row, and whether it is in view above the window's buttons. */
+    const longLine = (page) => page.evaluate(() => {
+      const e = document.querySelector('#modalRoot .share-long'), m = e.closest('.modal'), r = e.getBoundingClientRect(), row = e.closest('.share-way');
+      return { row: row ? row.dataset.way : null, seen: r.height > 0 && r.top >= m.getBoundingClientRect().top && r.bottom <= m.querySelector('.foot').getBoundingClientRect().top + 1, top: Math.round(r.top), bottom: Math.round(r.bottom), buttons: Math.round(m.querySelector('.foot').getBoundingClientRect().top) };
+    });
     const look = (page) => page.evaluate(() => {
       const rows = {};
       for (const r of document.querySelectorAll('.share-way')) rows[r.dataset.way] = { text: r.innerText.replace(/\s+/g, ' '), checked: r.querySelector('input').checked, disabled: r.querySelector('input').disabled, on: r.classList.contains('on') };
@@ -213,11 +235,11 @@ function shape() {
       await bothDone(page);
       let v = await look(page);
       const n = link.length;
-      report('3a. A link over 2,000 characters is offered, with its sentence', n > 2000 && n <= 32000 && !v.goOff && v.boxText.includes('This link is ' + n.toLocaleString('en-US') + ' characters long. Some chat apps cannot send that in one message. If it arrives broken, send a Player copy picture instead.'), { n, box: v.boxText.slice(-260) });
+      report('3a. A link over 2,000 characters is offered, with its sentence', n > 2000 && n <= 32000 && !v.goOff && v.rows.players.text.includes('This link is ' + n.toLocaleString('en-US') + ' characters long. Some chat apps cannot send that in one message. If it arrives broken, send a Player copy picture instead.') && !v.rows.link.text.includes('characters long'), { n, row: v.rows.players.text.slice(-260) });
       await page.screenshot({ path: 'e2e/out/link-over-2000.png' });
       await choose(page, 'link');
       v = await look(page);
-      report('3a. The game master\'s long link says to send the file', v.field.length > 2000 && v.boxText.includes('If it arrives broken, send the file instead.'), v.boxText.slice(-160));
+      report('3a. The game master\'s long link says to send the file, in its own row only', v.field.length > 2000 && v.rows.link.text.includes('If it arrives broken, send the file instead.') && !v.rows.players.text.includes('characters long'), v.rows.link.text.slice(-160));
       await close(page);
 
       await page.evaluate(noisy, [20, 180, 180]);
@@ -251,7 +273,21 @@ function shape() {
       const short = v.field;
       await bothDone(page);
       await page.screenshot({ path: 'e2e/out/link-generated.png' });
+      report('3d. New map\'s own "Untitled map" is not counted as a name that the link leaves behind', v.rows.link.text.includes('gets this exact map.') && !v.rows.link.text.includes('name of your map'), v.rows.link.text);
       await close(page);
+      // a name of one's own is not in the short link, and the row says which name the map opens with
+      await page.click('#btnMapMenu'); await page.click('#btnRename');
+      await page.fill('#rename-map', 'Goblin Keep'); await page.press('#rename-map', 'Enter'); await closed(page);
+      await share(page); await bothDone(page); await choose(page, 'link');
+      v = await look(page);
+      const promised = (v.rows.link.text.match(/opens as “(.+?)”/) || [])[1];
+      report('3d. A renamed generated map keeps the short link, and its row says that the name is not carried', v.kase === 'exact' && v.field === short && v.rows.link.text.includes('The link does not carry the name of your map: it opens as “Dungeon ') && !v.rows.link.text.includes('exact map') && v.rows.link.text.includes('only for someone who may see them.'), v.rows.link.text);
+      await page.screenshot({ path: 'e2e/out/link-renamed.png' });
+      await close(page);
+      const theirs = await fresh({ path: '/' + hashOf(short) });
+      await hasMap(theirs);
+      const opened = await theirs.evaluate(() => Gridwalk.Editor.state.map.name);
+      report('3d. It opens under the name that the row gave', !!promised && opened === promised, { promised, opened });
       // one edit: the game master's link is now a map link that carries it
       await page.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'edited by the check'; }); return; } });
       await share(page); await bothDone(page); await choose(page, 'link');
@@ -273,10 +309,11 @@ function shape() {
     {
       const page = await fresh({ init: gate, initArg: false });
       await page.evaluate(drawn);
-      await page.evaluate(() => { window.__holding = true; });
+      await page.evaluate(() => { window.__holding = true; window.claude = {}; }); // as in a hosting viewer, where the link points at the public site
       await share(page);
       await page.waitForFunction(() => window.__waiting.length === 1);
       let v = await look(page);
+      report('4. While there is no link, nothing says where it opens, and nothing is announced', !v.boxText.includes('public Five Foot Step site') && (await news(page)) === '', [v.boxText, await news(page)]);
       report('4. The field says that the link is being made, and Copy cannot be pressed', v.field === '' && v.placeholder === 'Making the link…' && v.box && v.goOff && v.go === 'Copy link' && v.rows.players.checked && v.rows.players.text.includes('(making the link…)'), v);
       report('4. The keyboard starts on the players\' row', (await page.evaluate(() => document.activeElement.id)) === 'share-players-way');
       await page.screenshot({ path: 'e2e/out/link-making.png' });
@@ -284,6 +321,8 @@ function shape() {
       await page.evaluate(() => window.__releaseAll());
       await bothDone(page);
       v = await look(page);
+      const heard = await news(page), size = await page.evaluate(() => { const e = document.querySelector('.share-news'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.width, r.height, e.getAttribute('aria-live')]; });
+      report('4. A screen reader is told that both links are ready, in a line that takes no room', heard.includes('The link for players is ready.') && heard.includes('The link for another game master is ready.') && !!size && size[0] <= 1 && size[1] <= 1 && size[2] === 'polite', { heard, size });
       report('4. A link that is ready after another choice changes nothing but its own row', v.rows.file.checked && !v.rows.players.checked && !v.box && v.go === 'Save file' && !v.goOff && /about [\d,]+ characters/.test(v.rows.players.text), v);
       await close(page);
       await page.evaluate(() => { window.__holding = true; });
@@ -304,6 +343,7 @@ function shape() {
       report('4. With the game master chosen, the players\' link arriving does not fill the field', v.field === '' && v.goOff && v.rows.link.checked && /about/.test(v.rows.players.text), v);
       await page.evaluate(() => window.__releaseAll());
       report('4. Then the game master\'s own link arrives', decode(await linkReady(page))[6].length === 2 && !(await look(page)).goOff);
+      report('4. With a link, the window says that it opens the public site', (await look(page)).boxText.includes('This link opens the public Five Foot Step site'), (await look(page)).boxText);
     }
 
     // ---- 5 and 6. A browser without compression, and a level that cannot be a players' link ------------------------------------
@@ -338,6 +378,21 @@ function shape() {
       await share(many); await bothDone(many);
       v = await look(many);
       report('6. A level that cannot be a players\' link shows the reason, and no other link takes its place', v.rows.players.disabled && v.rows.players.text.includes('This level has more than 500 secret doors, which is too many for a link.') && v.rows.link.disabled && !Object.values(v.rows).some((r) => r.checked) && v.field === '' && v.goOff, v);
+      const told = await news(many);
+      report('6. A screen reader is told why the players\' link cannot be made', told.includes('The link for players cannot be made. This level has more than 500 secret doors, which is too many for a link.') && told.includes('The link for another game master cannot be made.'), told);
+      await close(many);
+
+      await many.evaluate(() => { const { Model: M, Editor } = Gridwalk, map = M.makeMap({ width: 40, height: 40 }), L = map.levels[0]; for (const row of L.cells) for (let x = 0; x < row.length; x++) row[x] = M.makeCell('stone'); for (let i = 0; i < 601; i++) L.objects.push(M.makeObject('torch', i % 40, Math.floor(i / 40))); Editor.setMap(map); });
+      await share(many); await bothDone(many);
+      v = await look(many);
+      report('6. A level with 601 lights: each link row gives that reason', v.rows.players.disabled && v.rows.players.text.includes('This level cannot go in a link: a level of the map has more than 600 pieces that give light.') && v.rows.link.disabled && v.rows.link.text.includes('This map cannot go in a link: a level of the map has more than 600 pieces that give light. Save the file and send it.'), [v.rows.players.text, v.rows.link.text]);
+
+      const labelled = await fresh({ start: true });
+      await labelled.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(labelled);
+      await labelled.evaluate(() => { const { Model: M, Editor } = Gridwalk, L = Editor.level(); for (let i = 0; i < 501; i++) { const o = M.makeObject('crate', i % 29, Math.floor(i / 29)); o.props.label = 'crate ' + i; L.objects.push(o); } });
+      await share(labelled); await bothDone(labelled); await choose(labelled, 'link');
+      v = await look(labelled);
+      report('6. An edited generated map that cannot go in a link: the link to the original layout says why', v.field.startsWith(BASE + '#v=') && v.rows.link.text.startsWith('Link to the original layout') && v.rows.link.text.includes('Your edits cannot go in a link: a level of the map has more than 500 pieces with a label.') && (await news(labelled)).includes('The link to the original layout is ready.'), [v.rows.link.text, await news(labelled)]);
     }
 
     // ---- 7. A link that cannot be opened, and names from a link ---------------------------------------------------------------
@@ -357,6 +412,11 @@ function shape() {
       report('7. A damaged link at the start gives its reason and starts a new map', /Could not open that link: .+\. Starting a new map instead\./.test(await banner(start)) && (await start.evaluate(() => location.hash)) === '', await banner(start));
       const named = await fresh({ path: '/' + hashOf(link) });
       await hasMap(named);
+      const odd = decode(link);
+      odd[3] = 'moonbase'; // a setting that this version does not know
+      const warned = await fresh({ path: '/#map=1.' + zlib.deflateSync(JSON.stringify(odd)).toString('base64url') });
+      await hasMap(warned);
+      report('7. A map link that opens with a warning shows it', /Unknown setting "moonbase" kept/.test(await banner(warned)), await banner(warned));
       const inj = await named.evaluate(() => ({ xss: window.__xss || 0, img: document.querySelectorAll('img[src="x"]').length, said: document.getElementById('stTool').innerText }));
       report('7. A name from a link is shown as text and nothing else', inj.xss === 0 && inj.img === 0 && inj.said.includes('<img src=x'), inj);
       // a republish while the page was open carries a map across: a link wins over it, and a link that cannot be read leaves it
@@ -440,6 +500,59 @@ function shape() {
       report('9. Of two links in quick succession the last one opens', (await page.evaluate(() => Gridwalk.Editor.state.map.name)) === 'Link B');
     }
 
+    { // a seed link that arrives while a map link is still being read takes its place
+      const page = await blank({ init: gate, initArg: false });
+      await room(page, 0.3, 0.3);
+      await page.evaluate((h) => { window.__holding = true; location.hash = h; }, A);
+      await page.waitForFunction(() => window.__waiting.length === 1);
+      await page.evaluate(() => { location.hash = '#v=3&s=crypt&seed=later&w=28&h=24&l=2&d=busy&z=many'; });
+      await page.waitForFunction(() => /Open the shared map\?/.test(document.getElementById('modalRoot').innerText));
+      await page.evaluate(() => { window.__asked = document.querySelector('#modalRoot .modal'); window.__releaseAll(); });
+      await page.waitForTimeout(400);
+      report('9. A map link that is read after a later seed link changes nothing', await page.evaluate(() => window.__asked.isConnected));
+      await page.click('#modalRoot .foot button:has-text("Open it")');
+      await page.waitForFunction(() => Gridwalk.Editor.state.map.name !== 'Untitled map');
+      report('9. The seed link, which came last, is the one that opens', (await page.evaluate(() => Gridwalk.Editor.state.map.seed)) === 'later');
+    }
+
+    // ---- 13 to 15. The level on screen, a clipboard that says no, and a file that arrives late ----------------------------------
+    {
+      const page = await fresh();
+      await page.evaluate(drawn);
+      await page.click('#btnLevel'); await page.click('#levelPick button[data-i="1"]');
+      await share(page);
+      const packed = decode(await linkReady(page)), types = packed[6][0][8].map((o) => o[0]).sort().join();
+      report('13. From the second level, the players\' link carries the second level', packed[6].length === 1 && types === 'stairs_up,table', { levels: packed[6].length, types });
+    }
+    {
+      const page = await fresh({ init: refusing });
+      await page.evaluate(drawn);
+      await share(page); await bothDone(page);
+      await page.click('#share-copy'); await page.evaluate(() => window.__refuse());
+      await page.waitForFunction(() => /Selected for you|Link copied|not copied/.test(document.getElementById('stTool').textContent));
+      const sel = await page.evaluate(() => { const f = document.getElementById('share-link'); return { at: document.activeElement.id, all: f.selectionStart === 0 && f.selectionEnd === f.value.length && f.value.length > 0 }; });
+      report('14. A clipboard that says no: the link is selected to copy by hand', /^Selected for you/.test(await status(page)) && sel.at === 'share-link' && sel.all, [await status(page), sel]);
+      for (const [way, what] of [['file', 'with no field on screen'], ['link', 'with another link in the field']]) {
+        await close(page); await page.waitForFunction(() => !/Selected for you|not copied/.test(document.getElementById('stTool').textContent), null, { timeout: 10000 });
+        await share(page); await bothDone(page);
+        await page.click('#share-copy'); await choose(page, way); await page.evaluate(() => window.__refuse());
+        await page.waitForFunction(() => /Selected for you|Link copied|not copied/.test(document.getElementById('stTool').textContent));
+        const after = await page.evaluate(() => { const f = document.getElementById('share-link'); return { at: document.activeElement.id, picked: f.selectionEnd - f.selectionStart }; });
+        report('14. A late refusal ' + what + ' says that the link was not copied, and selects nothing', /^The link was not copied\./.test(await status(page)) && after.at !== 'share-link' && after.picked === 0, [await status(page), after]);
+      }
+    }
+    {
+      const page = await fresh({ init: slowFiles });
+      const doc = await page.evaluate(() => Gridwalk.IO.toJSON(Gridwalk.Model.makeMap({ name: 'Slow file', width: 6, height: 6 })));
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+      await chooser.setFiles({ name: 'slow.battlemap.json', mimeType: 'application/json', buffer: Buffer.from(doc) });
+      await share(page); await linkReady(page);
+      await page.evaluate(() => window.__releaseFile());
+      await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Slow file');
+      await page.waitForTimeout(200);
+      report('15. A file that arrives behind the Share window closes it, with the links of the map before', (await modalText(page)) === '', (await modalText(page)).slice(0, 80));
+    }
+
     // ---- 10. The wait at the start ---------------------------------------------------------------------------------------------
     {
       const first = await fresh({ start: true });
@@ -505,6 +618,21 @@ function shape() {
         await share(page); await linkReady(page); await bothDone(page);
         await page.screenshot({ path: 'e2e/out/link-drawn-' + w + '.png' });
       }
+    }
+    for (const [w, h] of [[375, 667], [375, 740], [740, 360]]) {
+      const page = await fresh({ width: w, height: h });
+      await page.evaluate(noisy, [40]);
+      await share(page); await linkReady(page); await bothDone(page);
+      let l = await longLine(page);
+      report('11. At ' + w + ' by ' + h + ' the sentence about a long link is in view, in the players\' row', l.row === 'players' && l.seen, l);
+      await choose(page, 'link');
+      l = await longLine(page);
+      report('11. At ' + w + ' by ' + h + ' and in the game master\'s row when that is chosen', l.row === 'link' && l.seen, l);
+      let r = await runts(page);
+      await page.addStyleTag({ content: '* { font-family: Verdana, sans-serif !important; }' });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      r = r.concat(await runts(page));
+      report('11. At ' + w + ' by ' + h + ' no line of the long link\'s row holds one word, in Verdana too', r.length === 0 && (await fits(page)).wide <= 0, r);
     }
     {
       const page = await fresh();
