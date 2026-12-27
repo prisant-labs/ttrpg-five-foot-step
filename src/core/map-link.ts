@@ -12,7 +12,7 @@ import { variantOf } from "./variants";
    links"). 1 is the version of the link's own form. The JSON also carries
    the schemaVersion of the map, so migrate() can upgrade an old link. zlib
    ends in a checksum, so a link that was changed or cut on the way is
-   refused, and never opens as another map.
+   refused or opens as the same map, and never opens as another one.
 
    A link is written by whoever sent it, so nothing in it is trusted.
    unpackMap and decodeMapLink never throw: they give back a reason in plain
@@ -46,7 +46,7 @@ const MAP_LINK_MAX_LABELS = 500;
     value that nests thousands deep fails in one browser and works in another, so this gives the same answer in all of them. */
 const MAP_LINK_MAX_DEPTH = 100;
 /** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
-    7. In the same generated maps the most on a level was 10. */
+    7. In generated maps the most on a level was 10. */
 const MAP_LINK_MAX_SECRETS = 500;
 /** The most characters of the map a link stands for, as the editor saves it (JSON). A link writes each kind of square and wall only once, so without
     this a short link could stand for a map that fills the browser's storage, which holds about 5,000,000 characters, and stops autosave. */
@@ -366,7 +366,7 @@ function coverage(level: Level): Coverage {
     }
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
-  // that edge. One open side was enough: at the end of a bridge between two walls, the worst case, a change of floor still showed 59 pixels in some style.
+  // that edge. One open side was enough: with one side open, a change of floor still showed at least 48 pixels in its best style.
   const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   alone.forEach((o, at) => {
     if (!o) return;
@@ -385,7 +385,7 @@ function coverage(level: Level): Coverage {
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
-    this side of any wall. So the link says nothing about a hidden floor or mark, and looks as if the floor beside the piece went on under it. */
+    this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. */
 function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
   const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   /** The floor of each square: null for none, and undefined while it is not known. */
