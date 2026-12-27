@@ -30,6 +30,8 @@ const Library: LibraryApi = (() => {
   const DESERT = "F 0 0 8 6 sand; F 3 0 5 6 stone; W 0 0 8 6; X 3 0 n; X 4 0 n; X 5 0 n; X 3 6 s; X 4 6 s; X 5 6 s; ";
   // The three cave rooms, 8 by 8: rock walls, a gravel way from west to east, and an opening of two squares at each end of it
   const CAVE = "F 0 0 7 7 cave; F 0 3 7 4 gravel; W 0 0 7 7; X 0 3 w; X 0 4 w; X 7 3 e; X 7 4 e; ";
+  // The frozen cache, 7 by 6: walls, snow with a patch of bare ice, and a door in the south. The camp and the lake have no walls
+  const CACHE = "F 0 0 6 5 snow; F 2 2 4 3 ice; W 0 0 6 5; D 3 5 s; ";
   const PREFABS: PrebuiltDef[] = [
     // ---- Rooms
     P("bedroom", "Bedroom", "Rooms", 5, 4, "F 0 0 4 3 wood_planks; W 0 0 4 3; D 2 3 s; N 2 0 n; bed 0 0; wardrobe 3 0; chest 0 3; rug 1 1 90; candles 4 3"),
@@ -134,6 +136,9 @@ const Library: LibraryApi = (() => {
     P("cave_grove", "Fungus grove", "Dungeon", 8, 8, CAVE + "shelf_fungus 1 0; shelf_fungus 5 0; glow_lichen 2 1; puffballs 6 1; cave_column 1 2; puffballs 5 2; puffballs 1 5; glow_lichen 3 5; cave_column 6 5; puffballs 0 6; shelf_fungus 2 7 180; shelf_fungus 6 7 180"),
     P("cave_gallery", "Dripping gallery", "Dungeon", 8, 8, CAVE + "flowstone 1 0; flowstone 5 0; rimstone_pool 3 1; cave_column 1 2; cave_column 6 2; cave_column 1 5; cave_column 6 5; rimstone_pool 0 6; chasm 5 6 90; flowstone 2 7 180"),
     P("cave_hollow", "Webbed hollow", "Dungeon", 8, 8, CAVE + "egg_sacs 0 0; cocoon 2 0; web 4 1; egg_sacs 6 1; cocoon 7 1; web 1 2; monster_spawn 5 2 0 Spiders; cocoon 0 5; web 5 5; egg_sacs 1 6; egg_sacs 4 7; cocoon 6 7"),
+    P("winter_camp", "Snowbound camp", "Outdoors", 9, 8, "F 0 0 8 7 snow; F 3 2 5 7 gravel; snow_house 0 0; woodpile 2 0; snow_house 7 0; snow_wall 0 3 270; campfire 4 3; snow_wall 8 3 90; sled 1 4; snow_drift 6 6"),
+    P("winter_lake", "Fishing lake", "Outdoors", 9, 7, "F 0 0 8 6 snow; F 1 0 7 5 ice; sled 1 2 180; ice_hole 3 2; thin_ice 6 1 0 dc12; thin_ice 7 2 0 dc12; ice_hole 5 4; snow_drift 0 6; snow_drift 6 6 180"),
+    P("winter_cache", "Frozen cache", "Outdoors", 7, 6, CACHE + "hide_rack 0 0; frozen_figure 3 0; hide_rack 5 0; woodpile 0 2 270; woodpile 6 2 90; snow_drift 0 5"),
     // ---- end #46
   ];
   const BY_ID: Record<string, PrebuiltDef> = Object.fromEntries(PREFABS.map((p) => [p.id, p]));
