@@ -332,7 +332,8 @@ function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
     for "nobody can enter" and difficult ground are not told, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows
     whether it has a floor, 2 for each one where only the kind of its floor is hidden, and 3 for each one under a piece whose drawing nobody knows. There,
     empty space that is joined to empty space beside the piece is told, because the picture shows where the floor ends: in about 20,000 such squares that were
-    measured, a floor changed at least 100 pixels in its best style. An empty square with floor all round it is not told. Squares are counted row by row. */
+    measured, a floor changed at least 100 pixels in its best style. An empty square that floors, walls or the border of the level close in is not told.
+    Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
 function coverage(level: Level): Coverage {
   const { width, height } = level, size = width * height;
@@ -402,10 +403,11 @@ const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
     this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
-    empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. But a piece made larger
-    can reach past the floor while its drawing stays small. There the empty squares stay empty (3 in floors), or two caves would get a passage between them.
+    empty only where no floor on this side of a wall reaches it and empty space does: pieces stand on a floor, also at the end of one. But a piece of another
+    size can reach past the floor while its drawing stays small. There the empty squares stay empty (3 in floors), or two caves would get a passage between them.
     A floor right beside such a square stays a floor, or a small room that lies wholly under the piece would be gone: the end of a floor shows both sides of it.
-    A place that walls close on every side takes the nearest floor behind a wall, or else the floor of the setting. */
+    Known limit: this holds under one piece. A square of such a room with a second piece on it has 1 in floors, and can lose its floor (docs/SCHEMA.md).
+    A place that walls close on every side takes the nearest floor behind a wall. A place that no floor reaches at all takes the floor of the setting. */
 function playerCells(level: Level, { marks, floors }: Coverage, ground: string): (Cell | null)[][] {
   const { width, height } = level, walls = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   /** The floor of each square: null for none, and undefined while it is not known. */
