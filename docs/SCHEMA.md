@@ -31,6 +31,7 @@ Level {
     fogColor: string | null
     fogDensity: number | null
     openSky: boolean | null    // true = no ceiling in first person and 3D (new in v2)
+    openEdges?: true           // no wall where floor meets empty space; written only when on (rule 3)
   }
 }
 
@@ -94,7 +95,7 @@ Only `props` keeps unknown keys. `canonical()` drops an unknown key on the map, 
 
 1. **Walls live on edges, not in cells.** Edge `n` of cell (x, y) is the line between (x, y-1) and (x, y). Edge `w` is the line between (x-1, y) and (x, y). So `y` may equal `height` (the bottom border) and `x` may equal `width` (the right border). There is no `s` or `e` side: the south edge of a cell is the north edge of the cell below it.
 2. **Doors are edges.** The catalog has door entries (door_wood, door_iron and so on) but they are stamps: placing one writes an edge. No door ever appears in `objects`.
-3. **Floor next to empty space counts as a wall** for sight, movement and 3D, whether or not an edge was drawn there. In the wilderness settings this is what makes a cliff, a thicket or the edge of the map.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D, whether or not an edge was drawn there. In the wilderness settings this is what makes a cliff, a thicket or the edge of the map. A level with `lighting.openEdges: true` is different in two ways. Sight and light pass over empty squares until a drawn edge that stops them, or until the border of the map. Walk and Bird's-eye draw no wall there, only rock below the floor. Movement does not change, because a square without floor cannot be stood on. The border of the map follows the same rule.
 4. **Connectors link both ways.** A stair's `linkedObjectId` points at its partner and the partner points back. Allowed pairs: stairs_up with stairs_down, ladder with ladder, trapdoor with ladder, hatch with ladder, portal with portal, spiral_stairs with spiral_stairs, rope with rope.
 5. **Saved shape is canonical.** `serialize()` writes keys in a fixed order and sorts edges by y, then x, then side. Save, load, save gives byte-identical text. Tests depend on this. `canonical()` also drops an edge that lies outside the level or has an unknown type, and keeps one edge for each position and side (the last one wins). It clamps an object's `w` and `h` to 1 to 20 and moves the object inside its level. It gives a repeated level or object id a new id. It keeps any positive `gridFeetPerCell`, and uses 5 only when the value is missing or not positive.
 6. **Unknown ids are kept, not dropped.** An unknown setting, terrain or object type survives a load and a save, so a newer save is not damaged by an older build. Renderers draw a placeholder for a terrain or an object, and draw an unknown setting with Dungeon's look (`getSetting`). A setting id that every object inherits, such as `constructor`, is unknown too. Version 0.7.0 and earlier replaced an unknown setting with `dungeon`.
@@ -313,6 +314,8 @@ Same setting, seed and options always give the same map. `density` and `hazards`
 `migrate(raw, warnings?)` upgrades any older save one step at a time through `MIGRATIONS[n]` (n to n + 1), then runs `canonical()`. It throws a readable error for a file that is not a map or that comes from a newer schema.
 
 **To change the schema:** bump `SCHEMA_VERSION`, add one `MIGRATIONS[old]` entry, never edit an old entry, add the field to `canonical()` and to the types in `src/core/types.ts`, and add a migration test.
+
+**One exception: `level.lighting.openEdges` (issue #63, 2026-12-26).** This key was added without a new `SCHEMA_VERSION`, although it changes the shape of saved data. The owner accepted that on 2026-12-26. The key is written only when it is `true`, so a map without it saves the same bytes as before. Any other value is dropped on load. A new schema version would make versions up to 0.9.0 refuse the whole map. Without one, versions 0.8.0 and 0.9.0 open the map with walls and give no warning, and a save there loses the key and nothing else. That was checked on 2026-12-26 with the data core of both versions, on a generated map of each of the 42 settings with two levels asked for. A new variant of a window or a door would have survived an old save, but it would put one edge on every side of an outline and show as windows or doors in old versions. A new edge type would have been dropped as well. The exception is for this one key. It is no precedent for the next change.
 
 **Adding content does not change the schema.** A new floor, object, setting or prebuilt is a new id. See "Adding content" in the roadmap.
 
