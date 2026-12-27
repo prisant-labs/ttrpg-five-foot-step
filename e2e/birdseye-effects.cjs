@@ -84,7 +84,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // Until 2026-12-26 the limit was 783, floor(627 x 1.25) as BE4 asked. On that day the owner decided that each content pack raises it to the new measured count plus a small margin
   // (15 so far), because only a map that holds nearly every object comes near it. Raise it only with a pack, and keep the count of each one here.
   // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 795 calls with Tactical and 796 with Parchment, 35 more than before.
-  const LIMIT = 811;
+  // 2026-12-26, the eight Desert ruins pieces of #46: the map of 227 objects draws 828 calls with Tactical and 829 with Parchment, 33 more than before.
+  const LIMIT = 844;
   // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
   { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
     for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
