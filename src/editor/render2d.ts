@@ -2092,11 +2092,11 @@ const Render2D: Render2DSelf = (() => {
   const printCell = (lv: Level, x: number, y: number) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
   /** How thick the wall on one cell edge is in Print: thick between two floor cells, thin when either side is empty space. */
   const printThick = (lv: Level, x: number, y: number, side: EdgeSide) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
-  /** The thickness of the wall inked on one cell edge in Print, or 0 where none is: open floor, an archway, or a fence. */
+  /** The thickness of the wall inked on one cell edge in Print, or 0 where none is: open floor, an archway, a fence, or a drop. */
   function printInk(lv: Level, x: number, y: number, side: EdgeSide) {
     const e = getEdge(lv, x, y, side);
     if (e) return !isWalled(e) ? 0 : printThick(lv, x, y, side);
-    return printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0;
+    return lv.lighting.openEdges !== true && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0; // with open drops no wall stands where nothing was drawn
   }
   /** How far the wall on cell edge (x, y, side) reaches past its end at vertex (vx, vy), in squares. Past the corner it covers
       the thickest wall that meets it there; with only a wall continuing in line it overlaps a hair; at a dead end it caps its own width. */
@@ -2105,6 +2105,84 @@ const Render2D: Render2DSelf = (() => {
     if (across) return across / 2;
     const along = side === "n" ? printInk(lv, atEnd ? vx : vx - 1, vy, "n") : printInk(lv, vx, atEnd ? vy : vy - 1, "w");
     return along ? 0.02 : own / 2;
+  }
+  /* ---- drops (#63): on a level with open edges, where the floor ends and nobody drew anything ---- */
+  /** out: the side with no floor, -1 above or left of the line, 1 below or right. */
+  type Drop = EdgeAt & { out: -1 | 1 };
+  const isDrop = (lv: Level, x: number, y: number, side: EdgeSide) => lv.lighting.openEdges === true && !getEdge(lv, x, y, side) && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y));
+  /** The drops of the floor squares in a rectangle, and of one square round it, whose marks can reach into it. */
+  function dropsIn(lv: Level, x0: number, y0: number, x1: number, y1: number): Drop[] {
+    const out: Drop[] = [], add = (x: number, y: number, side: EdgeSide, way: -1 | 1) => { if (isDrop(lv, x, y, side)) out.push({ x, y, side, out: way }); };
+    for (let y = Math.max(0, y0 - 1); y < Math.min(lv.height, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x < Math.min(lv.width, x1 + 1); x++) {
+      if (!lv.cells[y][x]) continue;
+      add(x, y, "n", -1); add(x, y + 1, "n", 1); add(x, y, "w", -1); add(x + 1, y, "w", 1);
+    }
+    return out;
+  }
+  /* A drop in Print is the usual sign of a plan: a thin line where the floor ends, with short ticks that point to the empty side. In squares; a tick is measured from the grid line. */
+  const DROP_LINE = 0.045, DROP_TICK = 0.15, DROP_TICK_W = 0.035;
+  /** Print's drops, on whole device pixels as its walls are. bandX and bandY: the squares the picture shows beyond the level's edge. Where that is less than a tick, a drop on the
+      level's edge stands that much further in, or its ticks would be cut off. */
+  function printDrops(c: Ctx, lv: Level, drops: Drop[], z: number, ox: number, oy: number, bandX: number, bandY: number) {
+    const inX = Math.max(0, DROP_TICK - bandX), inY = Math.max(0, DROP_TICK - bandY);
+    const lw = Math.max(1, Math.round(DROP_LINE * z)), tw = Math.max(1, Math.round(DROP_TICK_W * z)), reach = Math.max(3, Math.round(DROP_TICK * z)), ticks = z >= 16 ? 3 : 2;
+    /** How far the line of an edge stands from its grid line, down or right. */
+    const shift = (x: number, y: number, side: EdgeSide) => (side === "n" ? (y === 0 ? inY : y === lv.height ? -inY : 0) : x === 0 ? inX : x === lv.width ? -inX : 0);
+    /** A black bar from along a to along b of the line at across, both in squares: level for side "n", upright for "w". w: its thickness in device pixels. */
+    const bar = (side: EdgeSide, across: number, a: number, b: number, w: number) => {
+      const north = side === "n", at = Math.round((north ? oy : ox) + across * z - w / 2), from = Math.round((north ? ox : oy) + a * z - lw / 2), to = Math.round((north ? ox : oy) + b * z + lw / 2);
+      if (north) c.fillRect(from, at, to - from, w); else c.fillRect(at, from, w, to - from);
+    };
+    for (const e of drops) {
+      const north = e.side === "n", across = (north ? e.y : e.x) + shift(e.x, e.y, e.side), cross: EdgeSide = north ? "w" : "n";
+      // Each end of the line: at its corner of the squares, or where a drop that turns there stands.
+      const [a, b] = [0, 1].map((end) => {
+        const vx = north ? e.x + end : e.x, vy = north ? e.y : e.y + end, turns = isDrop(lv, vx, vy, cross) || isDrop(lv, north ? vx : vx - 1, north ? vy - 1 : vy, cross);
+        // A drop that stands in steps out again to a wall that goes on in line.
+        const beside = north ? e.x + (end ? 1 : -1) : e.x, below = north ? e.y : e.y + (end ? 1 : -1), off = shift(e.x, e.y, e.side);
+        if (off && !turns && printInk(lv, beside, below, e.side)) bar(cross, north ? vx : vy, (north ? vy : vx) + Math.min(0, off), (north ? vy : vx) + Math.max(0, off), lw);
+        return (north ? vx : vy) + (turns ? shift(vx, vy, cross) : 0);
+      });
+      bar(e.side, across, a, b, lw);
+      for (let i = 0; i < ticks; i++) {
+        const u = (north ? e.x : e.y) + (i + 0.5) / ticks;
+        if (u < a + 0.08 || u > b - 0.08) continue;
+        const line = Math.round((north ? oy : ox) + across * z - lw / 2), at = Math.round((north ? ox : oy) + u * z - tw / 2), long = reach - Math.round(lw / 2), from = e.out > 0 ? line + lw : line - long;
+        if (north) c.fillRect(at, from, tw, long); else c.fillRect(from, at, long, tw);
+      }
+    }
+  }
+  /** Parchment's drops, as a hand draws a cliff: the line where the floor ends, and strokes that run from it into the empty side, broad at the land and fine at the tip, long and
+      short by turns and no two alike. strokes: false at small sizes, where only the line reads. */
+  function hachureDrops(c: Ctx, lv: Level, drops: Drop[], ink: string, px1: number, strokes: boolean) {
+    c.strokeStyle = ink; inkWalls(c, drops, Math.max(0.05, 1.2 * px1), 1); // the jitter of the drawn walls, so a wall and a drop meet
+    if (!strokes) return;
+    c.strokeStyle = rgba(ink, 0.82); c.lineCap = "round";
+    // Each stroke in two parts, the one at the land broader, so that it tapers.
+    for (const [width, from, to] of [[0.034, 0, 0.55], [0.018, 0.45, 1]]) {
+      c.lineWidth = Math.max(width, 0.8 * px1); c.beginPath();
+      for (const e of drops) {
+        const dx = e.side === "n" ? 1 : 0, dy = 1 - dx, nx = dy * e.out, ny = dx * e.out, edgeOfMap = dx ? e.y === 0 || e.y === lv.height : e.x === 0 || e.x === lv.width;
+        for (let i = 0; i < 6; i++) {
+          const h = (k: number) => hash(e.x * 11 + i, e.y * 13 + dx * 5, 300 + k), t = (i + 0.3 + h(1) * 0.4) / 6, x = e.x + dx * t, y = e.y + dy * t;
+          const len = Math.min(edgeOfMap ? 0.16 : 1, i % 2 ? 0.12 + h(2) * 0.06 : 0.23 + h(2) * 0.09), lean = (h(3) - 0.5) * 0.09;
+          c.moveTo(x + nx * len * from + dx * lean * from, y + ny * len * from + dy * lean * from); c.lineTo(x + nx * len * to + dx * lean * to, y + ny * len * to + dy * lean * to);
+        }
+      }
+      c.stroke();
+    }
+    c.lineCap = "butt";
+  }
+  /** Whether an empty square of a level with open edges is sky and not rock: a drop lies on one of its sides, or it touches floor only at its corners and nothing is drawn there. */
+  function skySquare(lv: Level, x: number, y: number): boolean {
+    if (lv.lighting.openEdges !== true) return false;
+    let walled = false;
+    for (const [ex, ey, side, fx, fy] of [[x, y, "n", x, y - 1], [x, y + 1, "n", x, y + 1], [x, y, "w", x - 1, y], [x + 1, y, "w", x + 1, y]] as [number, number, EdgeSide, number, number][]) {
+      if (!printCell(lv, fx, fy)) continue;
+      if (!getEdge(lv, ex, ey, side)) return true;
+      walled = true;
+    }
+    return !walled && ![[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([vx, vy]) => getEdge(lv, vx - 1, vy, "n") || getEdge(lv, vx, vy, "n") || getEdge(lv, vx, vy - 1, "w") || getEdge(lv, vx, vy, "w"));
   }
   /** How wide a fence's shadow is on the floor. */
   const fenceWide = (e: Edge) => (e.variant === "hedge" ? 0.26 : 0.09);
@@ -2656,11 +2734,11 @@ const Render2D: Render2DSelf = (() => {
         world();
       }
     }
-    // 6. parchment: cross-hatching in the empty cells that touch floor
+    // 6. parchment: cross-hatching in the empty cells that touch floor, but not where the floor ends in a drop
     if (sk && z >= 7 * dpr) {
       const cellsH = [];
       for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {
-        if (cellAt(x, y)) continue;
+        if (cellAt(x, y) || skySquare(level, x, y)) continue;
         let touch = false;
         for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) if (cellAt(x + dx, y + dy)) { touch = true; break; }
         if (touch) cellsH.push(x, y);
@@ -2738,7 +2816,8 @@ const Render2D: Render2DSelf = (() => {
         else { const l = sx(x - a), t = sy(y - hw); c.fillRect(l, t, sx(x + 1 + b) - l, Math.max(1, sy(y + hw) - t)); }
       };
       for (const e of edgesNear) if (e.type === "wall") wall(e.x, e.y, e.side === "w");
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (level.lighting.openEdges === true) printDrops(c, level, dropsIn(level, x0, y0, x1, y1), z, ox, oy, scene.bandX || 0, scene.bandY || 0);
+      else for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!cellAt(x, y)) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) wall(x, y, false);
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) wall(x, y + 1, false);
@@ -2747,8 +2826,9 @@ const Render2D: Render2DSelf = (() => {
       }
       world();
     } else if (sk) {
-      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [];
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [], open = level.lighting.openEdges === true;
+      if (open) hachureDrops(c, level, dropsIn(level, x0, y0, x1, y1), pal.ink, px1, z >= 7 * dpr);
+      else for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) thinSegs.push({ x, y: y + 1, side: "n" });

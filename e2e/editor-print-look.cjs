@@ -270,6 +270,51 @@ async function main() {
       assert.equal(thick.wdoor, 0, 'no half-covered pixels across the wall beside the west door at ' + Z);
     }
     console.log('PASS outside walls are thinner than inner walls');
+
+    // Open floor edges (#63): where nobody drew anything, Print draws a drop as a thin line with ticks into the empty side, and a drawn wall beside it stays thick. 27 px is a map on a
+    // screen, 300 px a page at one inch a square. The north side of a room is half wall and half drop, and a second room has its north side on the edge of the map.
+    for (const Z of [27, 300]) {
+      const ink = await page.evaluate((Z) => {
+        const { Model, Render2D } = Gridwalk;
+        const room = (top) => {
+          const map = Model.makeMap({ width: 8, height: 6, settingId: 'dungeon' }), L = map.levels[0];
+          for (let y = top; y < 5; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
+          for (let x = 1; x < 4; x++) Model.setEdge(L, x, top, 'n', { type: 'wall' });
+          return { map, L };
+        };
+        const read = ({ map, L }) => {
+          const cv = Render2D.renderToCanvas(map, L, Z, { styleId: 'print', showGrid: false, labels: false }), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+          const black = (x, y) => x >= 0 && y >= 0 && x < cv.width && y < cv.height && d[(y * cv.width + x) * 4] < 60;
+          return { url: cv.toDataURL(), black };
+        };
+        /** How many black pixels stand in a column above and below the grid line at v, in squares. A tick can be one pixel wide, so of the three columns at u the one with the most ink counts. */
+        const column = (seen, u, v, reach) => [-1, 0, 1].map((side) => {
+          const x = Math.round(u * Z) + side, y = Math.round(v * Z); let above = 0, below = 0;
+          for (let k = 1; k <= Math.round(reach * Z); k++) { if (seen.black(x, y - k)) above++; if (seen.black(x, y + k - 1)) below++; }
+          return { above, below, all: above + below };
+        }).reduce((most, c) => (c.all > most.all ? c : most));
+        /** And in a window a square long along that line. */
+        const along = (seen, from, v) => { let n = 0; for (let x = from * Z; x < (from + 1) * Z; x++) for (let y = Math.round((v - 0.3) * Z); y < Math.round((v + 0.3) * Z); y++) if (seen.black(x, y)) n++; return n; };
+        const inner = room(1), walls = read(inner).url;
+        inner.L.lighting.openEdges = false; const off = read(inner).url;
+        inner.L.lighting.openEdges = true; const open = read(inner);
+        let gap = 0; for (let x = Math.round(3.5 * Z); x <= Math.round(4.5 * Z); x++) if (!open.black(x, Z) && !open.black(x, Z - 1)) gap++;
+        const border = room(0); border.L.lighting.openEdges = true; const top = read(border);
+        return {
+          same: walls === off, wall: column(open, 2.5, 1, 0.3), line: column(open, 4 + 1 / 3, 1, 0.3), tick: column(open, 4.5, 1, 0.3),
+          wallInk: along(open, 2, 1), dropInk: along(open, 5, 1), gap, borderLine: column(top, 4 + 1 / 3, 0.15, 0.08), borderTick: column(top, 4.5, 0.15, 0.15),
+        };
+      }, Z);
+      console.log('Print drop pixels at', Z, 'px a square', ink);
+      assert.ok(ink.same, 'with the switch off the picture is as before');
+      assert.ok(ink.wall.all >= 0.1 * Z, 'the drawn wall is thick at ' + Z + ': ' + ink.wall.all);
+      assert.ok(ink.line.all >= 1 && ink.line.all <= Math.max(1, Math.round(0.06 * Z)) && ink.wall.all >= 2 * ink.line.all, 'a drop is a line under half the wall at ' + Z + ': ' + ink.line.all + ' against ' + ink.wall.all);
+      assert.ok(ink.tick.above >= 0.11 * Z && ink.tick.below <= ink.line.all, 'its ticks point to the empty side, and only there, at ' + Z + ': ' + ink.tick.above + ' above, ' + ink.tick.below + ' below');
+      assert.ok(ink.wallInk >= 1.8 * ink.dropInk, 'a square of wall holds far more ink than a square of drop at ' + Z + ': ' + ink.wallInk + ' against ' + ink.dropInk);
+      assert.equal(ink.gap, 0, 'the drop meets the wall with no gap at ' + Z);
+      assert.ok(ink.borderLine.all >= 1 && ink.borderTick.above >= 0.11 * Z, 'on the edge of the map the drop stands in, and its ticks are whole, at ' + Z + ': ' + ink.borderTick.above);
+    }
+    console.log('PASS a drop prints as a thin line with ticks beside a thick wall');
     await saveIconSheets(page);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

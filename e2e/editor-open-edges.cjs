@@ -1,6 +1,7 @@
 // Browser check of open floor edges (#63), with the real mouse and keyboard, on a Sky island. Run `npm run build` first (npm run e2e does).
 // Sets "Floor edges" in the Levels panel, walks to the edge, looks across a gap at a drawn wall, takes it all back with Undo, and saves and opens the map again.
 // Then it holds the rules of the drawing on small maps made for them: what a drop is lost in, where the rock is cut off, how deep it goes, how far off it shows and what lights it.
+// Last, the flat map: light falls on no empty square in any look, and Parchment hatches no rock beside a drop. Print's sign is in editor-print-look.cjs.
 // The rules without a browser are in tests/open-edges.test.ts, and Bird's-eye's side of it is in birdseye-smoke.cjs. Pictures: x-edges-*.png.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs'), fs = require('fs');
@@ -202,6 +203,40 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const unlit = await scene({ setting: 'dungeon', width: 9, land: [[0, 2], [6, 8]], pitch: -120 }), lit = await scene({ setting: 'dungeon', width: 9, land: [[0, 2], [6, 8]], pitch: -120, fire: 6 });
     const a = unlit.column[onRock(unlit, 4.5, 0.2)], b = lit.column[onRock(lit, 4.5, 0.2)];
     check('a fire at the edge of the far land lights the rock below it', b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]) > 30, { unlit: a, lit: b });
+    // 9. the flat map: two pieces of floor, a gap of three squares between them, and a campfire at the gap's edge whose light reaches across
+    const flat = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, out = {};
+      for (const style of ['tactical', 'parchment', 'painted']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40, m = style === 'parchment' ? 1 : 0;
+        for (let y = 0; y < 3; y++) for (let x = 0; x < 9; x++) if (x < 3 || x > 5) L.cells[y][x] = M.makeCell('stone');
+        L.lighting.openEdges = true;
+        /** The pixels of the squares from column x, in the middle row, without the 8 pixels at their sides that a shadow of the floor's own things could reach. */
+        const read = (cv, x, squares) => cv.getContext('2d').getImageData((x + m) * z + 8, (1 + m) * z + 8, squares * z - 16, z - 16).data.join();
+        const draw = (fire) => { L.objects = fire ? [M.makeObject('campfire', 2, 1)] : []; return Render2D.renderToCanvas(map, L, z, { styleId: style, showGrid: false, labels: false }); };
+        const dark = draw(false), lit = draw(true);
+        out[style] = { gap: read(dark, 3, 3) === read(lit, 3, 3), far: read(dark, 6, 1) !== read(lit, 6, 1) };
+      }
+      return out;
+    });
+    for (const [style, seen] of Object.entries(flat)) {
+      check(style + ': an empty square beside a light has the same colour with the light and without it', seen.gap, seen);
+      check(style + ': and the light still crosses the gap to the floor on the far side', seen.far, seen);
+    }
+    const rock = await G(() => {
+      const { Model: M, Render2D } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40;
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 9; x++) if (x < 3 || x > 5) L.cells[y][x] = M.makeCell('stone');
+      /** The dark pixels in the middle of the empty square in column x, past where the strokes of a drop end. Parchment has a square of margin. */
+      const ink = (x) => {
+        const d = Render2D.renderToCanvas(map, L, z, { styleId: 'parchment', showGrid: false, labels: false }).getContext('2d').getImageData((x + 1) * z + 14, 2 * z + 4, z - 28, z - 8).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 170) n++; return n;
+      };
+      const walls = ink(3);
+      L.lighting.openEdges = true;
+      const drop = ink(3);
+      M.setEdge(L, 3, 1, 'w', { type: 'wall' });
+      return { walls, drop, drawn: ink(3), other: ink(5) };
+    });
+    check('parchment: rock is hatched beyond a wall, not beyond a drop, and again beyond a wall that was drawn on a level with open edges', rock.walls > 20 && rock.drop === 0 && rock.drawn > 20 && rock.other === 0, rock);
     check('no errors in the editor', !errors.length, errors);
   } finally { await browser.close(); }
   console.log(failed ? failed + ' check(s) failed' : 'all open edge checks passed');
