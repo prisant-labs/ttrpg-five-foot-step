@@ -1295,7 +1295,7 @@ const Render2D: Render2DSelf = (() => {
       if (PRINT) poly(c, p, "#e9d49a", INK);
       else { // the dark side is the one away from the lamp, whichever way the drift is turned
         poly(c, p, "#a2722f"); c.save(); c.clip(); c.translate(-LX * 0.12, -LY * 0.12); poly(c, p, "#f3e1a8"); c.restore();
-        thin(c, 0.8, () => poly(c, p, null, "#6e4a1e"));
+        thin(c, 0.8, () => poly(c, p, null, SKETCH ? INK : "#6e4a1e")); // Parchment mutes a colour, so its ink draws the outline there
       }
       for (const [x0, x1, y] of [[0.34, 1.02, 0.33], [0.17, 1.62, 0.52], [0.3, 1.14, 0.7]]) {
         const q: number[] = []; for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; q.push(x, y + 0.045 * Math.sin((x - x0) * 11)); }
@@ -1344,7 +1344,7 @@ const Render2D: Render2DSelf = (() => {
       for (const [x, y] of [[1, 0.1], [0.14, 1.8], [1.86, 1.8]]) kDisc(c, x, y, 0.08, MAT.woodDk, 8);
     },
     pot_shards(c) { // the broken foot of a big red pot and the pieces of its wall, painted with a black zigzag
-      const red = "#c4502c", edge = "#3a140c";
+      const red = "#c4502c", edge = SKETCH ? INK : "#3a140c"; // Parchment mutes a colour, so its ink draws the outline there
       poly(c, [0.1, 0.46, 0.14, 0.24, 0.28, 0.1, 0.47, 0.07, 0.62, 0.14, 0.55, 0.25, 0.63, 0.33, 0.48, 0.4, 0.5, 0.53, 0.32, 0.47, 0.22, 0.56], red, edge);
       if (!PRINT) poly(c, [0.22, 0.38, 0.27, 0.23, 0.42, 0.17, 0.5, 0.21, 0.45, 0.31, 0.36, 0.34, 0.34, 0.39], "#7d2a18"); // the inside of the pot
       poly(c, [0.52, 0.62, 0.66, 0.42, 0.92, 0.46, 0.94, 0.68, 0.8, 0.84, 0.6, 0.8], red, edge);
