@@ -24,6 +24,12 @@ const kCyl = (c: Ctx, x: number, y: number, w: number, h: number, k: string) => 
 const kOrb = (c: Ctx, x: number, y: number, r: number, k: string, f?: number) => kb(c, f == null ? 1 : f, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
 const kPg = (c: Ctx, k: string, p: number[], f?: number) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
 const kGround = (c: Ctx) => KIT.ground(c, T);
+/** #46 winter pack: a shape of snow. White, with a clear blue side away from the light (moved by dx) and a blue edge, so that it shows against a floor of snow. */
+function snowShape(c: Ctx, build: () => void, dx: number) {
+  build(); c.fillStyle = "#86a6d4"; c.fill();
+  c.save(); build(); c.clip(); c.translate(dx, -2); build(); c.fillStyle = "#f8fbff"; c.fill(); c.restore();
+  build(); c.strokeStyle = "#3f5f92"; c.lineWidth = 2; c.stroke();
+}
 const SPRITES: Record<string, TexFn> = {
   table(c) { kBox(c, 4, 6, 56, 12, K.wood); kBox(c, 8, 18, 6, 46, K.woodD); kBox(c, 50, 18, 6, 46, K.woodD); kGround(c); },
   chair(c) { kBox(c, 18, 2, 28, 34, K.woodD); kBox(c, 16, 34, 32, 8, K.wood); kBox(c, 17, 42, 5, 22, K.woodD); kBox(c, 42, 42, 5, 22, K.woodD); kGround(c); },
@@ -765,6 +771,92 @@ const SPRITES: Record<string, TexFn> = {
     c.save(); c.beginPath(); c.moveTo(body[0], body[1]); for (let i = 2; i < body.length; i += 2) c.lineTo(body[i], body[i + 1]); c.closePath(); c.clip();
     for (const [y0, y1] of [[5, 13], [17, 9], [26, 36], [38, 27], [34, 46], [50, 40], [49, 59]]) { ln(c, "#fbf6e4", 3, [-22, y0 - 2.4, 22, y1 - 2.4]); ln(c, "#7a6c50", 1.6, [-22, y0, 22, y1]); }
     c.restore(); c.restore(); kGround(c);
+  },
+  snow_house(c) { // squeezed by height over width (1.26 / 1.8): the dome of cut blocks, its low tunnel to the front, the dark door and the hide rolled over it
+    const seam = "#5b7ba8"; c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    const dome = () => { c.beginPath(); c.moveTo(-44, 64); c.bezierCurveTo(-46, 26, -28, 2, 0, 2); c.bezierCurveTo(28, 2, 46, 26, 44, 64); c.closePath(); };
+    snowShape(c, dome, -7);
+    for (const p of [[-42, 34, -24, 38, 0, 40, 24, 38, 42, 34], [-30, 14, -16, 18, 0, 19, 16, 18, 30, 14], [-44, 52, -24, 55, 0, 56, 24, 55, 44, 52]]) ln(c, seam, 1.6, p);
+    for (const [x0, y0, x1, y1] of [[0, 3, 0, 19], [-19, 18, -23, 38], [19, 18, 23, 38], [-34, 37, -36, 54], [34, 37, 36, 54], [0, 19, 0, 30], [-27, 55, -28, 64], [27, 55, 28, 64]]) ln(c, seam, 1.6, [x0, y0, x1, y1]);
+    const tunnel = () => { c.beginPath(); c.moveTo(-23, 64); c.lineTo(-23, 46); c.bezierCurveTo(-23, 24, 23, 24, 23, 46); c.lineTo(23, 64); c.closePath(); };
+    snowShape(c, tunnel, -5);
+    c.fillStyle = "#10182a"; c.beginPath(); c.moveTo(-14, 64); c.lineTo(-14, 49); c.bezierCurveTo(-14, 35, 14, 35, 14, 49); c.lineTo(14, 64); c.closePath(); c.fill();
+    kBox(c, -17, 37, 34, 8, "#8a4a26", 2); for (const x of [-8, 8]) ln(c, "#e8cf9a", 1.8, [x, 36.5, x, 45.5]); // the hide, rolled up over the door
+    c.restore(); kGround(c);
+  },
+  snow_wall(c) { // squeezed by height over width (0.81 / 1.8): two courses of cut blocks of snow whose joints do not line up, the ends standing forward, and the wooden shovel
+    const seam = "#44689e"; c.save(); c.translate(T / 2, 0); c.scale(0.45, 1);
+    const wall = () => { c.beginPath(); c.moveTo(-68, 64); c.lineTo(-68, 4); c.quadraticCurveTo(0, 18, 68, 4); c.lineTo(68, 64); c.closePath(); };
+    snowShape(c, wall, -5);
+    c.fillStyle = "#b7cdea"; c.beginPath(); c.moveTo(-68, 13); c.quadraticCurveTo(0, 27, 68, 13); c.lineTo(68, 64); c.lineTo(-68, 64); c.closePath(); c.fill(); // the blue face under the pale top
+    ln(c, seam, 2.2, [-68, 13, -46, 16.5, -23, 19, 0, 20, 23, 19, 46, 16.5, 68, 13]);
+    ln(c, seam, 2.2, [-68, 38, -46, 40, -23, 42, 0, 43, 23, 42, 46, 40, 68, 38]);
+    for (const x of [-34, 0, 34]) ln(c, seam, 3.5, [x, 19, x, 42]);
+    for (const x of [-51, -17, 17, 51]) ln(c, seam, 3.5, [x, 41, x, 64]);
+    for (const x of [-30, 6, 40]) ln(c, seam, 3, [x, 8, x + 3, 19]);
+    c.strokeStyle = "#3f5f92"; c.lineWidth = 3; wall(); c.stroke();
+    ln(c, "#4c2f16", 9, [40, 21, 20, 56]); ln(c, K.wood, 5, [40, 21, 20, 56]); ln(c, "#4c2f16", 7, [33, 18, 49, 25]); ln(c, K.wood, 4, [34, 18.5, 48, 24.5]); // the shovel, leaning
+    kPg(c, K.wood, [5, 52, 29, 49, 33, 62, 9, 64]); ln(c, "#4c2f16", 2.5, [5, 52, 29, 49, 33, 62, 9, 64, 5, 52]);
+    c.restore(); kGround(c);
+  },
+  sled(c) { // squeezed by height over width (0.54 / 0.92): the front of the sled, its two runners curled up high, and behind them the load and the rolled blanket
+    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.587, 1);
+    kPg(c, "#8d3b30", [-29, 6, -22, 1, 22, 1, 29, 6, 29, 20, -29, 20], 2);
+    kPg(c, "#c09455", [-33, 56, -36, 30, -27, 16, 0, 12, 27, 16, 36, 30, 33, 56], 1);
+    for (const x of [-15, 15]) { ln(c, "#8a6a34", 6.5, [x, 14, x * 1.15, 55]); ln(c, "#efdcae", 4, [x, 14, x * 1.15, 55]); }
+    kBox(c, -48, 50, 96, 9, K.wood);
+    for (const s of [-1, 1]) { // a runner: straight down to the floor, seen end on, with its curl standing up at the front
+      const run = () => { c.beginPath(); c.moveTo(s * 44, 64); c.bezierCurveTo(s * 46, 34, s * 52, 22, s * 36, 17); c.bezierCurveTo(s * 30, 15, s * 27, 21, s * 31, 25); };
+      c.lineCap = "round"; c.strokeStyle = rim; c.lineWidth = 12; run(); c.stroke(); c.strokeStyle = wood; c.lineWidth = 8; run(); c.stroke();
+    }
+    ln(c, "#8a6a34", 4.5, [-36, 30, 0, 45, 36, 30]); ln(c, "#d2b476", 2.6, [-36, 30, 0, 45, 36, 30]); // the tow rope
+    c.restore(); kGround(c);
+  },
+  hide_rack(c) { // squeezed by height over width (1.26 / 1.8): two posts and two poles, and the pelt laced between them with its four legs spread
+    c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    for (const x of [-44, 37]) kBox(c, x, 0, 7, 64, K.woodD, 3);
+    kBox(c, -45, 3, 90, 6, K.wood, 2); kBox(c, -44, 50, 88, 6, K.wood, 2);
+    for (const p of [[-33, 12, -39, 6], [33, 12, 39, 6], [-29, 46, -39, 53], [29, 46, 39, 53], [0, 13, 0, 7], [-22, 29, -39, 29], [22, 29, 39, 29], [0, 47, 0, 52]]) ln(c, "#5f3d1d", 1.8, p);
+    const pelt = [-34, 11, -23, 17, -14, 14, -6, 16, -4, 10, 4, 10, 6, 16, 14, 14, 23, 17, 34, 11, 29, 22, 23, 27, 25, 34, 31, 47, 21, 41, 10, 41, 3, 45, 0, 49, -3, 45, -10, 41, -21, 41, -31, 47, -25, 34, -23, 27, -29, 22];
+    kPg(c, "#a65f33", pelt, 1);
+    pg(c, "#70401f", [-16, 27, -7, 24, 7, 24, 18, 28, 7, 33, -7, 33]);
+    ln(c, "#4a2710", 1.5, pelt.concat(pelt.slice(0, 2)));
+    c.restore(); kGround(c);
+  },
+  frozen_figure(c) { // squeezed by height over width (1.44 / 0.92): sunk on their heels, the hood bowed low, the arms wrapped round, frost on hood and shoulders, the staff beside them
+    const rime = "#f7fbff", edge = "#22304a"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    ln(c, "#4c2f16", 4.2, [17, 2, 17, 64]); ln(c, K.wood, 2.4, [17, 2, 17, 64]);
+    // wide at the shoulders, drawn in below them and spreading again over the knees on the floor
+    const cloak = () => { c.beginPath(); c.moveTo(-7, 24); c.quadraticCurveTo(-18, 27, -17, 38); c.quadraticCurveTo(-13, 46, -15, 50); c.quadraticCurveTo(-21, 56, -19, 64); c.lineTo(18, 64); c.quadraticCurveTo(20, 56, 14, 50); c.quadraticCurveTo(12, 46, 16, 38); c.quadraticCurveTo(17, 27, 6, 24); c.closePath(); };
+    KIT.body(c, cloak, 3, -20, 24, 39, 40, "#4a6189", 0.97, 0.24, T, 1.1, true);
+    c.strokeStyle = edge; c.lineWidth = 1.2; cloak(); c.stroke();
+    ln(c, "#2c3b58", 2.2, [-1, 48, -2, 63]); ln(c, "#7890b8", 1.6, [-13, 55, -8, 52, -3, 56]); ln(c, "#7890b8", 1.6, [1, 56, 7, 52, 12, 55]); // the fold between the knees, and their tops
+    ln(c, edge, 9, [-13, 36, -5, 45, 8, 44]); ln(c, "#6783b0", 6.6, [-13, 36, -5, 45, 8, 44]); ln(c, edge, 1.2, [3, 41, 8, 46]); // the arms, wrapped round, the hands tucked away
+    // the hood hangs forward: its brim is low, so only the fold under it is dark, and no face shows
+    const hood = () => { c.beginPath(); c.moveTo(-10.5, 25); c.bezierCurveTo(-11.5, 11, -6, 2, 1, 1); c.bezierCurveTo(7, 3, 11, 12, 10.5, 25); c.quadraticCurveTo(6, 33, 0, 37); c.quadraticCurveTo(-6, 33, -10.5, 25); c.closePath(); };
+    KIT.body(c, hood, 1, -11, 1, 22, 36, "#5c769f", 0.4, 0.92, T, 1.1, true);
+    c.strokeStyle = edge; c.lineWidth = 1.2; hood(); c.stroke();
+    ln(c, "#2c3b58", 2.2, [-6, 28, 0, 33, 6, 28]);
+    const patch = (p: () => void) => { c.fillStyle = rime; p(); c.fill(); };
+    patch(() => { c.beginPath(); c.moveTo(-8, 13); c.bezierCurveTo(-6, 3, -2, 1, 1, 1); c.bezierCurveTo(5, 2, 8, 6, 9, 13); c.quadraticCurveTo(5, 9, 3, 14); c.quadraticCurveTo(0, 8, -3, 15); c.quadraticCurveTo(-5, 10, -8, 13); c.closePath(); });
+    for (const s of [-1, 1]) patch(() => { c.beginPath(); c.moveTo(s * 17, 37); c.quadraticCurveTo(s * 17, 27, s * 8, 25); c.quadraticCurveTo(s * 10, 30, s * 13, 30); c.quadraticCurveTo(s * 13, 34, s * 17, 37); c.closePath(); }); // on the shoulders
+    for (const [x, y, len] of [[-15, 34, 8], [14, 34, 6], [-8, 45, 6]]) pg(c, rime, [x - 2.2, y, x + 2.2, y, x, y + len]); // icicles
+    patch(() => { c.beginPath(); c.moveTo(-20, 64); c.quadraticCurveTo(-14, 56, -7, 62); c.quadraticCurveTo(-4, 60, 0, 64); c.closePath(); });
+    patch(() => { c.beginPath(); c.moveTo(6, 64); c.quadraticCurveTo(12, 57, 19, 64); c.closePath(); });
+    c.restore(); kGround(c);
+  },
+  woodpile(c) { // squeezed by height over width (0.72 / 1.8): two rows of split logs, their pale ends to the front, under the lumpy cap of snow
+    const bark = "#4c2f16", pale = "#e8bd77", grain = "#7a4c20"; c.save(); c.translate(T / 2, 0); c.scale(0.4, 1);
+    kBox(c, -76, 18, 152, 46, bark);
+    for (const [y, x, half, turn] of [[26, -48, 1, 0], [26, -16, 0, 0.4], [26, 16, 1, 0], [26, 48, 0, 2.2], [49, -63, 0, 1.2], [49, -31, 1, 0], [49, 1, 0, -0.7], [49, 33, 1, 0], [49, 64, 0, 2.9]]) {
+      const end = (r: number) => { c.beginPath(); if (half) { c.arc(x, y + 6, r, Math.PI, 0); c.closePath(); } else c.arc(x, y, r, 0, 7); };
+      c.fillStyle = bark; end(16); c.fill(); c.strokeStyle = "#2b1a0b"; c.lineWidth = 2; end(16); c.stroke();
+      KIT.body(c, () => end(12), half ? 2 : 1, x - 12, y - (half ? 6 : 12), 24, half ? 12 : 24, pale, 0.4, 0.92, T, 0, true);
+      const hy = half ? y + 4 : y; for (const a of half ? [-1.2, -2.2] : [turn, turn + 2.2, turn + 4.1]) ln(c, grain, 2, [x, hy, x + Math.cos(a) * 8, hy + Math.sin(a) * 8]);
+    }
+    const cap = () => { c.beginPath(); c.moveTo(-79, 17); c.quadraticCurveTo(-76, 7, -62, 5); c.quadraticCurveTo(-48, -1, -28, 5); c.quadraticCurveTo(-8, -3, 12, 4); c.quadraticCurveTo(34, -2, 50, 5); c.quadraticCurveTo(72, 3, 79, 17); c.quadraticCurveTo(66, 22, 54, 15); c.quadraticCurveTo(38, 23, 22, 15); c.quadraticCurveTo(4, 22, -12, 15); c.quadraticCurveTo(-30, 23, -46, 15); c.quadraticCurveTo(-64, 23, -79, 17); c.closePath(); };
+    snowShape(c, cap, -3);
+    c.restore(); kGround(c);
   },
   // ---- end #46
 };

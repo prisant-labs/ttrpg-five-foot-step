@@ -370,6 +370,20 @@ const Render2D: Render2DSelf = (() => {
     poly(c, [ax - 0.17, y1 + 0.06 * s, ax, y1 - 0.14 * s, ax + 0.17, y1 + 0.06 * s], colr);
   }
 
+  /* #46 winter pack. Snow is white with a clear blue side, so that it shows on a white floor. */
+  const SNOW = "#f8fbff", SNOW_BLUE = "#7195c8";
+  /** A shape with its dark side away from the lamp, whichever way the piece is turned. Print draws the outline alone. */
+  function lee(c: Ctx, p: number[], dark: string, lit: string, d: number) {
+    if (PRINT) { poly(c, p, lit, INK); return; }
+    poly(c, p, dark); c.save(); c.clip(); c.translate(-LX * d, -LY * d); poly(c, p, lit); c.restore();
+    poly(c, p, null, INK);
+  }
+  /** One rope or runner: a single line wd wide with ink round it, so that no ink crosses it at its bends. */
+  function cord(c: Ctx, pts: number[], wd: number, k: string) {
+    const lw = c.lineWidth;
+    c.lineCap = c.lineJoin = "round"; c.lineWidth = wd + lw * 1.6; line(c, pts, INK); c.lineWidth = wd; pathPts(c, pts, false, 0); c.strokeStyle = col(k); c.stroke(); c.lineWidth = lw;
+  }
+
   /* ---- vector icons: fn(ctx, w, h) draws inside a w x h footprint. One grammar: one outline
      weight, three tones per material, light from the top left. Fine marks only when DETAIL. ---- */
   Object.assign(MAT, { ice: ["#eaf7ff", "#b5def0", "#7fb3cf"], purple: ["#c9a3ff", "#8b55d6", "#5a2fa8"], bone: ["#f6f1e2", "#ddd5bf", "#a9a08a"], hay: ["#f0dc8a", "#d4b85a", "#a08530"],
@@ -1446,6 +1460,103 @@ const Render2D: Render2DSelf = (() => {
       c.restore();
       poly(c, body, null, INK);
     },
+    snow_house(c) { // a dome of cut blocks, seen a little from in front, with a low tunnel to its door, which a rolled hide hangs over
+      const dome = [0.05, 1.3, 0.09, 0.93, 0.22, 0.6, 0.44, 0.33, 0.7, 0.16, 1, 0.09, 1.3, 0.16, 1.56, 0.33, 1.78, 0.6, 1.91, 0.93, 1.95, 1.3, 1.82, 1.52, 1.5, 1.66, 1, 1.72, 0.5, 1.66, 0.18, 1.52];
+      lee(c, dome, SNOW_BLUE, SNOW, 0.2);
+      const seam = PRINT || SKETCH ? INK : "#5b7ba8";
+      thin(c, 0.85, () => {
+        for (const p of [[0.11, 1.2, 0.5, 1.33, 1, 1.38, 1.5, 1.33, 1.89, 1.2], [0.19, 0.74, 0.55, 0.85, 1, 0.89, 1.45, 0.85, 1.81, 0.74], [0.46, 0.34, 0.72, 0.41, 1, 0.43, 1.28, 0.41, 1.54, 0.34]]) line(c, p, seam);
+        for (const [x0, y0, x1, y1] of [[1, 0.1, 1, 0.43], [0.62, 0.4, 0.55, 0.85], [1.38, 0.4, 1.45, 0.85], [0.34, 0.8, 0.3, 1.28], [1, 0.89, 1, 1.2], [1.66, 0.8, 1.7, 1.28], [0.52, 1.34, 0.5, 1.65], [1.48, 1.34, 1.5, 1.65]]) line(c, [x0, y0, x1, y1], seam);
+      });
+      lee(c, [0.6, 1.95, 0.6, 1.42, 0.68, 1.24, 0.84, 1.14, 1, 1.12, 1.16, 1.14, 1.32, 1.24, 1.4, 1.42, 1.4, 1.95], SNOW_BLUE, SNOW, 0.12);
+      poly(c, [0.74, 1.95, 0.74, 1.6, 0.8, 1.48, 0.9, 1.41, 1, 1.39, 1.1, 1.41, 1.2, 1.48, 1.26, 1.6, 1.26, 1.95], "#10182a", INK);
+      kBar(c, 0.72, 1.43, 1.28, 1.43, 0.15, barMat("#8a4a26")); // the hide, rolled up over the door
+      thin(c, 0.6, () => { for (const x of [0.86, 1.14]) line(c, [x, 1.35, x, 1.52], PRINT || SKETCH ? INK : "#e8cf9a"); });
+    },
+    snow_wall(c) { // a curved windbreak seen a little from above: the tops of big cut blocks of snow, two courses on its blue face, and a wooden snow shovel in its shelter
+      const at = (r: number, deg: number, down: number) => [1 + Math.cos(deg * Math.PI / 180) * r, 1.6 + Math.sin(deg * Math.PI / 180) * r + down];
+      const arc = (r: number, a0: number, a1: number, down: number) => [0, 1, 2, 3].flatMap((i) => at(r, a0 + (a1 - a0) * i / 3, down));
+      const back = (r: number, a0: number, a1: number, down: number) => arc(r, a1, a0, down);
+      // the face first, in two courses whose joints do not line up, then the tops over it
+      poly(c, arc(1.14, 232, 308, 0).concat(back(1.14, 232, 308, 0.34)), SNOW_BLUE, INK);
+      thin(c, 0.8, () => {
+        line(c, arc(1.14, 232, 308, 0.17), INK);
+        for (const a of [251, 270, 289]) line(c, [...at(1.14, a, 0), ...at(1.14, a, 0.17)], INK);
+        for (const a of [241, 260.5, 279.5, 299]) line(c, [...at(1.14, a, 0.17), ...at(1.14, a, 0.34)], INK);
+      });
+      for (let i = 0; i < 4; i++) { const a = 232 + i * 19; kPoly(c, arc(1.52, a, a + 19, 0).concat(back(1.14, a, a + 19, 0)), [0, SNOW]); }
+      kBar(c, 0.82, 0.93, 1.44, 0.89, 0.07, MAT.wood);
+      kBlock(c, 0.6, 0.8, 0.26, 0.18, MAT.wood, 0.03);
+      kBar(c, 1.44, 0.82, 1.44, 0.96, 0.06, MAT.wood);
+    },
+    snow_drift(c) { // a crescent of blown snow: a soft, lumpy windward side, a sharp crest, a blue lee side that curves in below it, two horns, and a dry twig that sticks out of it
+      const top = [0.05, 0.92, 0.09, 0.66, 0.2, 0.55, 0.22, 0.4, 0.4, 0.33, 0.48, 0.19, 0.7, 0.18, 0.82, 0.08, 1.04, 0.11, 1.22, 0.06, 1.38, 0.17, 1.6, 0.2, 1.68, 0.36, 1.84, 0.44, 1.85, 0.62, 1.93, 0.72, 1.95, 0.92];
+      const hollow = [1.68, 0.82, 1.42, 0.72, 1.14, 0.68, 0.86, 0.68, 0.58, 0.72, 0.32, 0.82];
+      const crest = [0.05, 0.92, 0.26, 0.66, 0.52, 0.5, 0.82, 0.4, 1.14, 0.39, 1.44, 0.48, 1.72, 0.66, 1.95, 0.92];
+      const edge = PRINT || SKETCH ? INK : "#34507f";
+      poly(c, top.concat(hollow), SNOW, edge);
+      poly(c, crest.concat(hollow), PRINT ? SNOW : "#6f94cc", edge);
+      thin(c, 0.8, () => { line(c, [0.34, 0.5, 0.56, 0.36, 0.84, 0.28], PRINT || SKETCH ? INK : "#8fabd4"); line(c, [1.06, 0.26, 1.34, 0.3, 1.6, 0.46], PRINT || SKETCH ? INK : "#8fabd4"); });
+      const twig = PRINT || SKETCH ? INK : "#6b4622";
+      thin(c, 1.3, () => { line(c, [0.56, 0.36, 0.4, 0.07], twig); line(c, [0.56, 0.36, 0.56, 0.02], twig); line(c, [0.56, 0.36, 0.71, 0.1], twig); }); // a tuft of dry twigs from one root
+    },
+    ice_hole(c) { // a hole cut in the ice, dark water inside a rim of chipped ice, a fishing rod laid over it and a fish beside it
+      const water = [0.19, 0.52, 0.26, 0.34, 0.45, 0.25, 0.66, 0.3, 0.76, 0.48, 0.73, 0.66, 0.58, 0.8, 0.37, 0.83, 0.22, 0.71];
+      if (PRINT) for (const p of [[0.08, 0.36, 0.2, 0.2, 0.22, 0.34], [0.36, 0.1, 0.52, 0.14, 0.4, 0.2], [0.82, 0.54, 0.95, 0.62, 0.82, 0.68], [0.1, 0.82, 0.24, 0.84, 0.16, 0.94], [0.48, 0.9, 0.6, 0.94, 0.48, 0.97]]) poly(c, p, SNOW, INK);
+      else kPoly(c, [0.05, 0.56, 0.14, 0.3, 0.32, 0.2, 0.44, 0.08, 0.62, 0.17, 0.82, 0.22, 0.87, 0.44, 0.93, 0.62, 0.8, 0.7, 0.66, 0.8, 0.6, 0.94, 0.47, 0.9, 0.24, 0.93, 0.13, 0.76], [0, SNOW]);
+      poly(c, water, "#17385c", INK);
+      thin(c, 0.8, () => { line(c, [0.3, 0.64, 0.4, 0.6, 0.5, 0.65], PRINT || SKETCH ? INK : "#7fb4dc"); line(c, [0.5, 0.72, 0.58, 0.69, 0.66, 0.72], PRINT || SKETCH ? INK : "#7fb4dc"); });
+      thin(c, 0.55, () => line(c, [0.45, 0.42, 0.42, 0.56], PRINT || SKETCH ? INK : "#f4fbff"));
+      thin(c, 0.6, () => { kBar(c, 0.68, 0.13, 0.84, 0.31, 0.07, MAT.woodDk); kBar(c, 0.93, 0.08, 0.45, 0.42, 0.075, MAT.wood); });
+      poly(c, [0.66, 0.91, 0.74, 0.84, 0.85, 0.82, 0.91, 0.77, 0.97, 0.75, 0.96, 0.96, 0.9, 0.91, 0.8, 0.97, 0.71, 0.96], "#41689a", INK); // the catch
+    },
+    sled(c) { // a wooden sled seen from above: two runners that stand clear of the load and curl to a point at the front, a rolled blanket, and a load roped down
+      const wood = "#7a4a22";
+      for (const s of [-1, 1]) cord(c, [0.5 + s * 0.36, 0.07, 0.5 + s * 0.37, 1.45, 0.5 + s * 0.33, 1.68, 0.5 + s * 0.22, 1.83, 0.5 + s * 0.05, 1.93], 0.1, wood);
+      for (const y of [0.16, 0.52, 0.9, 1.28]) kBlock(c, 0.13, y, 0.74, 0.11, MAT.wood, 0.02);
+      kBlock(c, 0.22, 1.58, 0.56, 0.1, MAT.wood, 0.02);
+      kPoly(c, [0.36, 0.55, 0.43, 0.5, 0.57, 0.5, 0.64, 0.55, 0.69, 0.74, 0.67, 1.2, 0.6, 1.36, 0.5, 1.4, 0.4, 1.36, 0.33, 1.2, 0.31, 0.74], [0, "#c09455"]);
+      kBlock(c, 0.27, 0.19, 0.46, 0.25, [0, "#8d3b30"], 0.11, 2);
+      for (const y of [0.74, 1.12]) cord(c, [0.24, y, 0.5, y + 0.05, 0.76, y], 0.055, "#efdcae");
+    },
+    hide_rack(c) { // a pelt, four legs wide, laced into a frame of poles
+      for (const x of [0.06, 1.8]) kBlock(c, x, 0.04, 0.14, 0.93, MAT.woodDk, 0.04);
+      kBlock(c, 0.03, 0.07, 1.94, 0.1, MAT.wood, 0.04);
+      kBlock(c, 0.06, 0.81, 1.88, 0.1, MAT.wood, 0.04);
+      const lace = PRINT || SKETCH ? INK : "#5f3d1d";
+      thin(c, 0.8, () => { for (const p of [[0.32, 0.23, 0.2, 0.14], [1.68, 0.23, 1.8, 0.14], [0.38, 0.75, 0.2, 0.85], [1.62, 0.75, 1.8, 0.85], [1, 0.22, 1, 0.14], [0.44, 0.46, 0.2, 0.47], [1.56, 0.46, 1.8, 0.47], [1, 0.8, 1, 0.84]]) line(c, p, lace); });
+      kPoly(c, [0.3, 0.22, 0.5, 0.31, 0.68, 0.27, 0.87, 0.3, 0.93, 0.21, 1.07, 0.21, 1.13, 0.3, 1.32, 0.27, 1.5, 0.31, 1.7, 0.22, 1.62, 0.39, 1.5, 0.46, 1.54, 0.56, 1.66, 0.77, 1.46, 0.69, 1.24, 0.68, 1.06, 0.73, 1, 0.82, 0.94, 0.73, 0.76, 0.68, 0.54, 0.69, 0.34, 0.77, 0.46, 0.56, 0.5, 0.46, 0.38, 0.39], [0, "#a65f33"]);
+      if (!PRINT) poly(c, [0.66, 0.46, 0.86, 0.41, 1.14, 0.42, 1.36, 0.47, 1.14, 0.55, 0.86, 0.55], "#70401f");
+    },
+    frozen_figure(c) { // a traveller sunk on their heels, the hood bowed over so that no face shows, the arms wrapped round, frost on hood and shoulders, a staff at their side
+      kBar(c, 0.88, 0.07, 0.86, 0.96, 0.08, MAT.wood);
+      lee(c, [0.36, 0.34, 0.23, 0.4, 0.13, 0.52, 0.2, 0.66, 0.17, 0.74, 0.07, 0.84, 0.09, 0.95, 0.46, 0.93, 0.84, 0.95, 0.86, 0.84, 0.74, 0.74, 0.72, 0.66, 0.81, 0.52, 0.71, 0.4, 0.58, 0.34], "#2c3b58", "#5872a0", 0.11);
+      const fold = PRINT || SKETCH ? INK : "#1b2740";
+      thin(c, 0.8, () => { line(c, [0.47, 0.72, 0.46, 0.92], fold); line(c, [0.2, 0.83, 0.28, 0.79, 0.37, 0.84], fold); line(c, [0.56, 0.84, 0.65, 0.79, 0.74, 0.83], fold); });
+      cord(c, [0.22, 0.56, 0.38, 0.69, 0.66, 0.67], 0.1, "#6783b0"); // the arms, wrapped round, the hands tucked away
+      lee(c, [0.29, 0.43, 0.28, 0.24, 0.37, 0.1, 0.5, 0.03, 0.62, 0.1, 0.69, 0.24, 0.68, 0.43, 0.59, 0.54, 0.48, 0.61, 0.38, 0.54], "#33456a", "#6783b0", 0.1);
+      thin(c, 1.4, () => line(c, [0.37, 0.45, 0.48, 0.53, 0.6, 0.45], fold)); // under the low brim of the hood
+      const rime = "#f7fbff";
+      poly(c, [0.3, 0.24, 0.37, 0.11, 0.5, 0.04, 0.61, 0.1, 0.67, 0.23, 0.6, 0.2, 0.55, 0.28, 0.48, 0.18, 0.41, 0.29, 0.37, 0.21], rime, INK);
+      poly(c, [0.13, 0.52, 0.2, 0.42, 0.29, 0.38, 0.29, 0.47, 0.23, 0.48, 0.2, 0.6], rime, INK);
+      poly(c, [0.81, 0.52, 0.75, 0.43, 0.68, 0.4, 0.7, 0.48, 0.74, 0.49, 0.75, 0.6], rime, INK);
+      poly(c, [0.08, 0.93, 0.14, 0.84, 0.23, 0.89, 0.3, 0.94], rime, INK);
+      poly(c, [0.66, 0.94, 0.75, 0.83, 0.85, 0.93], rime, INK);
+    },
+    woodpile(c) { // split logs stacked with their pale ends to the front, under a lumpy cap of snow
+      const bark = "#4c2f16", grain = PRINT || SKETCH ? INK : "#7a4c20";
+      /** One log end: a ring of bark round pale wood, and the splits from its heart. A half log has its flat side down, where the axe went. */
+      const end = (x: number, y: number, r: number, turn: number, half: boolean) => {
+        const shape = (k: number) => { const p: number[] = []; for (let i = 0; i <= 14; i++) { const a = Math.PI + i * (half ? Math.PI : TAU) / 14; p.push(x + Math.cos(a) * r * k, y + (half ? r * 0.42 : 0) + Math.sin(a) * r * k); } return p; };
+        poly(c, shape(1), bark, INK);
+        if (!PRINT) kPoly(c, shape(0.74), [0, "#e8bd77"], 16);
+        thin(c, 0.7, () => { const hy = half ? y + r * 0.3 : y; for (const a of half ? [-1.2, -2.2] : [turn, turn + 2.2, turn + 4.1]) line(c, [x, hy, x + Math.cos(a) * r * 0.6, hy + Math.sin(a) * r * 0.6], grain); });
+      };
+      kBlock(c, 0.08, 0.3, 1.84, 0.64, [0, bark], 0.14);
+      for (const [x, turn, half] of [[0.43, 1.9, 1], [0.81, -0.4, 0], [1.19, 2.7, 1], [1.57, 0.6, 0]]) end(x, 0.5, 0.2, turn, !!half);
+      for (const [x, turn, half] of [[0.24, 0.2, 0], [0.62, 2.3, 1], [1, -1.1, 0], [1.38, 1.4, 1], [1.76, 2.9, 0]]) end(x, 0.77, 0.2, turn, !!half);
+      lee(c, [0.03, 0.34, 0.09, 0.16, 0.28, 0.05, 0.6, 0.1, 0.94, 0.03, 1.3, 0.09, 1.62, 0.04, 1.9, 0.15, 1.97, 0.34, 1.84, 0.42, 1.72, 0.33, 1.54, 0.42, 1.3, 0.33, 1.06, 0.41, 0.82, 0.33, 0.58, 0.42, 0.34, 0.33, 0.18, 0.44], SNOW_BLUE, SNOW, 0.09);
+    },
     // ---- end #46
   };
 
@@ -2097,18 +2208,20 @@ const Render2D: Render2DSelf = (() => {
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
   // These are drawn for their usual size alone. One that is made smaller is pressed together, so that it stays inside its squares and hides nothing beside them (#46).
-  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "flowstone"]) {
+  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "flowstone", "snow_house", "snow_wall", "sled", "hide_rack", "woodpile"]) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
   }
-  // The glowing lichen and the rimstone pools lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
-  for (const id of ["glow_lichen", "rimstone_pool"]) {
+  // The glowing lichen, the rimstone pools, the snow drift and the ice hole lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
+  for (const id of ["glow_lichen", "rimstone_pool", "snow_drift", "ice_hole"]) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
   }
   Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
   // #46 cave pack. The column reaches the roof, so its shadow is the widest
   Object.assign(SHADOWS, { shelf_fungus: [0.1, 0.12], cave_column: 0.04, flowstone: [0.05, 0.08], cocoon: 0.2 });
+  // #46 winter pack
+  Object.assign(SHADOWS, { snow_house: 0.1, snow_wall: [0.1, 0.24], sled: [0.18, 0.14], hide_rack: [0.08, 0.3], frozen_figure: 0.17, woodpile: [0.06, 0.2] });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -2473,6 +2586,8 @@ const Render2D: Render2DSelf = (() => {
   ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat", "half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => KIT_ICONS.add(id));
   // #46 cave pack. The lichen and the pools lie flat, so they stay out
   ["shelf_fungus", "puffballs", "cave_column", "flowstone", "egg_sacs", "cocoon"].forEach((id) => KIT_ICONS.add(id));
+  // #46 winter pack. The drift and the ice hole lie flat, so they stay out
+  ["snow_house", "snow_wall", "sled", "hide_rack", "frozen_figure", "woodpile"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
