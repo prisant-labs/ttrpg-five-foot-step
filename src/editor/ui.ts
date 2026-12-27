@@ -2101,6 +2101,7 @@ const UI: UISelf = (() => {
       const from = way, mine = ++asked; // only the answer to the last click moves the button
       try {
         await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
         if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
         if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
         forget();

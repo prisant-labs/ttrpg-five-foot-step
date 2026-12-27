@@ -614,6 +614,7 @@ function shape() {
       await page.waitForFunction(() => document.getElementById('share-copy').textContent === 'Copied', null, { timeout: 5000 }).catch(() => {});
       let b = await button(page);
       report('16. After a copy the button reads Copied, keeps its width and the keyboard, and can be pressed', b.text === 'Copied' && Math.abs(b.width - before.width) < 0.6 && b.held && !b.off, { before, b });
+      report('16. A screen reader is told that the link was copied', (await news(page)).includes('Link copied for players.'), await news(page));
       await page.screenshot({ path: 'e2e/out/link-copied.png' });
       await page.evaluate(() => window.__releaseAll());
       await bothDone(page);
