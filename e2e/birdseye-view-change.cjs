@@ -297,7 +297,7 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
         const on = (v, name) => v.walker === name && v.map === name && v.button === name;
         const toStairs = () => f.evaluate(() => Object.assign(Spike.state.P, { x: 13.5, z: 6.5, a: 0, vx: 0, vz: 0 }));
         /** E on the stairs, the climb, and the editor's answer to the message about it. */
-        const climb = async (name) => { await toStairs(); await e.page.keyboard.press('e'); await step(30); await e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, { timeout: 5000 }).catch(() => {}); await sleep(200); await step(2); return now(); };
+        const climb = async (name) => { await toStairs(); await e.page.keyboard.press('e'); await step(30); await e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, POLL).catch(() => {}); await sleep(200); await step(2); return now(); };
         return { ...e, f, step, now, on, toStairs, climb };
       };
       {
@@ -335,7 +335,7 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       const setOff = async (e) => { await e.toStairs(); await e.page.keyboard.press('e'); await e.step(3); };
       /** The rest of the climb, and time for the message about it to reach the editor. */
       const arrive = async (e) => { await e.step(40); await sleep(400); await e.step(2); return e.now(); };
-      const follows = (e, name) => e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, { timeout: 5000 }).then(() => true, () => false);
+      const follows = (e, name) => e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, POLL).then(() => true, () => false);
       const widths = (e) => e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.width));
       { // a window that is open when the climb ends (the names it shows and the file it saves are of one level)
         const e = await inside(), top = (await e.now()).walker;
