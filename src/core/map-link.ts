@@ -317,13 +317,18 @@ function coverage(level: Level): Coverage {
   for (const e of level.edges) if ((e.type === "door" && e.state === "open") || e.variant === "hedge") for (const at of squaresOf(e.side === "n" ? e.x : e.x - 1, e.y, 1, 1)) beside[at] = 2;
   const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]);
   for (const [o] of drawn) {
-    const entry = CATALOG_BY_ID[o.typeId];
-    if (entry.placement === "edge") continue; // linkPlayerCopy leaves these out
+    // A kind that the catalog does not have is skipped: playerView() takes it out. linkPlayerCopy leaves out the pieces with a door's id.
+    const entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
+    if (!entry || entry.placement === "edge") continue;
     const on = drawnSquares(o, entry.footprint), squares = squaresOf(on.x, on.y, on.w, on.h), bare = squares.filter((at) => !covered[at]).length;
+    // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground. The mark is
+    // cleared also when the piece is left out: not telling a hidden thing comes first.
+    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
     const left = !bare || (!on.known && bare < squares.length);
     if (left) hidden.push(o);
-    // A piece that is left out changes nothing here, so nothing in the link tells that it was there. The one exception is a piece that is covered in part and
-    // may be drawn on its bare squares. What lies under those may be hidden by it alone, so it still hides, and a player could notice that.
+    // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
+    // notice either. One is the mark above. The other is a piece that is covered in part and may be drawn on its bare squares: what lies under those
+    // may be hidden by it alone, so it still hides.
     if (left && (!bare || SEE_THROUGH.has(o.typeId))) continue;
     for (const at of squares) {
       if (over[at]) { covered[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
@@ -334,8 +339,6 @@ function coverage(level: Level): Coverage {
         if (on.usual) alone[at] = on; else floors[at] = 1; // a bridge of 3 squares wide showed no floor at its ends
       }
     }
-    // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground.
-    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
   // that edge. One open side was enough: at the end of a bridge between two walls, the worst case, a change of floor still showed 59 pixels in some style.

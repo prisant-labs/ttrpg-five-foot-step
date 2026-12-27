@@ -560,6 +560,12 @@ describe("map link: a piece that lies hidden under another", () => {
     expect(inLink(room(["lever", 3, 3], ["cobweb", 3, 3], ["cobweb", 3, 3]))).toEqual(["cobweb", "cobweb"]);
     expect(inLink(room(["lever", 3, 3], ["tracks", 3, 3], ["cobweb", 3, 3]))).toEqual(["tracks", "cobweb"]);
   });
+  it.each(["toString", "constructor", "__proto__", "hasOwnProperty", "from_nowhere"])("skips a piece of the kind %s, which the catalog does not have, without an error", (name) => {
+    const m = room(["lever", 3, 3], ["crate", 3, 3], ["lever", 5, 3], ["crate", 5, 3]);
+    m.levels[0].objects[3].typeId = name; // it hides nothing, so the lever under it is not counted
+    m.levels[0].objects.push({ ...makeObject("crate", 7, 7), typeId: name });
+    expect(coveredPieces(m.levels[0]).map((o) => [o.typeId, o.x])).toEqual([["lever", 3]]);
+  });
   it("counts only the squares inside the level", () => {
     const m = makeMap({ width: 2, height: 2 });
     m.levels[0].objects.push(makeObject("rug", 0, 0), makeObject("bed", 0, 0), makeObject("bed", 1, 0));
@@ -701,9 +707,17 @@ describe("map link: the floor under a piece", () => {
     expect(at(golem(), 4, 6, hard)).not.toBe(told(golem()));
     expect(at(large(), 4, 7, hard)).not.toBe(told(large()));
   });
+  it("tells no mark for difficult ground beside a piece made smaller that is left out, because it may cover that mark", () => {
+    const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1), hard = { difficult: true };
+    expect(inLink(under())).toEqual(["crate"]);
+    expect(told(marked(under(), 4, 5, hard))).toBe(told(under()));
+    expect(told(marked(under(), 4, 5, { passable: false }))).not.toBe(told(under()));
+    expect(told(marked(under(), 4, 6, hard))).not.toBe(told(under()));
+  });
 });
 
-// Nothing in a players' link may say that a piece was left out of it. Otherwise a player who has the picture too can find the square of a secret.
+// Nothing in a players' link may say that a piece was left out of it. Otherwise a player who has the picture too can find the square of a secret. There are
+// two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size, of a kind not in RESIZED, that is covered in part.
 describe("map link: a piece that is left out changes nothing", () => {
   const where = (o: MapObject) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h].join(" ");
   /** The pieces of a level that are not in its link, by comparing the two. Of two that are the same, the upper one counts as kept. */
@@ -712,13 +726,20 @@ describe("map link: a piece that is left out changes nothing", () => {
     return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0; });
   };
   const without = (m: GridMap, out: MapObject[], i = 0) => ({ ...m, levels: m.levels.map((L, j) => (j === i ? { ...L, objects: L.objects.filter((o) => !out.includes(o)) } : L)) });
-  const all = (m: GridMap, i = 0) => JSON.stringify(packMap(linkPlayerCopy(m, i)));
+  /** A piece that was made smaller. The mark for difficult ground beside it is left out of the link, whether or not the piece is in it. */
+  const smaller = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint; return o.w < w || o.h < h; };
+  /** Everything that the link says, without the marks for difficult ground beside these pieces. */
+  const all = (m: GridMap, i = 0, beside: MapObject[] = []) => {
+    const copy = linkPlayerCopy(m, i);
+    for (const o of beside.filter(smaller)) { const [w, h] = effSize(o); copy.levels[0].cells.forEach((row, y) => row.forEach((c, x) => { if (c && x >= o.x - 1 && x <= o.x + w && y >= o.y - 1 && y <= o.y + h) c.difficult = false; })); }
+    return JSON.stringify(packMap(copy));
+  };
   /** The exception of the rule: a piece of an unusual size of which nobody knows where it is drawn. */
   const unknown = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint, how = RESIZED.get(o.typeId); return (o.w !== w || o.h !== h) && (!how || (how === "long" && o.h > 1)); };
   /** The left-out pieces that change the link, one at a time and then all of them at once. */
   const signs = (m: GridMap, i = 0): string[] => {
-    const link = all(m, i), out = gone(m, i).filter((o) => !unknown(o)), one = out.filter((o) => all(without(m, [o], i), i) !== link).map(where);
-    return all(without(m, out, i), i) === link ? one : [...one, "all " + out.length];
+    const out = gone(m, i).filter((o) => !unknown(o)), one = out.filter((o) => all(without(m, [o], i), i, [o]) !== all(m, i, [o])).map(where);
+    return all(without(m, out, i), i, out) === all(m, i, out) ? one : [...one, "all " + out.length];
   };
   it("under a piece of a sample that stands on another floor than the squares beside it", () => {
     for (const [id, i, secret, x, y, top] of [["village", 1, "lever", 14, 12, "crate"], ["coast", 0, "treasure_pile", 17, 18, "tree"]] as const) {
