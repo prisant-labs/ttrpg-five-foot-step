@@ -1173,8 +1173,7 @@ const Render2D: Render2DSelf = (() => {
     },
     floor_grate(c) { // a stone frame, the black drop, and iron bars across it
       rect(c, 0.08, 0.08, 0.84, 0.84, "#b9bcc2", INK, 0.05); rect(c, 0.19, 0.19, 0.62, 0.62, "#08080b", INK);
-      for (const x of [0.265, 0.405, 0.545, 0.685]) rect(c, x, 0.17, 0.05, 0.66, "#8f969f", INK);
-      rect(c, 0.17, 0.47, 0.66, 0.06, "#8f969f", INK);
+      thin(c, 0.4, () => { for (const x of [0.265, 0.405, 0.545, 0.685]) rect(c, x, 0.17, 0.05, 0.66, "#8f969f", INK); rect(c, 0.17, 0.47, 0.66, 0.06, "#8f969f", INK); }); // a full outline is wider than a bar and would hide it
       for (const [x, y] of [[0.135, 0.135], [0.865, 0.135], [0.135, 0.865], [0.865, 0.865]]) circ(c, x, y, 0.03, "#474c55");
     },
     pipe_manifold(c, w) { // a header pipe along the back and three rusty pipes out of it, each with two iron collars and an open end
@@ -1206,8 +1205,10 @@ const Render2D: Render2DSelf = (() => {
       kPoly(c, arch(0.39, 0.88), MAT.stone);
       if (DETAIL) thin(c, 0.6, () => { for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; line(c, [0.5 + Math.cos(a) * 0.29, 0.62 + Math.sin(a) * 0.29, 0.5 + Math.cos(a) * 0.39, 0.62 + Math.sin(a) * 0.39], INK); } });
       poly(c, arch(0.29, 0.88), "#0b0807", INK);
-      for (const x of [0.32, 0.44, 0.56, 0.68]) rect(c, x - 0.022, x === 0.32 || x === 0.68 ? 0.47 : 0.36, 0.044, x === 0.32 || x === 0.68 ? 0.41 : 0.52, "#b3b9c2", INK);
-      rect(c, 0.21, 0.59, 0.58, 0.05, "#b3b9c2", INK);
+      thin(c, 0.4, () => { // a full outline is wider than a bar and would hide it
+        for (const x of [0.32, 0.44, 0.56, 0.68]) rect(c, x - 0.026, x === 0.32 || x === 0.68 ? 0.47 : 0.36, 0.052, x === 0.32 || x === 0.68 ? 0.41 : 0.52, "#b3b9c2", INK);
+        rect(c, 0.21, 0.59, 0.58, 0.05, "#b3b9c2", INK);
+      });
       // water running out between the bars and spreading in front of the mouth
       poly(c, [0.36, 0.74, 0.64, 0.74, 0.68, 0.86, 0.86, 0.95, 0.66, 0.94, 0.54, 0.99, 0.4, 0.94, 0.14, 0.96, 0.32, 0.86], "#63b0a0", "#24524a");
       thin(c, 0.7, () => { line(c, [0.46, 0.77, 0.42, 0.93], "#d5f3e8"); line(c, [0.56, 0.8, 0.6, 0.91], "#d5f3e8"); });
