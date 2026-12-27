@@ -799,17 +799,24 @@ const SPRITES: Record<string, TexFn> = {
     kPg(c, K.wood, [5, 52, 29, 49, 33, 62, 9, 64]); ln(c, "#4c2f16", 2.5, [5, 52, 29, 49, 33, 62, 9, 64, 5, 52]);
     c.restore(); kGround(c);
   },
-  sled(c) { // squeezed by height over width (0.54 / 1.26: Walk draws a piece of 1 by 2 squares 1.26 wide at this height): the front of the sled, its two runners curled up high, and behind them the load and the rolled blanket
-    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.43, 1);
-    kPg(c, "#8d3b30", [-29, 6, -22, 1, 22, 1, 29, 6, 29, 20, -29, 20], 2);
-    kPg(c, "#c09455", [-33, 56, -36, 30, -27, 16, 0, 12, 27, 16, 36, 30, 33, 56], 1);
-    for (const x of [-15, 15]) { ln(c, "#8a6a34", 6.5, [x, 14, x * 1.15, 55]); ln(c, "#efdcae", 4, [x, 14, x * 1.15, 55]); }
-    kBox(c, -48, 50, 96, 9, K.wood);
-    for (const s of [-1, 1]) { // a runner: straight down to the floor, seen end on, with its curl standing up at the front
-      const run = () => { c.beginPath(); c.moveTo(s * 44, 64); c.bezierCurveTo(s * 46, 34, s * 52, 22, s * 36, 17); c.bezierCurveTo(s * 30, 15, s * 27, 21, s * 31, 25); };
-      c.lineCap = "round"; c.strokeStyle = rim; c.lineWidth = 12; run(); c.stroke(); c.strokeStyle = wood; c.lineWidth = 8; run(); c.stroke();
-    }
-    ln(c, "#8a6a34", 4.5, [-36, 30, 0, 45, 36, 30]); ln(c, "#d2b476", 2.6, [-36, 30, 0, 45, 36, 30]); // the tow rope
+  sled(c) { // squeezed by height over width (0.45 / 1.5, the sled's own width in Walk): seen from the side, a little from above. Two long runners curl up at the front, to the right, and the deck carries the rolled blanket and the load roped down
+    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.3, 1);
+    /** A runner from the back to its curl at the front, raised by dy for the far one. */
+    const runner = (dx: number, dy: number, k: string) => {
+      const run = () => { c.beginPath(); c.moveTo(-100 + dx, 59 + dy); c.lineTo(52 + dx, 59 + dy); c.bezierCurveTo(82 + dx, 59 + dy, 98 + dx, 48 + dy, 98 + dx, 28 + dy); c.bezierCurveTo(98 + dx, 14 + dy, 78 + dx, 12 + dy, 74 + dx, 22 + dy); };
+      c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = rim; c.lineWidth = 10; run(); c.stroke(); c.strokeStyle = k; c.lineWidth = 6.5; run(); c.stroke();
+    };
+    runner(8, -14, "#5f3a1c"); // the far runner
+    for (const x of [-88, -36, 18]) kBox(c, x, 42, 17, 17, K.woodD, 3); // the posts under the deck
+    kBox(c, -100, 37, 172, 9, K.wood, 2); // the deck
+    kPg(c, "#c09455", [-20, 38, -18, 22, -2, 13, 30, 11, 56, 18, 66, 30, 68, 38], 1); // the load
+    for (const [x, top] of [[4, 13], [36, 12]]) { ln(c, "#6b4f22", 9, [x, 39, x - 4, 25, x + 2, top]); ln(c, "#efdcae", 6, [x, 39, x - 4, 25, x + 2, top]); } // the ropes over the load
+    const roll = () => { c.beginPath(); c.moveTo(-86, 17); c.lineTo(-44, 17); c.bezierCurveTo(-30, 17, -30, 37, -44, 37); c.lineTo(-86, 37); c.bezierCurveTo(-100, 37, -100, 17, -86, 17); c.closePath(); };
+    c.fillStyle = "#8d3b30"; roll(); c.fill(); c.strokeStyle = "#3f1a15"; c.lineWidth = 2.5; roll(); c.stroke(); // the rolled blanket
+    orb(c, -44, 27, 8, "#c0695a"); orb(c, -44, 27, 3.5, "#5f261f"); // the turns of the blanket, seen at its end
+    for (const x of [-82, -64]) ln(c, "#efdcae", 6, [x, 17.5, x, 36.5]); // and its straps
+    runner(0, 0, wood); // the near runner
+    ln(c, "#8a6a34", 6, [88, 16, 102, 34, 100, 52]); ln(c, "#d2b476", 3.5, [88, 16, 102, 34, 100, 52]); // the tow rope
     c.restore(); kGround(c);
   },
   hide_rack(c) { // squeezed by height over width (1.26 / 1.8): two posts and two poles, and the pelt laced between them with its four legs spread
