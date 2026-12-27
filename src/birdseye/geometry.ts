@@ -377,8 +377,8 @@ export function lumpy(seed?: Loose, detail?: Loose) {
   GEO.cocoonWraps = solid(wraps);
   GEO.cocoonSilk = silk([[0.37, 0.78, 0.5, 0.02, 0.01, 0.12], [0.63, 0.78, 0.5, 0.98, 0.01, 0.12], [0.36, 0.28, 0.5, 0.04, 0.01, 0.95], [0.46, 0.07, 0.5, 0.26, 0.01, 0.98], [0.64, 0.28, 0.5, 0.96, 0.01, 0.95], [0.54, 0.07, 0.5, 0.76, 0.01, 0.98]]);
 }
-/** #46 winter pack: how far the hide rack leans back, and how far south of the square's north edge its feet stand. The pelt and the poles share them. */
-export const RACK_LEAN = 0.5, RACK_FOOT = 0.8;
+/** #46 winter pack: the hide rack is an A of two frames. How far each leans in from upright, and how high the ridge pole that they share is. The pelts and the poles share them. */
+export const RACK_LEAN = 0.33, RACK_TOP = 1.19;
 { // #46 winter pack. A piece's parts of one colour are one shape where no box, ball or rod that other pieces already draw would do. The outlines and sizes are those of the map icons and of the Walk sprites
   const flatOf = (list: Loose[]) => compose(list.map((g) => [g, 0, 0, 0, 1, 1, 1]));
   const solid = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
@@ -414,19 +414,24 @@ export const RACK_LEAN = 0.5, RACK_FOOT = 0.8;
   const winds = [[[0.34, 0.5], [0.56, 0.36], [0.72, 0.31]], [[1.06, 0.26], [1.34, 0.3], [1.52, 0.4]]].map((l) => ribbon(l, 0.035));
   GEO.snowWhite = flatShape(white, ...winds);
   GEO.snowBlue = flatOf([flatShape(top.concat(crest.slice(1, -1).reverse()), white), flatShape(crest.concat(hollow)), ...winds.map((w) => flatShape(w))]);
-  // The ice hole: the dark water with two slits in it where the ripples are, and the fish beside it, in one shape; and the rim of chipped ice round the water
+  // The ice hole: the dark water with two slits in it where the ripples are, and the fish beside it, in one shape; and the rim of chipped ice round the water, with the ripples
   const water = [[0.19, 0.52], [0.26, 0.34], [0.45, 0.25], [0.66, 0.3], [0.76, 0.48], [0.73, 0.66], [0.58, 0.8], [0.37, 0.83], [0.22, 0.71]];
   const rim = [[0.05, 0.56], [0.14, 0.3], [0.32, 0.2], [0.44, 0.08], [0.62, 0.17], [0.82, 0.22], [0.87, 0.44], [0.93, 0.62], [0.8, 0.7], [0.66, 0.8], [0.6, 0.94], [0.47, 0.9], [0.24, 0.93], [0.13, 0.76]];
   const ripples = [[[0.3, 0.64], [0.4, 0.6], [0.5, 0.65]], [[0.46, 0.73], [0.55, 0.69], [0.63, 0.72]]].map((l) => ribbon(l, 0.028));
   const fish = [[0.66, 0.91], [0.74, 0.84], [0.85, 0.82], [0.91, 0.77], [0.97, 0.75], [0.96, 0.96], [0.9, 0.91], [0.8, 0.97], [0.71, 0.96]];
   const edge = rim.map(([x, y]) => [0.5 + (x - 0.5) * 1.07, 0.56 + (y - 0.56) * 1.07]);
   GEO.holeWater = flatOf([flatShape(water, ...ripples), flatShape(fish), flatShape(edge, rim)]);
-  GEO.holeRim = flatShape(rim, water);
-  // The pelt: the outline of the icon stretched in the plane of the rack, which leans back, and a darker stripe along its back a hair in front of it
-  const lean = (pts: number[][], out: number) => { const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)))); return g.translate(0, 0, out).rotateX(-RACK_LEAN).translate(0, 0, RACK_FOOT); };
+  GEO.holeRim = flatOf([flatShape(rim, water), ...ripples.map((r) => flatShape(r))]); // the ripples fill their slits in the water, so no floor shows through them
+  // The pelt: the outline of the icon stretched in the plane of one side of the rack, and a darker stripe along its back a hair in front of it. Each is laced to both
+  // sides, the north one turned round, so that one of them faces the camera wherever it looks from. y is measured up the slope.
+  const foot = 0.5 + RACK_TOP * Math.tan(RACK_LEAN); // the south feet; the north feet mirror them
+  const lean = (pts: number[][], out: number) => {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y * 1.08)))).translate(0, 0, out).rotateX(-RACK_LEAN).translate(0, 0, foot);
+    return compose([[g, 0, 0, 0, 1, 1, 1], [g, 2, 0, 1, 1, 1, 1, Math.PI]]);
+  };
   GEO.pelt = lean([[0.3, 1.04], [0.5, 0.87], [0.68, 0.95], [0.87, 0.89], [0.93, 1.07], [1.07, 1.07], [1.13, 0.89], [1.32, 0.95], [1.5, 0.87], [1.7, 1.04], [1.62, 0.73], [1.5, 0.61], [1.54, 0.45], [1.66, 0.18], [1.46, 0.28], [1.24, 0.3], [1.06, 0.24], [1, 0.14], [0.94, 0.24], [0.76, 0.3], [0.54, 0.28], [0.34, 0.18], [0.46, 0.45], [0.5, 0.61], [0.38, 0.73]], 0);
   GEO.peltStripe = lean([[0.66, 0.61], [0.86, 0.71], [1.14, 0.69], [1.36, 0.59], [1.14, 0.46], [0.86, 0.46]], 0.012);
   // The traveller's cloak and bowed hood, one shape: wide at the shoulders, drawn in below them, spreading over the knees
   const body = new THREE.LatheGeometry([[0, 0], [0.4, 0], [0.34, 0.18], [0.25, 0.36], [0.27, 0.54], [0.33, 0.72], [0.3, 0.84], [0.16, 0.94], [0, 0.96]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
-  GEO.cloak = compose([[body, 0.5, 0, 0.45, 1, 1, 0.68], [GEO.ball, 0.5, 1.08, 0.5, 0.22, 0.3, 0.23], [GEO.lowball, 0.34, 0.16, 0.68, 0.16, 0.17, 0.17], [GEO.lowball, 0.66, 0.16, 0.68, 0.16, 0.17, 0.17]]);
+  GEO.cloak = compose([[body, 0.5, 0, 0.45, 1, 1, 0.68], [GEO.ball, 0.5, 1.07, 0.57, 0.22, 0.29, 0.23], [GEO.lowball, 0.34, 0.16, 0.68, 0.16, 0.17, 0.17], [GEO.lowball, 0.66, 0.16, 0.68, 0.16, 0.17, 0.17]]);
 }

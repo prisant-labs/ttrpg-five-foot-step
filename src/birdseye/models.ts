@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { C, HAZ_TINT, LAYER, RAMP, TAU, WALL_H, lift } from "./data.js";
-import { GEO, HANG_CUE, RACK_FOOT, RACK_LEAN, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";
+import { GEO, HANG_CUE, RACK_LEAN, RACK_TOP, boneGeo, lathe, lumpy, printsFor, rugPanels } from "./geometry.js";
 import { mat as matOf, prng } from "./materials.js";
 import type { Variant } from "../core/variants.js";
 
@@ -1340,20 +1340,26 @@ export const PROPS: Dict = {
     for (const z of [0.74, 1.12]) { k.box(0.25, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.71, 0.13, z, 0.04, 0.3, 0.05, C.rope, { small: true }); k.box(0.27, 0.45, z, 0.46, 0.03, 0.05, C.rope, { small: true }); }
     k.rod(0.16, 0.34, 1.86, 0.5, 0.12, 1.98, 0.018, C.rope, { low: true, small: true }); k.rod(0.5, 0.12, 1.98, 0.84, 0.34, 1.86, 0.018, C.rope, { low: true, small: true });
   },
-  hide_rack(k: Loose, w: Loose, h: Loose) { // a frame of poles that leans back on two props, so that the pelt shows from the front and from above
+  hide_rack(k: Loose, w: Loose, h: Loose) { // an A of two frames under one ridge pole, a pelt laced into each, so that a pelt shows from every side and from above
     k.press(w, h, 2, 1);
-    const s = Math.sin(RACK_LEAN), c = Math.cos(RACK_LEAN), z = (y: number) => RACK_FOOT - y / c * s;
-    for (const x of [0.13, 1.87]) { k.rod(x, 0, z(0), x, 1.23, z(1.23), 0.055, C.woodD, { low: true }); k.rod(x, 1.05, z(1.05), x, 0, 0.04, 0.03, C.woodD, { low: true, small: true }); }
-    for (const y of [1.14, 0.1]) k.rod(0.06, y, z(y), 1.94, y, z(y), 0.04, C.wood, { low: true });
+    const half = RACK_TOP * Math.tan(RACK_LEAN), z = (y: number, side: number) => 0.5 + side * (RACK_TOP - y) * Math.tan(RACK_LEAN);
+    for (const x of [0.13, 1.87]) for (const side of [1, -1]) k.rod(x, 0, 0.5 + side * half, x, 1.24, z(1.24, side), 0.045, C.woodD, { low: true });
+    k.rod(0.06, RACK_TOP, 0.5, 1.94, RACK_TOP, 0.5, 0.045, C.wood, { low: true });
+    for (const side of [1, -1]) {
+      k.rod(0.06, 0.1, z(0.1, side), 1.94, 0.1, z(0.1, side), 0.035, C.wood, { low: true });
+      const at = (x: number, up: number) => [x, up * Math.cos(RACK_LEAN), 0.5 + side * (half - up * Math.sin(RACK_LEAN))]; // a point of this side, up the slope
+      for (const [x0, y0, x1, y1] of [[0.34, 1.1, 0.14, 1.2], [1.66, 1.1, 1.86, 1.2], [1, 1.13, 1, 1.25], [0.36, 0.21, 0.14, 0.11], [1.64, 0.21, 1.86, 0.11], [1, 0.16, 1, 0.11]]) {
+        const [a, b, c] = at(x0, y0), [d, e, f] = at(x1, y1);
+        k.rod(a, b, c, d, e, f, 0.012, C.rope, { low: true, small: true });
+      }
+    }
     k.mesh(GEO.pelt, HIDE, 0, 0, 0, 1, 1, 1, { ds: true }); k.mesh(GEO.peltStripe, HIDE_DARK, 0, 0, 0, 1, 1, 1, { small: true });
-    for (const [x0, y0, x1, y1] of [[0.31, 0.89, 0.15, 0.97], [1.69, 0.89, 1.85, 0.97], [0.35, 0.17, 0.15, 0.1], [1.65, 0.17, 1.85, 0.1], [1, 0.92, 1, 0.98], [1, 0.13, 1, 0.08]]) k.rod(x0, y0 * 1.13, z(y0 * 1.13), x1, y1 * 1.16, z(y1 * 1.16), 0.012, C.rope, { low: true, small: true });
   },
-  frozen_figure(k: Loose) { // the cloak and hood in one shape, the arms wrapped round, frost on hood and shoulders, icicles and the staff
+  frozen_figure(k: Loose) { // the cloak and the bowed hood in one shape, the arms wrapped round, frost on hood and shoulders, icicles and the staff. No dark spot under the hood: one read as a mouth
     k.mesh(GEO.cloak, CLOAK, 0, 0, 0, 1, 1, 1);
     const arm = (x0: number, y0: number, x1: number, y1: number, z0: number, z1: number) => k.rod(x0, y0, z0, x1, y1, z1, 0.065, SNOW_SIDE, { low: true, small: true });
     arm(0.22, 0.72, 0.4, 0.5, 0.56, 0.76); arm(0.4, 0.5, 0.68, 0.54, 0.76, 0.74); arm(0.68, 0.54, 0.78, 0.72, 0.74, 0.56);
-    k.mesh(GEO.lowball, C.dark, 0.5, 0.96, 0.7, 0.09, 0.055, 0.035, { small: true }); // the dark under the hood's low brim: no face
-    k.mesh(GEO.lowball, SNOW, 0.5, 1.34, 0.49, 0.17, 0.1, 0.18, { small: true });
+    k.mesh(GEO.lowball, SNOW, 0.5, 1.34, 0.56, 0.17, 0.1, 0.18, { small: true });
     for (const x of [0.26, 0.74]) k.mesh(GEO.lowball, SNOW, x, 0.84, 0.45, 0.12, 0.07, 0.15, { small: true });
     for (const [x, y] of [[0.19, 0.7], [0.8, 0.7], [0.4, 0.47]]) k.spike(x, y, 0.66, x, y - 0.14, 0.68, 0.028, SNOW, { thin: true, small: true });
     k.rod(0.9, 0, 0.58, 0.88, 1.42, 0.5, 0.03, C.wood, { low: true });
@@ -1365,8 +1371,8 @@ export const PROPS: Dict = {
       for (const [z, turn] of [[0.864, 0], [0.156, Math.PI]]) { k.mesh(GEO.disc, C.woodL, x, y, z, 0.135, 0.135, 0.135, { small: true }).rotation.y = turn; }
       k.box(x - 0.008, y - 0.09, 0.864, 0.016, 0.1, 0.006, C.woodD, { small: true });
     }
-    k.box(0.08, 0.6, 0.14, 1.84, 0.035, 0.7, SNOW_SIDE, { small: true });
-    for (const [x, sx, sz] of [[0.36, 0.34, 0.4], [0.82, 0.38, 0.43], [1.3, 0.36, 0.39], [1.7, 0.28, 0.4]]) k.mesh(GEO.lowball, SNOW_CUT, x, 0.63, 0.5, sx, 0.09, sz, { small: true });
+    k.box(0.12, 0.6, 0.34, 1.76, 0.035, 0.32, SNOW_SIDE, { small: true }); // a narrow cap, so that the logs show from above on both sides of it
+    for (const [x, sx, sz] of [[0.36, 0.3, 0.19], [0.82, 0.34, 0.22], [1.3, 0.32, 0.18], [1.68, 0.24, 0.2]]) k.mesh(GEO.lowball, SNOW_CUT, x, 0.63, 0.5, sx, 0.09, sz, { small: true });
   },
   // ---- end #46
 };
