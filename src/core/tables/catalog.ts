@@ -300,6 +300,15 @@ const CATALOG: CatalogEntry[] = [
   entry("scum_patch", "decor", "Scum patch", 1, 1, false, false, flat(), ["sewer"], { hint: "Bubbling green-brown skin." }),
   entry("flotsam", "decor", "Flotsam", 1, 1, false, false, flat(), ["sewer"], { hint: "Loose planks and rags, afloat." }),
   entry("sludge_vat", "structure", "Sludge vat", 2, 2, true, false, { ...bb(0.45), w: 1.9 }, ["sewer"], { hint: "A square brick tank of muck." }),
+  // Desert ruins. The six that stand up stop the party, the sand and the shards can be walked over
+  entry("half_buried_wall", "structure", "Half-buried wall", 2, 1, true, false, { ...bb(0.5), w: 1.8 }, ["desert"], { hint: "A sinking carved wall." }),
+  entry("broken_column", "structure", "Broken column", 1, 1, true, false, bb(0.55), ["desert"], { hint: "A jagged, standing column stump." }),
+  entry("buried_head", "structure", "Buried head", 2, 2, true, false, { ...bb(0.7), w: 1.8 }, ["desert"], { hint: "A giant face in sand." }),
+  entry("sand_drift", "decor", "Sand drift", 2, 1, false, false, flat(), ["desert"], { hint: "A rippled tongue of sand." }),
+  entry("jackal_statue", "structure", "Jackal statue", 1, 1, true, false, bb(0.8), ["desert"], { hint: "A seated jackal on a plinth." }),
+  entry("stone_stele", "structure", "Carved stele", 1, 1, true, false, bb(0.8), ["desert"], { hint: "A slab of invented marks." }),
+  entry("dig_hoist", "structure", "Digging hoist", 2, 2, true, false, { ...bb(0.85), w: 1.8 }, ["desert"], { hint: "Tripod, rope and bucket." }),
+  entry("pot_shards", "decor", "Pot shards", 1, 1, false, false, flat(), ["desert"], { hint: "Broken red pottery." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),

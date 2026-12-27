@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/). Lifted from the one-script page prototypes/spike3d/index.html in R1.8 BE1; its code is the same apart from the import and export lines, the shared context S and the lines that S replaces.
 import * as THREE from "three";
 import { GATE_AT, gateLeaf } from "../core/fences.js";
-import { C, TAU, WALL_H } from "./data.js";
+import { C, LAYER, TAU, WALL_H, lift } from "./data.js";
 
 export const GEO: Dict = { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 14), cone: new THREE.ConeGeometry(1, 1, 10), ball: new THREE.SphereGeometry(1, 14, 10), rock: new THREE.IcosahedronGeometry(1, 0), ring: new THREE.TorusGeometry(1, 0.12, 8, 24), gem: new THREE.OctahedronGeometry(1, 0) };
 GEO.hoop = new THREE.TorusGeometry(1, 0.06, 6, 24).rotateX(Math.PI / 2); // thin flat band for barrel hoops and rims
@@ -220,6 +220,22 @@ GEO.drape = (() => { // a curtain: one cloth in five deep folds, 1.4 tall, hangi
   g.computeVertexNormals(); return g;
 })();
 GEO.crown = ringOf(GEO.pyr, 5, 0.32, 1, 0.5); // five points round a circle of radius 1, one tall: the boss's crown
+{ // #46 desert pack. The sand drift: the tongue of its icon, the same tongue drawn in toward the north-west (so a dark edge is left on the other side), and its three wavy ripples
+  const top: Loose = [], low: Loose = [], N = 28;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, x = 0.04 + 1.92 * t, mid = 0.51 + 0.05 * Math.sin(t * Math.PI * 1.5), half = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.96)))) * (0.43 - 0.27 * t);
+    top.push([x, mid - half * (1 + 0.09 * Math.sin(t * 17))]); low.unshift([x, mid + half * (1 + 0.09 * Math.sin(t * 13 + 2))]);
+  }
+  const tongue = top.concat(low);
+  GEO.driftSand = flatShape(tongue.map((p: Loose) => [1 + (p[0] - 1) * 0.95 - 0.03, 0.51 + (p[1] - 0.51) * 0.82 - 0.035]));
+  const ripples = strips([[0.34, 1.02, 0.31], [0.17, 1.62, 0.49], [0.3, 1.14, 0.66]].map(([x0, x1, z]) => Array.from({ length: 25 }, (_, i) => { const x = x0 + (x1 - x0) * i / 24; return [x, z + 0.045 * Math.sin((x - x0) * 11)]; })), 0.045);
+  // The dark edge and the ripples have one colour, so they are one shape: the edge where the model puts it, and the ripples above the pale sand
+  GEO.driftDark = compose([[flatShape(tongue), 0, 0, 0, 1, 1, 1], [ripples, 0, lift(LAYER.driftRipple, LAYER.driftEdge), 0, 1, 1, 1]]);
+  // The pot shards: the five pieces and the chip of the icon, and the black zigzags painted on three of them. One shape each, so two calls for the whole piece
+  const pieces = [[[0.1, 0.46], [0.14, 0.24], [0.28, 0.1], [0.47, 0.07], [0.62, 0.14], [0.55, 0.25], [0.63, 0.33], [0.48, 0.4], [0.5, 0.53], [0.32, 0.47], [0.22, 0.56]], [[0.52, 0.62], [0.66, 0.42], [0.92, 0.46], [0.94, 0.68], [0.8, 0.84], [0.6, 0.8]], [[0.08, 0.7], [0.34, 0.62], [0.42, 0.82], [0.22, 0.94]], [[0.68, 0.1], [0.9, 0.18], [0.76, 0.34]], [[0.46, 0.86], [0.58, 0.88], [0.5, 0.96]]];
+  GEO.shards = compose(pieces.map((p) => [flatShape(p), 0, 0, 0, 1, 1, 1]));
+  GEO.shardPaint = strips([[[0.55, 0.66], [0.62, 0.56], [0.68, 0.68], [0.75, 0.57], [0.82, 0.69], [0.9, 0.59]], [[0.13, 0.76], [0.19, 0.7], [0.24, 0.82], [0.31, 0.72], [0.36, 0.8]], [[0.15, 0.36], [0.2, 0.22], [0.31, 0.14], [0.44, 0.11]]], 0.035);
+}
 const lathes = new Map(), lumps = new Map();
 /** A profile turned around the y axis, with 18 sides unless n says fewer (a model that a map repeats by the dozen, such as the urn, uses 8 or 10). */
 export function lathe(pts?: Loose, n?: Loose) { const key = JSON.stringify(pts) + (n ? "|" + n : ""); let g = lathes.get(key); if (!g) { g = new THREE.LatheGeometry(pts.map((p?: Loose) => new THREE.Vector2(p[0], p[1])), n || 18); lathes.set(key, g); } return g; }

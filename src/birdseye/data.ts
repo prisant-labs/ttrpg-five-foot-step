@@ -44,6 +44,8 @@ export const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "book
 ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "sealed_slab", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "unfinished_golem"].forEach((id) => BLOCKS.add(id));
 // #46 sewer pack
 ["pipe_manifold", "drain_mouth", "sludge_vat"].forEach((id) => BLOCKS.add(id));
+// #46 desert pack
+["half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => BLOCKS.add(id));
 export const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 export const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
 // The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
@@ -55,6 +57,8 @@ Object.assign(TALL, { dragon_eggs: 0.25, great_skull: 0.5, portrait: 0.6, dust_s
 Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5, burial_niches: 0.95, ossuary_wall: 0.85, open_sarcophagus: 0.5, bier: 0.45, censer: 0.75, sealed_slab: 0.95, grave_goods: 0.35, battlement: 0.6, battlement_corner: 0.6, banquet_table: 0.55, gate_winch: 0.6, arrow_barrel: 0.65, catapult: 0.8, signal_fire: 0.95, orrery: 0.75, crystal_ball: 0.6, magic_mirror: 0.95, scroll_rack: 0.95, specimen_tank: 0.85, book_stacks: 0.35, unfinished_golem: 0.55, rubble_scatter: 0.15 });
 // #46 sewer pack
 Object.assign(TALL, { pipe_manifold: 0.7, refuse_heap: 0.3, drain_mouth: 0.7, sludge_vat: 0.45 });
+// #46 desert pack
+Object.assign(TALL, { half_buried_wall: 0.5, broken_column: 0.55, buried_head: 0.7, jackal_statue: 0.8, stone_stele: 0.8, dig_hoist: 0.85 });
 export const NAMES: Dict = { stairs_up: "Stairs up", stairs_down: "Stairs down", spiral_stairs: "Spiral stairs", ladder: "Ladder", rope: "Climbing rope", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
@@ -98,6 +102,11 @@ export const LAYER = {
   grate: 0.012,       // #46 floor grate: the black drop under its bars. It shares the pit's height, because the two never share a square
   grateBars: 0.016,   // #46 floor grate: the tops of the bars that run one way
   grateTop: 0.02,     // #46 floor grate: the tops of the cross bar and of the stone frame. The whole grate stays under a warding glyph's rune (0.022), webs, stains and tracks, so those show whole on it. A net or a rug laid on a grate does not
+  driftEdge: 0.008,   // #46 sand drift: its dark lee edge. The drift and the shards stay under a warding glyph's rune (0.022), webs, stains and tracks, so those show whole on them. A rug laid on one does not
+  driftSand: 0.01,    // #46 sand drift: the pale sand, over its edge
+  driftRipple: 0.012, // #46 sand drift: the wind ripples
+  shards: 0.016,      // #46 pot shards: the pieces, over a drift that shares their square
+  shardPaint: 0.02,   // #46 pot shards: the black zigzag painted on them
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   leaves: 0.055,      // #40 fallen leaves: their middles, above a creature's soft shadow and below its base disc. Their edges curl up to 0.03 higher, which is still under the top of that disc (0.088)
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it

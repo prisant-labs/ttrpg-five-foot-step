@@ -617,6 +617,82 @@ const SPRITES: Record<string, TexFn> = {
     for (const [x, len, wd] of [[-58, 22, 11], [6, 14, 8], [48, 30, 9]] as [number, number, number][]) { c.fillStyle = muck; c.beginPath(); c.moveTo(x - wd / 2, 16); c.lineTo(x + wd / 2, 16); c.lineTo(x + wd / 2 - 1.5, 17 + len); c.quadraticCurveTo(x, 17 + len + 6, x - wd / 2 + 1.5, 17 + len); c.closePath(); c.fill(); ln(c, lit, 1.5, [x - 1.5, 20, x - 1.5, 14 + len]); }
     c.restore(); kGround(c);
   },
+  half_buried_wall(c) { // squeezed by height over width (0.9 / 1.8): stepped courses of sandstone, a painted frieze, and sand banked over the right end
+    const stone = "#bd8c51", mortar = "#6b4622"; c.save(); c.translate(T / 2, 0); c.scale(0.5, 1);
+    kPg(c, stone, [-62, 64, -62, 20, -52, 24, -46, 8, -34, 12, -30, 4, 20, 4, 20, 14, 62, 14, 62, 64]);
+    for (const y of [16, 46]) ln(c, mortar, 1.5, [-61, y, 61, y]);
+    for (const [x, y0, y1] of [[-28, 5, 16], [4, 5, 16], [-44, 46, 64], [-12, 46, 64], [20, 46, 64], [-52, 24, 30], [36, 15, 30]] as [number, number, number][]) ln(c, mortar, 3, [x, y0, x, y1]);
+    kBox(c, -62, 24, 124, 18, "#2a9d94"); ln(c, "#1a5c58", 2, [-61, 25, 61, 25]); ln(c, "#1a5c58", 2, [-61, 41, 61, 41]);
+    c.lineJoin = "miter"; const zig: number[] = []; for (let x = -58, i = 0; x <= 58; x += 11.6, i++) zig.push(x, i % 2 ? 28 : 38); ln(c, "#eafff6", 3, zig);
+    kPg(c, "#efd99b", [-4, 64, 6, 56, 18, 50, 26, 38, 36, 34, 44, 20, 52, 14, 60, 12, 64, 16, 64, 64], 2);
+    ln(c, "#a97f3c", 2, [12, 60, 26, 50, 36, 46, 46, 32, 56, 26]); ln(c, "#a97f3c", 2, [34, 62, 46, 52, 58, 46]);
+    c.restore(); kGround(c);
+  },
+  broken_column(c) { // squeezed by height over width (0.99 / 0.92): base slab, fluted drum, lapis band and the ragged top with its dark core
+    const ivory = "#e9e0c6"; c.save(); c.translate(T / 2, 0); c.scale(1.07, 1);
+    kBox(c, -28, 54, 56, 10, "#b08d5c");
+    kCyl(c, -19, 17, 38, 39, ivory); for (const x of [-12, -4, 4, 12]) ln(c, "#8d8266", 1.6, [x, 22, x, 53]);
+    kCyl(c, -20, 36, 40, 9, "#2f5fb0");
+    kPg(c, ivory, [-19, 22, -19, 9, -13, 10, -10, 0, -3, 10, 3, 7, 7, 15, 12, 10, 19, 16, 19, 24, 10, 27, 0, 25, -10, 28], 0);
+    pg(c, "#8c795a", [-14, 18, -7, 13, 1, 17, 8, 14, 14, 20, 6, 24, -2, 22, -9, 24]);
+    kPg(c, ivory, [16, 64, 19, 52, 27, 55, 29, 64], 2);
+    c.restore(); kGround(c);
+  },
+  buried_head(c) { // squeezed by height over width (1.26 / 1.8): the face that the map shows, chin sunk in a bank of sand
+    const stone = "#a8a18f", dark = "#6f6a62", sand = "#ecd596"; c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    for (const x of [-25, 25]) kOrb(c, x, 31, 6, stone);
+    kPg(c, stone, [-23, 22, -19, 8, -8, 1, 8, 1, 19, 8, 23, 22, 21, 41, 14, 55, 6, 62, -6, 62, -14, 55, -21, 41], 3);
+    kPg(c, dark, [-23, 21, -19, 8, -8, 0, 8, 0, 19, 8, 23, 21, 12, 16, -12, 16], 2);
+    for (const x of [-11, -4, 4, 11]) ln(c, "#3f3b36", 1.2, [x * 0.7, 2, x, 15]);
+    pg(c, "#9458c8", [0, 6, 5, 11, 0, 16, -5, 11]); ln(c, "#3a2350", 1, [0, 6, 5, 11, 0, 16, -5, 11, 0, 6]);
+    for (const s of [-1, 1]) { ln(c, "#35312c", 2.4, [s * 3, 25, s * 10, 21.5, s * 19, 25]); pg(c, "#6f695f", [s * 5, 30, s * 11, 26.5, s * 18, 30, s * 11, 33.5]); ln(c, "#35312c", 1.2, [s * 5, 30, s * 11, 33, s * 18, 30]); }
+    kPg(c, "#c4beac", [-3, 23, 3, 23, 8, 42, 0, 45, -8, 42], 0); ln(c, "#5c564c", 1.2, [-8, 42, 0, 45, 8, 42]);
+    pg(c, "#857468", [-11, 50, -5, 47.5, 0, 49, 5, 47.5, 11, 50, 5, 55, -5, 55]); ln(c, "#35312c", 1.4, [-10, 50, 0, 51, 10, 50]);
+    kPg(c, sand, [-45, 64, -40, 52, -28, 47, -16, 57, -4, 56, 12, 58, 24, 52, 28, 38, 38, 36, 45, 48, 45, 64], 2);
+    ln(c, "#a97f3c", 1.6, [-36, 60, -26, 53, -14, 62]); ln(c, "#a97f3c", 1.6, [22, 61, 32, 48, 42, 54]);
+    c.restore(); kGround(c);
+  },
+  jackal_statue(c) { // squeezed by height over width (1.44 / 0.92): the seated jackal of the map icon, on its plinth
+    const coat = "#3a3742", gold = "#f2c044"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    kBox(c, -19, 52, 38, 12, "#c4ac7a"); kBox(c, -20, 49, 40, 4, "#d8c391");
+    kCyl(c, 12, 28, 4.5, 21, coat); kBox(c, 8, 45, 8, 4, coat);
+    kPg(c, coat, [-9, 27, 9, 27, 14, 49, -14, 49], 3);
+    for (const x of [-8, 3]) { kBox(c, x, 33, 5, 16, "#4a4654"); kBox(c, x - 0.6, 46.5, 6.2, 3, "#4a4654"); }
+    kPg(c, coat, [-10, 15, -13, 0, -2.5, 9], 0); kPg(c, coat, [10, 15, 13, 0, 2.5, 9], 0);
+    pg(c, gold, [-9.3, 12, -11, 3.5, -4.8, 9]); pg(c, gold, [9.3, 12, 11, 3.5, 4.8, 9]);
+    pg(c, gold, [-9, 27, 9, 27, 10.5, 32, 0, 39, -10.5, 32]);
+    kPg(c, coat, [-10.5, 13, -5, 8, 5, 8, 10.5, 13, 7, 20, 4, 24, -4, 24, -7, 20], 3);
+    kPg(c, "#67616f", [-3.6, 17, 3.6, 17, 2.4, 33, 0, 35.5, -2.4, 33], 3);
+    for (const x of [-4.8, 4.8]) orb(c, x, 14.5, 1.7, gold);
+    orb(c, 0, 33.6, 2.1, "#0c0a10");
+    c.restore(); kGround(c);
+  },
+  stone_stele(c) { // squeezed by height over width (1.44 / 0.92): the rose slab with its rounded head and the marks of the map icon
+    const rose = "#b4634f", cream = "#fbeccb"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    kBox(c, -19, 55, 38, 9, "#8c6a4a");
+    const arch = () => { c.beginPath(); c.moveTo(-15, 56); c.lineTo(-15, 16); c.arc(0, 16, 15, Math.PI, 0); c.lineTo(15, 56); c.closePath(); };
+    KIT.body(c, arch, 3, -15, 1, 30, 55, rose, 0.97, 0.24, T, 1.1, true);
+    c.strokeStyle = cream; c.lineWidth = 1.7; c.beginPath(); c.arc(0, 11, 4.6, 0, 7); c.stroke(); orb(c, 0, 11, 1.4, cream);
+    ln(c, cream, 1.7, [-4.6, 11, -10, 15]); ln(c, cream, 1.7, [4.6, 11, 10, 15]);
+    ln(c, cream, 1.7, [-10, 25, -5, 21, 0, 25, 5, 21, 10, 25]);
+    ln(c, cream, 1.7, [-9, 30, -2, 30, -2, 38, -6, 38]); ln(c, cream, 1.7, [10, 30, 3, 30, 3, 40, 10, 40]); orb(c, 7, 35, 1.5, cream); orb(c, -8, 38, 1.5, cream);
+    ln(c, cream, 1.7, [-9, 46, 9, 46]); ln(c, cream, 1.7, [-6, 50, -6, 52]); ln(c, cream, 1.7, [0, 50, 0, 52]); ln(c, cream, 1.7, [6, 50, 6, 52]);
+    c.restore(); kGround(c);
+  },
+  dig_hoist(c) { // squeezed by height over width (1.53 / 1.8): a tripod over the plank mouth of the pit, pulley, rope and bucket, spoil at one side
+    c.save(); c.translate(T / 2, 0); c.scale(0.85, 1);
+    pg(c, "#140d08", [-24, 61, -18, 53, 18, 53, 24, 61]);
+    kPg(c, "#c39a55", [20, 64, 24, 54, 30, 50, 37, 64], 2);
+    ln(c, K.woodD, 4, [0, 7, 0, 55]);
+    kBox(c, -27, 59, 54, 5, K.wood); kBox(c, -23, 52, 46, 2.5, K.wood);
+    for (const s of [-1, 1]) { kPg(c, K.woodD, [s * -2, 5, s * 3, 3, s * 34, 62, s * 28, 64], 0); ln(c, "#b98a55", 1.2, [s, 8, s * 29.5, 61]); }
+    for (let y = 6; y < 12; y += 2.4) ln(c, "#f3e2ac", 1.6, [-4.5, y, 4.5, y + 1]);
+    kOrb(c, 5, 16, 5, K.gold, 0); orb(c, 5, 16, 1.5, "#2a1a0c");
+    ln(c, "#f3e2ac", 1.8, [9, 17, 9, 33]); ln(c, "#f3e2ac", 1.4, [0, 39, 9, 31, 18, 39]);
+    kPg(c, K.wood, [-1, 38, 19, 38, 17, 51, 1, 51], 3); ln(c, K.iron, 2.4, [-1, 40, 19, 40]); ln(c, K.iron, 2.4, [1, 48, 17, 48]);
+    pg(c, "#e3c57c", [0, 38, 4, 35, 9, 34, 14, 35, 18, 38]);
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
