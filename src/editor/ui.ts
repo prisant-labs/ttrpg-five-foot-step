@@ -2091,7 +2091,9 @@ const UI: UISelf = (() => {
       row("file", "File (.json)", tie("Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them.")),
       row("image", "Image (.png)", tie("A picture of one level, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
     const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
-    forPlayers.words.append(hiddenLine, loneLine);
+    // The link carries the setting, which gives the map its look, and the editor that opens it names the setting in its top bar. So the players see it.
+    const settingLine = h("small", { class: "share-setting", text: tie("Players also see the setting: " + getSetting(map.settingId).name + ".") });
+    forPlayers.words.append(hiddenLine, loneLine, settingLine);
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
     const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
@@ -2120,6 +2122,7 @@ const UI: UISelf = (() => {
       hiddenLine.hidden = !hidden || players.state !== "ready";
       if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
       loneLine.hidden = !lone || players.state !== "ready";
+      settingLine.hidden = players.state === "no"; // no link, so the players see nothing
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
