@@ -1280,7 +1280,7 @@ export const PROPS: Dict = {
     k.mesh(GEO.lichenCrust, 0x12806e, 0, LAYER.lichen, 0, w / 2, 1, h / 2, F); k.mesh(GEO.lichenHeart, 0x3cbfa8, 0, LAYER.lichen, 0, w / 2, 1, h / 2, F);
   },
   puffballs(k: Loose) {
-    k.mesh(GEO.puffGlobes, 0xded3b2, 0, 0, 0, 1, 1, 1); k.mesh(GEO.puffMouths, 0x4a3018, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.puffDust, 0xa8641f, 0, 0, 0, 1, 1, 1, { small: true, emissive: 0.15 });
+    k.mesh(GEO.puffGlobes, 0xcfccc4, 0, 0, 0, 1, 1, 1); k.mesh(GEO.puffMouths, 0x4a3018, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.puffDust, 0xa8641f, 0, 0, 0, 1, 1, 1, { small: true, emissive: 0.15 });
   },
   cave_column(k: Loose) { // from the floor to the roof, lobed rings on its top as on the map
     k.mesh(GEO.caveShaft, 0xb08d63, 0, 0, 0, 1, 1, 1); k.mesh(GEO.caveBands, 0x9d5230, 0, 0, 0, 1, 1, 1);

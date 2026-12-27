@@ -737,9 +737,9 @@ const SPRITES: Record<string, TexFn> = {
   puffballs(c) { // squeezed by height over width (0.54 / 0.92): the fat globes of the map icon on the floor, each with its ragged mouth, and brown dust over the biggest
     c.save(); c.translate(T / 2, 0); c.scale(0.587, 1);
     for (const [x, y, r] of [[-39, 52, 12], [22, 42, 22], [-12, 40, 24], [9, 52, 13], [42, 55, 9]]) {
-      kOrb(c, x, y, r, "#ded3b2");
+      kOrb(c, x, y, r, "#cfccc4");
       const p: number[] = []; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - 1.4, k = i % 2 ? 0.16 : 0.44; p.push(x + Math.cos(a) * r * k, y - r * 0.64 + Math.sin(a) * r * k * 0.62); } pg(c, "#4a3018", p);
-      for (const [dx, dy] of [[-0.5, 0], [0.35, 0.25], [0.55, -0.2], [-0.15, 0.42]]) orb(c, x + dx * r, y + dy * r, 1.3, "#a8926a");
+      for (const [dx, dy] of [[-0.5, 0], [0.35, 0.25], [0.55, -0.2], [-0.15, 0.42]]) orb(c, x + dx * r, y + dy * r, 1.3, "#8f8a82");
     }
     for (const [x, y, r] of [[-15, 14, 7], [-3, 9, 6], [-24, 9, 5], [3, 17, 4], [-10, 4, 3.5]]) orb(c, x, y, r, "#a8641f");
     for (const [x, y, r] of [[11, 6, 2.6], [-36, 17, 2.8], [16, 14, 1.8], [-30, 3, 1.6]]) orb(c, x, y, r, "#c08440");

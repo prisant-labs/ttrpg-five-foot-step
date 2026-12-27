@@ -1380,9 +1380,9 @@ const Render2D: Render2DSelf = (() => {
     },
     puffballs(c) { // fat round globes, each torn open at its crown in a ragged dark mouth, and a cloud of brown dust from the biggest
       for (const [x, y, r] of [[0.77, 0.27, 0.15], [0.33, 0.45, 0.28], [0.69, 0.63, 0.25], [0.31, 0.8, 0.17]]) {
-        kDisc(c, x, y, r, [0, "#ded3b2"]);
+        kDisc(c, x, y, r, [0, "#cfccc4"]);
         poly(c, starPts(x + r * 0.04, y - r * 0.38, 5, r * 0.34, r * 0.13, 0.5 + x * 3), "#5a3d22", PRINT || SKETCH ? INK : "#3a2614");
-        if (DETAIL && !PRINT) for (const [dx, dy] of [[-0.42, 0.18], [0.3, 0.36], [0.5, -0.04], [-0.1, 0.55]]) circ(c, x + dx * r, y + dy * r, 0.014, "#a8926a");
+        if (DETAIL && !PRINT) for (const [dx, dy] of [[-0.42, 0.18], [0.3, 0.36], [0.5, -0.04], [-0.1, 0.55]]) circ(c, x + dx * r, y + dy * r, 0.014, "#8f8a82");
       }
       thin(c, 0.45, () => { for (const [x, y, r] of [[0.3, 0.17, 0.085], [0.42, 0.11, 0.07], [0.2, 0.11, 0.055], [0.5, 0.2, 0.045], [0.33, 0.05, 0.04]]) circ(c, x, y, r, "#b0702c", INK); for (const [x, y, r] of [[0.56, 0.08, 0.026], [0.09, 0.2, 0.028], [0.62, 0.13, 0.018]]) circ(c, x, y, r, "#b0702c", INK); });
     },
