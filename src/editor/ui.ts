@@ -2059,7 +2059,10 @@ const UI: UISelf = (() => {
     let lone = 0, hidden = 0;
     let way: ShareWay | null = "players"; // null: the players' link cannot be made, and nothing else is chosen for the DM
     const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
-    const PLAYERS_TEXT = tie("Only the level you are looking at, as your players may see it. Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
+    // The row names the level that the link holds. The DM may be looking at another one: Bird's-eye has a picture of its own, and it can show an older map.
+    const levelName = Array.from(map.levels[at].name), short = levelName.length > 40 ? levelName.slice(0, 40).join("").trimEnd() + "…" : levelName.join("");
+    const which = map.levels.length > 1 ? "Only this level: “" + short + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
+    const PLAYERS_TEXT = tie(which + " Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
     const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
     // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
     const linkName = sc.kind === "exact" ? getSetting(map.settingId).name + " " + map.seed : "";
@@ -2086,7 +2089,7 @@ const UI: UISelf = (() => {
     const forPlayers = row("players", "Link for players", PLAYERS_TEXT), forDm = row("link", "Link for another game master", WHOLE_TEXT);
     const rows = [forPlayers, forDm,
       row("file", "File (.json)", tie("Saves the whole map, with every level and every edit, as a .battlemap.json file. Send it by email or chat. The other person opens it in Five Foot Step with File, then Open, or by dropping it on the map. It keeps secret doors and DM notes, so send it only to someone who may see them.")),
-      row("image", "Image (.png)", tie("A picture of the level you are looking at, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
+      row("image", "Image (.png)", tie("A picture of one level, for a virtual tabletop, a handout or a chat. It cannot be edited. In the next step, tick Player copy to leave out secret doors, hidden traps, DM markers, labels, notes and creatures."))];
     const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
     forPlayers.words.append(hiddenLine, loneLine);
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
