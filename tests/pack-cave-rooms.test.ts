@@ -27,7 +27,7 @@ const turned = rooms.flatMap((id) => [0, 1, 2, 3].map((turns) => [id, turns] as 
 
 // A stand-in for the model kit that notes each part: its colour, its height and its shape.
 type Box = { min: { y: number; z: number }; max: { y: number; z: number } };
-type Geo = { computeBoundingBox(): void; boundingBox: Box | null; index: { array: ArrayLike<number> } | null; attributes: { position: { count: number; getX(i: number): number; getZ(i: number): number } } };
+type Geo = { computeBoundingBox(): void; boundingBox: Box | null; index: { array: ArrayLike<number> } | null; attributes: { position: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } } };
 type Part = { col: number; y: number; z: number; sx: number; sy: number; sz: number; geo: Geo };
 function partsOf(id: string, [w, h]: readonly number[] = CATALOG_BY_ID[id].footprint) {
   const parts: Part[] = [];
@@ -141,16 +141,19 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     for (const [w, h] of [[1, 1], [2, 2], [3, 5]]) for (const p of partsOf(id, [w, h])) expect([p.sx, p.sz]).toEqual([w / 2, h / 2]);
   });
 
-  // From behind, a fungus whose brackets all hide in front of the rock is a plain rock.
-  it("lets the brackets of the shelf fungus stick out past its rock to the west, the east and the south", () => {
-    const span = (col: number, axis: "x" | "z") => {
-      const values = partsOf("shelf_fungus").filter((p) => p.col === col).flatMap((p) => Array.from({ length: p.geo.attributes.position.count }, (_, i) => (axis === "x" ? p.geo.attributes.position.getX(i) : p.geo.attributes.position.getZ(i))));
-      return [Math.min(...values), Math.max(...values)];
+  // From behind, a fungus whose brackets all lie in front of the rock is a plain rock. The map draws them to the west, the east and the south.
+  it("turns the three brackets of the shelf fungus to the west, the east and the south, as on the map", () => {
+    const shelves = partsOf("shelf_fungus").find((p) => p.col === 0xb9d466)!.geo.attributes.position;
+    // The brackets are told apart by their heights: the west one is the highest and the south one the lowest.
+    const middle = (from: number, to: number) => {
+      const at = Array.from({ length: shelves.count }, (_, i) => i).filter((i) => shelves.getY(i) > from && shelves.getY(i) < to);
+      const half = (get: (i: number) => number) => (Math.min(...at.map(get)) + Math.max(...at.map(get))) / 2;
+      expect(at.length, from + " to " + to).toBeGreaterThan(20);
+      return [half((i) => shelves.getX(i)), half((i) => shelves.getZ(i))];
     };
-    const [west, east] = span(0xb9d466, "x"), [rockWest, rockEast] = span(0x6b6259, "x");
-    expect(west).toBeLessThan(rockWest - 0.1);
-    expect(east).toBeGreaterThan(rockEast + 0.1);
-    expect(span(0xb9d466, "z")[1]).toBeGreaterThan(span(0x6b6259, "z")[1] + 0.2);
+    expect(middle(0.72, 0.9)[0]).toBeLessThan(0.35);
+    expect(middle(0.47, 0.65)[0]).toBeGreaterThan(0.65);
+    expect(middle(0.19, 0.37)[1]).toBeGreaterThan(0.6);
   });
 
   // The map icon is also what Walk stamps on the floor. The light comes from the middle of the squares, so a drawing that stayed small would lie beside its own light.
