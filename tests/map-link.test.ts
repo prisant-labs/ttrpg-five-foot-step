@@ -651,7 +651,9 @@ describe("map link: a piece that lies hidden under another", () => {
     expect([0, 90, 180, 270].map((turn) => free("lever", 3, 2, turn))).toEqual([["0,0"], ["1,0"], ["2,1"], ["0,2"]]); // the picture shows nothing of it then
     expect([free("torch", 3, 3), free("torch", 1, 1), free("bed", 3, 3), free("bed", 1, 1), free("counter", 5, 1), free("counter", 5, 1, 90)]).toEqual([["1,1"], ["0,0"], [], ["0,0"], [], []]);
     // In an even size the middle lies across squares that each hold little of the piece, so it is treated as a kind that nobody knows.
-    expect([free("torch", 2, 2), free("torch", 1, 2), free("stool", 2, 1)]).toEqual([["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"], ["0,0", "1,0"]]);
+    // Of a stool in an even size too little is drawn for four hedges that cross in its middle, so it is never told.
+    expect([[2, 2], [1, 2], [4, 1], [3, 3], [1, 3]].map(([w, h]) => inLink(sized(room(["stool", 3, 3]), 0, w, h)))).toEqual([[], [], [], ["stool"], ["stool"]]);
+    expect([free("torch", 2, 2), free("torch", 1, 2), free("torch", 2, 1)]).toEqual([["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"], ["0,0", "1,0"]]);
     // Nobody knows where these draw at this size, so any covered square is enough.
     expect([free("round_rug", 3, 1), free("counter", 2, 2), free("anvil", 1, 2)]).toEqual([["0,0", "1,0", "2,0"], ["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"]]);
     expect(inLink(sized(room(["anvil", 3, 3], ["crate", 6, 3]), 0, 3, 3))).toEqual(["anvil", "crate"]); // nothing lies on it
@@ -702,6 +704,10 @@ describe("map link: a piece that lies hidden under another", () => {
     };
     expect(inLink(narrow([0, 1]))).toEqual(["toadstool_ring", "crate", "crate"]);
     expect(inLink(narrow([0, 1, 2]))).toEqual(["crate", "crate", "crate"]);
+    // On a level two squares wide the middle is the fourth of the six squares there, not the fifth of nine.
+    const m = makeMap({ width: 2, height: 3 });
+    m.levels[0].objects.push(makeObject("lever", 1, 1), makeObject("lever", 0, 2), makeObject("toadstool_ring", 0, 0));
+    expect(linkPlayerCopy(m, 0).levels[0].objects.map((o) => o.typeId + " " + o.x + "," + o.y)).toEqual(["lever 1,1", "toadstool_ring 0,0"]);
   });
   it.each(["door_wood", "door_secret"])("is left out: a piece under an object with the id %s, which the picture draws as a box", (door) => {
     for (const low of ["bloodstain", "lever", "bones"]) expect(inLink(room([low, 3, 3], [door, 3, 3])), low).toEqual([]);
@@ -865,31 +871,27 @@ describe("map link: the floor under a piece", () => {
     [1, 1, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 5], [4, 5], [5, 5]], [[2, 4], [6, 4], [4, 2], [4, 6]]],
     [1, 2, [[3, 3], [4, 3], [5, 3], [3, 4], [5, 4], [3, 6], [4, 6], [5, 6]], [[2, 4], [6, 4], [4, 2], [4, 7]]],
     [2, 1, [[3, 3], [5, 3], [6, 3], [3, 4], [6, 4], [3, 5], [4, 5], [6, 5]], [[2, 4], [7, 4], [4, 2], [4, 6]]],
-  ] as [number, number, [number, number][], [number, number][]][])("tells no cross and no mark for difficult ground beside a piece made smaller, here %i by %i", (w, h, beside, past) => {
+  ] as [number, number, [number, number][], [number, number][]][])("tells no mark for difficult ground beside a piece made smaller, here %i by %i, and still tells a cross there", (w, h, beside, past) => {
     const golem = () => sized(room(["unfinished_golem", 4, 4]), 0, w, h);
-    for (const mark of [{ difficult: true }, { passable: false }]) {
-      for (const [x, y] of beside) expect(told(marked(golem(), x, y, mark)), x + "," + y).toBe(told(golem()));
-      for (const [x, y] of past) expect(told(marked(golem(), x, y, mark)), x + "," + y).not.toBe(told(golem()));
-    }
+    for (const [x, y] of beside) expect(told(marked(golem(), x, y, { difficult: true })), x + "," + y).toBe(told(golem()));
+    for (const [x, y] of past) expect(told(marked(golem(), x, y, { difficult: true })), x + "," + y).not.toBe(told(golem()));
+    for (const [x, y] of [...beside, ...past]) expect(told(marked(golem(), x, y, { passable: false })), x + "," + y).not.toBe(told(golem()));
   });
-  it("tells no mark beside a piece of a larger size, and clears both beside a smaller one also where an open door stands", () => {
+  it("tells the mark for difficult ground beside a piece of a larger size", () => {
     const large = sized(room(["unfinished_golem", 4, 4]), 0, 3, 3);
     expect(told(marked(large, 4, 7, { difficult: true }))).not.toBe(told(sized(room(["unfinished_golem", 4, 4]), 0, 3, 3)));
-    const both = () => { const m = sized(room(["unfinished_golem", 4, 4]), 0, 1, 1); setEdge(m.levels[0], 4, 5, "n", { type: "door", state: "open" }); return m; };
-    expect(told(marked(both(), 4, 5, { passable: false }))).toBe(told(both()));
   });
   it("tells no mark beside a piece made smaller that is left out, because it may cover that mark", () => {
     const under = () => sized(room(["unfinished_golem", 4, 4], ["crate", 4, 4]), 0, 1, 1);
     expect(inLink(under())).toEqual(["crate"]);
-    for (const mark of [{ difficult: true }, { passable: false }]) {
-      expect(told(marked(under(), 4, 5, mark))).toBe(told(under()));
-      expect(told(marked(under(), 4, 6, mark))).not.toBe(told(under()));
-    }
+    expect(told(marked(under(), 4, 5, { difficult: true }))).toBe(told(under()));
+    expect(told(marked(under(), 4, 6, { difficult: true }))).not.toBe(told(under()));
+    expect(told(marked(under(), 4, 5, { passable: false }))).not.toBe(told(under())); // a cross that is missing would say that something lies under the crate
   });
 });
 
 // Nothing in a players' link may say that a piece was left out of it. Otherwise a player who has the picture too can find the square of a secret. There are
-// two exceptions: the marks beside a piece made smaller, and a piece in another size whose drawing nobody knows, that is covered in part or reaches past
+// two exceptions: the mark for difficult ground beside a piece made smaller, and a piece in another size whose drawing nobody knows, that is covered in part or reaches past
 // the level. An object with a door's id is not counted here: the picture shows its box, and no link holds it.
 describe("map link: a piece that is left out changes nothing", () => {
   const where = (o: MapObject) => [o.typeId, o.x, o.y, o.rotation, o.w, o.h].join(" ");
@@ -899,12 +901,12 @@ describe("map link: a piece that is left out changes nothing", () => {
     return m.levels[i].objects.slice().reverse().filter((o) => { const at = link.lastIndexOf(where(o)); if (at >= 0) link.splice(at, 1); return at < 0 && CATALOG_BY_ID[o.typeId].placement !== "edge"; });
   };
   const without = (m: GridMap, out: MapObject[], i = 0) => ({ ...m, levels: m.levels.map((L, j) => (j === i ? { ...L, objects: L.objects.filter((o) => !out.includes(o)) } : L)) });
-  /** A piece that was made smaller. The marks beside it are left out of the link, whether or not the piece is in it. */
+  /** A piece that was made smaller. The mark for difficult ground beside it is left out of the link, whether or not the piece is in it. */
   const smaller = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint; return o.w < w || o.h < h; };
-  /** Everything that the link says, with the marks beside these pieces as their floors usually have them. */
+  /** Everything that the link says, without the marks for difficult ground beside these pieces. */
   const all = (m: GridMap, i = 0, beside: MapObject[] = []) => {
     const copy = linkPlayerCopy(m, i);
-    for (const o of beside.filter(smaller)) { const [w, h] = effSize(o); copy.levels[0].cells.forEach((row, y) => row.forEach((c, x) => { if (c && x >= o.x - 1 && x <= o.x + w && y >= o.y - 1 && y <= o.y + h) { const usual = makeCell(c.terrainId); c.passable = usual.passable; c.difficult = usual.passable && usual.difficult; } })); }
+    for (const o of beside.filter(smaller)) { const [w, h] = effSize(o); copy.levels[0].cells.forEach((row, y) => row.forEach((c, x) => { if (c && x >= o.x - 1 && x <= o.x + w && y >= o.y - 1 && y <= o.y + h) c.difficult = false; })); }
     return JSON.stringify(packMap(copy));
   };
   /** The exception of the rule: a piece of an unusual size of which nobody knows where it is drawn. */

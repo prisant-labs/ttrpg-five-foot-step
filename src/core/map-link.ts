@@ -356,11 +356,12 @@ function coverage(level: Level): Coverage {
     // ring can reach past the border of the level.
     if (o.typeId === HOLLOW && on.usual) squares = squares.filter((at) => at % width !== o.x + 1 || Math.floor(at / width) !== o.y + 1);
     const bare = squares.filter((at) => !covered[at]).length;
-    // A piece that was made smaller can be drawn past its squares, over a cross or a mark for difficult ground. Neither is told beside it, also when the
-    // piece is left out: not telling a hidden thing comes first.
-    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 1;
-    // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out.
-    const left = !bare || (!on.known && bare < on.w * on.h);
+    // A piece that was made smaller can be drawn past its squares, over the mark for difficult ground beside it. The mark is not told there, also when the
+    // piece is left out: not telling a hidden thing comes first. A cross is larger. It is told, because it shows beside all but a few small pieces.
+    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
+    // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out. A stool of an even
+    // size is so small on the corner between its middle squares that four hedges which cross there hid it, so it is left out always.
+    const left = !bare || (!on.known && (bare < on.w * on.h || o.typeId === "stool"));
     if (left && entry.placement !== "edge") hidden.push(o);
     // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
     // notice either. One is the marks above. The other is a piece that is left out although it may be drawn on a bare square of the level: what lies
