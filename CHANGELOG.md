@@ -4,6 +4,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Sewer pieces.** Eight new objects: a floor grate, a pipe manifold, a refuse heap, a drain mouth, a weir, a scum patch, flotsam and a sludge vat. They are drawn on the map, in Walk and in Bird's-eye. The pipe manifold, the drain mouth and the sludge vat stop the party, and the party can walk over the other five. In a Sewers map they are in the object list under Everything else, and a search for "sewer" finds them (#46).
+- **Three sewer rooms** in Prebuilts, under Dungeon: Settling hall, Grated outfall and Thieves' hideout. Their water and their openings are where the Sluice pump house has them, so the four rooms join into one long sewer channel. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, place them side by side (#46).
+
+### For developers
+
+- The sewer pack is in `tests/pack-sewer-rooms.test.ts`. The every-object map of Bird's-eye now holds 219 objects and draws 795 calls with Tactical and 796 with Parchment, up from 760 and 761. The limit in `e2e/birdseye-effects.cjs` goes from 783 to 811: the owner decided on 2026-12-26 that each content pack raises it to the measured count plus a small margin (15 so far). The editor's script grows from 720,793 to 730,235 bytes, `index.html` stays at 78,487, and the Bird's-eye script grows from 907,876 to 912,621 (#46).
+- `CHANNEL` in `src/core/library.ts` writes the shared floor, water, walls and openings of the three new rooms. The floor grate has three heights in `LAYER` (`src/birdseye/data.ts`): `grate` (0.012, shared with the pit), `grateBars` (0.016) and `grateTop` (0.02). The whole grate stays under a warding glyph's rune, webs, stains and tracks. The pieces that float need no layer, because the water lies below the floor (#46).
+- The `add-content` skill names the draw-call limit as it is now, and no longer names a `STACKING` set, which is gone since #179.
+
 ## [0.9.0] - 2026-12-26
 
 This release puts fences and gates between the squares, and lets you keep your own prebuilts in a file or send them to a friend. It also repairs many faults on touch screens.

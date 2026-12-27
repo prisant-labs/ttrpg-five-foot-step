@@ -134,8 +134,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     check('a mouse click on a heading still hands the keyboard to the map', await G(() => document.activeElement === document.getElementById('cv')), await G(() => document.activeElement.tagName + ' ' + document.activeElement.className));
     const search = async (q) => { await page.locator('#catalogSearch').fill(q); await page.waitForTimeout(200); return G(() => [...document.querySelectorAll('#catalog .cat-item.pre')].map((b) => b.dataset.prefabId).sort()); };
     const sewer = await search('sewer');
-    check('a search for "sewer" finds the Sewer junction and the pump house made for Sewers', JSON.stringify(sewer) === JSON.stringify(['pump_house', 'sewer_junction']), sewer);
-    check('the count says how many', (await page.locator('#catalogCount').textContent()) === '2 of ' + (await G(() => Gridwalk.Library.PREFABS.length)), await page.locator('#catalogCount').textContent());
+    check('a search for "sewer" finds the Sewer junction and the four rooms made for Sewers', JSON.stringify(sewer) === JSON.stringify(['pump_house', 'sewer_cistern', 'sewer_hideout', 'sewer_junction', 'sewer_outfall']), sewer);
+    check('the count says how many', (await page.locator('#catalogCount').textContent()) === '5 of ' + (await G(() => Gridwalk.Library.PREFABS.length)), await page.locator('#catalogCount').textContent());
     const crypt = await search('crypt');
     check('a search for "crypt" still finds every crypt room', ['crypt_chamber', 'crypt_chapel', 'robbed_crypt', 'sealed_crypt'].every((id) => crypt.includes(id)), crypt);
     const manor = await search('manor');
@@ -157,7 +157,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.locator('#catalogSearch').fill(''); await page.click('#rail .ri[data-tool="object"]'); await page.waitForTimeout(300);
     const things = async (q) => { await page.locator('#catalogSearch').fill(q); await page.waitForTimeout(200); return G(() => [...new Set([...document.querySelectorAll('#catalog .cat-item')].map((b) => b.dataset.typeId))].sort()); };
     const towerPieces = ['book_stacks', 'crystal_ball', 'magic_mirror', 'orrery', 'scroll_rack', 'specimen_tank', 'star_map', 'unfinished_golem'];
-    for (const [q, want] of [['wizard', towerPieces], ['tower', towerPieces], ['sewer', ['outfall_pipe', 'pump_cylinder', 'silt_fan', 'sluice_wheel']], ['ewer', []], ['scry', ['crystal_ball']], ['tome', ['book_stacks']]]) {
+    const sewerPieces = ['channel_weir', 'drain_mouth', 'floor_grate', 'flotsam', 'outfall_pipe', 'pipe_manifold', 'pump_cylinder', 'refuse_heap', 'scum_patch', 'silt_fan', 'sludge_vat', 'sluice_wheel'];
+    for (const [q, want] of [['wizard', towerPieces], ['tower', towerPieces], ['sewer', sewerPieces], ['ewer', []], ['scry', ['crystal_ball']], ['tome', ['book_stacks']]]) {
       const got = await things(q);
       check('an object search for "' + q + '" finds ' + (want.length ? 'exactly its ' + want.length : 'nothing'), JSON.stringify(got) === JSON.stringify(want), got);
     }
@@ -171,6 +172,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       const got = await things(q), lines = await G(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#catalog .cat-item[data-type-id] span')); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
       check('an object search for "' + q + '" finds ' + id + ', with its name on one line', JSON.stringify(got) === JSON.stringify([id]) && lines === 1, [got, lines]);
     }
+    // The names of the eight newer Sewers pieces fit on their tiles: one line each.
+    await things('sewer');
+    const broken = await G((ids) => ids.filter((id) => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#catalog .cat-item[data-type-id="' + id + '"] span')); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1; }), ['floor_grate', 'pipe_manifold', 'refuse_heap', 'drain_mouth', 'channel_weir', 'scum_patch', 'flotsam', 'sludge_vat']);
+    check('each of the eight newer Sewers names fits on one line of its tile', broken.length === 0, broken);
     const lair = await things("dragon's lair");
     check('an object search for "dragon\'s lair" finds the objects made for it', lair.length >= 1, lair);
     await same(things, ['dragons lair', 'dragon\u2019s lair'], lair);

@@ -1171,6 +1171,81 @@ const Render2D: Render2DSelf = (() => {
         thin(c, 0.7, () => { c.strokeStyle = INK; c.stroke(); if (DETAIL) line(c, [-s * 1.4, 0, s * 0.6, 0], INK); }); c.restore();
       }
     },
+    floor_grate(c) { // a stone frame, the black drop, and iron bars across it
+      rect(c, 0.08, 0.08, 0.84, 0.84, "#b9bcc2", INK, 0.05); rect(c, 0.19, 0.19, 0.62, 0.62, "#08080b", INK);
+      thin(c, 0.4, () => { for (const x of [0.265, 0.405, 0.545, 0.685]) rect(c, x, 0.17, 0.05, 0.66, "#8f969f", INK); rect(c, 0.17, 0.47, 0.66, 0.06, "#8f969f", INK); }); // a full outline is wider than a bar and would hide it
+      for (const [x, y] of [[0.135, 0.135], [0.865, 0.135], [0.135, 0.865], [0.865, 0.865]]) circ(c, x, y, 0.03, "#474c55");
+    },
+    pipe_manifold(c, w) { // a header pipe along the back and three rusty pipes out of it, each with two iron collars and an open end
+      const rust: KitMat = [0, "#b0602e"];
+      for (const x of [0.4, 1, 1.6]) {
+        kBlock(c, x - 0.14, 0.2, 0.28, 0.68, rust, 0.03, 2);
+        for (const y of [0.36, 0.78]) kBlock(c, x - 0.21, y, 0.42, 0.09, MAT.iron, 0.02, 8);
+        circ(c, x, 0.9, 0.13, "#b0602e", INK); circ(c, x, 0.9, 0.07, "#140c09");
+      }
+      kBlock(c, 0.05, 0.08, w - 0.1, 0.24, rust, 0.11, 2);
+      thin(c, 0.8, () => { for (const x of [0.05, w - 0.17]) kBlock(c, x, 0.05, 0.12, 0.3, MAT.iron, 0.02); });
+      if (DETAIL) { for (const [x, y, r] of [[0.35, 0.57, 0.04], [0.45, 0.66, 0.03], [1.64, 0.54, 0.045], [1.57, 0.69, 0.025], [0.7, 0.19, 0.04], [1.32, 0.2, 0.05]]) circ(c, x, y, r, "#e8a04c"); }
+      kRing(c, 1, 0.59, 0.14, 0.06, ["#ff9476", "#dc503d"]); thin(c, 0.7, () => { line(c, [0.9, 0.59, 1.1, 0.59], "#dc503d"); line(c, [1, 0.49, 1, 0.69], "#dc503d"); }); kDisc(c, 1, 0.59, 0.045, MAT.gold);
+    },
+    refuse_heap(c) { // a mound of rags with a broken plate, a cracked pot and loose shards on it
+      kPoly(c, [0.04, 0.66, 0.1, 0.34, 0.28, 0.12, 0.52, 0.14, 0.82, 0.06, 0.95, 0.38, 0.92, 0.74, 0.66, 0.95, 0.3, 0.92], [0, "#857052"]);
+      thin(c, 0.7, () => { kPoly(c, [0.08, 0.5, 0.3, 0.34, 0.5, 0.5, 0.4, 0.66, 0.3, 0.58, 0.16, 0.74], [0, "#c2434c"], 8); kPoly(c, [0.5, 0.58, 0.76, 0.48, 0.92, 0.66, 0.78, 0.68, 0.72, 0.88, 0.56, 0.78], [0, "#56925c"], 8); });
+      // a cracked pot behind, and in front of it half a large plate, broken along a jagged edge, with its blue ring: the one shape that reads at a small size
+      kDisc(c, 0.76, 0.34, 0.15, MAT.clay, 9); circ(c, 0.76, 0.34, 0.08, "#24150e", INK);
+      poly(c, [0.1, 0.5, 0.11, 0.33, 0.2, 0.18, 0.35, 0.09, 0.52, 0.09, 0.67, 0.19, 0.74, 0.34, 0.75, 0.5, 0.61, 0.46, 0.53, 0.63, 0.42, 0.49, 0.31, 0.61, 0.25, 0.47], "#fbf7ea", INK);
+      thin(c, 1.3, () => line(c, [0.19, 0.46, 0.21, 0.33, 0.29, 0.23, 0.4, 0.18, 0.5, 0.18, 0.6, 0.25, 0.65, 0.36, 0.66, 0.44], "#2f62a8"));
+      poly(c, [0.14, 0.8, 0.32, 0.7, 0.3, 0.88], "#fbf7ea", INK); poly(c, [0.62, 0.8, 0.72, 0.68, 0.82, 0.84], "#fbf7ea", INK);
+    },
+    drain_mouth(c) { // a brick tunnel seen from a little in front: the vault, a ring of stone round the mouth, and the bars across it
+      const brick: KitMat = [0, "#8c4635"];
+      kBlock(c, 0.08, 0.06, 0.84, 0.66, brick, 0.16, 2);
+      if (DETAIL) thin(c, 0.5, () => { for (const [y, o] of [[0.19, 0], [0.33, 1], [0.47, 0]]) { line(c, [0.11, y, 0.89, y], "#d8b39a"); for (let x = 0.24 + o * 0.11; x < 0.85; x += 0.22) line(c, [x, y - 0.13, x, y], "#d8b39a"); } });
+      const arch = (r: number, base: number) => { const p = [0.5 - r, base]; for (let i = 0; i <= 10; i++) { const a = Math.PI + i * Math.PI / 10; p.push(0.5 + Math.cos(a) * r, 0.62 + Math.sin(a) * r); } p.push(0.5 + r, base); return p; };
+      kPoly(c, arch(0.39, 0.88), MAT.stone);
+      if (DETAIL) thin(c, 0.6, () => { for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; line(c, [0.5 + Math.cos(a) * 0.29, 0.62 + Math.sin(a) * 0.29, 0.5 + Math.cos(a) * 0.39, 0.62 + Math.sin(a) * 0.39], INK); } });
+      poly(c, arch(0.29, 0.88), "#0b0807", INK);
+      thin(c, 0.4, () => { // a full outline is wider than a bar and would hide it
+        for (const x of [0.32, 0.44, 0.56, 0.68]) rect(c, x - 0.026, x === 0.32 || x === 0.68 ? 0.47 : 0.36, 0.052, x === 0.32 || x === 0.68 ? 0.41 : 0.52, "#b3b9c2", INK);
+        rect(c, 0.21, 0.59, 0.58, 0.05, "#b3b9c2", INK);
+      });
+      // water running out between the bars and spreading in front of the mouth
+      poly(c, [0.36, 0.74, 0.64, 0.74, 0.68, 0.86, 0.86, 0.95, 0.66, 0.94, 0.54, 0.99, 0.4, 0.94, 0.14, 0.96, 0.32, 0.86], "#63b0a0", "#24524a");
+      thin(c, 0.7, () => { line(c, [0.46, 0.77, 0.42, 0.93], "#d5f3e8"); line(c, [0.56, 0.8, 0.6, 0.91], "#d5f3e8"); });
+    },
+    channel_weir(c, w) { // a lip of stone blocks across the channel, smooth water behind it and white water rolling below
+      thin(c, 0.8, () => { for (const [x, y] of [[0.2, 0.14], [0.85, 0.2], [1.45, 0.13]]) line(c, [x, y, x + 0.16, y - 0.04, x + 0.34, y], "#d8f0ff"); });
+      const foam = [0.03, 0.44, w - 0.03, 0.44];
+      for (let i = 48; i >= 0; i--) foam.push(0.03 + i * (w - 0.06) / 48, 0.67 + 0.15 * Math.abs(Math.sin(i * Math.PI / 8)));
+      poly(c, foam, "#f2f9fd", "#4f86a6");
+      thin(c, 0.7, () => { for (const x of [0.22, 0.52, 0.85, 1.16, 1.47, 1.78]) line(c, [x, 0.6, x + 0.03, 0.73], "#6fa8c8"); });
+      for (let i = 0; i < 5; i++) rect(c, 0.02 + i * (w - 0.04) / 5, 0.28 + (i % 2) * 0.03, (w - 0.04) / 5, 0.3, i % 2 ? "#868b94" : "#b9bdc5", INK, 0.09);
+      for (const [x, y, r] of [[0.14, 0.9, 0.05], [0.42, 0.93, 0.035], [0.74, 0.88, 0.03], [1.14, 0.93, 0.055], [1.5, 0.89, 0.03], [1.82, 0.92, 0.045]]) circ(c, x, y, r, "#f2f9fd", "#4f86a6");
+    },
+    scum_patch(c) { // a skin of muck with a ragged edge, and bubbles standing out of it
+      const skin = (k: number, cx: number, cy: number) => { const p: number[] = []; for (let i = 0; i < 22; i++) { const a = i * Math.PI / 11, r = k * (0.4 + 0.07 * hash(i, 3, 41) - (i % 3 ? 0 : 0.06)); p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; };
+      poly(c, skin(1, 0.5, 0.5), "#6f7a26", "#2f2c0e");
+      if (!PRINT) { poly(c, skin(0.62, 0.45, 0.54), "#8a8f2e"); poly(c, skin(0.3, 0.66, 0.34), "#6b5524"); } // print inks every shape, and a patch inside a patch is only noise there
+      for (const [x, y, r] of [[0.36, 0.38, 0.11], [0.63, 0.6, 0.085], [0.42, 0.7, 0.06], [0.7, 0.36, 0.05], [0.27, 0.56, 0.035]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); } // the light dot stays on the lamp's side when the object turns
+    },
+    flotsam(c) { // ripples, two planks and a broken one, and a wet rag
+      thin(c, 0.9, () => { line(c, [0.04, 0.16, 0.18, 0.09, 0.34, 0.14], "#d8f0ff"); line(c, [0.6, 0.9, 0.76, 0.96, 0.95, 0.88], "#d8f0ff"); line(c, [0.02, 0.68, 0.1, 0.78, 0.2, 0.76], "#d8f0ff"); line(c, [0.78, 0.07, 0.9, 0.12, 0.98, 0.24], "#d8f0ff"); });
+      const plank = (x: number, y: number, a: number, len: number, k: string) => { c.save(); c.translate(x, y); c.rotate(a); poly(c, [-len / 2, -0.095, len / 2 - 0.05, -0.095, len / 2, -0.03, len / 2 - 0.09, 0.01, len / 2, 0.095, -len / 2, 0.095], k, INK); if (DETAIL) thin(c, 0.6, () => line(c, [-len / 2 + 0.08, 0, len / 2 - 0.2, 0.012], "#5a3a1c")); circ(c, -len / 2 + 0.07, -0.035, 0.022, "#2a2a30"); c.restore(); };
+      plank(0.47, 0.29, 0.34, 0.82, "#c08c50"); plank(0.53, 0.72, -0.24, 0.76, "#9a6c3c");
+      poly(c, [0.05, 0.46, 0.27, 0.36, 0.42, 0.5, 0.34, 0.58, 0.4, 0.72, 0.21, 0.66, 0.08, 0.72], "#c2434c", INK);
+      thin(c, 0.6, () => line(c, [0.14, 0.52, 0.24, 0.55, 0.3, 0.64], "#7a242c"));
+      plank(0.72, 0.48, 1.2, 0.46, "#d6a868");
+    },
+    sludge_vat(c, w, h) { // a square tank of brick with a stone coping, full of bubbling muck, with a paddle left in it
+      const brick: KitMat = [0, "#8c4635"];
+      kBlock(c, 0.07, 0.07, w - 0.14, h - 0.14, brick, 0.04);
+      if (DETAIL) thin(c, 0.55, () => { for (let i = 1; i < 6; i++) { const x = 0.07 + i * (w - 0.14) / 6; line(c, [x, 0.08, x, 0.25], "#d8b39a"); line(c, [x, h - 0.25, x, h - 0.08], "#d8b39a"); line(c, [0.08, x, 0.25, x], "#d8b39a"); line(c, [w - 0.25, x, w - 0.08, x], "#d8b39a"); } });
+      kBlock(c, 0.25, 0.25, w - 0.5, h - 0.5, MAT.stone, 0.03);
+      rect(c, 0.36, 0.36, w - 0.72, h - 0.72, "#5d6b22", INK);
+      if (!PRINT) { poly(c, [0.45, 0.55, 0.8, 0.44, 1.02, 0.72, 0.84, 1.0, 0.5, 0.92], "#77802a"); poly(c, [1.02, 1.2, 1.4, 1.05, 1.56, 1.36, 1.3, 1.54, 1.0, 1.46], "#6b5524"); poly(c, [0.46, 1.3, 0.7, 1.18, 0.86, 1.42, 0.6, 1.56], "#77802a"); }
+      for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); }
+      kBar(c, 1.14, 0.98, 1.86, 0.2, 0.1, MAT.wood); c.save(); c.translate(1.12, 1.0); c.rotate(-0.82); kBlock(c, -0.2, -0.11, 0.3, 0.22, MAT.woodDk, 0.04, 8); c.restore();
+    },
     // ---- end #46
   };
 
@@ -1821,7 +1896,7 @@ const Render2D: Render2DSelf = (() => {
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
   // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
-  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08] });
+  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07] });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -2101,7 +2176,7 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
