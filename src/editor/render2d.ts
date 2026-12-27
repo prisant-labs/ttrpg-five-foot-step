@@ -1246,26 +1246,30 @@ const Render2D: Render2DSelf = (() => {
       for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); }
       kBar(c, 1.14, 0.98, 1.86, 0.2, 0.1, MAT.wood); c.save(); c.translate(1.12, 1.0); c.rotate(-0.82); kBlock(c, -0.2, -0.11, 0.3, 0.22, MAT.woodDk, 0.04, 8); c.restore();
     },
-    half_buried_wall(c) { // a carved wall seen a little from in front: a stepped top, a face with a painted frieze, and a bank of sand over its far end
+    half_buried_wall(c) { // a ruined wall seen a little from in front: a top broken into big steps, two courses of blocks, a painted frieze, a fallen block, and a bank of sand over its far end
       const top: KitMat = [0, "#c89458"], face: KitMat = [0, "#99683a"];
-      kBlock(c, 0.08, 0.46, 1.84, 0.34, face, 0.01);
-      kPoly(c, [0.08, 0.32, 0.22, 0.24, 0.3, 0.3, 0.42, 0.14, 1.92, 0.14, 1.92, 0.46, 0.08, 0.46], top);
-      thin(c, 0.6, () => { for (const x of [0.56, 1.02, 1.46]) line(c, [x, 0.15, x, 0.45], INK); });
-      thin(c, 0.5, () => rect(c, 0.1, 0.52, 1.6, 0.17, "#2a9d94", INK));
-      thin(c, 0.9, () => line(c, [0.14, 0.65, 0.27, 0.56, 0.4, 0.65, 0.53, 0.56, 0.66, 0.65, 0.79, 0.56, 0.92, 0.65, 1.05, 0.56, 1.18, 0.65], "#eafff6"));
-      kPoly(c, [0.94, 0.9, 1.12, 0.82, 1.28, 0.7, 1.4, 0.52, 1.52, 0.4, 1.66, 0.3, 1.76, 0.18, 1.87, 0.17, 1.95, 0.34, 1.97, 0.62, 1.93, 0.84, 1.78, 0.93, 1.5, 0.95, 1.2, 0.93], [0, "#eed99c"]);
-      if (DETAIL) thin(c, 0.7, () => { line(c, [1.2, 0.86, 1.4, 0.76, 1.52, 0.62, 1.68, 0.54, 1.78, 0.4], "#a97f3c"); line(c, [1.46, 0.88, 1.62, 0.78, 1.78, 0.76, 1.88, 0.66], "#a97f3c"); });
+      kBlock(c, 0.08, 0.44, 1.84, 0.4, face, 0.01);
+      kPoly(c, [0.08, 0.3, 0.26, 0.3, 0.26, 0.2, 0.46, 0.2, 0.46, 0.04, 1.02, 0.04, 1.02, 0.18, 1.46, 0.18, 1.46, 0.3, 1.92, 0.3, 1.92, 0.46, 0.08, 0.46], top);
+      thin(c, 0.8, () => { for (const [x, y] of [[0.46, 0.2], [0.74, 0.05], [1.02, 0.18], [1.46, 0.3]]) line(c, [x, y, x, 0.45], INK); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.5, 1.6, 0.16, "#2a9d94", INK));
+      thin(c, 0.9, () => line(c, [0.14, 0.63, 0.27, 0.54, 0.4, 0.63, 0.53, 0.54, 0.66, 0.63, 0.79, 0.54, 0.92, 0.63, 1.05, 0.54, 1.18, 0.63], "#eafff6"));
+      thin(c, 0.8, () => { for (const x of [0.36, 0.72, 1.08]) line(c, [x, 0.67, x, 0.83], INK); });
+      kPoly(c, [0.98, 0.94, 1.14, 0.84, 1.3, 0.68, 1.44, 0.5, 1.58, 0.38, 1.72, 0.34, 1.84, 0.38, 1.93, 0.5, 1.97, 0.68, 1.94, 0.85, 1.8, 0.95, 1.5, 0.97, 1.2, 0.96], [0, "#eed99c"]);
+      if (DETAIL) thin(c, 0.7, () => { line(c, [1.26, 0.84, 1.38, 0.8, 1.5, 0.84, 1.62, 0.8, 1.74, 0.84, 1.86, 0.8], "#a97f3c"); line(c, [1.46, 0.62, 1.56, 0.58, 1.66, 0.62, 1.76, 0.58, 1.86, 0.62], "#a97f3c"); });
+      kPoly(c, [0.1, 0.83, 0.3, 0.8, 0.34, 0.96, 0.13, 0.98], top, 8);
     },
-    broken_column(c) { // a thick fluted stump with a lapis band, its broken top ragged round a dark core, and a fallen chunk beside it
-      const ivory: KitMat = [0, "#eee6ce"];
-      kBlock(c, 0.05, 0.62, 0.82, 0.33, [0, "#b08d5c"], 0.03);
-      kBlock(c, 0.14, 0.34, 0.6, 0.55, ivory, 0.2, 3);
-      if (DETAIL) thin(c, 0.55, () => { for (const x of [0.26, 0.38, 0.5, 0.62]) line(c, [x, 0.55, x, 0.86], "#8d8266"); });
-      thin(c, 0.5, () => rect(c, 0.14, 0.66, 0.6, 0.13, "#2f5fb0", INK));
-      // the broken top, seen at a slant: a wide ragged ring with one tall splinter left standing at the back
-      kPoly(c, [0.14, 0.39, 0.16, 0.27, 0.24, 0.27, 0.27, 0.06, 0.39, 0.2, 0.47, 0.17, 0.53, 0.25, 0.64, 0.19, 0.74, 0.3, 0.74, 0.43, 0.62, 0.46, 0.57, 0.55, 0.44, 0.52, 0.32, 0.56, 0.24, 0.47], ivory);
-      poly(c, [0.23, 0.36, 0.33, 0.29, 0.44, 0.33, 0.55, 0.29, 0.65, 0.37, 0.55, 0.45, 0.43, 0.43, 0.32, 0.46], "#8c795a", INK);
-      kPoly(c, [0.72, 0.74, 0.83, 0.62, 0.96, 0.72, 0.94, 0.9, 0.78, 0.94], ivory, 8);
+    broken_column(c) { // a slim fluted shaft snapped off on a slant, a lapis band low on it, and its fallen drum lying beside it
+      const ivory: KitMat = [0, "#eee6ce"], core = "#8c795a";
+      kBlock(c, 0.04, 0.76, 0.52, 0.2, [0, "#b08d5c"], 0.03);
+      kPoly(c, [0.1, 0.84, 0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.5, 0.84], ivory);
+      poly(c, [0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.4, 0.4, 0.28, 0.34, 0.18, 0.25, 0.1, 0.17], core, INK); // the broken face
+      thin(c, 0.8, () => { line(c, [0.23, 0.36, 0.23, 0.68], core); line(c, [0.37, 0.44, 0.37, 0.68], core); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.69, 0.4, 0.11, "#2f5fb0", INK));
+      c.save(); c.translate(0.66, 0.72); c.rotate(-0.3);
+      kBlock(c, -0.24, -0.17, 0.42, 0.34, ivory, 0.06, 2);
+      thin(c, 0.8, () => { line(c, [-0.21, -0.05, 0.11, -0.05], core); line(c, [-0.21, 0.07, 0.11, 0.07], core); });
+      kDisc(c, 0.18, 0, 0.17, ivory, 0); circ(c, 0.18, 0, 0.065, core, INK);
+      c.restore();
     },
     buried_head(c) { // a giant stone face lying back in the sand: a banded cap with a violet jewel, closed eyes, a long nose, and the chin under a drift
       const stone: KitMat = [0, "#a39c8c"], dark: KitMat = [0, "#6f6a62"], sand: KitMat = [0, "#ecd596"];

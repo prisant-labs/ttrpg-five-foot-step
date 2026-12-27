@@ -617,25 +617,28 @@ const SPRITES: Record<string, TexFn> = {
     for (const [x, len, wd] of [[-58, 22, 11], [6, 14, 8], [48, 30, 9]] as [number, number, number][]) { c.fillStyle = muck; c.beginPath(); c.moveTo(x - wd / 2, 16); c.lineTo(x + wd / 2, 16); c.lineTo(x + wd / 2 - 1.5, 17 + len); c.quadraticCurveTo(x, 17 + len + 6, x - wd / 2 + 1.5, 17 + len); c.closePath(); c.fill(); ln(c, lit, 1.5, [x - 1.5, 20, x - 1.5, 14 + len]); }
     c.restore(); kGround(c);
   },
-  half_buried_wall(c) { // squeezed by height over width (0.9 / 1.8): stepped courses of sandstone, a painted frieze, and sand banked over the right end
+  half_buried_wall(c) { // squeezed by height over width (0.9 / 1.8): stepped courses of sandstone, a painted frieze, a fallen block, and sand banked over the right end
     const stone = "#bd8c51", mortar = "#6b4622"; c.save(); c.translate(T / 2, 0); c.scale(0.5, 1);
-    kPg(c, stone, [-62, 64, -62, 20, -52, 24, -46, 8, -34, 12, -30, 4, 20, 4, 20, 14, 62, 14, 62, 64]);
-    for (const y of [16, 46]) ln(c, mortar, 1.5, [-61, y, 61, y]);
-    for (const [x, y0, y1] of [[-28, 5, 16], [4, 5, 16], [-44, 46, 64], [-12, 46, 64], [20, 46, 64], [-52, 24, 30], [36, 15, 30]] as [number, number, number][]) ln(c, mortar, 3, [x, y0, x, y1]);
+    kPg(c, stone, [-62, 64, -62, 22, -48, 22, -48, 14, -34, 14, -34, 2, 8, 2, 8, 12, 40, 12, 40, 20, 62, 20, 62, 64]);
+    for (const y of [22, 46]) ln(c, mortar, 1.5, [-61, y, 61, y]);
+    for (const [x, y0, y1] of [[-34, 14, 22], [-13, 3, 22], [8, 12, 22], [-44, 46, 64], [-12, 46, 64], [20, 46, 64]] as [number, number, number][]) ln(c, mortar, 3, [x, y0, x, y1]);
     kBox(c, -62, 24, 124, 18, "#2a9d94"); ln(c, "#1a5c58", 2, [-61, 25, 61, 25]); ln(c, "#1a5c58", 2, [-61, 41, 61, 41]);
     c.lineJoin = "miter"; const zig: number[] = []; for (let x = -58, i = 0; x <= 58; x += 11.6, i++) zig.push(x, i % 2 ? 28 : 38); ln(c, "#eafff6", 3, zig);
     kPg(c, "#efd99b", [-4, 64, 6, 56, 18, 50, 26, 38, 36, 34, 44, 20, 52, 14, 60, 12, 64, 16, 64, 64], 2);
     ln(c, "#a97f3c", 2, [12, 60, 26, 50, 36, 46, 46, 32, 56, 26]); ln(c, "#a97f3c", 2, [34, 62, 46, 52, 58, 46]);
+    kPg(c, "#c89458", [-58, 64, -56, 54, -38, 52, -36, 64], 2);
     c.restore(); kGround(c);
   },
-  broken_column(c) { // squeezed by height over width (0.99 / 0.92): base slab, fluted drum, lapis band and the ragged top with its dark core
-    const ivory = "#e9e0c6"; c.save(); c.translate(T / 2, 0); c.scale(1.07, 1);
-    kBox(c, -28, 54, 56, 10, "#b08d5c");
-    kCyl(c, -19, 17, 38, 39, ivory); for (const x of [-12, -4, 4, 12]) ln(c, "#8d8266", 1.6, [x, 22, x, 53]);
-    kCyl(c, -20, 36, 40, 9, "#2f5fb0");
-    kPg(c, ivory, [-19, 22, -19, 9, -13, 10, -10, 0, -3, 10, 3, 7, 7, 15, 12, 10, 19, 16, 19, 24, 10, 27, 0, 25, -10, 28], 0);
-    pg(c, "#8c795a", [-14, 18, -7, 13, 1, 17, 8, 14, 14, 20, 6, 24, -2, 22, -9, 24]);
-    kPg(c, ivory, [16, 64, 19, 52, 27, 55, 29, 64], 2);
+  broken_column(c) { // squeezed by height over width (0.99 / 0.92): the slim shaft snapped on a slant, the lapis band low on it, and the fallen drum
+    const ivory = "#e9e0c6", core = "#8c795a"; c.save(); c.translate(T / 2, 0); c.scale(1.07, 1);
+    kBox(c, -28, 55, 31, 9, "#b08d5c");
+    kPg(c, ivory, [-24, 58, -24, 1, -18, 9, -13, 6, -8, 16, -3, 14, -1, 24, -1, 58], 3);
+    pg(c, core, [-24, 1, -18, 9, -13, 6, -8, 16, -3, 14, -1, 24, -7, 27, -13, 21, -19, 16, -24, 9]);
+    for (const [x, y] of [[-18, 21], [-12, 26], [-6, 30]] as [number, number][]) ln(c, core, 1.6, [x, y, x, 45]);
+    kBox(c, -24, 46, 23, 7, "#2f5fb0");
+    kPg(c, ivory, [1, 44, 24, 44, 24, 64, 1, 64], 2);
+    for (const y of [50, 57]) ln(c, core, 1.6, [3, y, 22, y]);
+    kOrb(c, 23, 54, 10, ivory, 0); orb(c, 23, 54, 3.4, core);
     c.restore(); kGround(c);
   },
   buried_head(c) { // squeezed by height over width (1.26 / 1.8): the face that the map shows, chin sunk in a bank of sand
@@ -655,8 +658,8 @@ const SPRITES: Record<string, TexFn> = {
   jackal_statue(c) { // squeezed by height over width (1.44 / 0.92): the seated jackal of the map icon, on its plinth
     const coat = "#3a3742", gold = "#f2c044"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
     kBox(c, -19, 52, 38, 12, "#c4ac7a"); kBox(c, -20, 49, 40, 4, "#d8c391");
-    kCyl(c, 12, 28, 4.5, 21, coat); kBox(c, 8, 45, 8, 4, coat);
     kPg(c, coat, [-9, 27, 9, 27, 14, 49, -14, 49], 3);
+    c.lineCap = "round"; for (const [k, w] of [["#17151c", 6.6], ["#4a4654", 4.4]] as [string, number][]) { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(10, 38); c.quadraticCurveTo(19, 41, 16.5, 46.5); c.quadraticCurveTo(14, 49.5, 8, 48.5); c.stroke(); } // the tail, curled round on the plinth
     for (const x of [-8, 3]) { kBox(c, x, 33, 5, 16, "#4a4654"); kBox(c, x - 0.6, 46.5, 6.2, 3, "#4a4654"); }
     kPg(c, coat, [-10, 15, -13, 0, -2.5, 9], 0); kPg(c, coat, [10, 15, 13, 0, 2.5, 9], 0);
     pg(c, gold, [-9.3, 12, -11, 3.5, -4.8, 9]); pg(c, gold, [9.3, 12, 11, 3.5, 4.8, 9]);
@@ -679,18 +682,19 @@ const SPRITES: Record<string, TexFn> = {
     ln(c, cream, 1.7, [-9, 46, 9, 46]); ln(c, cream, 1.7, [-6, 50, -6, 52]); ln(c, cream, 1.7, [0, 50, 0, 52]); ln(c, cream, 1.7, [6, 50, 6, 52]);
     c.restore(); kGround(c);
   },
-  dig_hoist(c) { // squeezed by height over width (1.53 / 1.8): a tripod over the plank mouth of the pit, pulley, rope and bucket, spoil at one side
+  dig_hoist(c) { // squeezed by height over width (1.53 / 1.8): a tripod over the plank mouth of the pit, pulley, rope and bucket, and the spoil heaped clear of the right leg
     c.save(); c.translate(T / 2, 0); c.scale(0.85, 1);
-    pg(c, "#140d08", [-24, 61, -18, 53, 18, 53, 24, 61]);
-    kPg(c, "#c39a55", [20, 64, 24, 54, 30, 50, 37, 64], 2);
+    pg(c, "#140d08", [-22, 61, -17, 53, 17, 53, 22, 61]);
     ln(c, K.woodD, 4, [0, 7, 0, 55]);
-    kBox(c, -27, 59, 54, 5, K.wood); kBox(c, -23, 52, 46, 2.5, K.wood);
-    for (const s of [-1, 1]) { kPg(c, K.woodD, [s * -2, 5, s * 3, 3, s * 34, 62, s * 28, 64], 0); ln(c, "#b98a55", 1.2, [s, 8, s * 29.5, 61]); }
+    kBox(c, -26, 59, 47, 5, K.wood); kBox(c, -20, 52, 39, 2.5, K.wood);
+    kPg(c, "#b4853f", [17, 64, 21, 53, 27, 43, 31, 40, 35, 45, 37.5, 54, 37.5, 64], 2); // the spoil, behind the right leg and well past it
+    ln(c, "#6e4a1e", 1.8, [28, 49, 31, 45, 35, 50]); ln(c, "#6e4a1e", 1.8, [27, 59, 31, 54, 36, 59]); orb(c, 33, 55, 1.6, "#6e4a1e");
+    for (const s of [-1, 1]) { kPg(c, K.woodD, [s * -2, 5, s * 3, 3, s * 28, 62, s * 22, 64], 0); ln(c, "#b98a55", 1.2, [s, 8, s * 23.5, 61]); }
     for (let y = 6; y < 12; y += 2.4) ln(c, "#f3e2ac", 1.6, [-4.5, y, 4.5, y + 1]);
-    kOrb(c, 5, 16, 5, K.gold, 0); orb(c, 5, 16, 1.5, "#2a1a0c");
-    ln(c, "#f3e2ac", 1.8, [9, 17, 9, 33]); ln(c, "#f3e2ac", 1.4, [0, 39, 9, 31, 18, 39]);
-    kPg(c, K.wood, [-1, 38, 19, 38, 17, 51, 1, 51], 3); ln(c, K.iron, 2.4, [-1, 40, 19, 40]); ln(c, K.iron, 2.4, [1, 48, 17, 48]);
-    pg(c, "#e3c57c", [0, 38, 4, 35, 9, 34, 14, 35, 18, 38]);
+    kOrb(c, 1, 16, 5, K.gold, 0); orb(c, 1, 16, 1.5, "#2a1a0c");
+    ln(c, "#f3e2ac", 1.8, [5, 17, 5, 33]); ln(c, "#f3e2ac", 1.4, [-4, 39, 5, 31, 14, 39]);
+    kPg(c, K.wood, [-5, 38, 15, 38, 13, 51, -3, 51], 3); ln(c, K.iron, 2.4, [-5, 40, 15, 40]); ln(c, K.iron, 2.4, [-3, 48, 13, 48]);
+    pg(c, "#e3c57c", [-4, 38, 0, 35, 5, 34, 10, 35, 14, 38]);
     c.restore(); kGround(c);
   },
   // ---- end #46
