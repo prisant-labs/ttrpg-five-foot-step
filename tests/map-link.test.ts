@@ -650,7 +650,8 @@ describe("map link: a piece that lies hidden under another", () => {
     // It is left out under a crate on these squares alone:
     expect([0, 90, 180, 270].map((turn) => free("lever", 3, 2, turn))).toEqual([["0,0"], ["1,0"], ["2,1"], ["0,2"]]); // the picture shows nothing of it then
     expect([free("torch", 3, 3), free("torch", 1, 1), free("bed", 3, 3), free("bed", 1, 1), free("counter", 5, 1), free("counter", 5, 1, 90)]).toEqual([["1,1"], ["0,0"], [], ["0,0"], [], []]);
-    expect([free("torch", 2, 2), free("torch", 1, 2)]).toEqual([[], []]); // in the middle of an even number of squares it is drawn across them
+    // In an even size the middle lies across squares that each hold little of the piece, so it is treated as a kind that nobody knows.
+    expect([free("torch", 2, 2), free("torch", 1, 2), free("stool", 2, 1)]).toEqual([["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"], ["0,0", "1,0"]]);
     // Nobody knows where these draw at this size, so any covered square is enough.
     expect([free("round_rug", 3, 1), free("counter", 2, 2), free("anvil", 1, 2)]).toEqual([["0,0", "1,0", "2,0"], ["0,0", "1,0", "0,1", "1,1"], ["0,0", "0,1"]]);
     expect(inLink(sized(room(["anvil", 3, 3], ["crate", 6, 3]), 0, 3, 3))).toEqual(["anvil", "crate"]); // nothing lies on it
@@ -721,6 +722,27 @@ describe("map link: a piece that lies hidden under another", () => {
       expect(told(under), over[0][0]).toBe(told(wet(room(...over))));
       expect(coveredPieces(under.levels[0]), over[0][0]).toEqual([]);
     }
+  });
+  it("is left out: a piece in an unknown size that reaches past the border of its level, as one larger than the level does", () => {
+    const small = (w: number, h: number) => sized(((m) => { m.levels[0].objects.push(makeObject("round_rug", 0, 0)); return m; })(makeMap({ width: 8, height: 8 })), 0, w, h);
+    expect([inLink(small(20, 1)), inLink(small(1, 20)), inLink(small(9, 9))]).toEqual([[], [], []]);
+    expect([inLink(small(8, 8)), inLink(small(8, 1))]).toEqual([["round_rug"], ["round_rug"]]);
+    // One square past the border is enough, on each side. linkPlayerCopy first moves such a piece onto the level, as opening a file does, so this asks
+    // coveredPieces() itself.
+    const named = (x: number, y: number) => coveredPieces(sized(room(["anvil", x, y]), 0, 3, 3).levels[0]).length;
+    expect([named(10, 3), named(3, 10), named(-1, 3), named(3, -1), named(9, 9), named(0, 0)]).toEqual([1, 1, 1, 1, 0, 0]);
+  });
+  it("is left out: a piece that draws in no square of its level", () => {
+    const tiny = (id: string, w: number, h: number, turn = 0) => {
+      const m = makeMap({ width: 3, height: 3 });
+      m.levels[0].objects.push(Object.assign(makeObject(id, 0, 0, turn), { w, h }));
+      return inLink(m);
+    };
+    // A lever keeps to its first square, and a torch to its middle one.
+    expect([tiny("lever", 5, 5, 90), tiny("lever", 5, 5, 180), tiny("torch", 9, 9)]).toEqual([[], [], []]);
+    expect([tiny("lever", 5, 5), tiny("torch", 5, 5)]).toEqual([["lever"], ["torch"]]);
+    // A rug fills its size, so it stays while some of it lies on the level.
+    expect(tiny("rug", 20, 20)).toEqual(["rug"]);
   });
 });
 
@@ -863,7 +885,7 @@ describe("map link: a piece that is left out changes nothing", () => {
     return JSON.stringify(packMap(copy));
   };
   /** The exception of the rule: a piece of an unusual size of which nobody knows where it is drawn. */
-  const unknown = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint, how = RESIZED.get(o.typeId); return (o.w !== w || o.h !== h) && (!how || (how === "long" && o.h > 1)); };
+  const unknown = (o: MapObject) => { const [w, h] = CATALOG_BY_ID[o.typeId].footprint, how = RESIZED.get(o.typeId); return (o.w !== w || o.h !== h) && (!how || (how === "long" && o.h > 1) || (how === "middle" && (o.w % 2 === 0 || o.h % 2 === 0))); };
   /** The left-out pieces that change the link, one at a time and then all of them at once. */
   const signs = (m: GridMap, i = 0): string[] => {
     const out = gone(m, i).filter((o) => !unknown(o)), one = out.filter((o) => all(without(m, [o], i), i, [o]) !== all(m, i, [o])).map(where);

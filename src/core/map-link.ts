@@ -302,7 +302,8 @@ function playerEdge(e: Edge): Edge {
 const SEE_THROUGH = new Set(["cobweb", "tracks"]);
 /** How a piece is drawn when it has another size than usual, measured in the four styles at up to 20 squares a side and in every turn. fills: every square of it
     holds at least 60 pixels of it. long: the same while it is one square deep. first and middle: it stays as small as one square, in its first square or in
-    the middle. The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
+    the middle. In an even number of squares the middle lies across several, which each hold little of it, so a middle piece of such a size is not known.
+    The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
 const RESIZED = new Map(Object.entries({
   fills: "alchemy_table altar bed bedroll bier bookshelf bridge bunk_bed burial_niches cage cart chair chest crate cupboard deep_water desk fallen_column fireplace fishing_net forge gangplank "
     + "gravestone hatch hay_bale hedge lava lectern market_stall mine_cart open_sarcophagus ossuary_wall pedestal pillar rail_track rigging rug sarcophagus stairs_down stairs_up statue table tent "
@@ -316,14 +317,14 @@ const RESIZED = new Map(Object.entries({
 /** The one piece that draws nothing that can be seen in one square of its usual size: the ring of toadstools, in its middle (4 to 17 pixels). */
 const HOLLOW = "toadstool_ring";
 
-/** The squares where a piece is drawn. usual: it is drawn there as in its usual size. known: false where nobody knows which of its squares hold something of it. */
+/** The squares where a piece is drawn, also those past the level. usual: it is drawn there as in its usual size. known: false where nobody knows which of
+    its squares hold something of it. */
 interface Drawn { x: number; y: number; w: number; h: number; usual: boolean; known: boolean }
 function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
   const [w, h] = effSize(o), whole = { x: o.x, y: o.y, w, h }, how = RESIZED.get(o.typeId);
   if (o.w === footprint[0] && o.h === footprint[1]) return { ...whole, usual: true, known: true };
   if (how === "first") return { x: o.x + (o.rotation === 90 || o.rotation === 180 ? w - 1 : 0), y: o.y + (o.rotation >= 180 ? h - 1 : 0), w: 1, h: 1, usual: true, known: true };
-  // The middle of an even number of squares lies across two of them.
-  if (how === "middle") return { x: o.x + ((w - 1) >> 1), y: o.y + ((h - 1) >> 1), w: 2 - (w % 2), h: 2 - (h % 2), usual: w % 2 === 1 && h % 2 === 1, known: true };
+  if (how === "middle" && w % 2 && h % 2) return { x: o.x + (w - 1) / 2, y: o.y + (h - 1) / 2, w: 1, h: 1, usual: true, known: true };
   return { ...whole, usual: false, known: how === "fills" || (how === "long" && o.h === 1) };
 }
 
@@ -358,11 +359,12 @@ function coverage(level: Level): Coverage {
     // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground. The mark is
     // cleared also when the piece is left out: not telling a hidden thing comes first.
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
-    const left = !bare || (!on.known && bare < squares.length);
+    // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out.
+    const left = !bare || (!on.known && bare < on.w * on.h);
     if (left && entry.placement !== "edge") hidden.push(o);
     // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
-    // notice either. One is the mark above. The other is a piece that is covered in part and may be drawn on its bare squares: what lies under those
-    // may be hidden by it alone, so it still hides.
+    // notice either. One is the marks above. The other is a piece that is left out although it may be drawn on a bare square of the level: what lies
+    // under those squares may be hidden by it alone, so it still hides.
     if (left && (!bare || SEE_THROUGH.has(o.typeId))) continue;
     for (const at of squares) {
       if (over[at]) { covered[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
@@ -389,8 +391,9 @@ function coverage(level: Level): Coverage {
 }
 /** The pieces that a players' link leaves out because they lie under others, for a dialog that says how many: give it the level as playerView() makes it, with
     creatures off. A piece is left out when every square of it lies under a piece that is drawn after it (a later layer, or later in the same layer), or under
-    several between them. Of a piece that has another size than usual, the squares count where it is drawn, and it is left out when any square of it lies under
-    another piece and nobody knows where that is. A piece that gives light is no exception. */
+    several between them. The middle square of the ring of toadstools does not count. Of a piece that has another size than usual, the squares count where it
+    is drawn. Where nobody knows that, it is left out when any square of it lies under another piece or past the level, and it is named here too. A piece that
+    draws on no square of the level is named as well. A piece that gives light is no exception. An object with a door's id is never named. */
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
