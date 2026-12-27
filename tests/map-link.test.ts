@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG, CATALOG_BY_ID, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
+  CATALOG, CATALOG_BY_ID, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
   MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, RESIZED, SEE_THROUGH, TERRAINS, canonical, coveredPieces, decodeMapLink, effSize, encodeMapLink, getEdge,
   isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, objectLayer, packMap, playerLighting, playerView, setEdge, unpackMap,
   type CatalogEntry, type GridMap, type Lighting, type MapObject, type MapLinkDecoded, type MapLinkEncoded,
@@ -280,14 +280,40 @@ describe("map link: a link from a stranger", () => {
     for (const text of [longest, "#" + longest]) expect(await refusal(text)).not.toMatch(/too long/);
     for (const text of [longest + "A", "#" + longest + "A"]) expect(await refusal(text)).toMatch(/too long/);
   });
-  it("gives a reason, not an error, for a value nested too deep to copy, when it reads and when it writes", async () => {
-    const depth = 200_000, deep = "[".repeat(depth) + "]".repeat(depth);
-    const json = JSON.stringify(packedMap([packedLevel({ 8: [object({ extra: "HERE" })] })])).replace('"HERE"', deep);
-    expect(await refusal(written(json))).toMatch(/damaged/);
-    const m = makeMap({ width: 5, height: 5 });
+  /** So many lists inside one another, as JSON text. */
+  const nest = (depth: number) => "[".repeat(depth) + "]".repeat(depth);
+  /** Every place in a link where a value may have a form that this version does not know, with "HERE" for the value. */
+  const places: [string, unknown][] = [
+    ["a prop", packedMap([packedLevel({ 8: [object({ extra: "HERE" })] })])],
+    ["a further level setting", packedMap([packedLevel({ 4: [null, null, null, null, { later: "HERE" }] })])],
+    ["a level setting", packedMap([packedLevel({ 4: [null, "HERE", null, null] })])],
+    ["the name of a level", packedMap([packedLevel({ 0: "HERE" })])],
+    ["the height of a level", packedMap([packedLevel({ 1: "HERE" })])],
+    ["the name of the map", packedMap(undefined, { 2: "HERE" })],
+    ["the setting", packedMap(undefined, { 3: "HERE" })],
+    ["the feet of a square", packedMap(undefined, { 4: "HERE" })],
+    ["the seed", packedMap(undefined, { 5: "HERE" })],
+  ];
+  const TOO_DEEP = "the map holds a value that is nested too deeply for a link";
+  it.each(places)("opens %s that nests 100 deep and refuses one that nests deeper, with the same reason at any depth", async (_name, data) => {
+    const at = (depth: number) => written(JSON.stringify(data).replace('"HERE"', nest(depth)));
+    expect((await decodeMapLink(at(MAP_LINK_MAX_DEPTH))).ok).toBe(true);
+    for (const depth of [MAP_LINK_MAX_DEPTH + 1, 3_000, 200_000]) expect(await refusal(at(depth)), String(depth)).toBe(TOO_DEEP);
+  });
+  it("counts the lists and objects, not the brackets inside a text", async () => {
+    const map = await open(crafted(packedMap([packedLevel({ 8: [object({ label: "[{".repeat(5_000) })] })])));
+    expect(map.levels[0].objects[0].props.label).toHaveLength(10_000);
+    const mixed = JSON.parse('{"a":'.repeat(MAP_LINK_MAX_DEPTH + 1) + "1" + "}".repeat(MAP_LINK_MAX_DEPTH + 1));
+    expect(await refusal(crafted(packedMap([packedLevel({ 8: [object({ extra: mixed })] })])))).toBe(TOO_DEEP);
+  });
+  it("gives a reason, not an error, for a value nested too deep, when it writes", async () => {
+    const m = makeMap({ width: 5, height: 5 }), why = async (depth: number) => {
+      m.levels[0].objects[0].props.extra = JSON.parse(nest(depth));
+      const r = await encodeMapLink(m);
+      return r.ok ? "a link" : r.reason;
+    };
     m.levels[0].objects.push(makeObject("barrel", 1, 1));
-    m.levels[0].objects[0].props.extra = JSON.parse(deep);
-    expect(await encodeMapLink(m)).toEqual({ ok: false, reason: "the map holds something that a link cannot carry" });
+    expect([await why(MAP_LINK_MAX_DEPTH), await why(MAP_LINK_MAX_DEPTH + 1), await why(200_000)]).toEqual(["a link", TOO_DEEP, TOO_DEEP]);
   });
   it("refuses floor names and notes that the map would repeat past the limit, however short the link", async () => {
     const big = packedLevel({ 2: 200, 3: 200, 5: [["stone", 1, 0, "n".repeat(500)]], 6: [0, 40000] });
@@ -354,8 +380,8 @@ describe("map link: what gets no link", () => {
     expect(await refusal(text)).toMatch(/too old/);
   });
   it("has the limits the Share dialog is to use", () => {
-    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_SECRETS])
-      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 10000, 4500000, 1000, 500]);
+    expect([MAP_LINK_WARN_CHARS, MAP_LINK_MAX_CHARS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_SECRETS, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_DEPTH])
+      .toEqual([2000, 32000, 100000, 2000000, 20, 10000, 10000, 4500000, 600, 500, 500, 100]);
   });
 });
 
@@ -377,11 +403,11 @@ describe("map link: what the editor has to draw and keep", () => {
     expect(await refusal(crafted(two))).toMatch(/more than 10000 walls/);
   });
   const objects = (typeId: string, count: number) => packedLevel({ 8: Array(count).fill(object(undefined, typeId)) });
-  it("opens a level of 1,000 pieces that give light and refuses one more, when it reads and when it writes", async () => {
+  it("opens a level of 600 pieces that give light and refuses one more, when it reads and when it writes", async () => {
     // The limit is for one level, and a piece that gives no light does not count.
     const full = [...objects("torch", MAP_LINK_MAX_LIGHTS - 1)[8] as unknown[], object(undefined, "bonfire"), object(undefined, "crate"), object(undefined, "from_later")];
-    expect((await open(crafted(packedMap([packedLevel({ 8: full }), objects("torch", 5)])))).levels[0].objects).toHaveLength(1002);
-    const reason = "a level of the map has more than 1000 pieces that give light";
+    expect((await open(crafted(packedMap([packedLevel({ 8: full }), objects("torch", 5)])))).levels[0].objects).toHaveLength(602);
+    const reason = "a level of the map has more than 600 pieces that give light";
     expect(await refusal(crafted(packedMap([packedLevel(), objects("torch", MAP_LINK_MAX_LIGHTS + 1)])))).toBe(reason);
     const m = makeMap({ width: 50, height: 50 });
     for (let i = 0; i <= MAP_LINK_MAX_LIGHTS; i++) m.levels[0].objects.push(makeObject("torch", i % 50, Math.floor(i / 50)));

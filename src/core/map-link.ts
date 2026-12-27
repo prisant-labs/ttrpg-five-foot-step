@@ -33,10 +33,18 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
 /** The most walls, doors and windows on one level. A link costs a click and can be very short, and a level with far more of them freezes the editor
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
-/** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds, and 1,000 for about
-    1 second at most, also beside 10,000 walls or fences. Of 66 generated maps of 200 by 200 squares, busy and with many hazards, the most on a level was 495
-    (a volcano), and of 210 of 100 by 100 squares it was 152. */
-const MAP_LINK_MAX_LIGHTS = 1_000;
+/** The most pieces that give light on one level. Each one costs a drawing of its own, and zoom, undo and redo draw them all again. With 600 on a level,
+    zoomed in three times in the built editor (headless, medians of 5), those steps froze it for up to 1.4 seconds in WebKit, 0.9 in Chromium and 0.8 in
+    Firefox. The most found on a level of a generated map is 495, a volcano of 200 by 200 squares, and 152 at 100 by 100. */
+const MAP_LINK_MAX_LIGHTS = 600;
+/** The most pieces with a label on one level. The editor places each label clear of the others and of every piece, so the time grows with the labels
+    times the pieces. With 500 among 10,000 pieces on one square, opening, an edit, zoom, undo or redo froze the built editor for up to 1.2 seconds in
+    Firefox, 0.9 in WebKit and 0.5 in Chromium, and with 2,000 for 4.5 seconds in Firefox. The most on a level of the samples, the prebuilt rooms,
+    dressed rooms and generated maps is 17. A players' link has no labels. */
+const MAP_LINK_MAX_LABELS = 500;
+/** The most lists and objects inside one another in a value whose form this module does not know, such as a prop that a later version adds. Copying a
+    value that nests thousands deep fails in one browser and works in another, so this gives the same answer in all of them. */
+const MAP_LINK_MAX_DEPTH = 100;
 /** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
     7. In the same generated maps the most on a level was 10. */
 const MAP_LINK_MAX_SECRETS = 500;
@@ -54,6 +62,7 @@ type LooseLinked = any;
 const DAMAGED = "the link is damaged or was cut off";
 const NEWER = "the link was made by a newer version of Five Foot Step";
 const TOO_LARGE = "the map is too large for a link";
+const TOO_DEEP = "the map holds a value that is nested too deeply for a link";
 
 /* ---- The compact form -------------------------------------------------
    [1, schemaVersion, name, settingId, gridFeetPerCell, seed, levels]
@@ -128,6 +137,16 @@ const isWhole = (v: unknown, lo: number, hi: number): v is number => Number.isIn
 /** A floor or object id that a drawing table would answer to without having it, such as "constructor". */
 const isTaken = (id: string): boolean => id in Object.prototype;
 const textOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+/** Refuses values that nest deeper than MAP_LINK_MAX_DEPTH. It goes down one level at a time without calling itself, so no browser's stack decides. */
+function needShallow(values: unknown[]): void {
+  let inside = values;
+  for (let depth = 0; ; depth++) {
+    inside = inside.filter((v) => v !== null && typeof v === "object");
+    if (!inside.length) return;
+    need(depth < MAP_LINK_MAX_DEPTH, TOO_DEEP);
+    inside = inside.flatMap((v) => Object.values(v as object));
+  }
+}
 
 /** What is left of MAP_LINK_MAX_SAVED, shared by all the levels of one link. It is spent before anything is built, and only by what the saved map is
     sure to hold: at least 5 characters for a square without a floor, 59 and the floor's name and note for one with a floor, and 60 and its texts for
@@ -183,6 +202,7 @@ function readEdges(list: unknown, width: number, height: number, budget: Budget)
 
 function readLighting(v: unknown): Lighting {
   need(isList(v, 4) && (v[4] === undefined || isRecord(v[4])));
+  needShallow([...v.slice(0, 4), ...Object.values(v[4] || {})]);
   // Object.fromEntries defines every key, so "__proto__" stays an ordinary key. The four known keys come last, so no further key replaces one.
   return { ...Object.fromEntries(Object.entries(v[4] || {})), ambient: v[0], fogColor: v[1], fogDensity: v[2], openSky: v[3] } as Lighting;
 }
@@ -190,6 +210,7 @@ function readLighting(v: unknown): Lighting {
 function readObject(a: unknown, id: string, levelIds: string[], objectIds: string[][]): MapObject {
   need(isList(a, 6) && typeof a[0] === "string" && a.slice(1, 6).every((n) => Number.isFinite(n)) && (a[6] === undefined || isRecord(a[6])));
   need(!isTaken(a[0]), "the map has an object with a name that no object can have");
+  needShallow(Object.values(a[6] || {}));
   const props = Object.entries(a[6] || {}).map(([k, v]): [string, unknown] => {
     if (k === "linkedLevelId") { need(isWhole(v, 0, levelIds.length - 1)); return [k, levelIds[v]]; }
     if (k === "linkedObjectId") {
@@ -210,6 +231,7 @@ function readMap(data: unknown): unknown {
   need(schemaVersion <= SCHEMA_VERSION, NEWER);
   need(isList(levels, 1));
   need(levels.length <= MAP_LINK_MAX_LEVELS, "the map has more than " + MAP_LINK_MAX_LEVELS + " levels");
+  needShallow([name, settingId, gridFeetPerCell, seed]);
   // Every id first, because a stair may lead to a level or an object that comes later.
   let objectCount = 0;
   const objectIds: string[][] = levels.map((L) => {
@@ -223,6 +245,9 @@ function readMap(data: unknown): unknown {
     const [levelName, elevation, width, height, lighting, floors, runs, edges, objects] = L;
     const lights = (objects as LooseLinked[]).filter((a) => isList(a) && Object.hasOwn(CATALOG_BY_ID, a[0]) && CATALOG_BY_ID[a[0]].light).length;
     need(lights <= MAP_LINK_MAX_LIGHTS, "a level of the map has more than " + MAP_LINK_MAX_LIGHTS + " pieces that give light");
+    const labels = (objects as LooseLinked[]).filter((a) => isList(a) && isRecord(a[6]) && typeof a[6].label === "string" && a[6].label !== "").length;
+    need(labels <= MAP_LINK_MAX_LABELS, "a level of the map has more than " + MAP_LINK_MAX_LABELS + " pieces with a label");
+    needShallow([levelName, elevation]);
     need(isWhole(width, 1, MAX_SIZE) && isWhole(height, 1, MAX_SIZE), "the map has a level that is larger than " + MAX_SIZE + " squares, or has no size");
     return {
       id: levelIds[i], name: levelName, elevation, width, height,
@@ -498,5 +523,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap };
+export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };
