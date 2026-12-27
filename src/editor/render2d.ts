@@ -1310,7 +1310,8 @@ const Render2D: Render2DSelf = (() => {
     jackal_statue(c) { // a black jackal sitting on a pale plinth, seen a little from in front: tall narrow ears, a long muzzle, a gold collar and its tail curled beside it
       const coat: KitMat = [0, "#3a3742"];
       kBlock(c, 0.1, 0.76, 0.8, 0.2, [0, "#c4ac7a"], 0.03);
-      kBar(c, 0.68, 0.76, 0.85, 0.7, 0.09, barMat("#3a3742")); kBar(c, 0.85, 0.7, 0.86, 0.46, 0.08, barMat("#3a3742"));
+      const tail = [0.68, 0.58, 0.8, 0.57, 0.9, 0.63, 0.92, 0.73, 0.85, 0.81, 0.72, 0.82], lw = c.lineWidth; // one line, so that no ink crosses it
+      c.lineCap = c.lineJoin = "round"; c.lineWidth = 0.08 + lw * 1.6; line(c, tail, INK); c.lineWidth = 0.08; pathPts(c, tail, false, 0); c.strokeStyle = col("#3a3742"); c.stroke(); c.lineWidth = lw;
       kPoly(c, [0.36, 0.46, 0.64, 0.46, 0.78, 0.82, 0.66, 0.86, 0.34, 0.86, 0.22, 0.82], coat);
       for (const x of [0.33, 0.57]) kBlock(c, x, 0.64, 0.1, 0.24, coat, 0.04);
       kPoly(c, [0.34, 0.34, 0.23, 0.02, 0.47, 0.22], coat); kPoly(c, [0.66, 0.34, 0.77, 0.02, 0.53, 0.22], coat);
