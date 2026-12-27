@@ -67,7 +67,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The chandelier's shadow ring (a translucent part, drawn in the overview only) made it 467.
   // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The four Dragon's lair models of #96 (2026-12-14) raised it from 507 to 517: the dragon eggs and great skull add a few single parts each, and the coin scatter and scorch mark add a few discs and one patch (the first version, with plates for those two, measured 515). BATCHED_CALLS stays 507 on purpose, so the limit is not raised.
-  // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
+  // A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(root, 'test', 'make-every-object.cjs')], { stdio: 'ignore' });
   // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
   // R1.8 BE4 (2026-12-20) set the limit again from a measurement on the current three.js (0.187, after the BE2 upgrade and the BE3 seam, commit f997be7): the every-object map draws 627 calls with Tactical and 628 with Parchment
@@ -76,13 +76,16 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The cause of the rise from 517 to 627 is content (#304, measured 2026-12-24): the same maps were drawn by the old and the new pages, one change at a time. The map had grown from 146 objects to 186 in that time, because nine content packs came in on 2026-12-14 and 2026-12-15.
   // Those 40 objects add 109 calls (515 to 624, both on r128). An archway that lost its door leaf takes 2 away. The three.js upgrade adds 3: current three draws a see-through two-sided material twice, r128 drew it once, and each level's soft shadows are up to three such meshes. With forceSinglePass on, the same map draws 624.
   // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
-  // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37. The limit is not raised.
+  // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37.
   // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
-  // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment. The limit stays 783, so 66 calls of room are left. The next pack has to share materials between its parts, or trim an older model.
-  // The eight Wizard's tower models and the four real Sewers models of #46 (2026-12-25) bring the map of 209 objects to 755 calls with Tactical and 756 with Parchment. The limit stays 783, so 27 calls of room are left.
-  // Loose rubble and Fallen leaves (#40, 2026-12-25), two parts each, bring the map of 211 objects to 759 calls with Tactical and 760 with Parchment. The gate of a fence (#55) is one door stamp more, and brings it to 760 and 761. The limit stays 783, so 22 calls of room are left.
-  // The limit is floor(measured x 1.25), as BE4 asks, and was set as floor(627 x 1.25) = 783. A later measurement does not raise it: floor(664 x 1.25) would be 830. BATCHED_CALLS is the Tactical measurement, as before.
-  const BATCHED_CALLS = 664, LIMIT = Math.min(783, Math.floor(BATCHED_CALLS * 1.25));
+  // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment.
+  // The eight Wizard's tower models and the four real Sewers models of #46 (2026-12-25) bring the map of 209 objects to 755 calls with Tactical and 756 with Parchment.
+  // Loose rubble and Fallen leaves (#40, 2026-12-25), two parts each, bring the map of 211 objects to 759 calls with Tactical and 760 with Parchment. The gate of a fence (#55) is one door stamp more, and brings it to 760 and 761.
+  // Until 2026-12-26 the limit was 783, floor(627 x 1.25) as BE4 asked. On that day the owner decided that each content pack raises it to the new measured count plus a small margin
+  // (15 so far), because only a map that holds nearly every object comes near it. Raise it only with a pack, and keep the count of each one here.
+  // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 795 calls with Tactical and 796 with Parchment, 35 more than before.
+  // 2026-12-26, the eight Desert ruins pieces of #46: the map of 227 objects draws 828 calls with Tactical and 829 with Parchment, 33 more than before.
+  const LIMIT = 844;
   // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
   { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
     for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);

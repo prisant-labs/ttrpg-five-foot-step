@@ -95,7 +95,7 @@ No view changes the map directly. A view calls an action. The action builds a sm
 | Decision | Why | What it costs |
 |---|---|---|
 | Walls live on the lines between squares. | A room stays the size you drew, a door needs no square of its own, and line of sight is exact. | The first-person renderer had to handle thin walls, not solid blocks. |
-| Floor next to empty space counts as a wall. | Caves, hulls and cliffs need no drawn walls. | Every view must apply the same rule. |
+| Floor next to empty space counts as a wall, unless the level has open edges. | Caves, hulls and cliffs need no drawn walls. | Every view must apply the same rule. |
 | Every edit is a before-and-after op. | Undo, redo and both renderers use one log. | UI code must never change the map directly. |
 | The save format holds no renderer data. | The same file drives 2D, first person and 3D. | Each view rebuilds its own drawing data from the map. |
 | Content is data. | A floor, object, setting or prebuilt is a table row, and adding one does not change the save format. | Several tables must stay in step. Tests and the self-check enforce that. |
@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,246,205 bytes raw, 565,306 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-26) |
-| Unit tests | 1,643 tests in 62 files, all passing (2026-12-25) |
+| Unit tests | 1,754 tests in 65 files, all passing (2026-12-26) |
 | Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -184,11 +184,11 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `index.html` | 862 | 78,388 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 746 | 54,979 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `src/core/model.ts` (was `01-model.js`) | 747 | 55,487 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
-| `src/core/tables/catalog.ts` (R1.9 X2) | 376 | 31,717 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
-| `src/core/library.ts` (was `01b-library.js`) | 196 | 28,333 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `src/core/tables/catalog.ts` (R1.9 X2) | 394 | 34,087 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
+| `src/core/library.ts` (was `01b-library.js`) | 206 | 30,232 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,865 | 160,016 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
@@ -196,14 +196,14 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/dress.ts` | 659 | 40,701 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,244, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,455, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,892 | 265,611 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,475 | 123,988 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
-| `src/editor/sprites.ts` (R1.9 X4) | 608 | 55,473 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
-| `src/editor/fp-render.ts` (R1.9 X7) | 279 | 25,464 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
-| `src/editor/fp-shared.ts` (R1.9 X7) | 63 | 7,604 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,486 | 228,713 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,079 | 285,792 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,479 | 124,780 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
+| `src/editor/sprites.ts` (R1.9 X4) | 734 | 67,672 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
+| `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
+| `src/editor/fp-shared.ts` (R1.9 X7) | 66 | 7,928 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,487 | 228,931 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 1,025 | 77,161 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 292 | 22,542 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
@@ -237,7 +237,7 @@ Six rules hold everywhere (high confidence, from `SCHEMA.md` and `src/core/model
 
 1. **Walls live on edges.** Edge `n` of square (x, y) is the line above it. Edge `w` is the line to its left. There is no south or east side.
 2. **Doors are edges.** The catalog's door entries are stamps that write an edge. No door is ever stored as an object.
-3. **Floor next to empty space counts as a wall** for sight, movement and 3D.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D. With `lighting.openEdges`, sight and light pass over it instead, and only movement stays stopped.
 4. **Connectors link both ways** through `props.linkedLevelId` and `props.linkedObjectId`.
 5. **The saved shape is canonical.** `canonical()` fixes the key order and sorts edges, so save, load, save gives the same bytes.
 6. **Unknown ids are kept.** An unknown setting, floor or object type survives a load and a save. Renderers draw a placeholder for a floor or an object, and Dungeon's look for a setting. Read a setting with `getSetting(id)`, which gives that fallback; `SETTING_BY_ID[id]` is empty for an unknown one.
@@ -530,7 +530,7 @@ Key constants (high confidence; since R1.9 X7 they are declared in `src/editor/f
 
 Before walking, the renderer flattens the level into typed arrays: north edges, west edges, floor texture indexes and blocked squares. Each edge becomes a small code, such as wall, window, wood door or archway. Lookup tables indexed by that code say whether it blocks sight, blocks movement or swings.
 
-Floor next to empty space gets a wall code where no edge was drawn.
+Floor next to empty space gets a wall code where no edge was drawn, unless the level has open edges. Then `prepareAt` picks the texture of the rock below the floor (`Prepared.rim`).
 
 ### Detail levels
 
@@ -554,7 +554,7 @@ A step controller lowers the row count when frames run slow, and raises it when 
 
 ### Light, fog and motion
 
-- Light is baked into a grid finer than the squares. Each light samples the squares in its radius, and a `castRay` rejects samples behind a wall.
+- Light is baked into a grid finer than the squares. Each light samples the squares in its radius, and a `castRay` rejects samples behind a wall. With open edges the empty squares are sampled too, because the rock and a wall across a gap read their light from the square in front of them.
 - Flickering lights keep their samples apart, and each frame scales them by `flicker()`.
 - Fog blends each pixel toward the fog colour by distance.
 - Water ripples by switching between six prebuilt frames of the texture.

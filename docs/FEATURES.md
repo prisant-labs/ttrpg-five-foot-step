@@ -44,9 +44,9 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
-| Catalog entries | 299 | Counted again on 2026-12-25, with the gate, loose rubble and fallen leaves: doors 10, hazards 19, furniture 64, decor 22, structures 38, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Catalog entries | 315 | Counted again on 2026-12-26, with the desert pieces: doors 10, hazards 19, furniture 64, decor 27, structures 49, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
 | Light sources | 24 | Counted again on 2026-12-25. Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 85 | Counted again on 2026-12-25: Rooms 18, Dungeon 22, Buildings 17, Outdoors 14, Nature 14. |
+| Prebuilt rooms and scenes | 91 | Counted again on 2026-12-26: Rooms 18, Dungeon 25, Buildings 17, Outdoors 17, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -374,15 +374,21 @@ A portcullis and a barred door let sight and light through when shut. So does a 
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
+**Open drops (unreleased).** A level can have a drop there instead. In the Levels panel, set **Floor edges** to **Open drop**. In Walk you then look across a gap, and the land on the far side stands on a face of rock that fades downward. Under an open sky the gap shows sky. Under a ceiling it shows the fog, which is dark in a cave. In Bird's-eye there is a rim of rock under the floor. All the floor that is joined side by side makes one piece of land, and the rock under one piece has one thickness. It is thin when a lower level has floor under any part of that piece or directly beside it, so that it hides little of that floor. A town street over a few cellars is therefore thin all round. Otherwise the rock is thick. Light crosses a gap. Walls, doors, windows, fences and secret doors that you draw stay what they are, and you still cannot walk over the edge. The border of the map follows the same rule, so a town can end in the sky. The setting is Walls on every map until you change it, a generated Sky island included. Generating a new layout sets it back to Walls. Versions 0.8.0 and 0.9.0 show walls on such a map, and a save there loses the setting. The Parchment look, a printed map and a mat sheet still draw a wall there, and the map view still draws light over the empty squares.
+
 **Crypt pieces (new in v0.8.0).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
 
 **Castle keep pieces (new in v0.8.0).** Eight objects for a keep: a battlement, a battlement corner, a banquet table, a gate winch, a murder hole, a barrel of arrows, a catapult and a signal fire. All of them stop the party except the murder hole, in Walk and in Bird's-eye. The murder hole is drawn on the floor square, also where it stands for a hole in the ceiling. The signal fire gives light and flickers. In Bird's-eye it throws embers and smoke, and with Sound in Walk on it crackles. At its first turn a battlement guards the north side of its square, and a corner guards north and west.
 
 **Wizard's tower pieces (new in v0.9.0).** Eight objects for a tower: an orrery, a star map for the floor, a crystal ball, a magic mirror, a scroll rack, a specimen tank, book stacks and an unfinished golem. The party can walk over the star map and the book stacks. The other six stop the party, in Walk and in Bird's-eye. The scroll rack also blocks the view, as a bookshelf does. The crystal ball and the specimen tank give light for two squares. The map draws objects in the order you place them, so place the star map first, and then the things that stand on it. The same goes for rugs. A star map that you add last hides the furniture under it. Creatures and markers always show.
 
+**Sewer pieces (unreleased).** Eight objects for a sewer: a floor grate, a pipe manifold, a refuse heap, a drain mouth, a weir, a scum patch, flotsam and a sludge vat. The pipe manifold, the drain mouth and the sludge vat stop the party, in Walk and in Bird's-eye. The party can walk over the other five. The weir, the scum patch and the flotsam are made to lie on water. The floor grate, the weir, the scum and the flotsam lie flat, so Walk draws them on the floor or on the water.
+
+**Desert ruins pieces (unreleased).** Eight objects for ruins in the sand: a half-buried wall, a broken column, a buried head, a sand drift, a jackal statue, a carved stele, a digging hoist and pot shards. The buried head and the digging hoist fill 2 by 2 squares, and the half-buried wall and the sand drift fill 2 by 1. The party can walk over the sand drift and the pot shards, which lie flat. The other six stop the party, in Walk and in Bird's-eye. The marks on the stele are invented. On the map, a trap or another hazard that you lay on a sand drift or on pot shards is drawn under them, so lay it beside them. Walk and Bird's-eye show it on top.
+
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house. A room is made for a setting when one of its objects belongs to that setting alone.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house and the three sewer rooms **(unreleased)**, and "desert" finds the three desert ruin rooms **(unreleased)**. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
@@ -403,9 +409,13 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 
 **Crypt rooms (new in v0.8.0).** The Dungeon group has three rooms that use the crypt pieces: Robbed crypt, Crypt chapel and Sealed crypt. The inner room of Sealed crypt has a whole wall behind its slab, so nobody can walk in until you erase that piece of wall.
 
-**Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay.
+**Castle keep rooms (new in v0.8.0).** The Buildings group has three rooms that use the castle keep pieces: Keep great hall, Keep gatehouse and Keep tower top. In Walk and in Bird's-eye the tower top still has full walls behind its battlements, because floor next to empty space counts as a wall. Walk draws a ceiling there too. To see sky in Walk, set **Overhead** to **Open sky** in the Levels panel. The walls stay. To take those walls away, set **Floor edges** to **Open drop** **(unreleased)**.
 
 **Tower rooms (new in v0.9.0).** The Rooms group has three rooms that use the Wizard's tower pieces: Tower observatory, Tower library and Tower workshop. All three have the same round shape of 8 by 8 squares with a double door in the south, so they fit one above the other on three levels. On the upper levels, change that door to a wall or a window. On the east side, the two northern squares are free in all three rooms, for spiral stairs that you add with the Object tool. Each staircase leads to one other level, so a middle level needs both squares: one for the stairs down and one for the stairs up. A prebuilt cannot hold stairs of its own. If you turn the rooms with **R**, turn all three the same way: then their doors and their free squares stay one above the other.
+
+**Sewer rooms (unreleased).** The Dungeon group has three rooms that use the sewer pieces: Settling hall, Grated outfall and Thieves' hideout. Each is 7 squares wide and 6 high, with a door in the west and a channel of water that runs from north to south. The channel and its openings are where the Sluice pump house has them, so the four rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the channel runs from west to east, so place them side by side. A dry catwalk crosses the channel in each room.
+
+**Desert ruin rooms (unreleased).** The Outdoors group has three rooms that use the desert pieces: Buried gateway, Buried colonnade and Dig site. Each is 9 squares wide and 7 high and walled, with a paved way through the middle. The ground on both sides is sand, with dirt and gravel at the dig. An opening of three squares sits in the middle of the north side and of the south side, so the rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the way runs from west to east, so place them side by side.
 
 ### Settings
 
@@ -487,6 +497,7 @@ A map holds one or more levels. Each level has its own size, floor, walls and ob
 | Resize | Width and height, 1 to 200 squares. Floor and objects that no longer fit are dropped. If stairs or another connector are among them, the other end loses its link **(new in v0.8.0)**. |
 | Elevation | The level's height in feet, in steps of 5. It decides which level is "below". |
 | Overhead | Setting default, Open sky or Ceiling. It decides whether first person draws a ceiling. |
+| Floor edges **(unreleased)** | Walls or Open drop. Open drop leaves out the wall where the floor meets empty space. |
 | Fill empty squares | Fills every empty square with the setting's default floor. |
 
 Add level and Duplicate open the new level with nothing selected.
@@ -790,7 +801,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 ### The Player copy
 
-A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough. On a level with an open drop, a secret door that is left out leaves the edge open, like the edges beside it.
 
 In a fence, a railing or a hedge, a Player copy draws the secret door as one more piece of it **(new in v0.9.0)**. Between gates only, that is a railing beside an iron gate and a wooden fence beside a wooden one. In the wall of a building the door stays wall, also beside a gate and where a yard's fence touches that wall. Where a fence simply ends, or where fences only cross a floor that has no walls drawn round it, the door is left out. In tight places the drawing alone does not settle it, and the door can still show without a warning: between stalls one square deep, right beside a gate in an opening two squares wide, or as the last piece of a railing that has a twin on the other side. Look at the Player copy before you share a map with such a door.
 

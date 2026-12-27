@@ -4,6 +4,28 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- **Sewer pieces.** Eight new objects: a floor grate, a pipe manifold, a refuse heap, a drain mouth, a weir, a scum patch, flotsam and a sludge vat. They are drawn on the map, in Walk and in Bird's-eye. The pipe manifold, the drain mouth and the sludge vat stop the party, and the party can walk over the other five. In a Sewers map they are in the object list under Everything else, and a search for "sewer" finds them (#46).
+- **Three sewer rooms** in Prebuilts, under Dungeon: Settling hall, Grated outfall and Thieves' hideout. Their water and their openings are where the Sluice pump house has them, so the four rooms join into one long sewer channel. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, place them side by side (#46).
+- **Desert ruins pieces.** Eight new objects: a half-buried wall, a broken column, a buried head, a sand drift, a jackal statue, a carved stele, a digging hoist and pot shards. They are drawn on the map, in Walk and in Bird's-eye. The party can walk over the sand drift and the pot shards, and the other six stop it. In a Desert map they are in the object list under Everything else, and a search for "desert" finds them (#46).
+- **Three desert ruin rooms** in Prebuilts, under Outdoors: Buried gateway, Buried colonnade and Dig site. A paved way runs through each room, with an opening of three squares at both ends, so the three join into one long processional way. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, place them side by side (#46).
+- **Open drops.** In **Levels**, set **Floor edges** to **Open drop**, and no wall stands where the floor ends. In Walk and in Bird's-eye you look across a gap and see rock below the land, with sky or darkness beyond it, and light crosses the gap. Walls, doors, windows and fences that you draw stay, and nobody can walk over the edge. The setting is Walls on every map until you change it (#63).
+- If you open a map with an open drop in version 0.8.0 or 0.9.0, it shows walls again. If you save it there, the map loses this one setting and nothing else (#63).
+
+### Changed
+
+- **Names on Parchment maps are easier to read.** Object names and the measuring label are now upright Georgia, not slanted. In a very full room a name can move to another place beside its object (#181).
+
+### For developers
+
+- `level.lighting.openEdges` is a new optional key that is written only when it is `true`. `SCHEMA_VERSION` stays 2. `docs/SCHEMA.md` records this as an exception to the rule for changes of the saved shape. `castRay` and `castLight` pass empty squares on such a level, and end at the border of the map (#63).
+- The sewer pack is in `tests/pack-sewer-rooms.test.ts`. The every-object map of Bird's-eye now holds 219 objects and draws 795 calls with Tactical and 796 with Parchment, up from 760 and 761. The limit in `e2e/birdseye-effects.cjs` goes from 783 to 811: the owner decided on 2026-12-26 that each content pack raises it to the measured count plus a small margin (15 so far). The editor's script grows from 720,793 to 730,235 bytes, `index.html` stays at 78,487, and the Bird's-eye script grows from 907,876 to 912,621 (#46).
+- `CHANNEL` in `src/core/library.ts` writes the shared floor, water, walls and openings of the three new rooms. The floor grate has three heights in `LAYER` (`src/birdseye/data.ts`): `grate` (0.012, shared with the pit), `grateBars` (0.016) and `grateTop` (0.02). The whole grate stays under a warding glyph's rune, webs, stains and tracks. The pieces that float need no layer, because the water lies below the floor (#46).
+- The desert pack is in `tests/pack-desert-rooms.test.ts`. The every-object map of Bird's-eye now holds 227 objects and draws 828 calls with Tactical and 829 with Parchment. The limit in `e2e/birdseye-effects.cjs` goes from 811 to 844. The editor's script grows from 731,888 to 744,119 bytes, `index.html` stays at 78,487, and the Bird's-eye script grows from 914,000 to 921,165 (#46).
+- `DESERT` in `src/core/library.ts` writes the shared floor, walls and openings of the three new rooms. The sand drift and the pot shards have one height each in `LAYER` (`src/birdseye/data.ts`): `drift` (0.003) and `shards` (0.005). The parts of each piece never overlap, because the pale sand has holes where the ripples lie and the red pieces have holes where the black zigzags lie, and a test holds that. Both lie under every hazard's surface (the lowest are the rims of quicksand and falling rocks at 0.008) and every decal, so those show whole on them. They use half steps of 0.001, as the star map does, because no usual step below 0.01 was free. A rug laid on a drift is under it, and a round rug covers it (#46).
+- The `add-content` skill names the draw-call limit as it is now, and no longer names a `STACKING` set, which is gone since #179.
+
 ## [0.9.0] - 2026-12-26
 
 This release puts fences and gates between the squares, and lets you keep your own prebuilts in a file or send them to a friend. It also repairs many faults on touch screens.

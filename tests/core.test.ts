@@ -26,6 +26,29 @@ describe("schema", () => {
   });
 });
 
+describe("a level with open edges (issue #63)", () => {
+  const island = () => Generators.newMap("sky_island", "gridwalk");
+  it("keeps the switch through a save and a load", () => {
+    const m = island(); m.levels[0].lighting.openEdges = true;
+    const back = migrate(JSON.parse(json(m)));
+    expect(back.levels[0].lighting.openEdges).toBe(true); expect(json(back)).toBe(json(m)); expect(roundTripOk(m)).toBe(true);
+  });
+  it("saves as it always did when the switch is off, also after it was on", () => {
+    const m = island(), plain = json(m); expect(plain).not.toContain("openEdges");
+    const L = m.levels[0].lighting;
+    for (const off of [false, null, undefined] as const) { (L as unknown as Record<string, unknown>).openEdges = off; expect(json(m), String(off)).toBe(plain); }
+    L.openEdges = true; const saved = JSON.parse(json(m)); delete saved.levels[0].lighting.openEdges; expect(JSON.stringify(saved)).toBe(plain);
+  });
+  it("drops any value but true when it loads", () => {
+    const plain = json(island());
+    for (const v of [false, null, 0, 1, "true", "open", {}, [true]]) {
+      const saved = JSON.parse(plain); saved.levels[0].lighting.openEdges = v;
+      const back = migrate(saved);
+      expect("openEdges" in back.levels[0].lighting, JSON.stringify(v)).toBe(false); expect(json(back), JSON.stringify(v)).toBe(plain);
+    }
+  });
+});
+
 describe("a setting whose generator names no algorithm (issue #253)", () => {
   const setting = SETTINGS.find((s) => s.settingId === "dungeon")!, real = setting.generator;
   afterEach(() => { setting.generator = real; });

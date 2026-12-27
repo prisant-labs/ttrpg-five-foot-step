@@ -485,3 +485,33 @@ describe("a Player copy that an older editor stored for Bird's-eye", () => {
     }
   });
 });
+
+// Open edges (issue #63): the copy carries the level's switch, and the switch changes nothing else that the copy takes or leaves.
+describe("a Player copy of a level with open edges", () => {
+  const opened = (L: Level): Level => ({ ...L, lighting: { ...L.lighting, openEdges: true } });
+  const parts = (L: Level) => JSON.stringify([L.cells, L.edges, L.objects]);
+  /** A brushed floor with one secret door on its outline that stands alone, and another that stands in a piece of drawn wall. */
+  const doors = () => {
+    const m = makeMap({ settingId: "sky_island", width: 8, height: 6 }), L = m.levels[0];
+    for (let y = 1; y <= 4; y++) for (let x = 1; x <= 5; x++) L.cells[y][x] = makeCell("stone");
+    setEdge(L, 2, 1, "n", { type: "secret" });
+    setEdge(L, 6, 1, "w", { type: "wall" }); setEdge(L, 6, 2, "w", { type: "secret" }); setEdge(L, 6, 3, "w", { type: "wall" });
+    return { m, L };
+  };
+
+  it("has the same cells, edges and objects as with walls, in every sample and generated map, and keeps the switch", () => {
+    for (const { name, map } of [...maps(), { name: "secret doors on the outline", map: doors().m }]) for (const L of map.levels) {
+      const P = playerView(opened(L), { creatures: true });
+      expect(parts(P), name).toBe(parts(playerView(L, { creatures: true })));
+      expect(P.lighting.openEdges, name).toBe(true);
+    }
+  });
+
+  it("leaves no edge where a secret door stands alone on the outline, so the drop is open there as beside it, and draws a wall where drawn wall runs on", () => {
+    const { m, L } = doors(), P = playerView(opened(L));
+    expect(getEdge(P, 2, 1, "n")).toBeNull(); expect(getEdge(P, 3, 1, "n")).toBeNull();
+    expect(getEdge(P, 6, 2, "w")?.type).toBe("wall");
+    const saved = migrate(JSON.parse(json(withLevel(m, 0, P)))).levels[0]; // what a link or Bird's-eye reads
+    expect(saved.lighting.openEdges).toBe(true); expect(saved.edges.filter((e) => e.type === "secret")).toEqual([]);
+  });
+});
