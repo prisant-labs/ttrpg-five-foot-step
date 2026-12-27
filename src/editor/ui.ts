@@ -1,5 +1,6 @@
 import { FENCES, gateFor, GATES, isFence, isGate, lowName } from "../core/fences";
 import { variantOf, variantsOf } from "../core/variants";
+import { SEARCH_WORDS } from "../core/search-words";
 import { fenceNear, CATALOG, CATALOG_BY_ID, CATEGORIES, COUNTERPART, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, GRID_FEET, MAX_SIZE, SETTINGS, SETTING_BY_ID, SETTING_GROUPS, TERRAINS, TERRAIN_BY_ID, VOID_BRUSH, catalogFor, clamp, clampObject, edgeKey, effSize, feetBetween, findObject, getCell, getEdge, getSetting, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeMap, makeObject, playerView, publicNumbers, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
@@ -1113,8 +1114,8 @@ const UI: UISelf = (() => {
     $("catalogSearch").setAttribute("aria-label", $("catalogSearch").placeholder);
     const kids: HTMLElement[] = [];
     if (kind === "prefabs") {
-      // By name or group, or by the start of a word in a setting it is made for.
-      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q));
+      // By name or group, or by the start of a word in a setting it is made for or among its search words.
+      const found = Library.PREFABS.filter((d) => !q || plain(d.name).includes(q) || d.group.toLowerCase().includes(q) || settingNamesOf(d.id).includes(" " + q) || (SEARCH_WORDS.rooms[d.id] || "").includes(" " + q));
       const mine = myPrebuiltGroups((name, group) => !q || plain(name).includes(q) || plain(group).includes(q)), own = mine.flatMap((g) => g.prebuilts), all = Library.PREFABS.length + MyPrebuilts.shelf().library.prebuilts.length;
       if (!q) kids.push(...shelfTrouble(prebuiltsKit));
       if (own.length) {
@@ -1138,7 +1139,7 @@ const UI: UISelf = (() => {
     } else {
       // Three groups that together hold every object once: the setting's picks (its objectPalette), the rest of what catalogFor
       // offers this setting, and the objects catalogFor would leave out here. Every object can be placed in every setting.
-      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q);
+      const setting = getSetting(st.map.settingId), match = (e: CatalogEntry) => !q || plain(e.name).includes(q) || e.category.includes(q) || homeOf(e).includes(" " + q) || plain(e.hint || "").includes(q) || (SEARCH_WORDS.pieces[e.typeId] || "").includes(" " + q);
       const picks = setting.objectPalette.map((id) => CATALOG_BY_ID[id]).filter(Boolean), pickIds = new Set(picks.map((e) => e.typeId));
       const offered = new Set(catalogFor(setting.settingId).map((e) => e.typeId));
       const groups: [string, string, CatalogEntry[], boolean][] = [
@@ -1875,7 +1876,7 @@ const UI: UISelf = (() => {
     const size = () => { const m = Render2D.STYLES[style.value].sketch ? 2 : 0, p = Number(ppc.value); out.textContent = "Image size: " + (L.width + m) * p + " x " + (L.height + m) * p + " px for " + L.name + "."; out.textContent = out.textContent!.replace(/ (\S+)$/, "\u00a0$1"); }; // the last two words stay together
     ppc.onchange = size; style.onchange = size; size();
     openModal([
-      h("h1", { text: "Export PNG" }), h("p", { text: "Exports the level you are looking at. One square is 5 ft, so pick the pixels per square your table or virtual tabletop\u00a0expects." }),
+      h("h1", { text: "Export PNG" }), h("p", { text: "Exports one level. One square is 5 ft, so pick the pixels per square your table or virtual tabletop\u00a0expects." }),
       h("div", { class: "name-row" }, h("label", { for: "exp-ppc" }, "Scale", ppc), h("label", { for: "exp-style" }, "Style", style), h("label", { class: "check", for: "exp-grid" }, grid, "Grid"), h("label", { class: "check", for: "exp-labels" }, labels, "Labels"), h("label", { class: "check", for: "exp-player" }, player, "Player copy"), h("label", { class: "check", for: "exp-creatures" }, creatures, "Creatures"), named.label),
       h("p", { class: "hint", text: PLAYER_HINT }),
       out,

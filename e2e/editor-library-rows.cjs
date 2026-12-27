@@ -151,6 +151,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await same(search, ["wizard's study", 'wizards study', 'wizard\u2019s study'], ['wizard_study']);
     await search('dragon\u2019s den');
     check('a search that finds nothing repeats what was typed', (await page.locator('#catalog .hint').last().textContent()).includes('"dragon\u2019s den"'), await page.locator('#catalog').textContent());
+    // Words that neither a name nor a setting holds (src/core/search-words.ts).
+    for (const [q, ids] of [['ruins', ['desert_court', 'desert_dig', 'desert_gate']], ['mushroom', ['cave_grove']], ['spider', ['cave_hollow']], ['winter', ['winter_cache', 'winter_camp', 'winter_lake']]]) {
+      const got = await search(q);
+      check('a search for "' + q + '" finds ' + ids.join(', '), ids.every((id) => got.includes(id)), got);
+    }
     const lighthouse = await search('lighthouse');
     check('the telescope, which two settings share, puts no tower room under "lighthouse"', lighthouse.length >= 1 && lighthouse.every((id) => id.startsWith('lighthouse_')), lighthouse);
     // The object search follows the same rule: the name of the one setting a piece is made for. It also looks in the piece's tooltip.
@@ -161,6 +166,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     for (const [q, want] of [['wizard', towerPieces], ['tower', towerPieces], ['sewer', sewerPieces], ['ewer', []], ['scry', ['crystal_ball']], ['tome', ['book_stacks']]]) {
       const got = await things(q);
       check('an object search for "' + q + '" finds ' + (want.length ? 'exactly its ' + want.length : 'nothing'), JSON.stringify(got) === JSON.stringify(want), got);
+    }
+    for (const [q, ids] of [['ruin', ['broken_column', 'buried_head', 'dig_hoist', 'half_buried_wall', 'jackal_statue', 'pot_shards', 'sand_drift', 'stone_stele']], ['rubbish', ['flotsam', 'refuse_heap']], ['mushroom', ['mushrooms', 'puffballs', 'shelf_fungus']]]) {
+      const got = await things(q);
+      check('an object search for "' + q + '" finds ' + ids.join(', '), ids.every((id) => got.includes(id)), got);
     }
     await same(things, ["wizard's tower", 'wizards tower', 'wizard\u2019s tower', 'Wizards Tow'], towerPieces);
     // Seven of the eight names fit on one line of their tile. "Unfinished golem" takes two, as many older names do.

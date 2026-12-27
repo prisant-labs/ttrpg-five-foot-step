@@ -267,7 +267,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   kit.openModal([
     h("h1", { text: "Print at one inch a square" }),
-    h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
+    h("p", { text: "Prints one level, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
     // Above the preview at every width: which copy prints matters more than how it looks, and a narrow window shows only its top.
     h("div", { class: "name-row print-who" }, h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
     h("p", { class: "hint", text: PLAYER_HINT }),
