@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 2,982 lines in 23 files |
 | Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,246,205 bytes raw, 565,306 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-26) |
-| Unit tests | 1,754 tests in 65 files, all passing (2026-12-26) |
+| Unit tests | 2,012 tests in 67 files, all passing (2026-12-27) |
 | Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -184,28 +184,29 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
 | `index.html` | 862 | 78,388 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 747 | 55,487 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `src/core/model.ts` (was `01-model.js`) | 749 | 55,790 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
-| `src/core/tables/catalog.ts` (R1.9 X2) | 394 | 34,087 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
-| `src/core/library.ts` (was `01b-library.js`) | 206 | 30,232 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `src/core/tables/catalog.ts` (R1.9 X2) | 403 | 35,323 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
+| `src/core/library.ts` (was `01b-library.js`) | 211 | 31,193 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
 | `src/core/generators.ts` (was `06-generators.js`) | 1,865 | 160,016 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
-| `src/core/dress.ts` | 659 | 40,701 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
+| `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
+| `src/core/map-link.ts` | 542 | 39,996 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,455, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,079 | 285,792 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,479 | 124,780 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
-| `src/editor/sprites.ts` (R1.9 X4) | 734 | 67,672 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,277 | 307,001 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,480 | 124,847 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
+| `src/editor/sprites.ts` (R1.9 X4) | 803 | 75,426 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 66 | 7,928 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,487 | 228,931 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.ts` (was `08-io.js`) | 1,025 | 77,161 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
-| `src/editor/print-map.ts` (issue #33) | 237 | 17,413 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,581 | 238,342 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.ts` (was `08-io.js`) | 1,071 | 81,076 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/print-map.ts` (issue #33) | 242 | 18,270 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 292 | 22,542 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/tv-mode.ts` (issue #39) | 317 | 24,799 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
@@ -217,7 +218,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/prebuilts-dialog.ts` | 195 | 17,727 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43), and prebuilts to and from a file (#44). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
 | `src/editor/types.ts` | 507 | 33,807 | Types | One interface per editor object, and the page's globals. |
-| `src/platform/` | 980 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
+| `src/platform/` | 993 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
 
@@ -237,7 +238,7 @@ Six rules hold everywhere (high confidence, from `SCHEMA.md` and `src/core/model
 
 1. **Walls live on edges.** Edge `n` of square (x, y) is the line above it. Edge `w` is the line to its left. There is no south or east side.
 2. **Doors are edges.** The catalog's door entries are stamps that write an edge. No door is ever stored as an object.
-3. **Floor next to empty space counts as a wall** for sight, movement and 3D. With `lighting.openEdges`, sight and light pass over it instead, and only movement stays stopped.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D. With `lighting.openEdges`, sight and light pass over it instead, and only movement stays stopped. The flat map draws such an edge as a drop and not as a wall (`isDrop` in `render2d.ts`).
 4. **Connectors link both ways** through `props.linkedLevelId` and `props.linkedObjectId`.
 5. **The saved shape is canonical.** `canonical()` fixes the key order and sorts edges, so save, load, save gives the same bytes.
 6. **Unknown ids are kept.** An unknown setting, floor or object type survives a load and a save. Renderers draw a placeholder for a floor or an object, and Dungeon's look for a setting. Read a setting with `getSetting(id)`, which gives that fallback; `SETTING_BY_ID[id]` is empty for an unknown one.
@@ -375,7 +376,11 @@ Section 7 covers it.
 
 ### `src/core/dress.ts`
 
-The core of "Dress a room" and of the scatter brush (issue #40). `src/editor/dress-tool.ts` calls it, and `index.ts` re-exports it. `roomAt` flood-fills the floor around a square and stops at every edge, open archways included. A walled hall of up to 1,600 squares is taken whole. Open ground with more than 400 squares, such as a large cave or a street, ends about 10 squares from the click, and `cutOff` says so. What stands in the room already counts toward each theme's share, so dressing a room again soon adds nothing. The amount scales both the share and the most that a rule may place, but never below its minimum. Squares that nobody can walk on count as solid. `dressRoom` and `scatterDecor` take a map and a seed and return the objects to add. They do not change the map, so the caller can add the objects as one history step. The themes and scatter kinds are data in the same file. The temple also has `others`: lists with the same pieces and amounts in other places, from which the seed picks one, because the room alone fixes where an altar and its benches go. A solid piece is placed only where the squares beside it stay joined. That check uses the walls and solid squares of `buildNav`, with every door taken as openable. The seeded stream is a copy of the generators' own, so no generated map can change.
+The core of "Dress a room" and of the scatter brush (issue #40). `src/editor/dress-tool.ts` calls it, and `index.ts` re-exports it. `roomAt` flood-fills the floor around a square and stops at every edge, open archways included. A walled hall of up to 1,600 squares is taken whole. Open ground with more than 400 squares, such as a large cave or a street, ends about 10 squares from the click, and `cutOff` says so. What stands in the room already counts toward each theme's share, so dressing a room again soon adds nothing. The amount scales both the share and the most that a rule may place, but never below its minimum. Squares that nobody can walk on count as solid. `dressRoom` and `scatterDecor` take a map and a seed and return the objects to add. On a level with open edges, an edge of the floor where nothing is drawn counts as low, as a fence does, and `scatterDecor` hangs no cobweb on it. They do not change the map, so the caller can add the objects as one history step. The themes and scatter kinds are data in the same file. The temple also has `others`: lists with the same pieces and amounts in other places, from which the seed picks one, because the room alone fixes where an altar and its benches go. A solid piece is placed only where the squares beside it stay joined. That check uses the walls and solid squares of `buildNav`, with every door taken as openable. The seeded stream is a copy of the generators' own, so no generated map can change.
+
+### `src/core/map-link.ts`
+
+The share link that carries a whole map (issue #81). `encodeMapLink` and `decodeMapLink` are asynchronous, because they use the browser's `CompressionStream` and `DecompressionStream` with `deflate`, which is zlib with its checksum. Node has both, so the tests run them as they are, and no dependency is needed. `mapLinksSupported()` says whether this browser can do it. `linkPlayerCopy` builds the map of a players' link from known values only, and `coveredPieces` names the pieces that it leaves out because they lie under others, so that a dialog can say how many there are. The rule is inside `linkPlayerCopy`, so no caller has to apply it. `linkPlayerCopy` throws an `Error` with a plain sentence for a level that is not there, for a map that cannot be read and for a level with more than 500 secret doors, so a caller puts it in a `try`. `decodeMapLink` and `unpackMap` never throw: each refusal of a link from a stranger is a reason in plain words. The reader checks every size, count and number before it builds anything from it, it inflates the link a small piece at a time, so it stops soon after the limit, and it measures the finished map. The form and the limits are in [SCHEMA.md](SCHEMA.md), "Map links".
 
 ## 4. The editor
 
@@ -407,11 +412,12 @@ A module refers to another by an imported name. Where two modules import each ot
 
 `start()` in `src/editor/io.ts` runs once, last, called from `src/editor/main.ts`.
 
-1. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
-2. If the address carries a share link, it decodes the link and generates that map.
-3. Otherwise, if a hosted viewer handed over a working map, it restores that map.
-4. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
-5. It listens for a share link arriving later as a hash change.
+1. If the address carries a map link (`map=`), it first reads it with `decodeMapLink`, which is asynchronous. Nothing of the editor is set up until the answer is there, so meanwhile nothing can be edited, replaced or saved, and no window comes up. A link that arrives during the wait is held by the platform, and only the last one counts. A seed link is read at once.
+2. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
+3. If the address carried a share link, it opens its map: a seed link generates it, and a map link carries it.
+4. Otherwise, if a hosted viewer handed over a working map, it restores that map.
+5. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
+6. It listens for a share link arriving later as a hash change. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost.
 
 The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
 
@@ -477,6 +483,8 @@ Medium confidence: read by a helper agent from the numbered comments in `renderL
 11. Painted darkness.
 12. Markers and creatures, on the top layer.
 13. The level's frame.
+
+On a level with `lighting.openEdges`, step 7 hatches no empty square that is beside a drop, beyond a fence, a railing, a hedge or a gate, or stands open to the sky (`skySquare`). The light pass of step 9 and the light holes of step 11 are clipped to the floor squares within each light's reach. At the start of step 10, before the fences, Print draws a thin line with ticks (`printDrops`) and Parchment draws tapered strokes (`hachureDrops`), in place of the outside wall.
 
 ### Styles
 
@@ -617,7 +625,7 @@ A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `
 
 ### Share links
 
-A link carries the generator's inputs, never the map.
+A seed link carries the generator's inputs, never the map. A map link carries the map itself (see `src/core/map-link.ts` in section 3).
 
 ```
 v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
@@ -634,6 +642,8 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 `decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
+
+A second kind of link, `map=1....`, carries the map itself and not the generator's inputs. It is described under `src/core/map-link.ts` in section 3.
 
 ## 8. Saving, storage and the hosted viewer (`src/editor/io.ts`, `src/editor/ui.ts`)
 
@@ -757,6 +767,8 @@ Two things stay where they are. The first is the page's view parameters on `loca
 - **The read end of the Bird's-eye hand-over (A9, low).** The contract pins only the editor's write end: `birdseye.handoff.write` and its full-disk throw. Nothing checks that the window `openWindow` opens can read the hand-over slot. `src/birdseye/page.ts:18` reads the slot once at load and turns any failure into `null` with no notice. A desktop second window that cannot see the first window's storage would show an empty viewer, and no test would say why. L3 moved the read onto `birdseye.handoff` and added the contract check `birdseye.handoff-read`; the web rig opens a real same-origin window (about:blank, which takes the opener's origin) and reads the slot from it, in each browser. That proves the web end only. The desktop adapter must pass the same check with its own second window.
 - **A refusal that arrives late (A10, low).** `openWindow()` and `openExternal()` report a refusal at once, as a boolean. A desktop shell opens windows and the system browser through asynchronous messages, so its adapter may not know of a refusal until after the method has returned. The adapter must choose between returning `true` and reporting a late failure some other way, or doing a synchronous check first. The editor's "blocked the new tab" notice depends on the boolean arriving inside the click.
 - **Storage failures (issue #274, silent autosave failure).** Autosave now shows a notice when a write fails. The preference helper still fails without one. A desktop adapter whose storage can also fail (a locked app-data folder) gets the same notice, as long as its write throws. The notice names a full disk only for an error named `QuotaExceededError`, and says "blocking storage" for any other error, so a desktop adapter may need its own wording.
+
+**The Share window** (`openShare()` in `ui.ts`) holds one state for each link row: being made, ready with its address, or refused with a reason. Both links are made after the window is on screen, never on the click, because a browser lets a page write to the clipboard only inside the click. The players' row only ever holds what `linkPlayerCopy` built. A link that is ready after the window was closed changes nothing. The window closes when another map object arrives behind it (a file that was read slowly), because its links are the old map's.
 
 ## 9. The Bird's-eye bridge
 

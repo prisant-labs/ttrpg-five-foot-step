@@ -165,11 +165,15 @@ async function act(page, spec) {
       const { page } = await fresh();
       await dungeonMap(page, 'Copy link');
       await page.click('#btnShare');
-      await page.waitForSelector('#share-copy');
-      const link = await ev(page, () => document.getElementById('share-link').value);
-      const r = await act(page, { sel: '#share-copy' });
-      report('5. Criterion 8: Share, Copy link starts the clipboard write before the click handler returns, with the link',
-        !!link && r.sync.clip.length === 1 && r.sync.clip[0] === link, { link: link.slice(0, 60), clip: r.sync.clip.map((c) => c.slice(0, 60)) });
+      // Both ways: the players' link, chosen at the start, and the game master's. Each is made before the click, so the write can start inside it.
+      for (const way of ['players', 'link']) {
+        await page.click('.share-way[data-way="' + way + '"] b');
+        await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value));
+        const link = await ev(page, () => document.getElementById('share-link').value);
+        const r = await act(page, { sel: '#share-copy' });
+        report('5. Criterion 8: Share, Copy link starts the clipboard write before the click handler returns, with the link (way ' + way + ')',
+          !!link && r.sync.clip.length === 1 && r.sync.clip[0] === link, { link: link.slice(0, 60), clip: r.sync.clip.map((c) => c.slice(0, 60)) });
+      }
     });
 
     add('6. Copy JSON', async () => {
@@ -468,11 +472,13 @@ async function act(page, spec) {
     add('14. Share address', async () => {
       const here = await fresh();
       await dungeonMap(here.page, 'Here');
-      await here.page.click('#btnShare'); await here.page.waitForSelector('#share-link');
+      // The game master's way: a generated map's own short link.
+      const short = async (page) => { await page.click('#btnShare'); await page.click('.share-way[data-way="link"] b'); await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value)); };
+      await short(here.page);
       const a = await ev(here.page, () => ({ link: document.getElementById('share-link').value, base: location.origin + location.pathname }));
       const hosted = await fresh({ init: () => { window.claude = {}; } });
       await dungeonMap(hosted.page, 'Hosted');
-      await hosted.page.click('#btnShare'); await hosted.page.waitForSelector('#share-link');
+      await short(hosted.page);
       const b = await ev(hosted.page, () => document.getElementById('share-link').value);
       report('14. The share link points at this page when it is served over http, and at the public site inside the hosted viewer (window.claude)',
         a.link.startsWith(a.base + '#v=') && b.startsWith('https://projects.prisantlabs.com/ttrpg-five-foot-step/#v='), { a, b: b.slice(0, 70) });

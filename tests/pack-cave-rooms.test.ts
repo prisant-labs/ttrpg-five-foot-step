@@ -142,7 +142,7 @@ describe("Deep cave pack: eight pieces (#46)", () => {
   });
 
   // From behind, a fungus whose brackets all lie in front of the rock is a plain rock. The map draws them to the west, the east and the south.
-  it("turns the three brackets of the shelf fungus to the west, the east and the south, as on the map", () => {
+  it("turns the three brackets of the shelf fungus to the west, the east and the south", () => {
     const shelves = partsOf("shelf_fungus").find((p) => p.col === 0xb9d466)!.geo.attributes.position;
     // The brackets are told apart by their heights: the west one is the highest and the south one the lowest.
     const middle = (from: number, to: number) => {

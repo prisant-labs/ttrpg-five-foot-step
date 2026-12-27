@@ -34,7 +34,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website or in a copy served from your own computer, not from a saved page. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
-| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share a generated map as a link. |
+| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share any map as a link **(unreleased)**. |
 
 ## Content on 2026-12-15
 
@@ -44,9 +44,9 @@ These totals were counted from the shared core at commit `f29fe5c`. They will be
 |---|---|---|
 | Floor types | 25 | Five count as difficult terrain: water, mud, rubble, ice and swamp. |
 | Settings | 42 | Underground 9, Buildings 8, Settlements 3, Wilderness 16, Sea and shore 6. Nine are new in v0.6.0. |
-| Catalog entries | 315 | Counted again on 2026-12-26, with the desert pieces: doors 10, hazards 19, furniture 64, decor 27, structures 49, nature 29, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
-| Light sources | 24 | Counted again on 2026-12-25. Catalog entries that give light, across several kinds. |
-| Prebuilt rooms and scenes | 91 | Counted again on 2026-12-26: Rooms 18, Dungeon 25, Buildings 17, Outdoors 17, Nature 14. |
+| Catalog entries | 323 | Counted again on 2026-12-27, with the cave pieces: doors 10, hazards 19, furniture 64, decor 31, structures 49, nature 33, light 12, ships and shore 13, connectors 7, creatures 78, markers 7. |
+| Light sources | 26 | Counted again on 2026-12-27, with the cave pieces. Catalog entries that give light, across several kinds. |
+| Prebuilt rooms and scenes | 94 | Counted again on 2026-12-27: Rooms 18, Dungeon 28, Buildings 17, Outdoors 17, Nature 14. |
 | Generator algorithms | 9 | Each setting uses one. |
 | Sample maps | 15 | Ordinary generator output with a fixed seed. |
 | Door types and window types | 9 and 3 | Windows are plain, arrow slit and stained glass. |
@@ -80,7 +80,6 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 ## What it does not do
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
-- A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
 - Your own prebuilts stay in one browser. To use them in another one, or to send them to another DM, save them to a file **(new in v0.9.0)** (section 6, "My prebuilts").
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
@@ -166,7 +165,7 @@ A choice you can click, as with Select, Erase, Dress a room and Scatter, stands 
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
 | Setting picker | The setting in the top bar, or Setting in the rail | Every setting as a card. A pick changes the whole map's setting in one undo step. |
-| Share | Share in the top bar | Link, File (.json) and Image (.png). |
+| Share | Share in the top bar | Link for players, Link for another game master, File (.json) and Image (.png). |
 | Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Show speed readings, Reduce motion. |
 | Help | `?` | The shortcut list, a Run self-check button and a Preferences button. |
 
@@ -336,7 +335,7 @@ Four objects come in more than one look. Each one starts with the first look in 
 
 **Dress a room** fills the room that you click with things that suit a theme. There are twelve themes: Storeroom, Crypt, Barracks, Abandoned, Kitchen, Library, Tavern, Temple, Armory, Bedroom, Smithy and Laboratory.
 
-- The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Most things may stand beside a fence, such as barrels, weapon racks and armor stands. Bookcases, cupboards, wardrobes, fireplaces, bunk beds and statues want a real wall behind them, and so do cobwebs.
+- The room under the pointer shows its outline before you click. A room ends at walls, windows, fences and doors, open archways included. Most things may stand beside a fence, such as barrels, weapon racks and armor stands. Bookcases, cupboards, wardrobes, fireplaces, bunk beds and statues want a real wall behind them, and so do cobwebs. An open drop counts like a fence here **(unreleased)**.
 - It fills only empty floor. It never moves or removes anything.
 - Doors, stairs and the ways between them stay open. Nothing that stops the party goes in a doorway, on the square in front of a door, or next to stairs. Small things that the party walks over may lie in front of a door or next to stairs, such as bones, mushrooms, rubble or leaves. In a doorway only flat things may lie, such as footprints or leaves.
 - The main piece of a theme, such as an altar, a forge or a bed, goes on the wall farthest from the doors. If two walls are about as far, either may get it. In a temple, the statues, candles and braziers change places from one arrangement to the next, and so do the benches.
@@ -374,7 +373,7 @@ A portcullis and a barred door let sight and light through when shut. So does a 
 
 Floor next to empty space counts as a wall, whether or not a wall was drawn there. That is what makes a cave wall, a cliff or the edge of a ship.
 
-**Open drops (unreleased).** A level can have a drop there instead. In the Levels panel, set **Floor edges** to **Open drop**. In Walk you then look across a gap, and the land on the far side stands on a face of rock that fades downward. Under an open sky the gap shows sky. Under a ceiling it shows the fog, which is dark in a cave. In Bird's-eye there is a rim of rock under the floor. All the floor that is joined side by side makes one piece of land, and the rock under one piece has one thickness. It is thin when a lower level has floor under any part of that piece or directly beside it, so that it hides little of that floor. A town street over a few cellars is therefore thin all round. Otherwise the rock is thick. Light crosses a gap. Walls, doors, windows, fences and secret doors that you draw stay what they are, and you still cannot walk over the edge. The border of the map follows the same rule, so a town can end in the sky. The setting is Walls on every map until you change it, a generated Sky island included. Generating a new layout sets it back to Walls. Versions 0.8.0 and 0.9.0 show walls on such a map, and a save there loses the setting. The Parchment look, a printed map and a mat sheet still draw a wall there, and the map view still draws light over the empty squares.
+**Open drops (unreleased).** A level can have a drop there instead. In the Levels panel, set **Floor edges** to **Open drop**. In Walk you then look across a gap, and the land on the far side stands on a face of rock that fades downward. Under an open sky the gap shows sky. Under a ceiling it shows the fog, which is dark in a cave. In Bird's-eye there is a rim of rock under the floor. All the floor that is joined side by side makes one piece of land, and the rock under one piece has one thickness. It is thin when a lower level has floor under any part of that piece or directly beside it, so that it hides little of that floor. A town street over a few cellars is therefore thin all round. Otherwise the rock is thick. Light crosses a gap. Walls, doors, windows, fences and secret doors that you draw stay what they are, and you still cannot walk over the edge. The border of the map follows the same rule, so a town can end in the sky. The setting is Walls on every map until you change it, a generated Sky island included. Generating a new layout sets it back to Walls. Versions 0.8.0 and 0.9.0 show walls on such a map, and a save there loses the setting. In the map view, in picture files, on printed pages and in TV mode, light falls on the floor and not on the empty squares, and it still lights the floor across a gap. On a printed map and in the Print style, a drop is a thin line with short ticks that point to the empty side, and a wall that you drew beside it stays thick. In a picture file, a drop on the border of the map stands a little inward, so that its ticks are not cut off. The Parchment look draws short hanging strokes there instead of a wall. It hatches no rock beside them, and none beyond a railing, a fence, a hedge or a gate on the edge of the floor. Tactical and Painted draw no wall line there, as before. The mat sheet draws a thin line with ticks and lists it as Drop. Dress a room and Scatter treat a drop like a fence. No bookcase, cupboard, wardrobe, fireplace, bunk bed, statue, burial niche or wall of skulls stands with its back to it, and no cobweb hangs on it. An armor stand or a cage that Dress a room sets in a corner can still stand there.
 
 **Crypt pieces (new in v0.8.0).** Seven objects for crypts: burial niches, a wall of skulls, an open sarcophagus, a bier, a censer, a sealed slab and grave goods. The niches, the skulls, the sarcophagus, the bier and the slab stop the party, in Walk and in Bird's-eye. The censer and the grave goods do not.
 
@@ -386,9 +385,11 @@ Floor next to empty space counts as a wall, whether or not a wall was drawn ther
 
 **Desert ruins pieces (unreleased).** Eight objects for ruins in the sand: a half-buried wall, a broken column, a buried head, a sand drift, a jackal statue, a carved stele, a digging hoist and pot shards. The buried head and the digging hoist fill 2 by 2 squares, and the half-buried wall and the sand drift fill 2 by 1. The party can walk over the sand drift and the pot shards, which lie flat. The other six stop the party, in Walk and in Bird's-eye. The marks on the stele are invented. On the map, a trap or another hazard that you lay on a sand drift or on pot shards is drawn under them, so lay it beside them. Walk and Bird's-eye show it on top.
 
+**Deep cave pieces (unreleased).** Eight objects for caves: shelf fungus, glowing lichen, puffballs, a cave column, flowstone, rimstone pools, egg sacs and a cocoon. The glowing lichen and the rimstone pools fill 2 by 2 squares and lie flat, and the flowstone fills 2 by 1. If you give the lichen or the pools another size, they fill it on the map, in Walk and in Bird's-eye. The shelf fungus and the glowing lichen each give a light with a radius of two squares, so at its usual size the lichen lights about one square around itself. Walk shows that light as brightness, without colour, as it does for every light. The shelf fungus, the column, the flowstone and the cocoon stop the party, in Walk and in Bird's-eye. The column is marked as blocking sight, but like a pillar it does not cast a shadow in the light, because only walls and closed doors do that. On the map, a trap or another hazard that you lay on the lichen or on the pools is drawn under them, so lay it beside them.
+
 ### Prebuilt rooms and scenes
 
-The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house and the three sewer rooms **(unreleased)**, and "desert" finds the three desert ruin rooms **(unreleased)**. A room is made for a setting when one of its objects belongs to that setting alone.
+The Prebuilt tool's panel lists rooms and scenes in five folding groups: Rooms, Dungeon, Buildings, Outdoors and Nature. It has its own search. It finds a room by its name or group, and by the name of a setting the room is made for **(new in v0.8.0)**, so "sewer" also finds the Sluice pump house and the three sewer rooms **(unreleased)**, "desert" finds the three desert ruin rooms **(unreleased)**, and "cavern" finds the three cave rooms **(unreleased)**. A room is made for a setting when one of its objects belongs to that setting alone.
 
 A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the save records that it was a prebuilt, so every part stays editable.
 
@@ -416,6 +417,8 @@ A stamped prebuilt becomes ordinary floor, walls and objects. Nothing in the sav
 **Sewer rooms (unreleased).** The Dungeon group has three rooms that use the sewer pieces: Settling hall, Grated outfall and Thieves' hideout. Each is 7 squares wide and 6 high, with a door in the west and a channel of water that runs from north to south. The channel and its openings are where the Sluice pump house has them, so the four rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the channel runs from west to east, so place them side by side. A dry catwalk crosses the channel in each room.
 
 **Desert ruin rooms (unreleased).** The Outdoors group has three rooms that use the desert pieces: Buried gateway, Buried colonnade and Dig site. Each is 9 squares wide and 7 high and walled, with a paved way through the middle. The ground on both sides is sand, with dirt and gravel at the dig. An opening of three squares sits in the middle of the north side and of the south side, so the rooms can be joined. Turn them all the same way. As they come, or turned half round, place them one below the other. Turned a quarter turn, the way runs from west to east, so place them side by side.
+
+**Cave rooms (unreleased).** The Dungeon group has three rooms that use the cave pieces: Fungus grove, Dripping gallery and Webbed hollow. Each is 8 squares wide and 8 high and walled, with a gravel way from the west side to the east side. An opening of two squares sits at both ends of the way, so the rooms can be joined. Turn them all the same way. As they come, or turned half round, place them side by side. Turned a quarter turn, the way runs from north to south, so place them one below the other. The Webbed hollow holds three spider webs and one monster starting marker, which players do not see.
 
 ### Settings
 
@@ -801,7 +804,7 @@ A line beside the Export PNG button says which copy the picture is: the DM copy,
 
 ### The Player copy
 
-A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is not enough. On a level with an open drop, a secret door that is left out leaves the edge open, like the edges beside it.
+A Player copy hides secret doors. It draws one as plain wall, or leaves it out on the outer edge of a floor that has no walls drawn there. A wall drawn there would be the only one, and would show where the door is. The same holds for a secret door in empty space. Doors and windows count as drawn walls when they go all round the floor, so the secret door then stays a wall. One on each side of it, with nothing drawn past them, is enough only on a level with an open drop. On a level with an open drop, a secret door stays a wall when a drawn wall, door or window touches it on both sides along the edge of the floor, because a gap one square wide would show where it is **(unreleased)**. A secret door that is left out there leaves the edge open, like the edges beside it.
 
 In a fence, a railing or a hedge, a Player copy draws the secret door as one more piece of it **(new in v0.9.0)**. Between gates only, that is a railing beside an iron gate and a wooden fence beside a wooden one. In the wall of a building the door stays wall, also beside a gate and where a yard's fence touches that wall. Where a fence simply ends, or where fences only cross a floor that has no walls drawn round it, the door is left out. In tight places the drawing alone does not settle it, and the door can still show without a warning: between stalls one square deep, right beside a gate in an opening two squares wide, or as the last piece of a railing that has a twin on the other side. Look at the Player copy before you share a map with such a door.
 
@@ -828,25 +831,30 @@ A Player copy's file name is `handout-level-<n>-player-<size>px.png`. It leaves 
 
 File, "Print mat sheet…" (a beta: its menu row and dialog heading carry a Beta label) makes a guide for copying a level onto your battle mat. Choose the levels and Letter or A4 paper. Letters across the top and numbers down the side match the mat. Large levels split into sections and keep their coordinates on every page.
 
-Heavy lines mark walls, and thin broken lines mark fences **(new in v0.9.0)**. A key explains doors, windows, fences, floors and objects. When a hedge and the Hedge object are on one sheet, the key calls the first one "Hedge between squares". A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall, or in a fence as more fence. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
+Heavy lines mark walls, and thin broken lines mark fences **(new in v0.9.0)**. On a level with an open drop, a thin line with short ticks marks each edge of the floor where you drew nothing, and the key calls it Drop **(unreleased)**. A secret door that a Player copy leaves out there shows as a drop too, and not as a wall. A key explains doors, windows, fences, floors and objects. When a hedge and the Hedge object are on one sheet, the key calls the first one "Hedge between squares". A light outline and hatching show the squares a large object covers, even across a page cut. The DM copy lists hidden traps with their DCs, connector destinations and numbered notes. It also gives the DC of any other trapped object, such as a chest or a web **(new in v0.8.0)**. A Player copy prints no DC. On a Player copy a secret door prints as plain wall, or in a fence as more fence. When a ticked level has one that would show as a lone wall, the window says so beside its buttons. Hidden traps, DM markers, labels, notes and map and level names stay off the handout. Both copies leave creatures off.
 
 Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick fewer levels or use **Save pages as PNG** and print the pictures from another program.
 
 ### Share
 
-The Share dialog offers up to three ways.
+The Share window offers four ways, and you choose one at a time **(unreleased)**.
 
-| Way | What it shares | When it is offered |
+| Way | What it shares | Notes |
 |---|---|---|
-| Link | The setting, seed, size, levels, Objects and Hazards choices. Opening the link generates the map again, secrets included. | Only for a generated map. |
+| Link for players | The level on screen, as the Player copy shows it. | Chosen at the start on every map. |
+| Link for another game master | The whole map, with every level and every edit, secrets included. | A generated map that you did not edit gets the short link with its setting, seed and options. Three of the samples (The Sunken Keep, The Gilded Gull and Millbrook Market) get a map link, because they have stairs or ladders that their generator does not place. That link carries no name, and the window says under which name a renamed map opens. |
 | File (.json) | The whole map, secrets included. | Always. |
-| Image (.png) | A picture of one level, through the Export dialog. | Always. |
+| Image (.png) | A picture of one level, through the Export dialog. | Always. Tick Player copy for players. |
 
-- A generated map that was edited still gets a link, but the link opens the original layout without the edits.
-- When no set of choices reproduces the map, the dialog offers no link and says why.
+- A link for players leaves out secret doors, hidden traps, DM markers, labels, notes, creatures, pieces that lie hidden under other pieces, and the names of the map and the level. The window says how many pieces are left out because they lie under others or have an unusual size, and how many secret doors still show as a lone piece of wall.
+- Under each link stands its length. Over 2,000 characters the window warns that some chat apps cannot send it in one message. Over 32,000 there is no link, and the window says what to send instead. A link can also be refused for a level with very many pieces, lights, labels or secret doors, and the window says which.
+- When the players' link cannot be made, nothing is chosen for you.
+- A generated map that was edited too much for a link still gets the link to its original layout, without the edits.
+- A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.
+- A link opens the map in the editor. In a tab that already holds a map, it asks before it replaces it.
+- Versions 0.9.0 and earlier cannot open a map link. They answer that the link is missing v.
 - A link made by an older generator opens with a warning that the map may differ. A link from generator version 2 warns only when its map really changed.
 - A link made in a copy served from your own computer points at that computer, so people on other computers usually cannot open it. Share from the website, or send the map as a file.
-- A link opened in a tab that already holds a map asks before replacing it.
 
 ### The self-check
 
@@ -970,7 +978,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |
 
 ## 20. What was checked, and what was not
 
