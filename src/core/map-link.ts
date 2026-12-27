@@ -34,9 +34,9 @@ const MAP_LINK_MAX_OBJECTS = 10_000;
     while it draws. A generated level of 100 by 100 squares has under 4,000. */
 const MAP_LINK_MAX_EDGES = 10_000;
 /** The most pieces that give light on one level. Each one costs a drawing of its own: 10,000 froze the editor for 2 to 3 seconds. Of 225 generated maps of
-    100 by 100 squares, busy and with many hazards, the most on a level was 152 (a volcano). With 1,000 of them, 9,000 other pieces and 10,000 windows on one
-    level, the longest freeze on opening and on an edit was about 1 second in Chromium, Firefox and WebKit. */
-const MAP_LINK_MAX_LIGHTS = 1_000;
+    100 by 100 squares, busy and with many hazards, the most on a level was 152 (a volcano). With 10,000 pieces of fence on 200 by
+    200 squares as well, 1,000 of them froze Firefox for up to 2 seconds, and 500 for less than 1. */
+const MAP_LINK_MAX_LIGHTS = 500;
 /** The most secret doors on one level. What players see of a secret door beside a fence takes long to find out: 500 took up to 0.6 seconds and 2,000 took
     7. In the same 225 maps the most on a level was 10. */
 const MAP_LINK_MAX_SECRETS = 500;
