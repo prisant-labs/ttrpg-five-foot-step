@@ -297,7 +297,7 @@ export function lumpy(seed?: Loose, detail?: Loose) {
     const [ax, az] = BASINS[i], [bx, bz] = BASINS[j], to = Math.atan2(bz - az, bx - ax), d = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / d, uz = (bz - az) / d;
     const edge = (n: number, th: number) => { const [x, z, rx, rz, s] = BASINS[n], p = basinAt(Math.atan2(Math.sin(th) / rz, Math.cos(th) / rx), x, z, rx, rz, s); return (p[0] - ax) * ux + (p[1] - az) * uz; }; // how far along the line from the first middle its rim is
     const from = edge(i, to) + 0.012, till = edge(j, to + Math.PI) - 0.012;
-    if (till - from > 0.01) pale.push(flatShape([[from, -0.04], [till, -0.04], [till, 0.04], [from, 0.04]].map(([u, v]) => [ax + ux * u - uz * v, az + uz * u + ux * v])));
+    if (till - from > 0.01) pale.push(flatShape([[from, -0.065], [till, -0.065], [till, 0.065], [from, 0.065]].map(([u, v]) => [ax + ux * u - uz * v, az + uz * u + ux * v])));
   }
   GEO.rimRims = flatOf(rims); GEO.rimDeep = flatOf(deep); GEO.rimPale = flatOf(pale);
   // The cave column: an uneven shaft that spreads at the floor and at the roof, pinched between them, with two darker bands. From above it shows the map icon: a dark foot, a pale top and the cracks that run across it
@@ -325,8 +325,10 @@ export function lumpy(seed?: Loose, detail?: Loose) {
     folds.push([lumpy(Math.round(x * 20), 1), x, top, z - 0.02, rx * 1.15, 0.09, rz * 1.15, x * 4]); // the lip that the rock flows over
     stripes.push([GEO.box, x, (low + top) / 2 - 0.02, front + 0.001, s, top - low - 0.22, 0.014, 0]);
   }
-  back.push([GEO.box, 1, 0.66, 0.16, 1.72, 1.32, 0.18, 0]);
+  back.push([GEO.box, 1, 0.62, 0.21, 1.6, 1.24, 0.08, 0]); // closes the gaps behind the folds
   for (const [x, w, h, s] of [[0.3, 0.3, 0.1, 3], [0.72, 0.34, 0.08, 5], [1.18, 0.32, 0.1, 9], [1.66, 0.28, 0.08, 13]]) back.push([lumpy(s, 0), x, 1.34, 0.17, w, h, 0.15, 0]);
+  // the rock it grows from: rounded crags of unlike sizes to the north, so that from behind it is a heap of rock and not the back of a box
+  for (const [x, y, w, h, d, s] of [[0.33, 0.5, 0.28, 0.54, 0.13, 17], [0.74, 0.72, 0.29, 0.54, 0.12, 19], [1.12, 0.45, 0.33, 0.5, 0.14, 23], [1.6, 0.66, 0.29, 0.56, 0.12, 29], [0.55, 0.18, 0.24, 0.2, 0.13, 31], [1.45, 0.2, 0.3, 0.22, 0.13, 37]]) back.push([lumpy(s, 1), x, y, 0.15, w, h, d, 0]);
   GEO.flowFolds = compose(folds); GEO.flowStripes = compose(stripes); GEO.flowRock = compose(back);
   // The shelf fungus: a dark knob of rock, and three thick brackets with wavy edges that stick out past it to the west, the east and the south, reaching as far as on the map. Their roots are deeper in the rock than there, so that none floats beside it
   GEO.fungusRock = compose([[lumpy(41, 1), 0.5, 0.56, 0.28, 0.2, 0.52, 0.2, 0], [lumpy(43, 1), 0.58, 0.36, 0.32, 0.17, 0.34, 0.18, 0], [lumpy(47, 1), 0.43, 0.24, 0.34, 0.15, 0.26, 0.16, 0]]);

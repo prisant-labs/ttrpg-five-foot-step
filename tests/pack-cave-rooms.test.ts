@@ -55,6 +55,12 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     }
   });
 
+  // Walk and the map keep these two tables to themselves, so the test reads them in the source.
+  it("draws the shelf fungus at full brightness in Walk, and shadows under the pieces that stand like their neighbours", () => {
+    expect(sectionSource("Raycaster")).toMatch(/Object\.assign\(FULLBRIGHT, \{[^}]*\bshelf_fungus: 1\b/);
+    for (const id of ["shelf_fungus", "cave_column", "flowstone", "cocoon"]) expect(sectionSource("Render2D"), id).toMatch(new RegExp("Object\\.assign\\(SHADOWS, \\{[^}]*\\b" + id + ":"));
+  });
+
   it.each(standing)("builds the model of %s as tall as the map says, and stands it on the floor", (id) => {
     const parts = partsOf(id), want = CATALOG_BY_ID[id].sprite3d.height * WALL_H;
     expect(Math.abs(Math.max(...parts.map(top)) - want)).toBeLessThan(want / 10);
@@ -135,18 +141,6 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     for (const [w, h] of [[1, 1], [2, 2], [3, 5]]) for (const p of partsOf(id, [w, h])) expect([p.sx, p.sz]).toEqual([w / 2, h / 2]);
   });
 
-  // The front of a piece is south on the map. Bird's-eye has to show the same face there, so that it turns with the object.
-  it("puts the brackets of the shelf fungus and the stripes of the flowstone on the south side", () => {
-    const zs = (id: string, col: number) => partsOf(id).filter((p) => p.col === col).map((p) => p.z + p.sz * (p.geo.boundingBox!.min.z + p.geo.boundingBox!.max.z) / 2);
-    expect(zs("shelf_fungus", 0xb9d466)[0]).toBeGreaterThan(zs("shelf_fungus", 0x6b6259)[0] + 0.1);
-    expect(zs("flowstone", 0xc8933f)[0]).toBeGreaterThan(zs("flowstone", 0x6b6259)[0] + 0.3);
-  });
-});
-
-// The map's lamp stays at the top left of the screen when a DM turns an object, so a pale edge has to stay above or left of its dark line.
-describe("Deep cave pack: the lamp side of the map icons (#46)", () => {
-  function strokesOf(id: string, rotation: 0 | 90 | 180 | 270) {
-    const strokes: { colour: unknown; at: number[] }[] = [];
   // From behind, a fungus whose brackets all hide in front of the rock is a plain rock.
   it("lets the brackets of the shelf fungus stick out past its rock to the west, the east and the south", () => {
     const span = (col: number, axis: "x" | "z") => {
@@ -188,6 +182,18 @@ describe("Deep cave pack: the lamp side of the map icons (#46)", () => {
     }
   });
 
+  // The front of a piece is south on the map. Bird's-eye has to show the same face there, so that it turns with the object.
+  it("puts the brackets of the shelf fungus and the stripes of the flowstone on the south side", () => {
+    const zs = (id: string, col: number) => partsOf(id).filter((p) => p.col === col).map((p) => p.z + p.sz * (p.geo.boundingBox!.min.z + p.geo.boundingBox!.max.z) / 2);
+    expect(zs("shelf_fungus", 0xb9d466)[0]).toBeGreaterThan(zs("shelf_fungus", 0x6b6259)[0] + 0.1);
+    expect(zs("flowstone", 0xc8933f)[0]).toBeGreaterThan(zs("flowstone", 0x6b6259)[0] + 0.3);
+  });
+});
+
+// The map's lamp stays at the top left of the screen when a DM turns an object, so a pale edge has to stay above or left of its dark line.
+describe("Deep cave pack: the lamp side of the map icons (#46)", () => {
+  function strokesOf(id: string, rotation: 0 | 90 | 180 | 270) {
+    const strokes: { colour: unknown; at: number[] }[] = [];
     let at: number[] | null = null;
     const paint: unknown = new Proxy({} as Record<string | symbol, unknown>, {
       get: (own, key) => {

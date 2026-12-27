@@ -1431,8 +1431,7 @@ const Render2D: Render2DSelf = (() => {
       const sac = (cx: number, cy: number, rx: number, ry: number, a: number) => { const p: number[] = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i < 24; i++) { const t = i * TAU / 24, up = Math.max(0, -Math.sin(t)), x = Math.cos(t) * rx * (1 - 0.18 * up ** 3), y = Math.sin(t) * ry * (1 + 0.16 * up ** 5); p.push(cx + x * ca - y * sa, cy + x * sa + y * ca); } return p; };
       for (const [cx, cy, rx, ry, a] of [[0.3, 0.38, 0.2, 0.27, -0.45], [0.7, 0.43, 0.21, 0.29, 0.4], [0.48, 0.7, 0.2, 0.25, -0.05]]) {
         kPoly(c, sac(cx, cy, rx, ry, a), [0, "#ebe6f4"], 8);
-        if (PRINT) thin(c, 0.6, () => line(c, [cx - rx * 0.5, cy + ry * 0.3, cx, cy + ry * 0.55, cx + rx * 0.5, cy + ry * 0.3], INK));
-        else for (const [dx, dy, r] of [[-0.3, 0.05, 0.045], [0.36, 0.3, 0.036], [0.1, -0.3, 0.03], [-0.05, 0.52, 0.028]]) circ(c, cx + dx * rx, cy + dy * ry, r, "#6d3f94");
+        for (const [dx, dy, r] of [[-0.3, 0.05, 0.045], [0.36, 0.3, 0.036], [0.1, -0.3, 0.03], [-0.05, 0.52, 0.028]]) circ(c, cx + dx * rx, cy + dy * ry, PRINT ? r * 0.55 : r, PRINT ? INK : "#6d3f94"); // small solid specks in print: a ringed patch or a line reads as a face
       }
     },
     cocoon(c) { // a long bundle wound in silk, round at the top and drawn to a point below, with bands that cross it and a few strands that hold it
@@ -2106,11 +2105,11 @@ const Render2D: Render2DSelf = (() => {
   for (const id of ["glow_lichen", "rimstone_pool"]) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
+  }
   Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
   // #46 cave pack. The column reaches the roof, so its shadow is the widest
   Object.assign(SHADOWS, { shelf_fungus: [0.1, 0.12], cave_column: 0.04, flowstone: [0.05, 0.08], cocoon: 0.2 });
 
-  }
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
     const e = CATALOG_BY_ID[o.typeId];
