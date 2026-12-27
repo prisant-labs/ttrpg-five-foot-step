@@ -1023,7 +1023,7 @@ function stopWrites() {
       await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' }); await page.unroute(/\/birdseye\//);
       // A refused Ctrl+C no longer counts once something else has been copied in the page.
       const refused = async () => { await selectGoblin(page); await copy(false); };
-      const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
+      const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.waitForSelector('#modalRoot button:has-text("' + label + '"):not([disabled])'); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
       const link = () => Gridwalk.UI.openShare(), dump = () => Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{}');
       await refused(); await button(link, 'Copy link', false); n = await goblins(page); await paste(map);
       report('29. After a refused Ctrl+C and a refused Copy link, the objects are still pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
