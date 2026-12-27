@@ -2090,14 +2090,14 @@ const UI: UISelf = (() => {
     const hiddenLine = h("small", { class: "share-hidden" }), loneLine = h("small", { class: "share-lone" });
     forPlayers.words.append(hiddenLine, loneLine);
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
-    const news = h("p", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
+    const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
     const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
     const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
     /** Tell a screen reader about a link that has just been made or refused. */
     function tell(id: ShareWay, name: string, offer: LinkOffer) {
       if (offer.state === "making") return;
-      news.append(h("span", { text: offer.state === "no" ? name + " cannot be made. " + offer.why + " " : name + " is ready. " + (way === id && !long.hidden ? long.textContent + " " : "") }));
+      news.append(offer.state === "no" ? name + " cannot be made. " + offer.why + " " : name + " is ready. " + (way === id && !long.hidden ? long.textContent + " " : "")); // bare text, so that no style on p or span can undo the one hidden line
     }
     function sync() {
       for (const [r, offer] of [[forPlayers, players], [forDm, whole]] as const) {
