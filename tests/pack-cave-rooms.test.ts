@@ -97,7 +97,13 @@ describe("Deep cave pack: eight pieces (#46)", () => {
     expect(Math.min(...tops)).toBeGreaterThan(0.002); // and over the floor
   });
 
-  // A DM can lay the lichen over the pools, so the two need heights of their own.
+  // A DM can lay either of them on any other flat piece, so neither may share a height: two tops at one height tear into each other.
+  it.each(["lichen", "rimstone"])("gives the %s a height that no other flat part has", (name) => {
+    const mine = (LAYER as Record<string, number>)[name];
+    expect(Object.entries(LAYER).filter(([other, y]) => other !== name && Math.abs(y - mine) < 0.0005 - 1e-9).map(([other]) => other)).toEqual([]);
+  });
+
+  // A DM can lay the lichen over the pools, so it has to be the higher one.
   it("lays the lichen over the rimstone pools", () => {
     expect(LAYER.lichen - LAYER.rimstone).toBeGreaterThanOrEqual(0.001 - 1e-9);
   });
