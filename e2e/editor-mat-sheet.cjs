@@ -221,6 +221,38 @@ async function main() {
     });
     check('every floor, object and edge stamp gets a printed key entry, creatures excluded', !catalog.missing.length && !catalog.floors.length && !catalog.creatureLeaks.length, catalog);
 
+    // Open floor edges (#63): where nobody drew anything the key says Drop and the grid shows a thin line with ticks, also where the Player copy leaves out a secret door.
+    const drops = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Cliff post', width: 10, height: 8 }), L = map.levels[0];
+      for (let y = 1; y <= 6; y++) for (let x = 1; x <= 8; x++) L.cells[y][x] = M.makeCell('stone');
+      for (let x = 1; x <= 8; x++) M.setEdge(L, x, 1, 'n', { type: 'wall' });   // the north side has walls, the others have nothing drawn
+      M.setEdge(L, 4, 7, 'n', { type: 'secret' });
+      const read = (player) => {
+        const pages = IO.matPages(map, 0, player, 'letter'), cell = pages.layout.cell, words = [], proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
+        let origin, cv;
+        try {
+          proto.fillText = function (value, ...args) { words.push(String(value)); if (!origin && this.textAlign === 'center') origin = this.getTransform(); return original.call(this, value, ...args); };
+          cv = pages.draw(0);
+        } finally { proto.fillText = original; }
+        const data = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        /** The dark pixels within a quarter square of the line v, along the square in column x, without its corners: rows above the line and rows below it. */
+        const ink = (x, v) => {
+          let above = 0, below = 0; const line = origin.f + v * cell;
+          for (let px = Math.round(origin.e + x * cell + 8); px < origin.e + (x + 1) * cell - 8; px++) for (let py = Math.round(line - cell / 4); py < line + cell / 4; py++)
+            if (data[4 * (py * cv.width + px)] < 110) { if (py < line - 7) above++; else if (py > line + 7) below++; else above += 0.5, below += 0.5; }
+          return { above, below, all: above + below };
+        };
+        return { words: ['Drop', 'Wall', 'Secret door'].filter((w) => words.includes(w)), wall: ink(2, 1), drop: ink(2, 7), secret: ink(4, 7) };
+      };
+      const walls = read(false);
+      L.lighting.openEdges = true;
+      return { walls, dm: read(false), player: read(true) };
+    });
+    check('without the switch the sheet says Wall and no Drop, and both sides are drawn alike', drops.walls.words.join() === 'Wall,Secret door' && Math.abs(drops.walls.drop.all - drops.walls.wall.all) < drops.walls.wall.all * 0.1, drops.walls);
+    check('with open edges the key says Drop beside Wall', drops.dm.words.join() === 'Drop,Wall,Secret door' && drops.player.words.join() === 'Drop,Wall', { dm: drops.dm.words, player: drops.player.words });
+    check('a drop holds less ink than a wall, with ticks on the empty side only', drops.dm.drop.all < drops.dm.wall.all * 0.65 && drops.dm.drop.below > 20 && drops.dm.drop.above < drops.dm.drop.below, { wall: drops.dm.wall, drop: drops.dm.drop });
+    check('the Player copy draws the left-out secret door as the drop beside it', drops.player.secret.all === drops.player.drop.all && drops.dm.secret.all > drops.dm.drop.all, { player: drops.player.secret, beside: drops.player.drop, dm: drops.dm.secret });
+
     const editorState = () => page.evaluate(() => {
       const { IO, Editor, History } = Gridwalk;
       return { json: IO.toJSON(Editor.state.map), ...History.sizes(), dirty: IO.isDirty() };

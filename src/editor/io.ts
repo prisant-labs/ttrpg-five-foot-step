@@ -17,14 +17,14 @@ import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, L
 import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
 /** What a mat sheet shows for one thing: a symbol or key row. Fields vary by kind (a tint swatch, a hatch, a shape with a mark), so all but the name are optional. */
-interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null; /** An edge drawn as a thin broken line, because it is no wall: a fence. */ low?: boolean }
+interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null; /** An edge drawn as a thin broken line, because it is no wall: a fence. */ low?: boolean; /** An edge drawn as a thin line with ticks: where the floor of a level with open edges ends. */ drop?: boolean }
 /** A row of a section's map key that is not a symbol: a numbered note. dest is the level a connector leads to. */
 interface MatLine { name: string; dest?: string | null }
 /** The key of one object type on a mat sheet. */
 interface MatKey { name: string; shape: string; mark: string }
 interface MatBounds { x: number; y: number; w: number; h: number }
-/** An edge on a sheet, in cells from the section's top left. */
-interface MatEdgeMark { x: number; y: number; side: EdgeSide; symbol: MatSymbol }
+/** An edge on a sheet, in cells from the section's top left. out: for a drop, the side with no floor. */
+interface MatEdgeMark { x: number; y: number; side: EdgeSide; symbol: MatSymbol; out?: -1 | 1 }
 interface MatOccupant { x: number; y: number; keys: MatKey[] }
 /** One printed region of a level: its bounds, what is drawn in it and its key. */
 interface MatSection extends MatBounds {
@@ -721,7 +721,9 @@ const IO: IOSelf = (() => {
     const edge = (cx: number, cy: number, side: EdgeSide, floor: Cell | null | undefined, neighbour: Cell | null | undefined) => {
       const explicit = edgeIndex.get((cy * (level.width + 1) + cx) * 2 + (side === "w" ? 1 : 0));
       if (!explicit && !!floor === !!neighbour) return;
-      const symbol = explicit || MAT_WALL, item = { x: cx - x, y: cy - y, side, symbol };
+      // On a level with open edges, where nobody drew anything the floor ends in a drop. out: the side with no floor, -1 above or left of the line.
+      const symbol = explicit || (level.lighting.openEdges === true ? MAT_DROP : MAT_WALL), item: MatEdgeMark = { x: cx - x, y: cy - y, side, symbol };
+      if (symbol === MAT_DROP) item.out = level.cells[cy]?.[cx] ? -1 : 1;
       (symbol.mark ? marks : walls).push(item);
       symbols.set(symbol.name, symbol);
     };
@@ -776,7 +778,7 @@ const IO: IOSelf = (() => {
     legend.push(...symbols.values());
     return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, footprints, tintById });
   }
-  const MAT_WALL = { mark: "", name: "Wall" };
+  const MAT_WALL = { mark: "", name: "Wall" }, MAT_DROP: MatSymbol = { mark: "", name: "Drop", drop: true };
   function matLayout(level: Level, paper: string): MatLayoutSelf {
     const sheet = PAPERS[paper] || PAPERS.letter, width = sheet.w - MAT_MARGIN - MAT_LEFT - 12;
     const bottom = sheet.h - MAT_MARGIN - 66, room = bottom - MAT_TOP - 102;
@@ -831,6 +833,9 @@ const IO: IOSelf = (() => {
     if (key.tint) { c.fillStyle = key.tint; c.rect(-0.53, -0.4, 1.06, 0.8); }
     else if (key.hatch) {
       c.moveTo(-0.48, 0.23); c.lineTo(-0.12, -0.23); c.moveTo(-0.18, 0.23); c.lineTo(0.18, -0.23);
+    } else if (key.drop) { // a thin line with ticks, as on the sheet
+      c.moveTo(-0.59, -0.2); c.lineTo(0.59, -0.2);
+      for (const t of [-0.39, 0, 0.39]) { c.moveTo(t, -0.2); c.lineTo(t, 0.3); }
     } else if (key.shape === "triangle") {
       c.moveTo(0, -0.64); c.lineTo(0.65, 0.48); c.lineTo(-0.65, 0.48); c.closePath();
     } else if (key.shape === "diamond") {
@@ -880,9 +885,18 @@ const IO: IOSelf = (() => {
     for (let y = 0; y <= s.h; y++) { c.moveTo(0, y * cell); c.lineTo(s.w * cell, y * cell); }
     c.stroke();
     c.strokeStyle = "#161616";
+    // A drop is a thin line with short ticks into the empty side, under the walls, so that a wall covers the end of a drop that meets it.
+    const tick = Math.min(18, cell * 0.16);
+    c.lineWidth = 3; c.lineCap = "square"; c.beginPath();
+    for (const e of s.walls) if (e.symbol.drop) {
+      const north = e.side === "n", x = e.x * cell, y = e.y * cell, out = e.out! * tick;
+      c.moveTo(x, y); c.lineTo(north ? x + cell : x, north ? y : y + cell);
+      for (const t of [1 / 6, 1 / 2, 5 / 6]) { const tx = north ? x + t * cell : x, ty = north ? y : y + t * cell; c.moveTo(tx, ty); c.lineTo(north ? tx : tx + out, north ? ty + out : ty); }
+    }
+    c.stroke();
     for (const low of [true, false]) {
       c.lineWidth = low ? 4 : 8; c.lineCap = low ? "butt" : "square"; c.setLineDash(low ? [cell / 10, cell / 10] : []); c.beginPath();
-      for (const list of [s.walls, s.marks]) for (const e of list) if (!!e.symbol.low === low) {
+      for (const list of [s.walls, s.marks]) for (const e of list) if (!!e.symbol.low === low && !e.symbol.drop) {
         // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
         c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
       }
