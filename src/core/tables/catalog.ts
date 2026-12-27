@@ -318,6 +318,15 @@ const CATALOG: CatalogEntry[] = [
   entry("rimstone_pool", "terrain", "Rimstone pools", 2, 2, false, false, flat(), ["cavern"], { hint: "Stepped shallow basins." }),
   entry("egg_sacs", "decor", "Egg sacs", 1, 1, false, false, bb(0.4), ["cavern"], { hint: "White sacs on strands." }),
   entry("cocoon", "decor", "Cocoon", 1, 1, true, false, bb(0.5), ["cavern"], { hint: "A silk-wrapped body." }),
+  // Winter. The snow house, the windbreak, the sled, the rack, the traveller and the woodpile stop the party, and only the snow house blocks sight. The drift and the ice hole lie flat
+  entry("snow_house", "structure", "Snow house", 2, 2, true, true, bb(0.7), ["tundra"], { hint: "A winter igloo, a dome of snow blocks with a door that cannot be entered." }),
+  entry("snow_wall", "structure", "Snow windbreak", 2, 1, true, false, { ...bb(0.45), w: 1.8 }, ["tundra"], { hint: "A curved snow wall of cut blocks, a wind break for a winter camp." }),
+  entry("snow_drift", "terrain", "Snow drift", 2, 1, false, false, flat(), ["tundra"], { hint: "A ridge of drifted winter snow with a blue shadow." }),
+  entry("ice_hole", "terrain", "Ice hole", 1, 1, false, false, flat(), ["tundra"], { hint: "A winter fishing hole cut in the ice, with a rod and line." }),
+  entry("sled", "structure", "Sled", 1, 2, true, false, { ...bb(0.3), w: 1.5 }, ["tundra"], { hint: "A wooden winter sledge with its load roped down." }),
+  entry("hide_rack", "furniture", "Hide rack", 2, 1, true, false, { ...bb(0.7), w: 1.8 }, ["tundra"], { hint: "An animal pelt stretched on a wooden frame in a winter camp." }),
+  entry("frozen_figure", "structure", "Frozen traveller", 1, 1, true, false, { ...bb(0.8), w: 0.92 }, ["tundra"], { hint: "A hunched, hooded winter traveller, crusted with frost." }),
+  entry("woodpile", "furniture", "Woodpile", 2, 1, true, false, { ...bb(0.4), w: 1.8 }, ["tundra"], { hint: "Split logs of winter firewood stacked under a cap of snow." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
