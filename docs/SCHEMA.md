@@ -294,6 +294,8 @@ To change the form, raise the `format` that changed and keep reading the old one
 
 A map link carries a map itself in the address of the page, after the `#`. It works for any map, also one that was drawn or edited by hand. The code is `src/core/map-link.ts`. The seed links of `generators.ts` (`v=...`) are another form and do not change.
 
+The Share window writes a map link for another game master with `encodeMapLink(map)`, and for players with `encodeMapLink(linkPlayerCopy(map, level))`. A generated map that was not edited shares with a game master as its short seed link, when that link gives the same map again. A renamed map counts as not edited here, because a seed link carries no name; the window then says under which name the map opens. A start-up link and a pasted link whose key is `map` are read with `decodeMapLink`, and the map opens as a map from any shared link does.
+
 The text is `map=1.` and then the base64url form (no padding) of the zlib deflate of a JSON text. `1` is the version of the link's own form. zlib ends in a checksum. So a link that was changed or cut on the way is refused or opens as the same map, and never opens as another one. The JSON is a list:
 
     [1, schemaVersion, name, settingId, gridFeetPerCell, seed, levels]

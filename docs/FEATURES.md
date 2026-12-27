@@ -34,7 +34,7 @@ The product is the **phase 1 editor**. It is a static web page with no install a
 | Walk | A first-person view with doors, stairs, hazards, lighting, fog and a minimap. |
 | See in 3D | Bird's-eye, a 3D overview of the same map. It works on the website or in a copy served from your own computer, not from a saved page. |
 | Hand out | Export a PNG, with a Player copy that hides secrets. Print creatures as paper standees or a guide for copying a map onto your mat **(new in v0.6.0)**. |
-| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share a generated map as a link. |
+| Keep and share | Save and open JSON files, autosave in the browser, go back to earlier maps from Home, and share any map as a link **(unreleased)**. |
 
 ## Content on 2026-12-15
 
@@ -80,7 +80,6 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 ## What it does not do
 
 - It is a map maker, not a virtual tabletop. There is no fog of war and no turn tracking. The owner settled this as decision 3 (scope: a map maker) in [TRANSITION.md](TRANSITION.md).
-- A share link works only for a generated map. A hand-drawn map shares as a file. That is [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81).
 - Your own prebuilts stay in one browser. To use them in another one, or to send them to another DM, save them to a file **(new in v0.9.0)** (section 6, "My prebuilts").
 - The owner has tried and used the editor quite a bit (2026-12-19). The checks agents run are scripted, headless and drawn in software, and a change an agent makes has not been tried by a person until the owner tries it.
 
@@ -166,7 +165,7 @@ A choice you can click, as with Select, Erase, Dress a room and Scatter, stands 
 | Level menu | A right-click on a level | Rename, Move up, Move down, Duplicate, Delete level. |
 | Style menu | Style in the top bar | The four styles, each drawn in the current setting. |
 | Setting picker | The setting in the top bar, or Setting in the rail | Every setting as a card. A pick changes the whole map's setting in one undo step. |
-| Share | Share in the top bar | Link, File (.json) and Image (.png). |
+| Share | Share in the top bar | Link for players, Link for another game master, File (.json) and Image (.png). |
 | Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Show speed readings, Reduce motion. |
 | Help | `?` | The shortcut list, a Run self-check button and a Preferences button. |
 
@@ -834,19 +833,24 @@ Print at 100 percent. The grid is scaled to fit the paper. Above 24 pages, tick 
 
 ### Share
 
-The Share dialog offers up to three ways.
+The Share window offers four ways, and you choose one at a time **(unreleased)**.
 
-| Way | What it shares | When it is offered |
+| Way | What it shares | Notes |
 |---|---|---|
-| Link | The setting, seed, size, levels, Objects and Hazards choices. Opening the link generates the map again, secrets included. | Only for a generated map. |
+| Link for players | The level on screen, as the Player copy shows it. | Chosen at the start on every map. |
+| Link for another game master | The whole map, with every level and every edit, secrets included. | A generated map that you did not edit gets the short link with its setting, seed and options. Three of the samples (The Sunken Keep, The Gilded Gull and Millbrook Market) get a map link, because they have stairs or ladders that their generator does not place. That link carries no name, and the window says under which name a renamed map opens. |
 | File (.json) | The whole map, secrets included. | Always. |
-| Image (.png) | A picture of one level, through the Export dialog. | Always. |
+| Image (.png) | A picture of one level, through the Export dialog. | Always. Tick Player copy for players. |
 
-- A generated map that was edited still gets a link, but the link opens the original layout without the edits.
-- When no set of choices reproduces the map, the dialog offers no link and says why.
+- A link for players leaves out secret doors, hidden traps, DM markers, labels, notes, creatures, pieces that lie hidden under other pieces, and the names of the map and the level. The window says how many pieces are left out because they lie under others or have an unusual size, and how many secret doors still show as a lone piece of wall.
+- Under each link stands its length. Over 2,000 characters the window warns that some chat apps cannot send it in one message. Over 32,000 there is no link, and the window says what to send instead. A link can also be refused for a level with very many pieces, lights, labels or secret doors, and the window says which.
+- When the players' link cannot be made, nothing is chosen for you.
+- A generated map that was edited too much for a link still gets the link to its original layout, without the edits.
+- A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.
+- A link opens the map in the editor. In a tab that already holds a map, it asks before it replaces it.
+- Versions 0.9.0 and earlier cannot open a map link. They answer that the link is missing v.
 - A link made by an older generator opens with a warning that the map may differ. A link from generator version 2 warns only when its map really changed.
 - A link made in a copy served from your own computer points at that computer, so people on other computers usually cannot open it. Share from the website, or send the map as a file.
-- A link opened in a tab that already holds a map asks before replacing it.
 
 ### The self-check
 
@@ -970,7 +974,6 @@ The backlog in [BACKLOG.md](BACKLOG.md) holds the order. These are the rows clos
 | Feature | Issue |
 |---|---|
 | Improvements to the Print look, which shipped as a beta | [#34 (printer-friendly map look)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34) |
-| A link for any map, hand-drawn maps included | [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81) |
 
 ## 20. What was checked, and what was not
 
