@@ -1,12 +1,13 @@
 // Share links that carry a whole map (issue #81), src/core/map-link.ts: what a players' link leaves out, what a game master's link keeps, and what
 // is refused. Round trips of the samples are in share-link.test.ts, and generated input is in share-link-fuzz.test.ts.
 import { createHash } from "node:crypto";
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS,
-  MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge, isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject,
-  mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap, type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
+  CATALOG_BY_ID, COVERS, Generators, HIDES_LADDER, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_OBJECTS,
+  MAP_LINK_MAX_SAVED, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, canonical, coveredPieces, decodeMapLink, encodeMapLink, getEdge,
+  isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, packMap, playerLighting, playerView, setEdge, unpackMap,
+  type GridMap, type Lighting, type MapLinkDecoded, type MapLinkEncoded,
 } from "../src/core";
 
 /** The text of the link for a map. */
@@ -25,9 +26,9 @@ async function refusal(text: string): Promise<string> {
   if (r.ok) throw new Error("expected the link to be refused");
   return r.reason;
 }
-/** The documented form, read and written with Node's own zlib: "map=1." and base64url of the raw deflate of the JSON. */
-const inflated = (text: string) => inflateRawSync(Buffer.from(text.slice(text.indexOf(".") + 1), "base64url")).toString("utf8");
-const written = (json: string | Buffer) => "map=1." + deflateRawSync(json).toString("base64url");
+/** The documented form, read and written with Node's own zlib: "map=1." and base64url of the zlib deflate of the JSON. */
+const inflated = (text: string) => inflateSync(Buffer.from(text.slice(text.indexOf(".") + 1), "base64url")).toString("utf8");
+const written = (json: string | Buffer) => "map=1." + deflateSync(json).toString("base64url");
 const crafted = (data: unknown) => written(JSON.stringify(data));
 
 /** A map with every id replaced by its place, so that two maps can be compared apart from their ids. A link to nothing becomes null. */
@@ -76,7 +77,7 @@ function twoLevels(): GridMap {
 }
 
 describe("map link: the text", () => {
-  it("is map=1. and the base64url of the raw deflate of JSON that carries the link's version and the schema version", async () => {
+  it("is map=1. and the base64url of the zlib deflate of JSON that carries the link's version and the schema version", async () => {
     const text = await linkOf(twoLevels());
     expect(text).toMatch(/^map=1\.[A-Za-z0-9_-]+$/);
     const packed = JSON.parse(inflated(text));
@@ -241,7 +242,6 @@ describe("map link: a link from a stranger", () => {
     ["a newer link version", "map=2.abc", /newer version/],
     ["nothing after the version", "map=1.", /damaged/],
     ["a character outside base64url", "map=1.ab*d", /damaged/],
-    ["padding", "map=1.qlYqUbIyqAUA=", /damaged/],
     ["an impossible base64 length", "map=1.abcde", /damaged/],
     ["bytes that are not deflate", "map=1.AAAAAAAA", /damaged/],
     ["more than 100,000 characters", "map=1." + "A".repeat(MAP_LINK_READ_MAX_CHARS), /too long/],
@@ -533,7 +533,9 @@ describe("map link: a link that was changed on the way", () => {
   it("opens with the spaces, line breaks and punctuation that an app put in or after it", async () => {
     const link = await linkOf(twoLevels()), want = withoutIds(await open(link)), half = link.length >> 1;
     const changed = [link + " ", link + "\n", "  " + link, "#" + link + "%20", link.slice(0, half) + "\r\n" + link.slice(half), link.slice(0, half) + "%0A" + link.slice(half), link.slice(0, half) + " \u200B" + link.slice(half),
-      link + ".", link + ")", link + ">.", link + "\u201D", link + "\u200B", link.replace("=", "%3D"), link + "&utm_source=chat"];
+      link + ".", link + ")", link + ">.", link + "\u201D", link + "\u200B", link.replace("=", "%3D"), link + "&utm_source=chat",
+      link + "*", link + "**", link + "|", link + "%29", link + "%22", link + "\u00AD", link + "%C2%AD", link + "=", link + "/", link + "...", "(" + link + ")", "<" + link + ">", "<#" + link + ">.", "[" + link + "](x)", "**" + link + "**", "'" + link + "'",
+      "\u201C" + link + "\u201D", "`" + link + "`", link.slice(0, half) + "\u00AD" + link.slice(half), link.slice(0, half) + "%E2%80%8B" + link.slice(half), "M" + link.slice(1), "MAP" + link.slice(3)];
     for (const text of changed) {
       expect(isMapLink(text), JSON.stringify(text.slice(0, 12) + text.slice(-20))).toBe(true);
       expect(withoutIds(await open(text))).toBe(want);
@@ -548,6 +550,43 @@ describe("map link: a link that was changed on the way", () => {
   it("says that a version it cannot have is damage, not a newer version", async () => {
     for (const v of ["0", "01"]) expect(await refusal(crafted(packedMap()).replace("=1.", "=" + v + ".")), v).toMatch(/damaged/);
     expect(await refusal("map=2.abc")).toMatch(/newer version/);
+  });
+  it("answers a hostile text of 100,000 characters at once, whatever fills it", async () => {
+    const fill = (unit: string, end = "A") => ("map=1." + unit.repeat(100_000)).slice(0, 99_990) + end;
+    const texts = [...[".", ")", "]", ">", "&", "%", "%2", "%20", " ", "=", "-", "_", "*", "\u00AD", "\u200B", ". ", ".A", "%3D", "1", "#", "'\""].map((unit) => fill(unit)), "map=" + "1".repeat(99_990), "map=" + "1".repeat(99_000) + ".A",
+      "(".repeat(99_990) + "map=1.A", " ".repeat(99_990) + "map=1.A", "map=1.A" + ".".repeat(99_990)];
+    for (const text of texts) {
+      const from = performance.now();
+      expect(await refusal(text)).not.toMatch(/too long/);
+      expect(performance.now() - from, JSON.stringify(text.slice(0, 12))).toBeLessThan(400); // each takes a few thousandths of a second
+    }
+  });
+  it("asks whether a text is a map link without an error, however long it is", () => {
+    for (const unit of [" ", "%20", "(", "map=", "#"]) expect(isMapLink(unit.repeat(10_000_000 / unit.length) + "x"), JSON.stringify(unit)).toBe(unit === "map=");
+  });
+  it("agrees with the reader about capital letters and wrappings", async () => {
+    const link = await linkOf(twoLevels());
+    for (const text of ["MAP" + link.slice(3), "<" + link + ">", "maps" + link.slice(3), "##" + link, "a " + link, "\"" + link]) expect((await decodeMapLink(text)).ok, text.slice(0, 12)).toBe(isMapLink(text));
+  });
+  // The link ends in a checksum. Without it, a changed link could open as another map.
+  it("refuses a link that was changed or cut, and never opens it as another map", async () => {
+    const link = await linkOf(room(["crate", 3, 3], ["rug", 5, 5])), want = withoutIds(await open(link)), letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let refused = 0, same = 0;
+    for (let i = 6; i < link.length; i++) for (const step of [1, 32]) {
+      const r = await decodeMapLink(link.slice(0, i) + letters[(letters.indexOf(link[i]) + step) % 64] + link.slice(i + 1));
+      if (r.ok) { same++; expect(withoutIds(r.map), "letter " + i).toBe(want); } else refused++;
+    }
+    expect(refused).toBeGreaterThan(200);
+    expect(same).toBeLessThanOrEqual(2); // the last letter can hold bits that nothing reads
+    for (let i = 0; i < link.length; i++) expect((await decodeMapLink(link.slice(0, i))).ok, "cut at " + i).toBe(false);
+    for (const more of ["AAAA", "abcdefgh", link.slice(6)]) expect(await refusal(link + more)).toMatch(/damaged/);
+  });
+  it("notices one changed letter of a name even where nothing else could", async () => {
+    // Level 0 writes the JSON as it is, so the changed text still inflates and is still a map.
+    const bytes = deflateSync(JSON.stringify(packedMap(undefined, { 2: "Red keep" })), { level: 0 }), as = (b: Buffer) => "map=1." + b.toString("base64url");
+    expect((await open(as(bytes))).name).toBe("Red keep");
+    bytes[bytes.indexOf("Red keep")] = "B".charCodeAt(0);
+    expect(await refusal(as(bytes))).toMatch(/damaged/);
   });
   it("reads only the base64url alphabet", async () => {
     let i = 0;

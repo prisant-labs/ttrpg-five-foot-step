@@ -8,9 +8,11 @@ import { variantOf } from "./variants";
    The seed links of generators.ts carry only what a generator needs. A map
    link carries the map itself, so it also works for a map that was drawn or
    edited by hand. The text after the "#" is "map=1." and then the base64url
-   form of the raw deflate of a compact JSON form (docs/SCHEMA.md, "Map
+   form of the zlib deflate of a compact JSON form (docs/SCHEMA.md, "Map
    links"). 1 is the version of the link's own form. The JSON also carries
-   the schemaVersion of the map, so migrate() can upgrade an old link.
+   the schemaVersion of the map, so migrate() can upgrade an old link. zlib
+   ends in a checksum, so a link that was changed or cut on the way is
+   refused, and never opens as another map.
 
    A link is written by whoever sent it, so nothing in it is trusted.
    unpackMap and decodeMapLink never throw: they give back a reason in plain
@@ -313,13 +315,23 @@ function linkPlayerCopy(map: GridMap, levelIndex: number): GridMap {
 /* ---- The link text ---------------------------------------------------- */
 /** Whether this browser can write and read map links (Safari has been able to since version 16.4). */
 function mapLinksSupported(): boolean {
-  try { new CompressionStream("deflate-raw"); new DecompressionStream("deflate-raw"); return true; } catch (e) { return false; }
+  try { new CompressionStream("deflate"); new DecompressionStream("deflate"); return true; } catch (e) { return false; }
 }
-/** Whether link text, with or without the "#", says that it is a map link. It does not say that the link can be opened. */
-const isMapLink = (text: string): boolean => /^(?:\s|%20)*#?map(?:=|%3D)/i.test(text);
-/** A link as a chat app or a mail program may have passed it on: without the spaces and line breaks (also invisible ones) that it put in, with "="
-    written out, and without what follows the link: "&" and more, or a full stop, a bracket or a quote. None of these is part of a link. "-" and "_" are. */
-const tidy = (text: string): string => text.replace(/\s|[\u200B-\u200D\u2060]|%(?:09|0A|0D|20)/gi, "").replace(/%3D/i, "=").replace(/&.*$/, "").replace(/[.,;:!?)\]}>'"\u2019\u201D\u2026]+$/, "");
+/** What an app or a mail program can put anywhere into a link: spaces, line breaks and characters that nobody sees, also in their % form. */
+const INVISIBLE = /[\s\u00AD\u200B-\u200F\u2060\uFEFF]|%(?:09|0A|0D|20|C2%A[0D]|E2%80%8[B-F]|E2%81%A0|EF%BB%BF)/gi;
+/** The start of a link, also behind a bracket, a quote or a star. The word may have capital letters, because a phone gives it one at the start of a text. */
+const START = /^[<>()[\]{}"'*_~`|\u2018-\u201F\u00AB\u2039]*#?map(?:=|%3D)/i;
+/** Whether link text, with or without the "#", says that it is a map link. It does not say that the link can be opened. It looks at the first 200
+    characters only, so the length of the text does not matter. */
+const isMapLink = (text: string): boolean => START.test(text.slice(0, 200).replace(INVISIBLE, ""));
+/** The version and the letters of a link as a chat app or a mail program may have passed it on, or null. The letters are read from the front and end at the
+    first character that a link never has, such as "&", a full stop or a bracket, so what follows a link does not matter. "-" and "_" are part of it.
+    Every pattern here starts at one place, so the time grows with the length and no faster. */
+function linkParts(text: string): { version: string; letters: string } | null {
+  const plain = text.replace(INVISIBLE, ""), start = START.exec(plain);
+  const found = start && /^(\d+)\.([A-Za-z0-9_-]*)/.exec(plain.slice(start[0].length));
+  return found && { version: found[1], letters: found[2] };
+}
 
 /** Runs bytes through a compression stream, `step` bytes at a time, or gives null as soon as more than `most` bytes have come out. A link is read in
     small pieces, so a few bytes that would inflate to gigabytes are stopped long before they fill the memory. Writing takes large ones, to be quick. */
@@ -358,7 +370,7 @@ async function encodeMapLink(map: GridMap): Promise<MapLinkEncoded> {
     if (!readable.ok) return no(readable.reason);
     const bytes = new TextEncoder().encode(JSON.stringify(packed));
     if (bytes.length > MAP_LINK_MAX_BYTES) return no(TOO_LARGE);
-    const small = await through(bytes, new CompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES, 65536);
+    const small = await through(bytes, new CompressionStream("deflate"), MAP_LINK_MAX_BYTES, 65536);
     const text = small && "map=" + MAP_LINK_VERSION + "." + toBase64url(small);
     if (!text || text.length > MAP_LINK_READ_MAX_CHARS) return no(TOO_LARGE);
     return { ok: true, text };
@@ -370,13 +382,13 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   try {
     need(typeof text === "string" && isMapLink(text), "this is not a Five Foot Step map link");
     need(text.length - (text.startsWith("#") ? 1 : 0) <= MAP_LINK_READ_MAX_CHARS, "the link is too long");
-    const found = /^#?map=(\d+)\.(.*)$/s.exec(tidy(text));
+    const found = linkParts(text);
     need(found);
-    need(Number(found[1]) <= MAP_LINK_VERSION, NEWER);
-    need(found[1] === String(MAP_LINK_VERSION));
-    need(/^[A-Za-z0-9_-]+$/.test(found[2]) && found[2].length % 4 !== 1);
+    need(Number(found.version) <= MAP_LINK_VERSION, NEWER);
+    need(found.version === String(MAP_LINK_VERSION));
+    need(found.letters && found.letters.length % 4 !== 1);
     need(mapLinksSupported(), "this browser is too old to open a map link, so ask for the map file instead");
-    const bytes = await through(fromBase64url(found[2]), new DecompressionStream("deflate-raw"), MAP_LINK_MAX_BYTES, 1024);
+    const bytes = await through(fromBase64url(found.letters), new DecompressionStream("deflate"), MAP_LINK_MAX_BYTES, 1024);
     need(bytes, TOO_LARGE);
     return openPacked(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }

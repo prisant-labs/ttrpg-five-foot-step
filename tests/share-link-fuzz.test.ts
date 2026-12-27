@@ -1,4 +1,4 @@
-import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import { CATALOG, Generators, SETTINGS, TERRAINS, canonical, decodeMapLink, encodeMapLink, linkPlayerCopy, unpackMap, type GridMap, type LinkParams } from "../src/core";
@@ -146,7 +146,7 @@ async function checkOpen(text: string): Promise<void> {
   else expect(r.reason.length).toBeGreaterThan(0);
 }
 const linkOf = async (m: GridMap) => { const r = await encodeMapLink(m); if (!r.ok) throw new Error(r.reason); return r.text; };
-const written = (json: string) => "map=1." + deflateRawSync(json).toString("base64url");
+const written = (json: string) => "map=1." + deflateSync(json).toString("base64url");
 
 describe("map link fuzzing", () => {
   it("round trips any map through the game master's link", async () => {
@@ -191,7 +191,7 @@ describe("map link fuzzing", () => {
   });
   it("never throws when a value inside a link is replaced by another", async () => {
     const link = await linkOf(Generators.newMap("crypt", "fuzz", { levels: 2, width: 12, height: 12 }));
-    const json = inflateRawSync(Buffer.from(link.slice(6), "base64url")).toString("utf8");
+    const json = inflateSync(Buffer.from(link.slice(6), "base64url")).toString("utf8");
     const value = fc.oneof(fc.jsonValue({ maxDepth: 2 }), fc.constantFrom(-1, 0, 1, 1.5, 200, 201, 1e9, 1e308, "constructor", "__proto__", [] as never[]));
     await fc.assert(fc.asyncProperty(fc.array(fc.nat(), { minLength: 1, maxLength: 12 }), value, fc.boolean(), async (path, v, cut) => {
       const data = JSON.parse(json);
