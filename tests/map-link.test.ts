@@ -540,7 +540,7 @@ describe("map link: a piece that lies hidden under another", () => {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (told(room([small, 3 + x, 3 + y], [e.typeId, 3, 3, turn])) !== without) kept.push(small + " under " + e.typeId);
     }
     expect(kept).toEqual([]);
-  });
+  }, 20_000); // about 1 second, and near the usual 5 on a busy computer
   it("names as see-through only pieces under which a lever, a trapdoor and a ladder were measured to show", () => {
     expect([...SEE_THROUGH]).toEqual(["cobweb", "tracks"]);
     const shows = new Map(SHOWS_UNDER.trim().split(/,\s+/).map((row) => { const [id, ...px] = row.split(" "); return [id, px.map(Number)]; }));
