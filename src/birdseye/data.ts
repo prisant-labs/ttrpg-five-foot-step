@@ -37,6 +37,8 @@ export const LIGHTS: Dict = { torch: [4, 0xffb45a, 1.1], brazier: [4, 0xffb45a, 
 Object.assign(LIGHTS, { candelabra: [4, 0xffd98a, 0.87], giant_hearth: [4, 0xff9a4a, 0.5], wisp_light: [3, 0xacd9ff, 0.66], great_lamp: [6, 0xffdc8e, 0.7] });
 // #46 lane B (objects for existing settings)
 Object.assign(LIGHTS, { signal_fire: [6, 0xff9a3a, 1.55], crystal_ball: [2, 0xb9a5ff, 0.95], specimen_tank: [2, 0x5fe0c0, 0.75] });
+// #46 cave pack
+Object.assign(LIGHTS, { shelf_fungus: [2, 0xcfee68, 0.8], glow_lichen: [2, 0x38e6c8, 0.3] });
 export const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "bookshelf", "altar", "throne", "counter", "market_stall", "anvil", "forge", "tree", "rocks", "cliff_edge", "brazier", "mast", "wheel", "cannon", "round_table", "desk", "wardrobe", "cupboard", "fireplace", "cauldron", "keg_rack", "weapon_rack", "armor_stand", "workbench", "bunk_bed", "sacks", "urn", "coffin", "sarcophagus", "lectern", "alchemy_table", "cage", "pedestal", "well", "fountain", "statue", "pillar", "obelisk", "gravestone", "fence", "hedge", "palisade", "tent", "cart", "hay_bale", "trough", "scarecrow", "hitching_post", "archery_target", "training_dummy", "ballista", "mine_cart", "ore_pile", "totem", "shrine", "basin", "pine_tree", "dead_tree", "palm_tree", "stump", "log", "boulder", "stalagmite", "crystal", "cactus", "ice_block", "street_lamp", "bonfire", "rowboat", "anchor", "capstan"]);
 // #96 lane C (nine new settings)
 ["dust_sheet", "grand_stair", "tall_clock", "harpsichord", "beached_hull", "contraband", "wind_bent_tree", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "briar_throne", "stocks", "great_lamp", "giant_clam", "fallen_column"].forEach((id) => BLOCKS.add(id)); // the great skull is scenery you can walk past or through, so it cannot seal a passage (it blocks nothing in the editor either)
@@ -46,6 +48,8 @@ export const BLOCKS = new Set(["table", "bed", "chest", "barrel", "crate", "book
 ["pipe_manifold", "drain_mouth", "sludge_vat"].forEach((id) => BLOCKS.add(id));
 // #46 desert pack
 ["half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => BLOCKS.add(id));
+// #46 cave pack
+["shelf_fungus", "cave_column", "flowstone", "cocoon"].forEach((id) => BLOCKS.add(id));
 export const CONNECTORS = new Set(["hatch", "stairs_up", "stairs_down", "ladder", "trapdoor", "portal", "spiral_stairs", "rope"]);
 export const HAZARDS = new Set(["pit", "spike_trap", "pressure_plate", "lava", "poison_gas", "collapsing_floor", "deep_water", "chasm", "web", "bear_trap", "fire", "arrow_trap", "acid_pool", "quicksand", "thin_ice", "glyph", "geyser", "falling_rocks", "brambles"]);
 // The main colour of each hazard (chosen as the colour appears on screen; the viewer converts them from sRGB). Every hazard has a model now, and most models take their main colour from here (the chasm, fire, arrow trap and glyph model use their own shades to match their 2D icons and lights), so a hazard still reads as its own thing at a glance; the stand-in box that used these colours is only a safety net.
@@ -59,6 +63,8 @@ Object.assign(TALL, { sluice_wheel: 0.6, pump_cylinder: 0.8, outfall_pipe: 0.5, 
 Object.assign(TALL, { pipe_manifold: 0.7, refuse_heap: 0.3, drain_mouth: 0.7, sludge_vat: 0.45 });
 // #46 desert pack
 Object.assign(TALL, { half_buried_wall: 0.5, broken_column: 0.55, buried_head: 0.7, jackal_statue: 0.8, stone_stele: 0.8, dig_hoist: 0.85 });
+// #46 cave pack
+Object.assign(TALL, { shelf_fungus: 0.6, puffballs: 0.3, cave_column: 1, flowstone: 0.8, egg_sacs: 0.4, cocoon: 0.5 });
 export const NAMES: Dict = { stairs_up: "Stairs up", stairs_down: "Stairs down", spiral_stairs: "Spiral stairs", ladder: "Ladder", rope: "Climbing rope", trapdoor: "Trapdoor", hatch: "Hatch", portal: "Portal", pit: "Pit", spike_trap: "Spike trap", pressure_plate: "Pressure plate", lava: "Lava", poison_gas: "Poison gas", collapsing_floor: "Collapsing floor", deep_water: "Deep water", chasm: "Chasm", web: "Spider web", bear_trap: "Bear trap", fire: "Fire", arrow_trap: "Arrow trap", acid_pool: "Acid pool", quicksand: "Quicksand", thin_ice: "Thin ice", glyph: "Warding glyph", geyser: "Geyser", falling_rocks: "Falling rocks", brambles: "Brambles" };
 
 /* Heights of the flat parts that lie on the floor, in cell units above it (floor cells are at 0 and water terrain sits at -0.04). Every flat part reads its height from this table.
@@ -104,6 +110,8 @@ export const LAYER = {
   grateTop: 0.02,     // #46 floor grate: the tops of the cross bar and of the stone frame. The whole grate stays under a warding glyph's rune (0.022), webs, stains and tracks, so those show whole on it. A net or a rug laid on a grate does not
   drift: 0.003,       // #46 sand drift: its dark lee edge, the pale sand and the ripples share one height, because their outlines never overlap. The drift and the shards lie under every hazard's surface (the lowest are the rims of quicksand and falling rocks at 0.008) and every decal, so those show whole on them. A rug laid on a drift is under it, and a round rug covers it
   shards: 0.005,      // #46 pot shards: the pieces and the black zigzags cut into them, which share one height the same way, over a drift that shares their square
+  rimstone: 0.003,    // #46 rimstone pools: the rims, the water and the spills, side by side at one height. It is the sand drift's, which belongs to another setting, so the two do not share a square. Every hazard's surface and every decal lies above it
+  lichen: 0.005,      // #46 glowing lichen: its crust and its pale hearts at one height, over a pool that shares its square. It is the pot shards' height, of another setting, and every hazard's surface and every decal lies above it
   coins: 0.05,        // #96 coin scatter: where the lowest coins rest, above every decal
   leaves: 0.055,      // #40 fallen leaves: their middles, above a creature's soft shadow and below its base disc. Their edges curl up to 0.03 higher, which is still under the top of that disc (0.088)
   start: 0.068,       // the sign where the party begins (#179): just under the rings, so a marker on the same square shows on it

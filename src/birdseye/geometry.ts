@@ -276,3 +276,94 @@ export function lumpy(seed?: Loose, detail?: Loose) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + 0.17 * Math.sin(x * 3.1 + seed) * Math.cos(y * 2.7 + seed * 1.3) + 0.11 * Math.sin(z * 4.3 + seed * 2.1 + x * 1.7); p.setXYZ(i, x * n, y * n, z * n); }
   g.computeVertexNormals(); lumps.set(key, g); return g;
 }
+{ // #46 cave pack. Each piece's parts of one colour are one shape, so that a piece costs one draw call a colour. The outlines and sizes are those of the map icons and of the Walk sprites
+  const flatOf = (list: Loose[]) => compose(list.map((g) => [g, 0, 0, 0, 1, 1, 1]));
+  const solid = (pos: number[]) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; };
+  // The glowing lichen: the rosettes of the icon, their pale hearts cut out of them, so that no part lies on another
+  const rosette = (cx: number, cz: number, r: number, n: number, a0: number) => Array.from({ length: n * 6 }, (_, i) => { const a = a0 + i * TAU / (n * 6), k = r * (0.74 + 0.26 * Math.sin((i % 6 + 0.5) * Math.PI / 6)); return [cx + Math.cos(a) * k, cz + Math.sin(a) * k]; });
+  const crust: Loose[] = [], hearts: Loose[] = [];
+  for (const [x, z, r, n, a0] of [[0.55, 0.52, 0.48, 9, 0.2], [1.5, 0.42, 0.34, 7, 1.1], [1.36, 1.38, 0.49, 10, 0.5], [0.46, 1.5, 0.36, 7, 0.1], [1.0, 0.9, 0.1, 5, 0.6], [0.16, 1.02, 0.1, 5, 0], [1.82, 0.92, 0.11, 5, 0.4]]) {
+    const heart = r > 0.2 ? rosette(x, z, r * 0.56, n - 2, a0 + 0.3) : circPts(x, z, r * 0.35, 8);
+    crust.push(flatShape(rosette(x, z, r, n, a0), heart)); hearts.push(flatShape(heart));
+  }
+  GEO.lichenCrust = flatOf(crust); GEO.lichenHeart = flatOf(hearts);
+  // The rimstone pools: four basins that do not touch, each a rim with its water inside, and a spill across each gap. Everything lies side by side at one height
+  const BASINS = [[0.56, 0.53, 0.5, 0.49, 1], [1.54, 0.48, 0.42, 0.43, 2.5], [1.45, 1.45, 0.51, 0.5, 4], [0.47, 1.5, 0.43, 0.45, 5.5]];
+  const basinAt = (a: number, cx: number, cz: number, rx: number, rz: number, s: number) => { const k = 0.93 + 0.045 * Math.sin(a * 7 + s) + 0.025 * Math.sin(a * 3 + s * 2); return [cx + Math.cos(a) * rx * k, cz + Math.sin(a) * rz * k]; };
+  const basin = (cx: number, cz: number, rx: number, rz: number, s: number) => Array.from({ length: 40 }, (_, i) => basinAt(i * TAU / 40, cx, cz, rx, rz, s));
+  const rims: Loose[] = [], deep: Loose[] = [], pale: Loose[] = [];
+  BASINS.forEach(([x, z, rx, rz, s], i) => { const water = basin(x + 0.015, z + 0.025, rx - 0.14, rz - 0.14, s + 2); rims.push(flatShape(basin(x, z, rx, rz, s), water)); (i < 2 ? deep : pale).push(flatShape(water)); });
+  for (const [i, j] of [[0, 1], [0, 2], [2, 3]]) { // where one basin spills into the next: a short sheet of water from rim to rim
+    const [ax, az] = BASINS[i], [bx, bz] = BASINS[j], to = Math.atan2(bz - az, bx - ax), d = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / d, uz = (bz - az) / d;
+    const edge = (n: number, th: number) => { const [x, z, rx, rz, s] = BASINS[n], p = basinAt(Math.atan2(Math.sin(th) / rz, Math.cos(th) / rx), x, z, rx, rz, s); return (p[0] - ax) * ux + (p[1] - az) * uz; }; // how far along the line from the first middle its rim is
+    const from = edge(i, to) + 0.012, till = edge(j, to + Math.PI) - 0.012;
+    if (till - from > 0.01) pale.push(flatShape([[from, -0.04], [till, -0.04], [till, 0.04], [from, 0.04]].map(([u, v]) => [ax + ux * u - uz * v, az + uz * u + ux * v])));
+  }
+  GEO.rimRims = flatOf(rims); GEO.rimDeep = flatOf(deep); GEO.rimPale = flatOf(pale);
+  // The cave column: a fluted shaft that spreads at the floor and at the roof, pinched between them, with two rusty bands. From above it shows the lobed rings of its icon
+  const N = 18, ring = (r: number, y: number, i: number) => { const a = i * TAU / N, k = r * (i % 2 ? 0.8 : 1); return [0.5 + Math.cos(a) * k, y, 0.5 + Math.sin(a) * k]; };
+  const tube = (pos: number[], profile: number[][]) => { for (let j = 0; j + 1 < profile.length; j++) for (let i = 0; i < N; i++) { const [y0, r0] = profile[j], [y1, r1] = profile[j + 1], a = ring(r0, y0, i), b = ring(r0, y0, i + 1), c = ring(r1, y1, i), d = ring(r1, y1, i + 1); pos.push(...a, ...c, ...d, ...a, ...d, ...b); } };
+  const annulus = (pos: number[], y: number, r0: number, r1: number) => { for (let i = 0; i < N; i++) { const a = ring(r0, y, i), b = ring(r0, y, i + 1), c = ring(r1, y, i), d = ring(r1, y, i + 1); pos.push(...a, ...c, ...d, ...a, ...d, ...b); } };
+  const shaft: number[] = [], bands: number[] = [];
+  tube(shaft, [[0, 0.45], [0.14, 0.39], [0.34, 0.32], [0.48, 0.29]]); tube(bands, [[0.48, 0.3], [0.66, 0.265]]); tube(shaft, [[0.66, 0.255], [1.01, 0.225], [1.27, 0.245]]); tube(bands, [[1.27, 0.265], [1.43, 0.3]]); tube(shaft, [[1.43, 0.29], [1.66, 0.36], [1.8, 0.45]]);
+  annulus(shaft, 1.8, 0.45, 0.3); annulus(bands, 1.8, 0.3, 0.18); annulus(shaft, 1.8, 0.18, 0);
+  GEO.caveShaft = solid(shaft); GEO.caveBands = solid(bands);
+  // The flowstone: folds of unlike widths and lengths that reach south from a dark back, each rounded at its front and its foot, with an amber stripe over the top and down the front
+  const cyl = new THREE.CylinderGeometry(1, 1, 1, 10), folds: Loose[] = [], stripes: Loose[] = [], back: Loose[] = [];
+  for (const [x0, x1, front, low] of [[0.12, 0.46, 0.83, 0.18], [0.46, 0.72, 0.7, 0.58], [0.72, 1.16, 0.95, 0], [1.16, 1.4, 0.73, 0.47], [1.4, 1.73, 0.89, 0.11], [1.73, 1.9, 0.67, 0.65]]) {
+    const x = (x0 + x1) / 2, rx = (x1 - x0) / 2, rz = Math.min(rx, 0.2), z = front - rz, top = 1.34;
+    folds.push([cyl, x, (low + top) / 2, z, rx, top - low, rz, 0], [GEO.box, x, (low + top) / 2, (0.24 + z) / 2, rx * 2, top - low, z - 0.24, 0]);
+    if (low > 0.05) folds.push([GEO.lowball, x, low, z, rx * 0.96, rx * 0.55, rz * 0.96, 0]); else folds.push([GEO.lowball, x, 0.02, front - 0.04, rx * 1.1, 0.09, rz * 0.9, 0]);
+    const s = Math.min(0.075, rx * 0.4);
+    folds.push([lumpy(Math.round(x * 20), 1), x, top, z - 0.02, rx * 1.15, 0.09, rz * 1.15, x * 4]); // the lip that the rock flows over
+    stripes.push([GEO.box, x, (low + top) / 2 - 0.02, front + 0.001, s, top - low - 0.22, 0.014, 0]);
+  }
+  back.push([GEO.box, 1, 0.66, 0.16, 1.72, 1.32, 0.18, 0]);
+  for (const [x, w, h, s] of [[0.3, 0.3, 0.1, 3], [0.72, 0.34, 0.08, 5], [1.18, 0.32, 0.1, 9], [1.66, 0.28, 0.08, 13]]) back.push([lumpy(s, 0), x, 1.34, 0.17, w, h, 0.15, 0]);
+  GEO.flowFolds = compose(folds); GEO.flowStripes = compose(stripes); GEO.flowRock = compose(back);
+  // The shelf fungus: a dark crag at the north, and three thick brackets with wavy edges that grow out of it toward the south
+  GEO.fungusRock = compose([[lumpy(41, 1), 0.5, 0.6, 0.27, 0.3, 0.5, 0.2, 0], [lumpy(43, 1), 0.66, 0.3, 0.28, 0.24, 0.28, 0.2, 0], [lumpy(47, 1), 0.3, 0.21, 0.3, 0.2, 0.2, 0.18, 0]]);
+  const fan = (cx: number, z0: number, rx: number, rz: number) => Array.from({ length: 25 }, (_, i) => { const a = i * Math.PI / 24, k = i % 24 ? 1 - 0.2 * (1 - Math.abs(Math.sin(a * 3))) : 1; return [cx + Math.cos(a) * rx * k, z0 + Math.sin(a) * rz * k]; });
+  const slab = (pts: number[][], y0: number, y1: number) => { const pos: number[] = [], lid = flatShape(pts).toNonIndexed().attributes.position;
+    for (let i = 0; i < lid.count; i++) pos.push(lid.getX(i), y1, lid.getZ(i));
+    for (let i = 0; i < lid.count; i += 3) for (const k of [0, 2, 1]) pos.push(lid.getX(i + k), y0, lid.getZ(i + k));
+    for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; pos.push(ax, y0, az, ax, y1, az, bx, y1, bz, ax, y0, az, bx, y1, bz, bx, y0, bz); }
+    return solid(pos); };
+  const shelves: Loose[] = [], crowns: Loose[] = [];
+  for (const [x, y, z0, rx, rz] of [[0.31, 0.84, 0.36, 0.27, 0.26], [0.69, 0.59, 0.4, 0.28, 0.3], [0.47, 0.31, 0.43, 0.42, 0.48]]) {
+    shelves.push(slab(fan(x, z0, rx, rz), y - 0.07, y)); crowns.push(slab(fan(x - rx * 0.08, z0, rx * 0.6, rz * 0.56), y, y + 0.016));
+  }
+  GEO.fungusShelves = flatOf(shelves); GEO.fungusCrowns = flatOf(crowns);
+  // The puffballs: fat globes, a ragged mouth on top of each, and a puff of dust over the biggest
+  const GLOBES = [[0.77, 0.27, 0.12], [0.34, 0.45, 0.22], [0.7, 0.62, 0.2], [0.31, 0.8, 0.13], [0.86, 0.82, 0.08]];
+  GEO.puffGlobes = compose(GLOBES.map(([x, z, r]) => [GEO.ball, x, r * 0.86, z, r, r * 0.9, r, 0]));
+  const mouths: number[] = [];
+  for (const [x, z, r] of GLOBES) {
+    const top = r * 1.76 + 0.006, at = (i: number) => { const a = i * Math.PI / 5 + x * 3, k = i % 2 ? 0.2 : 0.52; return [x + Math.cos(a) * r * k, r * 0.86 + r * 0.9 * Math.sqrt(1 - k * k) + 0.006, z + Math.sin(a) * r * k]; };
+    for (let i = 0; i < 10; i++) mouths.push(x, top, z, ...at(i + 1), ...at(i));
+  }
+  GEO.puffMouths = solid(mouths);
+  GEO.puffDust = compose([[0.33, 0.43, 0.36, 0.05], [0.44, 0.5, 0.3, 0.038], [0.22, 0.46, 0.32, 0.032], [0.4, 0.52, 0.42, 0.024], [0.52, 0.45, 0.4, 0.02], [0.27, 0.53, 0.24, 0.022]].map(([x, y, z, r]) => [GEO.gem, x, y, z, r, r, r, x * 5]));
+  // The egg sacs: three pointed sacs, violet spots on their tops and fronts, and silk down to the floor
+  const egg = new THREE.LatheGeometry([[0, -1], [0.55, -0.88], [0.9, -0.55], [1, -0.15], [0.88, 0.3], [0.62, 0.66], [0.32, 0.9], [0, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  const SACS = [[0.31, 0.31, 0.39, 0.16, 0.3], [0.69, 0.37, 0.43, 0.18, 0.35], [0.5, 0.23, 0.7, 0.17, 0.23]];
+  GEO.eggSacs = compose(SACS.map(([x, y, z, r, h]) => [egg, x, y, z, r, h, r, 0]));
+  GEO.eggSpots = compose(SACS.flatMap(([x, y, z, r, h]) => [[-0.45, 0.2, 0.06], [0.5, -0.12, 0.05], [0.05, 0.62, 0.045], [-0.1, -0.35, 0.036], [-0.85, -0.05, 0.036], [0.55, 0.5, 0.036]].map(([u, v, s]) => { const k = Math.sqrt(1 - v * v) * 0.97; return [GEO.gem, x + u * r * k, y + v * h, z + Math.sqrt(Math.max(0, 1 - u * u)) * r * k, s * 0.9, s * 0.9, s * 0.9, 0]; })));
+  /** Thin silk: a three-sided strand from one point to another, for each pair of points. */
+  const silk = (lines: number[][]) => { const tri = new THREE.CylinderGeometry(1, 1, 1, 3, 1, true), pos: number[] = [], up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), q = new THREE.Quaternion(), src = tri.toNonIndexed().attributes.position;
+    for (const [ax, ay, az, bx, by, bz] of lines) { const d = new THREE.Vector3(bx - ax, by - ay, bz - az), len = d.length(); q.setFromUnitVectors(up, d.normalize());
+      for (let i = 0; i < src.count; i++) { v.set(src.getX(i) * 0.012, src.getY(i) * len, src.getZ(i) * 0.012).applyQuaternion(q); pos.push(v.x + (ax + bx) / 2, v.y + (ay + by) / 2, v.z + (az + bz) / 2); } }
+    return solid(pos); };
+  GEO.eggSilk = silk([[0.24, 0.32, 0.36, 0.03, 0.01, 0.04], [0.31, 0.4, 0.36, 0.52, 0.01, 0.03], [0.76, 0.38, 0.4, 0.97, 0.01, 0.08], [0.76, 0.3, 0.45, 0.97, 0.01, 0.68], [0.48, 0.2, 0.72, 0.04, 0.01, 0.96], [0.52, 0.2, 0.72, 0.92, 0.01, 0.96], [0.22, 0.26, 0.42, 0.02, 0.01, 0.58]]);
+  // The cocoon: a long wound bundle that stands on its point, its crossing bands, and the silk that holds it
+  const WIDE = [[0, 0], [0.03, 0.045], [0.14, 0.115], [0.27, 0.19], [0.43, 0.235], [0.53, 0.215], [0.61, 0.165], [0.66, 0.165], [0.73, 0.185], [0.81, 0.165], [0.87, 0.1], [0.9, 0]];
+  const wide = (y: number) => { let i = 0; while (i < WIDE.length - 2 && WIDE[i + 1][0] < y) i++; const [y0, r0] = WIDE[i], [y1, r1] = WIDE[i + 1]; return r0 + (r1 - r0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0))); };
+  GEO.cocoonBody = new THREE.LatheGeometry(WIDE.map(([y, r]) => new THREE.Vector2(r, y)), 12);
+  const wraps: number[] = [];
+  for (const [y, tilt, turn] of [[0.14, 0.06, 2], [0.23, 0.08, 0], [0.33, -0.09, 1.3], [0.42, 0.1, 0.4], [0.51, -0.07, 2.2], [0.58, 0.06, 4], [0.73, 0.06, 0.9], [0.8, -0.05, 2.8]]) {
+    const at = (i: number, dy: number) => { const a = i * TAU / 24, h = y + tilt * Math.cos(a + turn) + dy, r = wide(h) + 0.008; return [0.5 + Math.cos(a) * r, h, 0.5 + Math.sin(a) * r]; };
+    for (let i = 0; i < 24; i++) wraps.push(...at(i, -0.017), ...at(i, 0.017), ...at(i + 1, 0.017), ...at(i, -0.017), ...at(i + 1, 0.017), ...at(i + 1, -0.017));
+  }
+  GEO.cocoonWraps = solid(wraps);
+  GEO.cocoonSilk = silk([[0.37, 0.78, 0.5, 0.02, 0.01, 0.12], [0.63, 0.78, 0.5, 0.98, 0.01, 0.12], [0.36, 0.28, 0.5, 0.04, 0.01, 0.95], [0.46, 0.07, 0.5, 0.26, 0.01, 0.98], [0.64, 0.28, 0.5, 0.96, 0.01, 0.95], [0.54, 0.07, 0.5, 0.76, 0.01, 0.98]]);
+}

@@ -1270,5 +1270,33 @@ export const PROPS: Dict = {
     const F = { flat: true };
     k.mesh(GEO.shards, 0xc4502c, 0, LAYER.shards, 0, 1, 1, 1, F); k.mesh(GEO.shardPaint, C.dark, 0, LAYER.shards, 0, 1, 1, 1, F);
   },
+  // #46 cave pack. Each colour of a piece is one shape built in geometry.ts, so that a piece costs one draw call a colour. The two that give light also glow.
+  shelf_fungus(k: Loose) { // a dark crag with three pale brackets on its south side, each with a greener crown
+    k.mesh(GEO.fungusRock, 0x6b6259, 0, 0, 0, 1, 1, 1);
+    k.mesh(GEO.fungusShelves, 0xb9d466, 0, 0, 0, 1, 1, 1, { emissive: 0.18 }); k.mesh(GEO.fungusCrowns, 0x7d9a24, 0, 0, 0, 1, 1, 1, { emissive: 0.22, small: true });
+  },
+  glow_lichen(k: Loose) { // flat rosettes, pale at their hearts, at one height, so that what a DM lays on them shows whole
+    const F = { flat: true, emissive: 0.25 };
+    k.mesh(GEO.lichenCrust, 0x12806e, 0, LAYER.lichen, 0, 1, 1, 1, F); k.mesh(GEO.lichenHeart, 0x3cbfa8, 0, LAYER.lichen, 0, 1, 1, 1, F);
+  },
+  puffballs(k: Loose) {
+    k.mesh(GEO.puffGlobes, 0xded3b2, 0, 0, 0, 1, 1, 1); k.mesh(GEO.puffMouths, 0x4a3018, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.puffDust, 0xa8641f, 0, 0, 0, 1, 1, 1, { small: true, emissive: 0.15 });
+  },
+  cave_column(k: Loose) { // from the floor to the roof, lobed rings on its top as on the map
+    k.mesh(GEO.caveShaft, 0xb08d63, 0, 0, 0, 1, 1, 1); k.mesh(GEO.caveBands, 0x9d5230, 0, 0, 0, 1, 1, 1);
+  },
+  flowstone(k: Loose) { // cream folds that reach south from a dark back, striped with amber
+    k.mesh(GEO.flowRock, 0x6b6259, 0, 0, 0, 1, 1, 1); k.mesh(GEO.flowFolds, 0xd6bf90, 0, 0, 0, 1, 1, 1); k.mesh(GEO.flowStripes, 0xc8933f, 0, 0, 0, 1, 1, 1, { small: true });
+  },
+  rimstone_pool(k: Loose) { // four rimmed basins and the spills between them, all side by side at one height
+    const F = { flat: true };
+    k.mesh(GEO.rimRims, 0xa8946a, 0, LAYER.rimstone, 0, 1, 1, 1, F); k.mesh(GEO.rimDeep, 0x1f5a6a, 0, LAYER.rimstone, 0, 1, 1, 1, F); k.mesh(GEO.rimPale, 0x3f8a99, 0, LAYER.rimstone, 0, 1, 1, 1, F);
+  },
+  egg_sacs(k: Loose) {
+    k.mesh(GEO.eggSacs, 0xd5cde6, 0, 0, 0, 1, 1, 1); k.mesh(GEO.eggSpots, 0x6d3f94, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.eggSilk, 0xf4f2f8, 0, 0, 0, 1, 1, 1, { small: true });
+  },
+  cocoon(k: Loose) {
+    k.mesh(GEO.cocoonBody, 0xd9ccaa, 0.5, 0, 0.5, 1, 1, 1); k.mesh(GEO.cocoonWraps, 0x7a6c50, 0, 0, 0, 1, 1, 1, { small: true }); k.mesh(GEO.cocoonSilk, 0xf4f2f8, 0, 0, 0, 1, 1, 1, { small: true });
+  },
   // ---- end #46
 };
