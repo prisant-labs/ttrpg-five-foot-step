@@ -2704,6 +2704,8 @@ const Render2D: Render2DSelf = (() => {
     const ov = scene.overlay || {}, byLayer: MapObject[][] = [[], [], []];
     for (const o of level.objects) { const [ew, eh] = effSize(o); if (near(o.x, o.y, o.x + ew, o.y + eh, 1)) byLayer[objectLayer(o)].push(o); }
     for (const o of byLayer[0]) drawObject(c, o, 1);
+    // With open edges a light's rays cross the empty squares (castRay), but there is no floor there to light, so both light passes below are cut to the floor.
+    const floorOnly = level.lighting.openEdges === true ? (g: Ctx) => { g.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) g.rect(x, y, 1, 1); g.clip(); } : null;
     if (!PRINT && scene.showLight !== false) {
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, dark = sk || pt ? 0 : clamp((0.75 - amb) * 0.45, 0, 0.22);
       if (dark > 0.01) { c.fillStyle = "rgba(4,6,14," + dark + ")"; c.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) c.rect(x, y, 1, 1); c.fill(); }
@@ -2714,7 +2716,7 @@ const Render2D: Render2DSelf = (() => {
         if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
         const pts = lightPolygon(level, lx, ly, li.radius);
         if (!pts) continue;
-        c.save(); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
+        c.save(); floorOnly?.(c); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
         const g = c.createRadialGradient(lx, ly, 0, lx, ly, li.radius), k = sk ? 0.3 : pt ? 0.2 : 0.34;
         g.addColorStop(0, rgba(li.color, k)); g.addColorStop(0.5, rgba(li.color, k * 0.42)); g.addColorStop(1, rgba(li.color, 0));
         if (!sk) c.globalCompositeOperation = "lighter";
@@ -2779,7 +2781,7 @@ const Render2D: Render2DSelf = (() => {
           const li = (CATALOG_BY_ID[o.typeId] || {}).light; if (!li) continue;
           const [lx, ly] = lightCentre(o); if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
           const pts = lightPolygon(level, lx, ly, li.radius); if (!pts) continue;
-          mc.save(); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
+          mc.save(); floorOnly?.(mc); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
           const g = mc.createRadialGradient(lx, ly, 0, lx, ly, li.radius); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(0.55, "rgba(0,0,0,.72)"); g.addColorStop(1, "rgba(0,0,0,0)");
           mc.fillStyle = g; mc.fillRect(lx - li.radius, ly - li.radius, li.radius * 2, li.radius * 2); mc.restore();
         }
