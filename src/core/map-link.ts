@@ -275,57 +275,85 @@ function playerEdge(e: Edge): Edge {
 /** The pieces that hide nothing when they lie on something alone. Under tracks every piece still showed at least 217 pixels, and under a cobweb 238 (a lever
     draws about 300 in all). Under a crate, a rug or a table a lever shows none. Two of these on one square do hide, because many together left 0 pixels. */
 const SEE_THROUGH = new Set(["cobweb", "tracks"]);
-/** The pieces whose drawing fills whatever size they are given. With one square free, each of them still showed at least 1,600 pixels at every size tried, up
-    to 8 by 8 squares. Many other pieces keep their drawing small, in one square, when they are made larger, so a free square of theirs proves nothing. */
-const FILLS_ANY_SIZE = new Set(["deep_water", "rug", "table"]);
+/** How a piece is drawn when it has another size than usual, measured in the four styles at up to 20 squares a side and in every turn. fills: every square of it
+    holds at least 60 pixels of it. long: the same while it is one square deep. first and middle: it stays as small as one square, in its first square or in
+    the middle. The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
+const RESIZED = new Map(Object.entries({
+  fills: "alchemy_table altar bed bedroll bier bookshelf bridge bunk_bed burial_niches cage cart chair chest crate cupboard deep_water desk fallen_column fireplace fishing_net forge gangplank "
+    + "gravestone hatch hay_bale hedge lava lectern market_stall mine_cart open_sarcophagus ossuary_wall pedestal pillar rail_track rigging rug sarcophagus stairs_down stairs_up statue table tent "
+    + "thin_ice throne trapdoor trough wardrobe workbench",
+  long: "banquet_table bench counter fence log palisade well",
+  first: "acid_pool banner bloodstain bones book_stacks brambles bush candles censer cobweb coral flowers geyser grave_goods kelp leaf_scatter lever lily_pads lobster_pots murder_hole mushrooms "
+    + "reeds rope rubble_scatter shackles signal_bell signpost telescope",
+  middle: "campfire fire player_start spiral_stairs stool torch web",
+}).flatMap(([how, ids]) => ids.split(" ").map((id): [string, string] => [id, how])));
+
+/** The squares where a piece is drawn. usual: it is drawn there as in its usual size. known: false where nobody knows which of its squares hold something of it. */
+interface Drawn { x: number; y: number; w: number; h: number; usual: boolean; known: boolean }
+function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
+  const [w, h] = effSize(o), whole = { x: o.x, y: o.y, w, h }, how = RESIZED.get(o.typeId);
+  if (o.w === footprint[0] && o.h === footprint[1]) return { ...whole, usual: true, known: true };
+  if (how === "first") return { x: o.x + (o.rotation === 90 || o.rotation === 180 ? w - 1 : 0), y: o.y + (o.rotation >= 180 ? h - 1 : 0), w: 1, h: 1, usual: true, known: true };
+  // The middle of an even number of squares lies across two of them.
+  if (how === "middle") return { x: o.x + ((w - 1) >> 1), y: o.y + ((h - 1) >> 1), w: 2 - (w % 2), h: 2 - (h % 2), usual: w % 2 === 1 && h % 2 === 1, known: true };
+  return { ...whole, usual: false, known: how === "fills" || (how === "long" && o.h === 1) };
+}
 
 /** What the pieces of a level hide, for a level as playerView() makes it. hidden: the pieces that lie under others. marks: 1 for each square whose marks for
-    "nobody can enter" and difficult ground a piece hides. floors: 1 for each square where nothing shows whether it has a floor, and 2 for each one where only
-    the kind of its floor is hidden. Squares are counted row by row. */
+    "nobody can enter" and difficult ground a piece hides, and 2 where that is so of difficult ground alone. floors: 1 for each square where nothing shows whether
+    it has a floor, and 2 for each one where only the kind of its floor is hidden. Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
 function coverage(level: Level): Coverage {
   const { width, height } = level, size = width * height;
-  // Of the pieces drawn so far, the top one first: whether a square is under one that hides, and how many are over it (2 means 2 or more).
-  const marks = new Uint8Array(size), over = new Uint8Array(size), floors = new Uint8Array(size), hidden: MapObject[] = [];
-  const alone = new Array<MapObject | undefined>(size); // the piece that hides each square, where it is the only one there
+  // Of the pieces kept so far, the top one first: whether a square is under one that hides, and how many are over it (2 means 2 or more).
+  const covered = new Uint8Array(size), over = new Uint8Array(size), floors = new Uint8Array(size), beside = new Uint8Array(size), hidden: MapObject[] = [];
+  const alone = new Array<Drawn | undefined>(size); // the piece that hides each square, where it is the only one there
+  const squaresOf = (x0: number, y0: number, w: number, h: number): number[] => {
+    const out: number[] = [];
+    for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) out.push(y * width + x);
+    return out;
+  };
+  // The mark for difficult ground is a small triangle at the top right of its square. An open door or a hedge on the north or the east side can cover it.
+  for (const e of level.edges) if ((e.type === "door" && e.state === "open") || e.variant === "hedge") for (const at of squaresOf(e.side === "n" ? e.x : e.x - 1, e.y, 1, 1)) beside[at] = 2;
   const drawn = level.objects.map((o, i): [MapObject, number] => [o, objectLayer(o) * 1e6 + i]).sort((a, b) => b[1] - a[1]);
   for (const [o] of drawn) {
-    const [w, h] = effSize(o), entry = Object.hasOwn(CATALOG_BY_ID, o.typeId) ? CATALOG_BY_ID[o.typeId] : null;
-    const usual = !!entry && o.w === entry.footprint[0] && o.h === entry.footprint[1];
-    const squares: number[] = [];
-    let under = 0;
-    for (let y = Math.max(0, o.y); y < Math.min(height, o.y + h); y++) for (let x = Math.max(0, o.x); x < Math.min(width, o.x + w); x++) {
-      squares.push(y * width + x);
-      if (marks[y * width + x]) under++;
-    }
-    if (under === squares.length || (under && !usual && !FILLS_ANY_SIZE.has(o.typeId))) hidden.push(o);
-    // A piece that is left out hides the floor too: it can show at the edge of the one above it, where the picture then does not show the floor.
+    const entry = CATALOG_BY_ID[o.typeId];
+    if (entry.placement === "edge") continue; // linkPlayerCopy leaves these out
+    const on = drawnSquares(o, entry.footprint), squares = squaresOf(on.x, on.y, on.w, on.h), bare = squares.filter((at) => !covered[at]).length;
+    const left = !bare || (!on.known && bare < squares.length);
+    if (left) hidden.push(o);
+    // A piece that is left out changes nothing here, so nothing in the link tells that it was there. The one exception is a piece that is covered in part and
+    // may be drawn on its bare squares. What lies under those may be hidden by it alone, so it still hides, and a player could notice that.
+    if (left && (!bare || SEE_THROUGH.has(o.typeId))) continue;
     for (const at of squares) {
-      if (over[at]) { marks[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
+      if (over[at]) { covered[at] = 1; over[at] = 2; floors[at] = 1; alone[at] = undefined; } // two pieces can cover each other's edges, as two rugs do that overlap
       else {
         over[at] = 1;
         if (SEE_THROUGH.has(o.typeId)) continue;
-        marks[at] = 1;
-        if (usual) alone[at] = o; else floors[at] = 1; // a bridge of 3 squares wide showed no floor at its ends
+        covered[at] = 1;
+        if (on.usual) alone[at] = on; else floors[at] = 1; // a bridge of 3 squares wide showed no floor at its ends
       }
     }
+    // A piece that was made smaller can be drawn past its squares. All that it was seen to hide there is the mark for difficult ground.
+    if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
   }
   // Under one piece alone, of its usual size, the floor showed at the edge of the piece and nowhere else. A wall, empty space or the end of the level hides
   // that edge. With such a side, one open side is not enough: at the end of a bridge between two walls the floor showed nowhere.
   const edges = new Set(level.edges.map((e) => e.x + "," + e.y + e.side));
   alone.forEach((o, at) => {
     if (!o) return;
-    const [w, h] = effSize(o), x = at % width, y = Math.floor(at / width);
+    const { w, h } = o, x = at % width, y = Math.floor(at / width);
     const outer = [[x === o.x, x - 1, y, x + "," + y + "w"], [x === o.x + w - 1, x + 1, y, x + 1 + "," + y + "w"], [y === o.y, x, y - 1, x + "," + y + "n"], [y === o.y + h - 1, x, y + 1, x + "," + (y + 1) + "n"]]
       .filter((side) => side[0]) as [boolean, number, number, string][];
     const open = outer.filter(([, nx, ny, edge]) => !edges.has(edge) && nx >= 0 && ny >= 0 && nx < width && ny < height && (level.cells[ny][nx] || floors[ny * width + nx] === 1)).length;
     if (!outer.length) floors[at] = 1; else if (open < 2 && open < outer.length && level.cells[y][x]) floors[at] = 2;
   });
-  return { hidden, marks, floors };
+  return { hidden, marks: covered.map((c, at) => c || beside[at]), floors };
 }
 /** The pieces that a players' link leaves out because they lie under others, for a dialog that says how many: give it the level as playerView() makes it, with
     creatures off. A piece is left out when every square of it lies under a piece that is drawn after it (a later layer, or later in the same layer), or under
-    several between them. One that has another size than usual is left out when any square of it does. A piece that gives light is no exception. */
+    several between them. Of a piece that has another size than usual, the squares count where it is drawn, and it is left out when any square of it lies under
+    another piece and nobody knows where that is. A piece that gives light is no exception. */
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
@@ -351,7 +379,7 @@ function playerCells(level: Level, { marks, floors }: Coverage, ground: string):
   return level.cells.map((row, y) => row.map((c, x) => {
     const at = y * width + x, kind = kinds[at] === undefined ? ground : kinds[at];
     if (kind === null) return null;
-    const { passable, difficult } = c && !marks[at] ? c : makeCell(kind);
+    const usual = makeCell(kind), passable = (c && marks[at] !== 1 ? c : usual).passable, difficult = (c && !marks[at] ? c : usual).difficult;
     // A square that nobody can enter draws as a cross, and never with the mark for difficult ground.
     return { terrainId: kind, passable, difficult: passable && difficult, note: "" };
   }));
@@ -467,5 +495,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, decodeMapLink, encodeMapLink, FILLS_ANY_SIZE, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, SEE_THROUGH, unpackMap };
+export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap };
 export type { MapLinkDecoded, MapLinkEncoded };
