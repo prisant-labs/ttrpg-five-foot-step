@@ -799,8 +799,8 @@ const SPRITES: Record<string, TexFn> = {
     kPg(c, K.wood, [5, 52, 29, 49, 33, 62, 9, 64]); ln(c, "#4c2f16", 2.5, [5, 52, 29, 49, 33, 62, 9, 64, 5, 52]);
     c.restore(); kGround(c);
   },
-  sled(c) { // squeezed by height over width (0.54 / 0.92): the front of the sled, its two runners curled up high, and behind them the load and the rolled blanket
-    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.587, 1);
+  sled(c) { // squeezed by height over width (0.54 / 1.26: Walk draws a piece of 1 by 2 squares 1.26 wide at this height): the front of the sled, its two runners curled up high, and behind them the load and the rolled blanket
+    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.43, 1);
     kPg(c, "#8d3b30", [-29, 6, -22, 1, 22, 1, 29, 6, 29, 20, -29, 20], 2);
     kPg(c, "#c09455", [-33, 56, -36, 30, -27, 16, 0, 12, 27, 16, 36, 30, 33, 56], 1);
     for (const x of [-15, 15]) { ln(c, "#8a6a34", 6.5, [x, 14, x * 1.15, 55]); ln(c, "#efdcae", 4, [x, 14, x * 1.15, 55]); }
