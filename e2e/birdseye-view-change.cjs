@@ -2,7 +2,8 @@
 // From the repository root: node e2e/birdseye-view-change.cjs [--only <letter>[,<letter>]]. FFS_E2E_PORT moves it off its default port, and FFS_E2E_ROOT serves another build
 // folder. On the build from before #178 every check fails except those marked "held before", all of section I (commit 26c1997 had fixed the message), and the D1 lines about the keyboard.
 // Sections: A Reduce motion, B the way back on a slow machine, C leaving before the view has started, D keys and messages while it loads, E the level below at high zoom,
-// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D.
+// F the wheel over the departing view, G the L, O and P keys, H doors and stairs under Reduce motion, I the status message, J a browser that cannot draw 3D, K the level that the
+// editor names after the walker has taken the stairs (real keys; E2E_BROWSER=firefox or webkit runs it there too, with --only K).
 //
 // Section B only approximates a slow computer. It hands the page its frames by hand, 200 or 125 ms apart, or no frames at all. A computer that really draws that slowly also
 // delays messages, timers and the browser's own fading. This script does not show that: only a recording of the screen does.
@@ -276,6 +277,72 @@ const POLL = { timeout: 30000, polling: 50 }; // a frame whose frames are steppe
       { const e = await fresh(use), tab = await e.ctx.newPage(); await tab.route('**/birdseye/maps/*.json', (r) => r.abort()); await tab.goto(await E2E.url('/birdseye/index.html')); await tab.waitForFunction(() => window.Spike && document.getElementById('card')?.hidden === false, null, POLL);
         const seq = []; while (seq.length < 14 && seq.at(-1) !== 'cardBtn') { await tab.keyboard.press('Tab'); seq.push(await tab.evaluate(() => document.activeElement.id)); }
         check('J7 on the card that asks for a map, Tab reaches its button', seq.at(-1) === 'cardBtn', seq); await e.ctx.close(); }
+    });
+    await section('K', 'The walker takes the stairs, and the editor goes to that level', async (use) => {
+      /** Bird's-eye on the test map, with a door in the cellar ahead of the stairs and a third level. Its frames are stepped by hand, 50 ms each, so that the climb of 0.9 seconds takes 18 of them. */
+      const inside = async () => {
+        const e = await fresh(use);
+        await e.page.evaluate(() => {
+          const { Model: M, Editor } = Gridwalk, map = Editor.state.map, attic = M.makeLevel({ name: 'Attic', elevation: 15, width: 24, height: 16 });
+          for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) attic.cells[y][x] = M.makeCell('stone');
+          M.setEdge(map.levels[1], 17, 7, 'w', { type: 'door', state: 'closed', variant: 'wood' });
+          map.levels.push(attic); Editor.setMap(map); window.__manual = true;
+        });
+        await e.page.click('#btnView3d'); const f = await e.ready(await e.frameOf());
+        const step = async (n) => { await f.evaluate((k) => __frames(k, 50), n); };
+        await step(120); // the rise from the map ends
+        await e.page.waitForFunction(() => document.activeElement.tagName === 'IFRAME', null, POLL);
+        await e.page.keyboard.press('Tab'); await step(2);
+        const now = async () => ({ ...(await e.page.evaluate(() => ({ map: Gridwalk.Editor.level().name, button: document.getElementById('btnLevelName').textContent, focus: document.activeElement.tagName + (document.activeElement.id ? '#' + document.activeElement.id : '') }))), ...(await f.evaluate(() => ({ walker: Spike.world.levels[Spike.state.level].L.name, mode: Spike.state.mode, going: !!Spike.state.travel, x: Spike.state.P.x, z: Spike.state.P.z, a: Spike.state.P.a }))) });
+        const on = (v, name) => v.walker === name && v.map === name && v.button === name;
+        const toStairs = () => f.evaluate(() => Object.assign(Spike.state.P, { x: 13.5, z: 6.5, a: 0, vx: 0, vz: 0 }));
+        /** E on the stairs, the climb, and the editor's answer to the message about it. */
+        const climb = async (name) => { await toStairs(); await e.page.keyboard.press('e'); await step(30); await e.page.waitForFunction((n) => Gridwalk.Editor.level().name === n, name, { timeout: 5000 }).catch(() => {}); await sleep(200); await step(2); return now(); };
+        return { ...e, f, step, now, on, toStairs, climb };
+      };
+      {
+        const e = await inside(), top = (await e.now()).walker;
+        await e.page.evaluate(() => { window.__op = Gridwalk.History.newest(); });
+        let s = await e.climb('Cellar');
+        check('K1 after the stairs the map and its level button name the level of the walker', e.on(s, 'Cellar'), s);
+        check('K2 the walker stays where the stairs put him, and the keyboard stays in the picture', s.x === 13.5 && s.z === 7 && s.focus === 'IFRAME' && s.mode === 'walk', s);
+        check('K3 it is no undo step', await e.page.evaluate(() => Gridwalk.History.newest() === window.__op));
+        await e.page.keyboard.down('w'); for (let i = 0; i < 60 && (await e.now()).x < 15.8; i++) await e.step(1); await e.page.keyboard.up('w'); await e.step(10);
+        s = await e.now(); check('K4 held W then walks on', s.x >= 15.8 && s.x < 17 && e.on(s, 'Cellar'), s);
+        const before = await e.f.evaluate(() => Spike.doorAhead()); await e.page.keyboard.press('e'); await e.step(30);
+        const after = await e.f.evaluate(() => Spike.doorAhead()); check('K5 E opens the door ahead', !!before && before.state === 'closed' && !!after && after.state === 'open', { before, after });
+        const a = (await e.now()).a; await e.page.keyboard.down('ArrowRight'); await e.step(10); await e.page.keyboard.up('ArrowRight'); await e.step(2);
+        s = await e.now(); check('K6 an arrow key turns the walker', s.a > a + 0.5 && s.focus === 'IFRAME', { a, s });
+        s = await e.climb(top); check('K7 after the stairs back up both name the first level again, with the keyboard in the picture', e.on(s, top) && s.focus === 'IFRAME', s);
+        await e.climb('Cellar'); await e.page.keyboard.press('Tab'); await e.step(2);
+        s = await e.now(); check('K8 Tab goes to the overview of that level', s.mode === 'over' && e.on(s, 'Cellar'), s);
+        await e.page.keyboard.press('Escape'); await e.page.waitForSelector('.view3d', { state: 'detached', timeout: 5000 }).catch(() => {});
+        const closed = await e.page.evaluate(() => ({ map: Gridwalk.Editor.level().name, open: !!document.querySelector('.view3d'), focus: document.activeElement.id }));
+        check('K9 Esc goes back to the map, on the level where the walker was, with no page error', !closed.open && closed.map === 'Cellar' && closed.focus === 'cv' && !e.errors.length, { closed, errors: e.errors });
+        await e.ctx.close();
+      }
+      { // the level button in the middle of the climb
+        const e = await inside();
+        await e.toStairs(); await e.page.keyboard.press('e'); await e.step(3);
+        const mid = await e.now();
+        await e.page.click('#btnLevel'); await e.page.click('#levelPick button[data-i="2"]'); await sleep(300);
+        await e.step(40); await sleep(200); const s = await e.now();
+        check('K10 a level picked in the middle of the climb is the one that stays, on the map and in the picture', mid.going && e.on(s, 'Attic') && !s.going, { mid, s });
+        check('K11 and the keyboard goes where a pick has always put it', s.focus === 'CANVAS#cv', s.focus);
+        await e.ctx.close();
+      }
+      { // who may say which level the walker is on
+        const e = await inside(), top = (await e.now()).walker;
+        const ids = await e.page.evaluate(() => Gridwalk.Editor.state.map.levels.map((l) => l.id));
+        const say = async (from, id) => { await from.evaluate((i) => (window.parent === window ? window : window.parent).postMessage({ type: 'ffs-level', id: i }, location.origin), id); await sleep(300); return e.page.evaluate(() => Gridwalk.Editor.level().name); };
+        check('K12 a message from another window than the view\'s own frame changes nothing', (await say(e.page, ids[1])) === top);
+        check('K13 nor does a level that no map has, or a number in place of an id', (await say(e.f, 'nope')) === top && (await say(e.f, 1)) === top);
+        await e.page.evaluate(() => { Gridwalk.Editor.addLevel(); Gridwalk.Editor.setLevel(0); });
+        const added = await e.page.evaluate(() => Gridwalk.Editor.state.map.levels[3].id);
+        check('K14 nor a level added after the view opened, which the page was never handed', (await say(e.f, added)) === top);
+        check('K15 while a level that the page was handed and the map still has is taken', (await say(e.f, ids[2])) === 'Attic');
+        await e.ctx.close();
+      }
     });
   } finally {
     await browser.close();
