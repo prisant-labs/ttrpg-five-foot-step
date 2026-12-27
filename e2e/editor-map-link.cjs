@@ -799,6 +799,24 @@ function shape() {
         await page.keyboard.press('Escape'); await closed(page);
       }
     }
+    {
+      // The window waits two seconds for the release and then goes on. WebKit dropped the click when a text was written again under the pointer, also the same text.
+      const page = await fresh({ init: gate, initArg: false });
+      await page.evaluate(() => { Gridwalk.Editor.setMap(Gridwalk.Generators.newMap('forest', 'held', { width: 36, height: 28, levels: 1 })); Gridwalk.Model.setEdge(Gridwalk.Editor.state.map.levels[0], 5, 5, 'n', { type: 'secret' }); window.__holding = true; });
+      await share(page);
+      await page.waitForFunction(() => window.__waiting.length === 1); await page.evaluate(() => window.__release(0));
+      await linkReady(page); await choose(page, 'link');
+      await page.waitForFunction(() => window.__waiting.length === 2);
+      const size = () => page.evaluate(() => document.querySelector('.share-way[data-way="link"] .share-size').textContent);
+      const box = await page.locator('.share-way[data-way="players"] small:not(.share-size)').first().boundingBox(), before = await size();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+      await page.evaluate(() => window.__releaseAll());
+      await bothDone(page); // the window went on, with the button still down
+      const after = await size();
+      await page.mouse.up(); await page.waitForTimeout(100);
+      const on = await page.evaluate(() => (document.querySelector('.share-way.on') || { dataset: {} }).dataset.way);
+      report('15. A press on the players\' row counts, however long it lasts', on === 'players' && /making/.test(before) && /about/.test(after), { on, before, after });
+    }
   } catch (e) {
     report('the script ran to its end', false, String(e && e.stack || e).slice(0, 900));
   } finally {

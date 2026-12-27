@@ -855,7 +855,7 @@ The Share window offers four ways, and you choose one at a time **(unreleased)**
 - When the players' link cannot be made, nothing is chosen for you.
 - A generated map that was edited too much for a link still gets the link to its original layout, without the edits. The window says first that the map is too large for a link with your edits, and that you can save the file and send it.
 - After a copy that worked, the button reads **Copied** for two seconds, and a screen reader is told that the link was copied.
-- Where a piece hides the floor, the link writes the floor beside it. A bridge that you made longer over empty squares therefore gets a strip of floor under it in the players' map, and there the party can walk across it.
+- Where a piece hides the floor, the link writes the floor beside it. A bridge that you made longer over empty squares therefore gets a strip of floor under it in the players' map, and there the party can walk across it. When you made a piece larger and another piece stands on it, open the link once and look at the floor there: a square of floor can be missing.
 - A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.
 - A link opens the map in the editor. In a tab that already holds a map, it asks before it replaces it.
 - Versions 0.9.0 and earlier cannot open a map link. They answer that the link is missing v.

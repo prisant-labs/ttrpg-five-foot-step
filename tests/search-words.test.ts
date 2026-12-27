@@ -19,5 +19,9 @@ describe("search words", () => {
     for (const q of ["fungi", "mushroom"]) { expect(pieces(q), q).toContain("puffballs"); expect(rooms(q), q).toEqual(["cave_grove"]); }
     expect(rooms("spider")).toEqual(["cave_hollow"]);
     expect(rooms("winter")).toEqual(["winter_camp", "winter_lake", "winter_cache"]);
+    for (const q of ["arctic", "snow", "ice"]) { expect(pieces(q), q).toHaveLength(8); expect(rooms(q), q).toEqual(["winter_camp", "winter_lake", "winter_cache"]); }
+    for (const q of ["spiders", "webs"]) expect(pieces(q), q).toEqual(expect.arrayContaining(["web", "giant_spider"]));
+    expect(pieces("tomb")).toEqual(expect.arrayContaining(["sarcophagus", "open_sarcophagus"]));
+    expect(rooms("tombs")).toEqual(expect.arrayContaining(["crypt_chamber", "mausoleum", "sealed_crypt", "desert_gate"]));
   });
 });

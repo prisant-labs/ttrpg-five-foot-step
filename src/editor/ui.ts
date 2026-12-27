@@ -2096,9 +2096,11 @@ const UI: UISelf = (() => {
     // For two seconds after a copy the button reads "Copied": on a phone the message at the bottom lies under the window.
     let copied: { way: ShareWay; link: string; timer: ReturnType<typeof setTimeout> } | null = null, asked = 0, goLabel = "";
     const forget = () => { if (copied) clearTimeout(copied.timer); copied = null; };
+    /** Write a text only where it changes: WebKit drops the click of a press when the text under it is written again, also the same text. */
+    const say = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     function label() {
       if (copied && (copied.way !== way || copied.link !== field.value)) forget(); // another row, or another link
-      go.textContent = copied ? "Copied" : goLabel;
+      say(go, copied ? "Copied" : goLabel);
       if (!copied) go.style.minWidth = "";
     }
     const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
@@ -2150,16 +2152,16 @@ const UI: UISelf = (() => {
         r.radio.disabled = offer.state === "no";
         if (offer.state === "no") { r.radio.checked = false; if (held) (rows.find((o) => !o.radio.disabled) || rows[2]).radio.focus(); } // the keyboard goes on to the next row, and chooses nothing
         r.el.classList.toggle("off", offer.state === "no");
-        r.size.textContent = offer.state === "ready" ? " (about\u00a0" + offer.link.length.toLocaleString("en-US") + "\u00a0characters)" : offer.state === "making" ? " (making the\u00a0link…)" : "";
+        say(r.size, offer.state === "ready" ? " (about\u00a0" + offer.link.length.toLocaleString("en-US") + "\u00a0characters)" : offer.state === "making" ? " (making the\u00a0link…)" : "");
       }
       const original = whole.state === "ready" && whole.original !== undefined;
-      forPlayers.about.textContent = players.state === "no" ? tie(players.why) : PLAYERS_TEXT;
-      forDm.title.textContent = original ? "Link to the original layout" : "Link for another game master";
-      forDm.about.textContent = whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : SHORT_TEXT;
+      say(forPlayers.about, players.state === "no" ? tie(players.why) : PLAYERS_TEXT);
+      say(forDm.title, original ? "Link to the original layout" : "Link for another game master");
+      say(forDm.about, whole.state === "no" ? tie(whole.why) : whole.state === "ready" && original ? whole.original + ORIGINAL_TEXT : SHORT_TEXT);
       // The size is named because the core also leaves out a few pieces of an odd size that lie under nothing: see coverage() in map-link.ts.
-      hiddenLine.textContent = hidden === 1 ? "Also left out: 1 piece, because it lies under another or has an unusual\u00a0size." : hidden ? "Also left out: " + hidden + " pieces, because they lie under others or have an unusual\u00a0size." : "";
+      say(hiddenLine, hidden === 1 ? "Also left out: 1 piece, because it lies under another or has an unusual\u00a0size." : hidden ? "Also left out: " + hidden + " pieces, because they lie under others or have an unusual\u00a0size." : "");
       hiddenLine.hidden = !hidden || players.state !== "ready";
-      if (lone) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
+      if (lone && !loneLine.hasChildNodes()) showCopy(loneLine, true, true, lone); // the words of Export picture, for the same thing
       loneLine.hidden = !lone || players.state !== "ready";
       settingLine.hidden = players.state === "no"; // no link, so the players see nothing
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
@@ -2168,8 +2170,9 @@ const UI: UISelf = (() => {
       if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
       const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
       const appears = !!warning && long.textContent !== warning;
-      long.hidden = !warning; long.textContent = warning;
-      if (warning) (way === "players" ? forPlayers : forDm).words.append(long);
+      long.hidden = !warning; say(long, warning);
+      const home = (way === "players" ? forPlayers : forDm).words;
+      if (warning && long.parentElement !== home) home.append(long);
       if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
       if (publicNote) publicNote.hidden = !link;
       go.id = offer ? "share-copy" : "share-go";

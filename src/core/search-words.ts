@@ -5,13 +5,14 @@ const ROWS: [words: string, pieces: string, rooms: string][] = [
   ["ruins ruined", "half_buried_wall broken_column buried_head sand_drift jackal_statue stone_stele dig_hoist pot_shards", "desert_gate desert_court desert_dig"],
   ["excavation archaeology", "dig_hoist pot_shards", "desert_dig"],
   ["pyramids tombs egyptian", "jackal_statue stone_stele buried_head", "desert_gate desert_court"],
+  ["tombs", "sarcophagus open_sarcophagus", "crypt_chamber mausoleum robbed_crypt crypt_chapel sealed_crypt"],
   ["trash garbage rubbish debris junk", "refuse_heap flotsam", ""],
   ["sewage", "scum_patch sludge_vat drain_mouth refuse_heap", "sewer_cistern sewer_outfall"],
   ["fungi fungus mushrooms", "shelf_fungus puffballs mushrooms", "cave_grove"],
   ["moss", "glow_lichen", ""],
-  ["spiders webs", "egg_sacs cocoon cobweb", "cave_hollow"],
+  ["spiders webs", "egg_sacs cocoon cobweb web giant_spider", "cave_hollow"],
   ["caves underdark", "shelf_fungus glow_lichen puffballs cave_column flowstone rimstone_pool egg_sacs cocoon", "cave_grove cave_gallery cave_hollow"],
-  ["winter snow ice arctic", "", "winter_camp winter_lake winter_cache"],
+  ["winter snow ice arctic", "snow_house snow_wall snow_drift ice_hole sled hide_rack frozen_figure woodpile", "winter_camp winter_lake winter_cache"],
   ["igloo", "", "winter_camp"],
   ["traveler corpse", "frozen_figure", ""], // "traveller" with one l, as Americans write it
 ];
