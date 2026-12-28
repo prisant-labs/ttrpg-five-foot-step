@@ -79,7 +79,7 @@ const switches = () => {
     }
     for (const [what, hash] of [['its last letter cut off', link('castle').slice(0, -1)], ['only its first half', link('castle').slice(0, 40)]]) {
       const page = await open(hash);
-      report('1. A link with ' + what + ' says that it arrived damaged', (await banner(page)) === 'Could not open that link: ' + DAMAGED + '. Starting a new map instead.', await banner(page));
+      report('1. A link with ' + what + ' says that it arrived damaged', (await banner(page)) === 'Could not open that link: ' + DAMAGED + '. Starting a new map\u00a0instead.', await banner(page));
       await close(page);
     }
   });

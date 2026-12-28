@@ -437,7 +437,7 @@ function shape() {
       report('7. A damaged link pasted into an open tab gives its reason and keeps the open map', /^Could not open that link: .+\.$/.test(await banner(page)) && (await page.evaluate(shape)) === mine && (await modalText(page)) === '' && (await page.evaluate(() => location.hash)) === '', await banner(page));
       const start = await fresh({ path: '/' + cut });
       await start.waitForSelector('.picker .setting-card');
-      report('7. A damaged link at the start gives its reason and starts a new map', /Could not open that link: .+\. Starting a new map instead\./.test(await banner(start)) && (await start.evaluate(() => location.hash)) === '', await banner(start));
+      report('7. A damaged link at the start gives its reason and starts a new map', /Could not open that link: .+\. Starting a new map\s+instead\./.test(await banner(start)) && (await start.evaluate(() => location.hash)) === '', await banner(start));
       const named = await fresh({ path: '/' + hashOf(link) });
       await hasMap(named);
       const odd = decode(link);

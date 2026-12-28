@@ -1070,7 +1070,7 @@ function boot(saved: SavedState | undefined, link: LinkRead | null): void {
     IO.markClean("New map");
     UI.openNewMap(true);
   }
-  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map\u00a0instead.", "error");
   IO.watchFiles(); // after the map above is chosen: a file dropped from now on opens like a File, Open
   UI.focusMap(); // does nothing while the new-map dialog is open; closing it hands the keyboard to the map
   platform.startupLink.take(); // the start-up link was handled above; taking it before onArrive means a held link reaches the handler only if it arrived after
