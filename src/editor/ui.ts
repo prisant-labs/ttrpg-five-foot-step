@@ -11,7 +11,7 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
-import { PLAYER_HINT, openPrintDialog, showCopy } from "./print-dialog";
+import { PLAYER_HINT, openPrintDialog, shortName, showCopy } from "./print-dialog";
 import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported } from "../core/map-link";
 import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
@@ -25,7 +25,7 @@ import { DRESS_HOW, dressPanel, objectModes, picture } from "./dress-panel";
 import type { DressPanelKit } from "./dress-panel";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
-import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, SampleMap, Setting } from "../core/types";
+import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Op, SampleMap, Setting } from "../core/types";
 import type { AnyPrebuilt, CellPos, CellRect, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
 // The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
@@ -55,8 +55,8 @@ interface PageIds {
 interface ToolChoice { key: string; label?: string; name?: string; icon?: () => Node | null; node?: () => HTMLElement }
 /** The Style button's pictures: the map's setting they were drawn for, and one canvas per style. */
 interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanvasElement> }
-/** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
-interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; choices: number }
+/** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids and names of the levels it was handed, in order. */
+interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; names: string; choices: number }
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
 /** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
@@ -109,11 +109,21 @@ const UI: UISelf = (() => {
     erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
   };
   const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
-  /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
-  let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  /** The share-link parameters of each generation of one map object, the oldest first. Any other way of getting a map (a file, a sample, a blank map)
+      brings another object, so they stop counting. step: the first op of the undo step that made the layout, or null when the map came that way. */
+  let gens: { map: GridMap; params: LinkParams; step: Op | null }[] = [];
   /** The map that the open Share window offers, or null with no such window. */
   let sharedMap: GridMap | null = null;
-  function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
+  /** Call it right after the generation: the newest undo step is then the one that made the layout, and a map that was just set has none. */
+  function rememberGen(params: Partial<LinkParams> | null) {
+    const map = S().map;
+    gens = params ? gens.filter((g) => g.map === map).concat({ map, params: Object.assign({}, params) as LinkParams, step: History.newest() }) : [];
+  }
+  /** The parameters of the layout that the open map has now: those of the newest generation that Undo has not taken back, or null. */
+  function lastGen(map: GridMap): LinkParams | null {
+    for (let i = gens.length - 1; i >= 0; i--) if (gens[i].map === map && !(gens[i].step && History.undone(gens[i].step!))) return gens[i].params;
+    return null;
+  }
   let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
@@ -229,8 +239,10 @@ const UI: UISelf = (() => {
   /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
       see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
   function pickLevel(i: number) {
-    // The walker is on a level that the map has not gone to yet: this pick goes to the 3D picture, also when it is the level that the map still shows.
-    if (arrival) { arrival = null; if (view3d) view3d.levelId = ""; }
+    // A pick by hand wins over the walker in Bird's-eye. It goes to the 3D picture also when the map shows that level already: the walker may be
+    // climbing away from it, or be on another level while the map waits.
+    arrival = null; lost = null;
+    if (view3d) view3d.levelId = ""; // renderBirdBar sends it
     if (S().mode !== "fp") { Editor.setLevel(i); return true; }
     const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
     if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
@@ -515,9 +527,11 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
-    const stale = st.map.levels.map((l) => l.id).join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
-    const key = "bird|" + levels3dPref() + "|" + stale;
+    // A level picked by hand ("") goes to the page even when the page does not have it, so that it calls off a climb.
+    if (view3d!.levelId !== st.levelId) { const picked = !view3d!.levelId; view3d!.levelId = st.levelId; if (picked || view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
+    const moved = levelIds().join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
+    const renamed = !moved && levelNames() !== view3d!.names, stale = moved || renamed;
+    const key = "bird|" + levels3dPref() + "|" + moved + "|" + renamed;
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
@@ -530,7 +544,7 @@ const UI: UISelf = (() => {
     const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
     g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
     [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
-    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, stale ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, moved ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : renamed ? "Refresh needed: a level has a new name since this view was made, and the picture still has the old one. Refresh shows your latest\u00a0edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
     refresh.classList.toggle("needs", stale); refresh.dataset.stale = stale ? "1" : "0";
     const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
     refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
@@ -635,6 +649,8 @@ const UI: UISelf = (() => {
   let menuEl: HTMLDivElement | null = null, menuAnchor: HTMLElement | null = null, menuOpener: HTMLElement | null = null; // menuOpener: the button that opened it, which gets focus back on Esc
   function closeMenu() {
     if (!menuEl) return false;
+    const at = document.activeElement;
+    if (at && menuEl.contains(at)) fromMenu = { item: at, button: menuOpener };
     menuEl.hidden = true; menuAnchor!.setAttribute("aria-expanded", "false");
     menuEl = null; menuAnchor = null;
     return true;
@@ -1178,7 +1194,7 @@ const UI: UISelf = (() => {
 
   /* ---------------- properties panel ---------------- */
   function row(label: string, control: Node, id?: string) { return h("div", { class: "field" }, id ? h("label", { for: id, text: label }) : h("span", { class: "flabel", text: label }), control); }
-  function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
+  function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (input.tagName === "SELECT" || document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
   function fText(id: string, label: string, get: () => string | undefined, set: (v: string) => void, placeholder?: string) {
     const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
     input.addEventListener("change", () => set(input.value));
@@ -1473,6 +1489,28 @@ const UI: UISelf = (() => {
   window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
   window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
+  /* The keyboard after a window. A DM who opened it with Enter or Space gets the keyboard back on what was pressed; after a mouse, and after a key that
+     presses nothing (?, Ctrl+V), it goes to the map, so that the single-letter keys and Tab work as before, also when a button that was clicked
+     earlier still has the keyboard. fromMenu: the menu item that had the keyboard when its menu closed, and the button of that menu. */
+  let byKey = false, fromMenu: { item: Element; button: HTMLElement | null } | null = null;
+  let opener: (() => HTMLElement | null) | null = null, openedOn: GridMap | null = null, handedBack: HTMLElement | null = null; // openedOn: the map when the window opened
+  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => { const k = (ev as KeyboardEvent).key; byKey = k === "Enter" || k === " "; fromMenu = null; }, true); // a pointer event has no key
+  /** How to find that button again once the window is gone, also when its part of the page has been built anew. Null when no button or field opened it. */
+  function openerOf(at: Element | null): (() => HTMLElement | null) | null {
+    if (!at || at === document.body || at === $("cv")) return null;
+    const el = at as HTMLElement, id = el.id, row = el.closest("#lvRows") ? el.dataset.i : undefined, box = el.parentElement?.closest("[id]")?.id ?? "", text = el.textContent;
+    return () => el.isConnected ? el : id ? document.getElementById(id) : row !== undefined ? $("lvRows").querySelector<HTMLElement>('.lv[data-i="' + row + '"]')
+      : [...document.getElementById(box)?.querySelectorAll("button") ?? []].find((b) => b.textContent === text) ?? null;
+  }
+  /** Puts the keyboard where it belongs after a window: on the button that find names, else on the map. A window that brought another map leaves it on the map. */
+  function giveBack(find: typeof opener, map: GridMap | null) {
+    const el = map === S().map && find ? find() : null;
+    el?.focus({ preventScroll: true });
+    if (!el || document.activeElement !== el) { focusMap(); return; }
+    handedBack = el;
+    // What the window did can build that part of the page again, a moment later: a renamed level draws its list anew.
+    setTimeout(() => { if (!modalOpen() && document.activeElement === document.body) giveBack(find, map); }, 0);
+  }
   /** Waits until a press is over, so that nothing changes under it: WebKit drops the click when the text under the pointer was replaced since the press, and a
       row that moved gets a click that was meant for another one. At most two seconds, because a menu of the browser can swallow the release. */
   const released = async () => { for (let i = 0; pointerHeld && i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 40)); };
@@ -1499,23 +1537,30 @@ const UI: UISelf = (() => {
   const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
   /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
-  function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
-    if (modalOpen() && !closeModal()) return;
+  /** The window that was made, or null when the one on screen would not close. */
+  function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): HTMLElement | null {
+    if (modalOpen() && !closeModal()) return null; // the window before has given the keyboard back, so a window from a window keeps the first button
     closeMenu(); hoverCard.hide(true);
+    const at = document.activeElement, from = fromMenu && (at === fromMenu.item || at === document.body) ? fromMenu.button : at;
+    opener = byKey ? openerOf(from) : null; openedOn = S().map;
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
+    const title = box.querySelector("h1"); // the heading names the window for a screen reader
+    if (title) { title.id = "modalTitle"; box.setAttribute("aria-labelledby", title.id); }
     root.onpointerdown = (ev) => { if (ev.target === root && closeModal()) tapDone(ev); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
     box.scrollTop = 0;
+    return box;
   }
   function closeModal() {
     const root = $("modalRoot");
     if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
     guardTwice(); root.hidden = true; $("app").inert = false; root.replaceChildren(); closePopup = null;
+    const back = opener, map = openedOn; opener = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
-    if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
+    if (!document.activeElement || document.activeElement === document.body) giveBack(back, map); // a closed dialog would leave the keyboard on the page body
     return true;
   }
   const modalOpen = () => !$("modalRoot").hidden;
@@ -2021,20 +2066,38 @@ const UI: UISelf = (() => {
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
+  /** What a window says when the browser refuses a copy from it. It stands inside the window, because the message at the bottom lies under it, and
+      a touch screen has no Ctrl key. The line is a live region, so it is in the window, empty, before there are words for it. */
+  function refusedNote() {
+    const el = h("div", { class: "copy-refused", "aria-live": "polite", style: "color:var(--brass)" });
+    const clear = () => { el.textContent = ""; el.style.padding = ""; };
+    const say = () => {
+      el.textContent = window.matchMedia("(pointer: coarse)").matches ? "Selected for you: hold a finger on the selected text, then choose\u00a0Copy." : "Selected for you: press Ctrl+C to\u00a0copy.";
+      el.style.padding = "8px 0 0"; el.scrollIntoView({ block: "nearest" });
+    };
+    return { el, say, clear };
+  }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
+    const refused = refusedNote();
+    const copy = async () => {
+      try { await platform.clipboard.writeText(text); copyRefused = false; refused.clear(); toast("Copied. Paste it into a .json file."); }
+      catch (e) {
+        if (!area.isConnected) { toast("The text was not copied."); return; }
+        area.focus(); area.select(); refused.say();
+      }
+    };
     openModal([
-      h("h1", { text: title }), h("p", { text: message }), area,
-      h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); copyRefused = false; toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+      h("h1", { text: title }), h("p", { text: message }), area, refused.el,
+      h("div", { class: "foot" }, btn("Close", closeModal), h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: copy })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
   function shareCase(): ShareCase {
     const map = S().map;
     if (!map.seed) return { kind: "hand" };
-    const mem = lastGen && lastGen.map === map && lastGen.params.settingId === map.settingId && lastGen.params.seed === map.seed ? lastGen.params : null;
+    const gen = lastGen(map), mem = gen && gen.settingId === map.settingId && gen.seed === map.seed ? gen : null;
     let params = null, exact = false;
     if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
     else { params = Generators.recoverLink(map); exact = !!params; }
@@ -2081,8 +2144,7 @@ const UI: UISelf = (() => {
     let way: ShareWay | null = "players"; // null: the players' link cannot be made, and nothing else is chosen for the DM
     const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
     // The row names the level that the link holds. The DM may be looking at another one: Bird's-eye has a picture of its own, and it can show an older map.
-    const levelName = Array.from(map.levels[at].name), short = levelName.length > 40 ? levelName.slice(0, 40).join("").trimEnd() + "…" : levelName.join("");
-    const which = map.levels.length > 1 ? "Only this level: “" + short + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
+    const which = map.levels.length > 1 ? "Only this level: “" + shortName(map.levels[at].name) + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
     const PLAYERS_TEXT = tie(which + " Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
     const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
     // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
@@ -2107,6 +2169,7 @@ const UI: UISelf = (() => {
       const from = way, mine = ++asked; // only the answer to the last click moves the button
       try {
         await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        refused.clear();
         news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
         if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
         if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
@@ -2117,7 +2180,7 @@ const UI: UISelf = (() => {
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
         if (mine === asked) { forget(); label(); }
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
-        field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
+        field.focus(); field.select(); refused.say();
       }
     };
     const row = (id: ShareWay, name: string, text: string) => {
@@ -2138,7 +2201,8 @@ const UI: UISelf = (() => {
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
     const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
-    const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
+    const refused = refusedNote();
+    const linkBox = h("div", { class: "share-linkbox" }, field, refused.el, publicNote);
     const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
     /** Tell a screen reader about a link that has just been made or refused. */
     function tell(id: ShareWay, name: string, offer: LinkOffer) {
@@ -2167,7 +2231,7 @@ const UI: UISelf = (() => {
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
-      if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
+      if (field.value !== link) { field.value = link; refused.clear(); if (document.activeElement === field) field.select(); }
       const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
       const appears = !!warning && long.textContent !== warning;
       long.hidden = !warning; say(long, warning);
@@ -2203,16 +2267,18 @@ const UI: UISelf = (() => {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
   }
   /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss.
-      onNo runs after any other way out, unless another dialog has taken this one's place. */
-  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void) {
+      onNo runs after any other way out, unless another dialog has taken this one's place.
+      Gives back what closes this question while it is still on screen. It leaves every other window alone. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): () => void {
     let said = false;
     const go = btn(yes, () => { said = true; closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
     (loses ? cancel : go).setAttribute("data-autofocus", "true");
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }), loses ? "loses" : "");
+    const box = openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }), loses ? "loses" : "");
+    return () => { if (box && box.isConnected) closeModal(); };
   }
   /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
   function askToReplace(what: string, yes: string, onYes: () => void) {
-    confirmBox("Go on without keeping your\u00a0map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
+    return confirmBox("Go on without keeping your\u00a0map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
   }
 
   /* ---------------- first person ---------------- */
@@ -2230,6 +2296,7 @@ const UI: UISelf = (() => {
     send3d({ type: "gridwalk:stop" });
   }, true);
   const levelIds = () => S().map.levels.map((l) => l.id);
+  const levelNames = () => JSON.stringify(S().map.levels.map((l) => l.name));
   /** One entry per creature type with its 128 px picture and billboard dimensions. Omit the creature field when the map has none. */
   function creaturesHandoff(map: GridMap) {
     let out: Record<string, CreatureHandoff> | null = null;
@@ -2256,9 +2323,10 @@ const UI: UISelf = (() => {
   platform.birdseye.handoff.onChangedElsewhere(() => { checkStoredPlayer = true; });
   function handoff3d() {
     if (!platform.birdseye.canOpenViewer()) { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
-    const st = S();
+    settleArrival(); // the map goes to the walker's level first, unless that would disturb something
+    const st = S(), walker = arrival ? levelIds().indexOf(arrival.id) : -1; // while the map waits, the view opens on the walker's level all the same
     try {
-      const payload: Handoff3d = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
+      const payload: Handoff3d = { at: Date.now(), level: walker < 0 ? st.levelIndex : walker, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
       if (cr) payload.creatures = cr;
       payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
       try {
@@ -2288,14 +2356,14 @@ const UI: UISelf = (() => {
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
     const src = viewerUrl(true, !view3d && S().view);
-    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); arrival = null; renderMapBar(); toast("3D view refreshed from the map."); return; }
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); view3d.names = levelNames(); renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
-    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), choices: 0 }; arrival = null; // ids: the levels the page was handed, in order
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), names: levelNames(), choices: 0 }; arrival = null; // ids, names: of the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
-    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) sendLevel(S().levelId); } }); // the page that has loaded counts from nothing
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); const at = arrival ? arrival.id : S().levelId; if (view3d.ids.includes(at)) sendLevel(at); } }); // the page that has loaded counts from nothing
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
@@ -2328,7 +2396,7 @@ const UI: UISelf = (() => {
       b.className = "view3d-out"; setTimeout(gone, 550);
       for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
     }
-    view3d = null; renderTopbar(); focusMap();
+    view3d = null; renderTopbar(); renderStatus(); focusMap();
   }
   function open3dTab() {
     if (!handoff3d()) return;
@@ -2344,10 +2412,17 @@ const UI: UISelf = (() => {
   const sendLevel = (id: string) => send3d({ type: "gridwalk:level", id, n: ++view3d!.choices });
   /** A level that the walker arrived on, while the map waits to go there. from: the level that the map showed then, so a change since then drops the arrival. */
   let arrival: { id: string; from: string; map: GridMap } | null = null, arrivalTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
-      map still has counts. An arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step. */
+  /** The deleted level that the walker is on, for as long as the message about it stands. */
+  let lost: string | null = null;
+  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed counts, and
+      an arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step.
+      The picture keeps a level that the map has since lost, so the walker can still climb to it. The map cannot follow there, and the game master is told. */
   function followWalker(id: unknown, choice: unknown) {
     if (typeof id !== "string" || !view3d!.ids.includes(id) || Number(choice) < view3d!.choices) return;
+    lost = levelIds().includes(id) ? null : id;
+    renderStatus(); // takes an earlier message about a deleted level away
+    const snapshot = view3d!.ids;
+    if (lost) toast("This level is deleted, and Refresh shows the map as it is\u00a0now.", "warn", () => lost === id && view3d?.ids === snapshot && !levelIds().includes(id));
     arrival = { id, from: S().levelId, map: S().map };
     settleArrival();
   }
@@ -2429,19 +2504,29 @@ const UI: UISelf = (() => {
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area", "scatter"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
+  /** Undo or Redo by key. list: the drop-down that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the map, so the
+      same drop-down gets it back. Where the step took the drop-down away, the map gets it. */
+  function undoByKey(redo: boolean, list: HTMLElement | null) {
+    if (redo) Editor.redo(); else Editor.undo();
+    if (!list) return;
+    const again = document.getElementById(list.id);
+    if (again?.offsetParent) again.focus({ preventScroll: true }); else focusMap();
+  }
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    // A drop-down holds no text that the browser could undo, so Undo and Redo work from it. Its letters and arrow keys stay its own.
+    const list = t?.tagName === "SELECT" ? t : null, undoKey = lk === "z" || lk === "y";
     if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
-      if ((ev.ctrlKey || ev.metaKey) && !typing && (lk === "z" || lk === "y")) { ev.preventDefault(); if (lk === "y" || ev.shiftKey) Editor.redo(); else Editor.undo(); }
+      if ((ev.ctrlKey || ev.metaKey) && (!typing || list) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); }
       return;
     }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
-      if (typing) return; // leave native undo and copy alone inside fields
+      if (typing && !(list && undoKey)) return; // leave native undo and copy alone inside fields
       if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
-      if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {
@@ -2622,7 +2707,8 @@ const UI: UISelf = (() => {
       // A held Esc has done its one thing. Its repeats would close the window that came back, or the window behind a list.
       if (ev.key === "Escape" && ev.repeat && (closePopup || menuEl || modalOpen())) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       // A held Enter would also press the button that the first press brought up: after Remove, the next map in Home. One press, one button.
-      if (ev.key === "Enter" && ev.repeat && modalOpen() && (ev.target as Element).tagName === "BUTTON") ev.preventDefault();
+      if (ev.key === "Enter" && ev.repeat && (ev.target === handedBack || (modalOpen() && (ev.target as Element).tagName === "BUTTON"))) ev.preventDefault();
+      if (ev.key === "Enter" && !ev.repeat) handedBack = null;
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button

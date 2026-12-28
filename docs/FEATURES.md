@@ -169,6 +169,8 @@ A choice you can click, as with Select, Erase, Dress a room and Scatter, stands 
 | Preferences | The gear | First-person detail, Smooth scaling, Sound in Walk, Show speed readings, Reduce motion. |
 | Help | `?` | The shortcut list, a Run self-check button and a Preferences button. |
 
+Every window has a name for a screen reader. A window that you open with the keyboard gives the keyboard back to the button you started from. After the mouse or the ? key, the keyboard goes to the map.
+
 Changing the setting keeps everything you drew. It changes the floors and walls offered first, the objects offered first, and the first-person look.
 
 ## 4. Drawing tools
@@ -281,7 +283,7 @@ By keyboard: press V, go back from the map to the switch with Shift+Tab, and cho
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. They also work while a drop-down list in the side panel has the keyboard. In a text field they undo your typing, as usual. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
@@ -469,7 +471,7 @@ Each standee is one strip that folds into a tent. The base is as wide as the cre
 
 ### A level at one inch a square
 
-File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map.
+File, "Print at one inch a square…" prints the level you are looking at, true to size for miniatures. A large level splits over Letter or A4 pages, labelled A1, A2, B1 and so on. Neighbouring pages overlap, so you can tape them into one battle map. The window names the level.
 
 The window shows how the level splits before you print. You choose the look, the paper, the orientation, the margin and the overlap. Empty pages are left out unless you untick **Leave out empty or repeated pages**. So are pages that only repeat the strip they share with a page beside them. Every square, wall and label is still on a page that prints. On a DM copy, a note on a square prints as a small mark, without its text. The window opens on the Player copy **(new in v0.8.0)**, made by the same rules as the picture export. Untick **Player copy** to print your own copy, with everything on it. A line beside the buttons always says which of the two will print, and whether a secret door still shows on the Player copy. **Print** takes up to 80 pages at once, and **Save pages as PNG** has no limit. Nobody has measured a page from a real printer yet.
 
@@ -737,6 +739,8 @@ A photo never shows an older map. Once you change the map in the editor, or open
 
 The bar along the bottom also holds **Refresh** and **New tab**. Bird's-eye shows the map as it was at the last Refresh, so edits made since do not appear until you refresh. New tab opens the same view in its own browser tab.
 
+**Refresh** is marked when the list of levels no longer matches the picture: a level was added, deleted, moved or renamed. A level that you pick with the level button or in the Levels panel wins over the walker, also while the walker is on the stairs. If the walker climbs to a level that you have deleted, a message says so. While the map waits to follow the walker, Refresh and New tab open on the walker's level.
+
 ## 13. Saving, opening, exporting, sharing
 
 ### Save
@@ -858,6 +862,8 @@ The Share window offers four ways, and you choose one at a time **(unreleased)**
 - Where a piece hides the floor, the link writes the floor beside it. A bridge that you made longer over empty squares therefore gets a strip of floor under it in the players' map, and there the party can walk across it. When you made a piece larger and another piece stands on it, open the link once and look at the floor there: a square of floor can be missing.
 - A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.
 - A link opens the map in the editor. In a tab that already holds a map, it asks before it replaces it.
+- A short link still opens when an app has put a full stop, a bracket or a quote after it. A link that was cut short says that it arrived damaged or incomplete, and asks for it to be sent again. When a second link arrives before you answered the first, only the second one counts.
+- When the browser refuses a copy, the window says so under the selected text, and says how to copy it on a computer or on a touch screen.
 - Versions 0.9.0 and earlier cannot open a map link. They answer that the link is missing v.
 - A link made by an older generator opens with a warning that the map may differ. A link from generator version 2 warns only when its map really changed.
 

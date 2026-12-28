@@ -29,7 +29,8 @@ function onMessage(ev: MessageEvent) {
   else if (d.type === "gridwalk:level") { // by id: the editor's list may have moved on since this page took its snapshot
     if (typeof d.n === "number") choice = d.n;
     const i = typeof d.id === "string" ? snapIds.indexOf(d.id) : d.level;
-    if (Number.isInteger(i) && i >= 0) { document.body.dataset.level = typeof d.id === "string" ? d.id : ""; if (S.onLevel) S.onLevel(i); } // <body data-level> shows the id chosen
+    if (Number.isInteger(i) && i >= 0) document.body.dataset.level = typeof d.id === "string" ? d.id : ""; // <body data-level> shows the id chosen
+    if (Number.isInteger(i) && S.onLevel) S.onLevel(i, true); // -1: a level that this page does not have
   }
 }
 window.addEventListener("message", onMessage);

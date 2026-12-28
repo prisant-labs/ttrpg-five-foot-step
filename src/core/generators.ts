@@ -1793,11 +1793,64 @@ const Generators: GeneratorsSelf = (() => {
       return LINK_KEYS.map((k) => k + "=" + encodeURIComponent(String(vals[k]))).join("&");
     } catch (e) { return null; } // a lone surrogate in the seed cannot be encoded
   }
-  /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data. */
+  const refused = (reason: string): LinkDecoded => ({ ok: false, reason });
+  /** Said of a link that was cut short or broken on the way. */
+  const LINK_DAMAGED = "it arrived damaged or incomplete, so ask for it to be sent\u00a0again";
+  /** How many marks are taken from the end of a refused link. An app adds a few, and each one costs another read. */
+  const LINK_MAX_MARKS = 16;
+  /** text without the one mark at its end, written as it is or percent-encoded, or null when it ends in none. A mark is a character that is
+      no letter and no number. A "=" stays, because it is the link's own: after it, a value was cut off. So does a "%" that stands alone, which
+      is what is left of a percent code that was cut. */
+  function withoutLastMark(text: string): string | null {
+    const codes = /(?:%[0-9A-Fa-f]{2}){1,4}$/.exec(text.slice(-12));
+    if (!codes) {
+      const last = /[^\p{L}\p{N}%=]$/u.exec(text);
+      return last && text.slice(0, last.index);
+    }
+    for (let at = codes[0].length - 3; at >= 0; at -= 3) { // the fewest codes that make one character
+      let ch: string;
+      try { ch = decodeURIComponent(codes[0].slice(at)); } catch (e) { continue; }
+      return /^[^\p{L}\p{N}%]$/u.test(ch) ? text.slice(0, at - codes[0].length) : null;
+    }
+    return null;
+  }
+  /** True when a refused link stops short: it has the first keys of a link and not the rest, or its last value or key is only the start of one. */
+  function wasCut(text: string): boolean {
+    const parts = text.split("&"), last = parts.pop()!, eq = last.indexOf("=");
+    if (parts.some((p) => p.indexOf("=") < 1)) return false;
+    const keys = parts.map((p) => p.slice(0, p.indexOf("="))).concat(eq > 0 ? [last.slice(0, eq)] : []).filter((k) => LINK_KEYS.includes(k));
+    if (!keys.length || keys.some((k, i) => k !== LINK_KEYS[i])) return keys.length === LINK_KEYS.length && cutWord(last, eq);
+    if (eq < 0) return (LINK_KEYS[keys.length] || "").startsWith(last);
+    return keys.length < LINK_KEYS.length || cutWord(last, eq);
+  }
+  /** True when the value of this part is the beginning of a word that its key takes. */
+  function cutWord(part: string, eq: number): boolean {
+    const key = part.slice(0, eq), value = part.slice(eq + 1);
+    const words = key === "d" ? LINK_DENSITIES : key === "z" ? LINK_HAZARDS : key === "s" ? SETTINGS.map((s) => s.settingId) : [];
+    return !words.includes(value) && words.some((w) => w.startsWith(value));
+  }
+  /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data.
+      A chat app or a mail program can take a full stop, a bracket or a quote that follows a link for a part of it. A map link does not mind
+      (map-link.ts reads its letters up to the first one it never has). A link of this kind is read as it stands first, because a seed can
+      end in such a mark, and only a refused one is read again without them. That counts only when the word of s, d or z is then at the end:
+      a number or a seed there may have been cut short, and the shorter one would open another map. */
   function decodeLink(text: string): LinkDecoded {
-    const bad = (reason: string): LinkDecoded => ({ ok: false, reason });
     let raw = String(text == null ? "" : text);
     if (raw[0] === "#") raw = raw.slice(1);
+    const asSent = readLink(raw);
+    if (asSent.ok) return asSent;
+    for (let i = 0; i < LINK_MAX_MARKS; i++) {
+      const shorter = withoutLastMark(raw);
+      if (shorter === null) break;
+      raw = shorter;
+      const again = readLink(raw);
+      if (again.ok) return /(?:^|&)[sdz]=[^&]*$/.test(raw) ? again : refused(LINK_DAMAGED);
+    }
+    return wasCut(raw) ? refused(LINK_DAMAGED) : asSent;
+  }
+  /** decodeLink for one text, without its "#". */
+  function readLink(raw: string): LinkDecoded {
+    const bad = refused;
     if (!raw) return bad("the link is empty");
     const got: Record<string, string> = {};
     for (const part of raw.split("&")) {
@@ -1806,7 +1859,7 @@ const Generators: GeneratorsSelf = (() => {
       const key = part.slice(0, eq);
       if (!LINK_KEYS.includes(key)) continue; // unknown keys from a newer version are ignored
       if (Object.prototype.hasOwnProperty.call(got, key)) return bad("the link repeats “" + key + "”");
-      try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad("the link is damaged (bad percent code in “" + key + "”)"); }
+      try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad(LINK_DAMAGED); }
     }
     for (const k of LINK_KEYS) if (!Object.prototype.hasOwnProperty.call(got, k)) return bad("the link is missing “" + k + "”");
     const params = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d as Density, hazards: got.z as HazardLevel };

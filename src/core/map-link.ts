@@ -303,14 +303,17 @@ const SEE_THROUGH = new Set(["cobweb", "tracks"]);
 /** How a piece is drawn when it has another size than usual, measured in the four styles at up to 20 squares a side and in every turn. fills: every square of it
     holds at least 60 pixels of it. long: the same while it is one square deep. first and middle: it stays as small as one square, in its first square or in
     the middle. In an even number of squares the middle lies across several, which each hold little of it, so a middle piece of such a size is not known.
-    The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage(). */
+    The other pieces do neither, or fill some sizes only. They and the pieces that a later version adds are treated with care: see coverage().
+    A fills or long entry also hides at least half of each such square over empty space, or the link would put a floor where the picture shows none. Some
+    entries are older than that limit and hide less. scripts/measure-resized.mjs measures all this again, and scripts/measure-resized.kinds.json names those
+    older entries and says why each other kind has no entry. */
 const RESIZED = new Map(Object.entries({
   fills: "alchemy_table altar bed bedroll bier bookshelf bridge bunk_bed burial_niches cage cart chair chest crate cupboard deep_water desk fallen_column fireplace fishing_net forge gangplank "
-    + "gravestone hatch hay_bale hedge lava lectern market_stall mine_cart open_sarcophagus ossuary_wall pedestal pillar rail_track rigging rug sarcophagus stairs_down stairs_up statue table tent "
-    + "thin_ice throne trapdoor trough wardrobe workbench",
-  long: "banquet_table bench counter fence log palisade well",
-  first: "acid_pool banner bloodstain bones book_stacks brambles bush candles censer cobweb coral flowers geyser grave_goods kelp leaf_scatter lever lily_pads lobster_pots murder_hole mushrooms "
-    + "reeds rope rubble_scatter shackles signal_bell signpost telescope",
+    + "gravestone hatch hay_bale hedge lava lectern market_stall mine_cart open_sarcophagus ossuary_wall pedestal pillar rail_track rigging rug sarcophagus sludge_vat stairs_down stairs_up statue "
+    + "table tent thin_ice throne trapdoor trough wardrobe workbench",
+  long: "banquet_table bench catapult counter fence gate_winch giant_hearth log palisade scroll_rack unfinished_golem well",
+  first: "acid_pool banner bloodstain bones book_stacks brambles bush candles censer cobweb coral egg_sacs floor_grate flotsam flowers geyser grave_goods kelp leaf_scatter lever lily_pads lobster_pots "
+    + "murder_hole mushrooms pot_shards puffballs reeds refuse_heap rope rubble_scatter scum_patch shackles signal_bell signpost telescope",
   middle: "campfire fire player_start spiral_stairs stool torch web",
 }).flatMap(([how, ids]) => ids.split(" ").map((id): [string, string] => [id, how])));
 

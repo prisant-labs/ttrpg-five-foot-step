@@ -59,6 +59,13 @@ export function updateLights(t?: Loose) {
   hand.intensity = (walk && !lv.open ? 0.55 : 0) * LIGHT_UNITS * TUNE.hand; hand.position.copy(camera.position);
 }
 
+/** Calls off a climb: the walker is back where he took the stairs, on the level that he was leaving. */
+export function stopClimb() {
+  const tr = state.travel;
+  if (!tr) return;
+  state.travel = null; Object.assign(state.P, { x: tr.from.x, z: tr.from.z, y: tr.from.y, vx: 0, vz: 0 }); layout();
+}
+
 /* ---------------- walking: same grid collision as the raycaster ---------------- */
 export function canStand(nav?: Loose, x?: Loose, y?: Loose) {
   const cx = Math.floor(x), cy = Math.floor(y), w = nav.w, ok = (a?: Loose, b?: Loose) => a >= 0 && b >= 0 && a < w && b < nav.h && nav.floor[b * w + a] && !nav.solid[b * w + a];

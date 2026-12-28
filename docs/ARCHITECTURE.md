@@ -366,6 +366,7 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 - **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
 - **The limit** is 400 undo steps. Older steps are dropped.
 - **The newest step.** `newest()` gives the first op of the step that Undo would take back, or null. Dress a room uses it to know whether its last click is still the last change.
+- **A step taken back.** `undone(op)` is true when Undo has taken back the step that starts with that op, and Redo has not put it back. Share uses it, so that it never offers a generated layout that was undone.
 - **A step remembers the level on screen.** `onScreen()` gives the level before the step, and the editor's `changed()` reports the level after it with `shown(levelId)`. After an undo or redo, `leadsTo(map, current)` names the level to show, or null to stay. A step without these ids leads to the level it changed. The ids live in memory only and never reach the map.
 - **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before, and `onApply` hears nothing of it, so whoever counts ops does not take it for an edit. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
 
@@ -418,7 +419,7 @@ A module refers to another by an imported name. Where two modules import each ot
 3. If the address carried a share link, it opens its map: a seed link generates it, and a map link carries it.
 4. Otherwise, if a hosted viewer handed over a working map, it restores that map.
 5. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
-6. It listens for a share link arriving later as a hash change. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost.
+6. It listens for a share link arriving later as a hash change. The question of an earlier link closes at once. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost. A link that the game master already chose to open is the one exception: while the browser is still keeping the open map, only a later link that reads well overtakes it.
 
 The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
 
@@ -640,7 +641,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 | `recoverLink(map)` | Searches for params that reproduce an existing map. The ids give the level count. It tries the nine density and hazard pairs, and stops after the first map when the floor plan rules all of them out. |
 | `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
 
-`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
+`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link in the editor's own key order that stops short is reported as damaged or incomplete, and so is one with a broken percent code. With the keys in another order, a number that was cut short cannot be told from a whole one.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
 
@@ -796,7 +797,7 @@ Both sides accept a message only from their own origin.
 | Direction | Message | Meaning |
 |---|---|---|
 | Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
-| Editor to viewer | `gridwalk:level` | Which level the cutaway shows (`id`), and the number of this choice (`n`). |
+| Editor to viewer | `gridwalk:level` | Which level the cutaway shows (`id`), and the number of this choice (`n`). It calls off a climb. A walker who is on that level already is not moved. An `id` that the page does not hold only calls off a climb. |
 | Editor to viewer | `gridwalk:key` | The L, O or P key, when the editor holds the keyboard. |
 | Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it again each time its own view moves while the leaving frame is still there. |
 | Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
@@ -804,7 +805,7 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
 | Viewer to editor | `ffs-file-key` | Ctrl+S or Ctrl+O (`key`: `s` or `o`) with the keyboard in the 3D picture. The editor takes it only from the open view's own frame, and then does what the key does on the map. A page in its own tab sends nothing. |
-| Viewer to editor | `ffs-level` | The walker took the stairs (`id`: the level's id; `n`: the number of the last choice that the page got). The editor takes it only from the open view's own frame, for a level that the page was handed and the map still has, and drops it when `n` is older than its last choice. While a window, a menu or list, the side panel, a field or a press is in use, the map waits, and a level change made by hand in that time wins. It does not send the level back, it is no undo step, and the keyboard stays in the 3D picture. A page in its own tab sends nothing. |
+| Viewer to editor | `ffs-level` | The walker took the stairs (`id`: the level's id; `n`: the number of the last choice that the page got). The editor takes it only from the open view's own frame, for a level that the page was handed, and drops it when `n` is older than its last choice. For a level that the map has since lost, the map goes nowhere and a message names Refresh. While a window, a menu or list, the side panel, a field or a press is in use, the map waits, and a level change made by hand in that time wins. It does not send the level back, it is no undo step, and the keyboard stays in the 3D picture. A page in its own tab sends nothing. |
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
