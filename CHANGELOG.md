@@ -35,6 +35,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When a newer link arrives, the question that an earlier link asked now closes, and the earlier link does not ask again later.
 - After you generate a new layout and then use Undo, **Share** no longer offers the layout that you took back. This mattered for a map that is too large for a link with your edits.
 - When the browser refuses a copy, **Share** and the **Copy JSON** window now say so inside the window. On a phone or a tablet they tell you to hold a finger on the selected text and choose **Copy**.
+- In Bird's-eye, **Refresh** is now marked when you rename a level, because the picture still shows the old name.
+- In Bird's-eye, if you delete a level and then walk the stairs to it, the editor now tells you that the level is deleted, and that **Refresh** shows the map as it is now (#81).
+- In Bird's-eye, a level that you pick while the walker is on the stairs now wins, also when it is the level that the level button already shows (#81).
+- In Bird's-eye, **Refresh** and **New tab** now open on the level where the walker is, also while the map still waits to go there (#81).
+- The **Print at one inch a square** window now names the level that it prints (#33).
+- The Undo and Redo keys now work while a drop-down list in the side panel has the keyboard, on the map and in Walk (#176).
+- A screen reader is now given a name for each window.
+- When you open a window with the keyboard and close it, the keyboard goes back to the button you started from. After the mouse, or after the ? key, it goes to the map, as before (#176).
 
 ### For developers
 
@@ -64,6 +72,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `History.undone(op)` says whether Undo has taken back the step that starts with that op.
 - `UI.confirmBox` and `UI.askToReplace` now give back a function that closes their own question while it is still on screen.
 - The new browser script is `e2e/editor-link-share.cjs`.
+- A level picked by hand now always reaches the Bird's-eye page. `S.onLevel(i, true)` in `src/birdseye/input.ts` calls off a climb (`stopClimb` in `walk.ts`), and a walker who is on that level already is not moved. An id that the page does not hold only calls off the climb. `handoff3d` in `src/editor/ui.ts` writes the walker's level while the map waits to follow (#81).
+- `openModal` names a window by its `h1`, and remembers the button that opened it when the last key was Enter or Space. `undoByKey` gives a drop-down the keyboard back after Undo or Redo. `shortName` in `src/editor/print-dialog.ts` cuts a long level name for the Share and print windows. The checks are in `e2e/editor-level-names.cjs`. The editor's script grows to 799,324 bytes, `index.html` to 79,756, and the Bird's-eye script to 937,986.
 
 ## [0.9.0] - 2026-12-26
 
