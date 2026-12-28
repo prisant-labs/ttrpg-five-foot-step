@@ -42,6 +42,12 @@ function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: num
 /** What the Player copy box does, for the windows that have one with Creatures beside it. */
 const PLAYER_HINT = "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose.";
 
+/** A level's name as a window shows it: the first 40 letters of a long one. Put it on the page as text, never as HTML. */
+function shortName(name: string): string {
+  const letters = Array.from(name);
+  return letters.length > 40 ? letters.slice(0, 40).join("").trimEnd() + "…" : letters.join("");
+}
+
 /** The most sheets one Print hands to the browser, which holds them all at once. A 40 by 40 level is 30 sheets at the starting settings. */
 const PRINT_LIMIT = 80;
 const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"], ["a4", "A4"]];
@@ -80,7 +86,9 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span"); // ticked while there is an empty page, until the DM unticks it
   let skipEmpty = true;
-  const lone = loneSecrets(level);
+  const lone = loneSecrets(level), at = Math.max(0, map.levels.indexOf(level));
+  // The window names the level that prints, as Export and Share do. The DM's screen only: no name goes on a Player copy.
+  const which = "“" + shortName(level.name) + "”" + (map.levels.length > 1 ? " (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + ")" : "");
   const copy = h("p", { id: "print-copy", class: "copy-line", "aria-live": "polite" }); // beside Print, so it is in view however far the window has scrolled
   const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
@@ -105,7 +113,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const cards = Object.keys(Render2D.STYLES).map((id) => {
     const cv = h("canvas", { width: 200, height: 200, "aria-hidden": "true", style: "aspect-ratio:1" });
     const button = h("button", { type: "button", class: "setting-card compact", "data-style": id, onclick: () => { style = id; refresh(); } },
-      cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? h("span", { class: "beta", text: "Beta" }) : null));
+      cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? [" ", h("span", { class: "beta", text: "Beta" })] : null)); // the space: a screen reader says "Print Beta", not one word
     return { id, cv, button };
   });
   function paintCards() {
@@ -237,7 +245,6 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   function savePng() {
     // A Player copy goes to the players, so its files carry neither the map name nor the level name (either can give the plot away).
-    const at = Math.max(0, map.levels.indexOf(level));
     const name = player.checked ? "handout-level-" + (at + 1) + "-player-print"
       : io.fileName(map).replace(".battlemap.json", "") + "-" + (level.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-print";
     let saved = 0;
@@ -267,7 +274,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   kit.openModal([
     h("h1", { text: "Print at one inch a square" }),
-    h("p", { text: "Prints one level, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
+    h("p", { text: "Prints " + which + ", true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
     // Above the preview at every width: which copy prints matters more than how it looks, and a narrow window shows only its top.
     h("div", { class: "name-row print-who" }, h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
     h("p", { class: "hint", text: PLAYER_HINT }),
@@ -289,4 +296,4 @@ function openPrintDialog(kit: PrintDialogKit): void {
   refresh();
 }
 
-export { PLAYER_HINT, loneText, openPrintDialog, showCopy };
+export { PLAYER_HINT, loneText, openPrintDialog, shortName, showCopy };

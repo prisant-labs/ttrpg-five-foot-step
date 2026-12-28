@@ -797,7 +797,7 @@ Both sides accept a message only from their own origin.
 | Direction | Message | Meaning |
 |---|---|---|
 | Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
-| Editor to viewer | `gridwalk:level` | Which level the cutaway shows (`id`), and the number of this choice (`n`). |
+| Editor to viewer | `gridwalk:level` | Which level the cutaway shows (`id`), and the number of this choice (`n`). It calls off a climb. A walker who is on that level already is not moved. An `id` that the page does not hold only calls off a climb. |
 | Editor to viewer | `gridwalk:key` | The L, O or P key, when the editor holds the keyboard. |
 | Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it again each time its own view moves while the leaving frame is still there. |
 | Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
@@ -805,7 +805,7 @@ Both sides accept a message only from their own origin.
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
 | Viewer to editor | `ffs-file-key` | Ctrl+S or Ctrl+O (`key`: `s` or `o`) with the keyboard in the 3D picture. The editor takes it only from the open view's own frame, and then does what the key does on the map. A page in its own tab sends nothing. |
-| Viewer to editor | `ffs-level` | The walker took the stairs (`id`: the level's id; `n`: the number of the last choice that the page got). The editor takes it only from the open view's own frame, for a level that the page was handed and the map still has, and drops it when `n` is older than its last choice. While a window, a menu or list, the side panel, a field or a press is in use, the map waits, and a level change made by hand in that time wins. It does not send the level back, it is no undo step, and the keyboard stays in the 3D picture. A page in its own tab sends nothing. |
+| Viewer to editor | `ffs-level` | The walker took the stairs (`id`: the level's id; `n`: the number of the last choice that the page got). The editor takes it only from the open view's own frame, for a level that the page was handed, and drops it when `n` is older than its last choice. For a level that the map has since lost, the map goes nowhere and a message names Refresh. While a window, a menu or list, the side panel, a field or a press is in use, the map waits, and a level change made by hand in that time wins. It does not send the level back, it is no undo step, and the keyboard stays in the 3D picture. A page in its own tab sends nothing. |
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 

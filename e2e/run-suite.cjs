@@ -38,10 +38,10 @@ const env = Object.assign({}, process.env, { E2E_BROWSER: browser, FFS_E2E_TARGE
 // With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time. CI runs Chromium and
 // WebKit in four shards and Firefox in three (e2e.yml), so moving a script changes the shares in all three browsers. A line added above lane A's
 // or lane B's marker moves every later script to another shard and can undo the balance, so check the shares then. The script times of run
-// 51909354994 (2026-12-26) give, for each shard's scripts in seconds, against a step limit of 1,200:
-//   Chromium 721, 766, 767, 748
-//   Firefox  763, 686, 743
-//   WebKit   755, 774, 691, 586
+// 52324006185 (2026-12-28) give, for each shard's scripts in seconds, against a step limit of 1,200:
+//   Chromium 943, 944, 870, 863
+//   Firefox  723, 765, 640
+//   WebKit   684, 776, 688, 685
 const SCRIPTS = [
   'editor-regression.cjs',
   'editor-painted-doors.cjs',
@@ -92,11 +92,12 @@ const SCRIPTS = [
   'editor-fences.cjs',
   'editor-fence-gates.cjs',
   'editor-prebuilts-file.cjs',
-  'editor-variants.cjs',
+  'editor-level-names.cjs',
   'editor-open-edges.cjs',
   'editor-map-link.cjs',
   'editor-link-share.cjs',
   'editor-odd-names.cjs',
+  'editor-variants.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;
