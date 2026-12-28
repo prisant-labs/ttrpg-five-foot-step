@@ -55,8 +55,8 @@ interface PageIds {
 interface ToolChoice { key: string; label?: string; name?: string; icon?: () => Node | null; node?: () => HTMLElement }
 /** The Style button's pictures: the map's setting they were drawn for, and one canvas per style. */
 interface StyleThumbs { setting: string | null; byStyle: Record<string, HTMLCanvasElement> }
-/** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids of the levels it was handed, in order. */
-interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; choices: number }
+/** The open Bird's-eye view: its frame, the map object it was handed, the level it shows, and the ids and names of the levels it was handed, in order. */
+interface View3D { box: HTMLDivElement; frame: HTMLIFrameElement; map: GridMap; levelId: string; ids: string[]; names: string; choices: number }
 /** What the Share dialog can honestly offer for the open map. */
 interface ShareCase { kind: "hand" | "exact" | "edited"; hash?: string | null }
 /** A link row of the Share window: its link is being made, is ready with its whole address, or cannot be made, with the reason in a sentence.
@@ -239,8 +239,10 @@ const UI: UISelf = (() => {
   /** A click on a line of the levels list. While walking, the walker goes to that level too, so the list always names the level you
       see: on the same spot when it has floor there, else where Walk would start on that level. Returns false when it could not go. */
   function pickLevel(i: number) {
-    // The walker is on a level that the map has not gone to yet: this pick goes to the 3D picture, also when it is the level that the map still shows.
-    if (arrival) { arrival = null; if (view3d) view3d.levelId = ""; }
+    // A pick by hand wins over the walker in Bird's-eye. It goes to the 3D picture also when the map shows that level already: the walker may be
+    // climbing away from it, or be on another level while the map waits.
+    arrival = null; lost = null;
+    if (view3d) view3d.levelId = ""; // renderBirdBar sends it
     if (S().mode !== "fp") { Editor.setLevel(i); return true; }
     const walked = Raycaster.walked(); // by id: an index can point at another level after a move (Editor.syncWalk keeps both in step)
     if (walked && S().map.levels[i].id === walked.id) { if (i !== S().levelIndex) Editor.setLevel(i, true); return true; }
@@ -525,9 +527,11 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; if (view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
-    const stale = st.map.levels.map((l) => l.id).join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
-    const key = "bird|" + levels3dPref() + "|" + stale;
+    // A level picked by hand ("") goes to the page even when the page does not have it, so that it calls off a climb.
+    if (view3d!.levelId !== st.levelId) { const picked = !view3d!.levelId; view3d!.levelId = st.levelId; if (picked || view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
+    const moved = levelIds().join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
+    const renamed = !moved && levelNames() !== view3d!.names, stale = moved || renamed;
+    const key = "bird|" + levels3dPref() + "|" + moved + "|" + renamed;
     if (key === mapBarKey) return;
     mapBarKey = key;
     $("mapBar").setAttribute("aria-label", "Bird's-eye keys and levels");
@@ -540,7 +544,7 @@ const UI: UISelf = (() => {
     const g = seg(LEVEL_LAYOUTS.map(([v, full, short, tip]) => [v, [h("span", { class: "full", text: full }), h("span", { class: "short", text: short })], tip]), levels3dPref(), setLevels3d);
     g.id = "mbLevels3d"; g.setAttribute("aria-label", "Levels");
     [...(g.children as HTMLCollectionOf<HTMLElement>)].forEach((b, n) => { b.dataset.levels = LEVEL_LAYOUTS[n][0]; b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false"); });
-    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, stale ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
+    const refresh = btn(stale ? "Refresh •" : "Refresh", open3d, null, moved ? "Refresh needed: the levels changed (added, deleted or moved) since this view was made, so it may show a different level than the list. Refresh shows your latest edits." : renamed ? "Refresh needed: a level has a new name since this view was made, and the picture still has the old one. Refresh shows your latest\u00a0edits." : "Refresh: show your latest edits in 3D. The view shows the map as it was when it opened, so edits show after Refresh (or a click on Bird's-eye).");
     refresh.classList.toggle("needs", stale); refresh.dataset.stale = stale ? "1" : "0";
     const tab = btn("New tab ↗", open3dTab, null, "Open the bird's-eye view in its own browser tab, for a second screen.");
     refresh.id = "btnRefresh3d"; tab.id = "btnTab3d";
@@ -2264,6 +2268,7 @@ const UI: UISelf = (() => {
     send3d({ type: "gridwalk:stop" });
   }, true);
   const levelIds = () => S().map.levels.map((l) => l.id);
+  const levelNames = () => JSON.stringify(S().map.levels.map((l) => l.name));
   /** One entry per creature type with its 128 px picture and billboard dimensions. Omit the creature field when the map has none. */
   function creaturesHandoff(map: GridMap) {
     let out: Record<string, CreatureHandoff> | null = null;
@@ -2290,9 +2295,10 @@ const UI: UISelf = (() => {
   platform.birdseye.handoff.onChangedElsewhere(() => { checkStoredPlayer = true; });
   function handoff3d() {
     if (!platform.birdseye.canOpenViewer()) { toast("The 3D view works on the website, where the viewer sits next to the editor. Save this map, then load it in the 3D view there."); return false; }
-    const st = S();
+    settleArrival(); // the map goes to the walker's level first, unless that would disturb something
+    const st = S(), walker = arrival ? levelIds().indexOf(arrival.id) : -1; // while the map waits, the view opens on the walker's level all the same
     try {
-      const payload: Handoff3d = { at: Date.now(), level: st.levelIndex, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
+      const payload: Handoff3d = { at: Date.now(), level: walker < 0 ? st.levelIndex : walker, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
       if (cr) payload.creatures = cr;
       payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
       try {
@@ -2322,14 +2328,14 @@ const UI: UISelf = (() => {
     if (S().mode === "fp") Raycaster.exit();
     if (!handoff3d()) return;
     const src = viewerUrl(true, !view3d && S().view);
-    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); arrival = null; renderMapBar(); toast("3D view refreshed from the map."); return; }
+    if (view3d) { view3d.box.classList.remove("lift"); view3d.frame.src = src; view3d.levelId = S().levelId; view3d.ids = levelIds(); view3d.names = levelNames(); renderMapBar(); toast("3D view refreshed from the map."); return; }
     // The bar on the map holds what the old bar at the bottom of this view did: Refresh and New tab (renderBirdBar), and the
     // Map button and Esc go back to the map. The page itself draws no bar here (?embed=1).
     const frame = h("iframe", { class: "view3d-frame", title: "3D view of this map", src });
     const box = h("div", { class: "view3d lift" }, frame); // "lift": see-through, so the map stays in view while the viewer loads
-    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), choices: 0 }; arrival = null; // ids: the levels the page was handed, in order
+    view3d = { box, frame, map: S().map, levelId: S().levelId, ids: levelIds(), names: levelNames(), choices: 0 }; arrival = null; // ids, names: of the levels the page was handed, in order
     // A message sent while the page reloads (Refresh) is lost, so say the layout and level again once it has loaded.
-    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); if (view3d.ids.includes(S().levelId)) sendLevel(S().levelId); } }); // the page that has loaded counts from nothing
+    frame.addEventListener("load", () => { if (view3d && view3d.frame === frame) { view3d.choices = 0; send3d({ type: "gridwalk:levels", layout: levels3dPref() }); const at = arrival ? arrival.id : S().levelId; if (view3d.ids.includes(at)) sendLevel(at); } }); // the page that has loaded counts from nothing
     $("stage").append(box);
     renderTopbar();
     // Only while this frame is still the open view: Map within 50 ms would otherwise hand the keyboard to the leaving frame.
@@ -2362,7 +2368,7 @@ const UI: UISelf = (() => {
       b.className = "view3d-out"; setTimeout(gone, 550);
       for (const t of ["pointerdown", "keydown"]) addEventListener(t, gone, { capture: true, once: true });
     }
-    view3d = null; renderTopbar(); focusMap();
+    view3d = null; renderTopbar(); renderStatus(); focusMap();
   }
   function open3dTab() {
     if (!handoff3d()) return;
@@ -2378,10 +2384,17 @@ const UI: UISelf = (() => {
   const sendLevel = (id: string) => send3d({ type: "gridwalk:level", id, n: ++view3d!.choices });
   /** A level that the walker arrived on, while the map waits to go there. from: the level that the map showed then, so a change since then drops the arrival. */
   let arrival: { id: string; from: string; map: GridMap } | null = null, arrivalTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed and that the
-      map still has counts. An arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step. */
+  /** The deleted level that the walker is on, for as long as the message about it stands. */
+  let lost: string | null = null;
+  /** The walker took the stairs in the 3D picture (src/birdseye/walk.ts), so the map goes to that level too. Only a level that the page was handed counts, and
+      an arrival that left the page before the DM's last choice reached it is old news. It is no edit, so there is no undo step.
+      The picture keeps a level that the map has since lost, so the walker can still climb to it. The map cannot follow there, and the game master is told. */
   function followWalker(id: unknown, choice: unknown) {
     if (typeof id !== "string" || !view3d!.ids.includes(id) || Number(choice) < view3d!.choices) return;
+    lost = levelIds().includes(id) ? null : id;
+    renderStatus(); // takes an earlier message about a deleted level away
+    const snapshot = view3d!.ids;
+    if (lost) toast("This level is deleted, and Refresh shows the map as it is\u00a0now.", "warn", () => lost === id && view3d?.ids === snapshot && !levelIds().includes(id));
     arrival = { id, from: S().levelId, map: S().map };
     settleArrival();
   }
