@@ -2,7 +2,7 @@ import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject
 import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
 import { isFence, isGate, isLow } from "../core/fences";
 import { repaint, variantOf } from "../core/variants";
-import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
+import { CATALOG, CATALOG_BY_ID, GROUND_PIECES, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
 /* ======================================================================
    SECTION: RENDER2D
@@ -2213,7 +2213,7 @@ const Render2D: Render2DSelf = (() => {
     ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
   }
   // The glowing lichen, the rimstone pools, the snow drift and the ice hole lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
-  for (const id of ["glow_lichen", "rimstone_pool", "snow_drift", "ice_hole"]) {
+  for (const id of GROUND_PIECES) {
     const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
     ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
   }

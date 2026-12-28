@@ -224,9 +224,12 @@ function locateObject(map: GridMap, id: string): { level: Level; object: MapObje
 /* ---- Objects ---------------------------------------------------------- */
 /** Occupied size in cells after rotation (w,h are stored unrotated). */
 const effSize = (o: Pick<MapObject, "w" | "h" | "rotation">): [number, number] => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
+/** Flat pieces that are part of the ground, as a pool or a drift is. They lie in the layer of the hazards, so that a trap or thin ice laid on one of them
+    lies on top of it. objectLayer is what the picture, a click (objectAt) and a players' link all read, so the three agree. They also fill any size they are given. */
+const GROUND_PIECES: ReadonlySet<string> = new Set(["glow_lichen", "rimstone_pool", "snow_drift", "ice_hole"]);
 const objectLayer = (o: MapObject): 0 | 1 | 2 => {
   const e = CATALOG_BY_ID[o.typeId];
-  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
+  return !e ? 1 : e.category === "hazard" || GROUND_PIECES.has(e.typeId) ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
 /** The automatic label for the next creature of a type: its name and one more than the highest number among that type's automatic labels
     on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number.
@@ -745,5 +748,5 @@ const Model = {
   edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, loneSecrets, publicNumbers, creatureLabel, isAutoLabel,
 };
 
-export { fenceNear, canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, LIBRARY_KIND, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export { fenceNear, canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, GROUND_PIECES, inBounds, isAutoLabel, isConnector, LIBRARY_KIND, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
 export type { NamedCreatures };
