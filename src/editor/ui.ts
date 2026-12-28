@@ -25,7 +25,7 @@ import { DRESS_HOW, dressPanel, objectModes, picture } from "./dress-panel";
 import type { DressPanelKit } from "./dress-panel";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
-import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, SampleMap, Setting } from "../core/types";
+import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Op, SampleMap, Setting } from "../core/types";
 import type { AnyPrebuilt, CellPos, CellRect, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
 // The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
@@ -109,11 +109,21 @@ const UI: UISelf = (() => {
     erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
   };
   const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
-  /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
-  let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  /** The share-link parameters of each generation of one map object, the oldest first. Any other way of getting a map (a file, a sample, a blank map)
+      brings another object, so they stop counting. step: the first op of the undo step that made the layout, or null when the map came that way. */
+  let gens: { map: GridMap; params: LinkParams; step: Op | null }[] = [];
   /** The map that the open Share window offers, or null with no such window. */
   let sharedMap: GridMap | null = null;
-  function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
+  /** Call it right after the generation: the newest undo step is then the one that made the layout, and a map that was just set has none. */
+  function rememberGen(params: Partial<LinkParams> | null) {
+    const map = S().map;
+    gens = params ? gens.filter((g) => g.map === map).concat({ map, params: Object.assign({}, params) as LinkParams, step: History.newest() }) : [];
+  }
+  /** The parameters of the layout that the open map has now: those of the newest generation that Undo has not taken back, or null. */
+  function lastGen(map: GridMap): LinkParams | null {
+    for (let i = gens.length - 1; i >= 0; i--) if (gens[i].map === map && !(gens[i].step && History.undone(gens[i].step!))) return gens[i].params;
+    return null;
+  }
   let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
@@ -2034,7 +2044,7 @@ const UI: UISelf = (() => {
   function shareCase(): ShareCase {
     const map = S().map;
     if (!map.seed) return { kind: "hand" };
-    const mem = lastGen && lastGen.map === map && lastGen.params.settingId === map.settingId && lastGen.params.seed === map.seed ? lastGen.params : null;
+    const gen = lastGen(map), mem = gen && gen.settingId === map.settingId && gen.seed === map.seed ? gen : null;
     let params = null, exact = false;
     if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
     else { params = Generators.recoverLink(map); exact = !!params; }
