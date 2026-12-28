@@ -1489,11 +1489,12 @@ const UI: UISelf = (() => {
   window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
   window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
-  /* The keyboard after a window. A DM who opened it by keyboard gets the keyboard back on the button that opened it; after a mouse it goes to the map, so that
-     the single-letter keys and Tab work as before. fromMenu: the menu item that had the keyboard when its menu closed, and the button of that menu. */
+  /* The keyboard after a window. A DM who opened it with Enter or Space gets the keyboard back on what was pressed; after a mouse, and after a key that
+     presses nothing (?, Ctrl+V), it goes to the map, so that the single-letter keys and Tab work as before, also when a button that was clicked
+     earlier still has the keyboard. fromMenu: the menu item that had the keyboard when its menu closed, and the button of that menu. */
   let byKey = false, fromMenu: { item: Element; button: HTMLElement | null } | null = null;
   let opener: (() => HTMLElement | null) | null = null, openedOn: GridMap | null = null, handedBack: HTMLElement | null = null; // openedOn: the map when the window opened
-  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, () => { byKey = type === "keydown"; fromMenu = null; }, true);
+  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, (ev) => { const k = (ev as KeyboardEvent).key; byKey = k === "Enter" || k === " "; fromMenu = null; }, true); // a pointer event has no key
   /** How to find that button again once the window is gone, also when its part of the page has been built anew. Null when no button or field opened it. */
   function openerOf(at: Element | null): (() => HTMLElement | null) | null {
     if (!at || at === document.body || at === $("cv")) return null;

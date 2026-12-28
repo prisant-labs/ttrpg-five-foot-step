@@ -2,7 +2,7 @@
 // In Bird's-eye: a renamed level marks Refresh; a climb to a level that was deleted says so; a level picked during a climb wins, also the level
 // that the button shows; and Refresh or New tab open on the level of the walker while the map waits. Then: the one-inch print window names its
 // level; Undo and Redo work while a drop-down in Levels has the keyboard; and every window has a name for a screen reader and gives the keyboard
-// back to the button that opened it, after the keyboard.
+// back to the button that opened it, when Enter or Space opened it; a window of the ? key leaves the keyboard on the map.
 // The Bird's-eye checks need WebGL; a browser without it skips them, as editor-birdseye-path.cjs does.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs');
@@ -453,6 +453,42 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     await page.keyboard.press('Escape');
     await sleep(120);
     check('a window opened with the mouse and closed with Esc gives the map the keyboard', (await active(page)) === 'CANVAS#cv', await active(page));
+    await ctx.close();
+  });
+
+  await section('The ? key after a click with the mouse', async () => {
+    const { ctx, page } = await fresh();
+    const help = async () => {
+      await page.keyboard.press('?');
+      await page.waitForSelector('#modalRoot .modal');
+      await page.keyboard.press('Escape');
+      await sleep(120);
+    };
+    await page.click('#rail .ri[data-tool="wall"]');
+    const clicked = await active(page); // WebKit does not focus a clicked button, so the map may have the keyboard already
+    await help();
+    const map = await active(page);
+    check('no button opened the window of the ? key, so the map gets the keyboard, not the tool button that was clicked before', map === 'CANVAS#cv', { clicked, after: map });
+    await page.keyboard.press('Tab');
+    await sleep(200);
+    check('and Tab starts Walk', (await page.evaluate(() => Gridwalk.Editor.state.mode)) === 'fp', await active(page));
+    await page.evaluate(() => Gridwalk.Raycaster.exit());
+    await page.click('#btnViewFp');
+    await page.waitForFunction(() => Gridwalk.Editor.state.mode === 'fp');
+    await sleep(120);
+    await help();
+    const walk = { focus: await active(page), mode: await page.evaluate(() => Gridwalk.Editor.state.mode) };
+    check('the same in Walk after a click on the Walk button: no button gets the keyboard', walk.focus === 'BODY' && walk.mode === 'fp', walk); // the walker reads the keys of the window, the map is hidden
+    await page.evaluate(() => Gridwalk.Raycaster.exit());
+    // Space presses a menu item, as Enter does (on a button of the page itself, Space pans and presses nothing).
+    await page.focus('#btnFile');
+    await page.keyboard.press('Enter');
+    await page.focus('#btnExport');
+    await page.keyboard.press(' ');
+    await page.waitForSelector('.export-dialog');
+    await page.keyboard.press('Escape');
+    await sleep(120);
+    check('a window opened from the menu with Space gives the keyboard back to File', (await active(page)) === 'BUTTON#btnFile', await active(page));
     await ctx.close();
   });
 
