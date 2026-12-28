@@ -642,7 +642,7 @@ describe("map link: a piece that lies hidden under another", () => {
   });
   it("counts in an unusual size on the squares where it is drawn, as measured", () => {
     const ids = (how: string) => [...RESIZED].filter(([, h]) => h === how).map(([id]) => id);
-    expect(["fills", "long", "first", "middle"].map((how) => ids(how).length)).toEqual([49, 7, 28, 7]);
+    expect(["fills", "long", "first", "middle"].map((how) => ids(how).length)).toEqual([50, 26, 35, 7]);
     expect([...RESIZED.keys()].filter((id) => !CATALOG_BY_ID[id] || CATALOG_BY_ID[id].dmOnly || CATALOG_BY_ID[id].creature)).toEqual([]);
     expect([...ids("first"), ...ids("middle")].filter((id) => CATALOG_BY_ID[id].footprint.join() !== "1,1")).toEqual([]);
     const crateOn = (id: string, w: number, h: number, x: number, y: number, turn = 0) => inLink(sized(room([id, 3, 3, turn], ["crate", x, y]), 0, w, h)).length === 2;
@@ -660,6 +660,19 @@ describe("map link: a piece that lies hidden under another", () => {
     for (const id of ids("fills")) {
       expect(inLink(sized(room([id, 2, 2], ["crate", 3, 3]), 0, 5, 4)), id).toEqual([id, "crate"]);
       expect(inLink(sized(sized(room([id, 2, 2], ["market_stall", 2, 2]), 0, 3, 3), 1, 3, 3)), id).toEqual(["market_stall"]);
+    }
+  });
+  it("keeps a piece of another size with something on part of it, where the measurement says where it is drawn", () => {
+    // A weapon rack of 4 by 1 shows on every one of its squares, so a crate on one end leaves it in the link. Two squares deep, nobody knows.
+    expect(inLink(sized(room(["weapon_rack", 2, 3], ["crate", 5, 3]), 0, 4, 1))).toEqual(["weapon_rack", "crate"]);
+    expect(inLink(sized(room(["weapon_rack", 2, 3], ["crate", 5, 3]), 0, 4, 2))).toEqual(["crate"]);
+    // A star map that is made one square deep, under a crate at both ends.
+    expect(inLink(sized(room(["star_map", 2, 3], ["crate", 2, 3], ["crate", 5, 3]), 0, 4, 1))).toEqual(["star_map", "crate", "crate"]);
+    // A sludge vat fills any size. A floor grate and egg sacs stay in their first square.
+    expect(inLink(sized(room(["sludge_vat", 3, 3], ["crate", 3, 3]), 0, 3, 3))).toEqual(["sludge_vat", "crate"]);
+    for (const id of ["floor_grate", "egg_sacs"]) {
+      expect(inLink(sized(room([id, 3, 3], ["crate", 4, 4]), 0, 3, 3)), id).toEqual([id, "crate"]);
+      expect(inLink(sized(room([id, 3, 3], ["crate", 3, 3]), 0, 3, 3)), id).toEqual(["crate"]);
     }
   });
   it("is left out under a piece that is left out itself, where that one may be the only thing that hides it", () => {
