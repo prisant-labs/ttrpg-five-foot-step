@@ -102,6 +102,17 @@ describe("measureShape", () => {
     expect(fitsShape("long", m)).toBe(false);
   });
 
+  it("counts a room as closed off when only a secret door is left into it", () => {
+    const L = around(true);
+    put(L, "barrel", 3, 1); put(L, "barrel", 3, 3); // inside and outside the ordinary door of the second room
+    put(L, "barrel", 2, 1);
+    put(L, "barrel", 3, 4);
+    const m = measureShape(L)!;
+    expect(m.closed).toBe(1);
+    expect(m.hidden).toBe(0);
+    expect(fitsShape("hub", m)).toBe(false);
+  });
+
   it("tells a walk that is long only because of furniture", () => {
     const rows = ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "zz      "];
     const L = plan(rows);

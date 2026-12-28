@@ -24,7 +24,8 @@ interface LevelShape {
   route: Square[];
   /** Locked doors on that route. */
   locked: number;
-  /** Rooms that furniture closes off: nobody gets in, also with every door and secret door open. */
+  /** Rooms that furniture closes off: nobody gets in, also with every door and secret door open, or the way in that needs no secret door is
+      there without the furniture and not with it. */
   closed: number;
   /** Rooms that are reached only through a secret door. */
   hidden: number;
@@ -132,15 +133,15 @@ function measureShape(L: Level): LevelShape | null {
   const walk = Math.max(0, ...dist), far = dist.indexOf(walk), route: Square[] = [];
   if (far >= 0) for (let c = rooms[far].find((c) => known.dist[c] === walk)!; c >= 0; c = known.from[c]) route.unshift({ x: c % w, y: Math.floor(c / w) });
   // Stairs stay: they are part of the layout, not furniture.
-  const bare = walkFrom(walkNav({ ...L, objects: L.objects.filter((o) => CATALOG_BY_ID[o.typeId]?.connector) }, false), start.x, start.y);
+  const bare = walkFrom(walkNav({ ...L, objects: L.objects.filter((o) => CATALOG_BY_ID[o.typeId]?.connector) }, false), start.x, start.y), distBare = roomDistances(rooms, bare.dist);
 
   return {
     rooms: rooms.length, hall, lead: main.length - (bySize[1] ? bySize[1].length : 0), ways: waysInto(L, main, every.dist),
     walk, route, locked: lockedOn(L, route),
-    closed: distAll.filter((d) => d < 0).length,
-    hidden: dist.filter((d, i) => d < 0 && distAll[i] >= 0).length,
+    closed: rooms.filter((_, i) => distAll[i] < 0 || (dist[i] < 0 && distBare[i] >= 0)).length,
+    hidden: dist.filter((d, i) => d < 0 && distBare[i] < 0 && distAll[i] >= 0).length,
     shortcut: far >= 0 && distAll[far] < walk,
-    bareWalk: Math.max(0, ...roomDistances(rooms, bare.dist)),
+    bareWalk: Math.max(0, ...distBare),
   };
 }
 
@@ -195,8 +196,9 @@ function layoutOverlap(a: Layout, b: Layout): number {
 const SHAPE_COUNT = 12, SHAPE_OVERLAP = 0.6, SHAPE_TRIES = 1200;
 /** "Many ways in" starts at three: two is the common case. For the first tries only four or more are shown, then three will do. */
 const WAYS = 3, BETTER_WAYS = 4, PATIENCE = 300;
-/** "A long walk" is long for this size of map: among the longest tenth of the first maps that could be offered. */
-const SAMPLE_TRIES = 300, SAMPLE_USABLE = 20, SAMPLE_MOST = 600, LONG_PART = 0.9;
+/** "A long walk" is long for this size of map: among the longest tenth of the maps seen so far that could be offered. The first few are
+    only looked at, so that the tenth means something. */
+const SAMPLE_USABLE = 30, SAMPLE_MOST = 600, LONG_PART = 0.9;
 /** The walk has to come from the layout: with the furniture taken away it may be at most about an eighth shorter. */
 const DETOUR = 1.15;
 
@@ -214,6 +216,7 @@ interface Waiting<T> { item: T; m: LevelShape; layout: Layout; value: number }
     What it hands back never changes afterwards, so a picture on screen never moves. */
 function shapePick<T>(shape: ShapeId) {
   const shown: Layout[] = [];
+  const walks: number[] = []; // of every map that could be offered for a long walk, shortest first
   let waiting: Waiting<T>[] = [], tries = 0, bar = shape === "hub" ? BETTER_WAYS : Infinity;
   const done = () => shown.length >= SHAPE_COUNT || tries >= SHAPE_TRIES;
   /** The waiting maps that reach the bar, best first, leaving out near-doubles of what is shown. */
@@ -234,14 +237,14 @@ function shapePick<T>(shape: ShapeId) {
       if (done()) return [];
       tries++;
       const m = measureShape(L);
-      if (m && fitsShape(shape, m)) waiting.push({ item, m, layout: layoutOf(L), value: shape === "hub" ? openWays(m) : m.walk });
+      if (m && fitsShape(shape, m)) {
+        waiting.push({ item, m, layout: layoutOf(L), value: shape === "hub" ? openWays(m) : m.walk });
+        if (shape === "long") { const at = walks.findIndex((walk) => walk > m.walk); walks.splice(at < 0 ? walks.length : at, 0, m.walk); }
+      }
       if (shape === "hub") {
         if (tries === PATIENCE) bar = WAYS;
-      } else if (bar === Infinity && tries >= SAMPLE_TRIES && (waiting.length >= SAMPLE_USABLE || tries >= SAMPLE_MOST)) {
-        const walks = waiting.map((q) => q.value).sort((a, b) => a - b);
-        // Where hardly any map of this size can be offered, "among the longest" says nothing: then every one that can is shown.
-        bar = walks.length >= SAMPLE_USABLE ? walks[Math.floor((walks.length - 1) * LONG_PART)] : 0;
-      }
+      } else if (walks.length >= SAMPLE_USABLE) bar = walks[Math.floor((walks.length - 1) * LONG_PART)];
+      else if (tries >= SAMPLE_MOST) bar = 0; // hardly any map of this size can be offered: "among the longest" says nothing, so every one is shown
       return release();
     },
   };

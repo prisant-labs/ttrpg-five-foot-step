@@ -1717,7 +1717,7 @@ const UI: UISelf = (() => {
     const createBtn = h("button", { class: "btn primary picker-create", type: "button", id: "new-create", text: "Create map", "data-autofocus": true, onclick: () => create() });
     // Twelve maps by shape (shape-finder.ts), for the Dungeon setting. While it is open it takes the place of the list of settings, and the seed and
     // Create map go: each picture is made from its own seed.
-    const shapeBtn = h("button", { class: "btn", type: "button", id: "new-shape", text: "Choose a shape…", title: "Twelve pictures of maps with the shape you ask for", onclick: () => setShaping(true) });
+    const shapeBtn = h("button", { class: "btn", type: "button", id: "new-shape", text: "Choose a\u00a0shape…", title: "Twelve pictures of maps with the shape you ask for", onclick: () => setShaping(true) });
     const make = h("div", { class: "picker-make" }, createBtn, shapeBtn);
     let shaping = false;
     /** What a starter layout is made with, apart from its setting and seed. */

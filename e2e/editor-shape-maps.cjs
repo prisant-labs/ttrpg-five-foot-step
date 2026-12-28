@@ -122,12 +122,12 @@ const report = (name, ok, detail) => {
       const got = await cards();
       if (!got.length) { report('4. ' + label + ': there is a picture to click', false, await status()); return; }
       const at = got.length > 2 ? 2 : 0, seed = got[at].seed;
-      await page.fill('#new-name', 'By shape');
+      await page.fill('#new-name', 'Typed by hand');
       const picture = await page.evaluate((i) => { const cv = document.querySelectorAll('.shape-card canvas')[i]; window.shot = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; return [cv.width, cv.height]; }, at);
       await page.locator('.shape-card').nth(at).click();
       await closed();
       const made = await levels(), mapSeed = await page.evaluate(() => [window.Gridwalk.Editor.state.map.seed, window.Gridwalk.Editor.state.map.name]);
-      report('4. ' + label + ': the click makes a map of that seed, with the name typed', mapSeed[0] === seed && mapSeed[1] === 'By shape', mapSeed);
+      report('4. ' + label + ': the click makes a map of that seed, with the name typed', mapSeed[0] === seed && mapSeed[1] === 'Typed by hand', mapSeed);
       // The picture is this map drawn small, with a mark on top: nearly every pixel is the same.
       const same = await page.evaluate(([w]) => {
         const map = window.Gridwalk.Editor.state.map, L = map.levels[0];
@@ -221,7 +221,7 @@ const report = (name, ok, detail) => {
     const places = { ...kept, file: saved, link };
     for (const [where, text] of Object.entries(places)) {
       const leak = rest.filter((s) => text.includes(s));
-      report('8. The other eleven seeds and the shape are not in the ' + where, text.length > 0 && leak.length === 0 && !/"shape|main room|many ways|long walk/i.test(text), { leak, length: text.length });
+      report('8. The other eleven seeds and the shape are not in the ' + where, text.length > 0 && leak.length === 0 && !/shape|main room|many ways|long walk/i.test(text), { leak, length: text.length });
     }
     report('8. The map and the file hold the chosen seed, as for any new map', places.map.includes(chosen) && places.file.includes(chosen) && places.storage.includes(chosen));
 
