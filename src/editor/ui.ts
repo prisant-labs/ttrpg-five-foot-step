@@ -649,6 +649,8 @@ const UI: UISelf = (() => {
   let menuEl: HTMLDivElement | null = null, menuAnchor: HTMLElement | null = null, menuOpener: HTMLElement | null = null; // menuOpener: the button that opened it, which gets focus back on Esc
   function closeMenu() {
     if (!menuEl) return false;
+    const at = document.activeElement;
+    if (at && menuEl.contains(at)) fromMenu = { item: at, button: menuOpener };
     menuEl.hidden = true; menuAnchor!.setAttribute("aria-expanded", "false");
     menuEl = null; menuAnchor = null;
     return true;
@@ -1487,6 +1489,27 @@ const UI: UISelf = (() => {
   window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { pointerHeld = false; }, true);
   window.addEventListener("blur", () => { pointerHeld = false; }); // the page's own blur only: a press also blurs whatever had the keyboard
+  /* The keyboard after a window. A DM who opened it by keyboard gets the keyboard back on the button that opened it; after a mouse it goes to the map, so that
+     the single-letter keys and Tab work as before. fromMenu: the menu item that had the keyboard when its menu closed, and the button of that menu. */
+  let byKey = false, fromMenu: { item: Element; button: HTMLElement | null } | null = null;
+  let opener: (() => HTMLElement | null) | null = null, openedOn: GridMap | null = null, handedBack: HTMLElement | null = null; // openedOn: the map when the window opened
+  for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, () => { byKey = type === "keydown"; fromMenu = null; }, true);
+  /** How to find that button again once the window is gone, also when its part of the page has been built anew. Null when no button or field opened it. */
+  function openerOf(el: Element | null): (() => HTMLElement | null) | null {
+    if (!(el instanceof HTMLElement) || el === document.body || el === $("cv")) return null;
+    const id = el.id, row = el.closest("#lvRows") ? el.dataset.i : undefined, box = el.parentElement?.closest("[id]")?.id ?? "", text = el.textContent;
+    return () => el.isConnected ? el : id ? document.getElementById(id) : row !== undefined ? $("lvRows").querySelector<HTMLElement>('.lv[data-i="' + row + '"]')
+      : [...document.getElementById(box)?.querySelectorAll("button") ?? []].find((b) => b.textContent === text) ?? null;
+  }
+  /** Puts the keyboard where it belongs after a window: on the button that find names, else on the map. A window that brought another map leaves it on the map. */
+  function giveBack(find: typeof opener, map: GridMap | null) {
+    const el = map === S().map && find ? find() : null;
+    el?.focus({ preventScroll: true });
+    if (!el || document.activeElement !== el) { focusMap(); return; }
+    handedBack = el;
+    // What the window did can build that part of the page again, a moment later: a renamed level draws its list anew.
+    setTimeout(() => { if (!modalOpen() && document.activeElement === document.body) giveBack(find, map); }, 0);
+  }
   /** Waits until a press is over, so that nothing changes under it: WebKit drops the click when the text under the pointer was replaced since the press, and a
       row that moved gets a click that was meant for another one. At most two seconds, because a menu of the browser can swallow the release. */
   const released = async () => { for (let i = 0; pointerHeld && i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 40)); };
@@ -1515,10 +1538,14 @@ const UI: UISelf = (() => {
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
   /** The window that was made, or null when the one on screen would not close. */
   function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): HTMLElement | null {
-    if (modalOpen() && !closeModal()) return null;
+    if (modalOpen() && !closeModal()) return null; // the window before has given the keyboard back, so a window from a window keeps the first button
     closeMenu(); hoverCard.hide(true);
+    const at = document.activeElement, from = fromMenu && (at === fromMenu.item || at === document.body) ? fromMenu.button : at;
+    opener = byKey ? openerOf(from) : null; openedOn = S().map;
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
+    const title = box.querySelector("h1"); // the heading names the window for a screen reader
+    if (title) { title.id = "modalTitle"; box.setAttribute("aria-labelledby", title.id); }
     root.onpointerdown = (ev) => { if (ev.target === root && closeModal()) tapDone(ev); };
     modalCleanup = onClose || (() => {});
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
@@ -1530,8 +1557,9 @@ const UI: UISelf = (() => {
     const root = $("modalRoot");
     if (root.hidden || root.querySelector(".mat-dialog[data-drawing]")) return false;
     guardTwice(); root.hidden = true; $("app").inert = false; root.replaceChildren(); closePopup = null;
+    const back = opener, map = openedOn; opener = null;
     const fn = modalCleanup; modalCleanup = null; if (fn) fn();
-    if (!document.activeElement || document.activeElement === document.body) focusMap(); // a closed dialog would leave the keyboard on the page body
+    if (!document.activeElement || document.activeElement === document.body) giveBack(back, map); // a closed dialog would leave the keyboard on the page body
     return true;
   }
   const modalOpen = () => !$("modalRoot").hidden;
@@ -2678,7 +2706,8 @@ const UI: UISelf = (() => {
       // A held Esc has done its one thing. Its repeats would close the window that came back, or the window behind a list.
       if (ev.key === "Escape" && ev.repeat && (closePopup || menuEl || modalOpen())) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       // A held Enter would also press the button that the first press brought up: after Remove, the next map in Home. One press, one button.
-      if (ev.key === "Enter" && ev.repeat && modalOpen() && (ev.target as Element).tagName === "BUTTON") ev.preventDefault();
+      if (ev.key === "Enter" && ev.repeat && (ev.target === handedBack || (modalOpen() && (ev.target as Element).tagName === "BUTTON"))) ev.preventDefault();
+      if (ev.key === "Enter" && !ev.repeat) handedBack = null;
       if (ev.key === "Escape" && closePopup) { closePopup(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (ev.key === "Escape" && (menuEl || modalOpen())) {
         const back = menuEl && menuEl.contains(document.activeElement) ? menuOpener : null; // Esc from inside a menu hands focus back to its button

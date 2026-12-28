@@ -296,6 +296,7 @@ function showTv(kit: TvModeKit): void {
   if (!cv.isConnected) return; // another dialog that may not be closed yet kept its place
   const box = cv.closest<HTMLElement>(".modal")!;
   box.id = "tvMode"; box.setAttribute("aria-label", "TV mode");
+  box.removeAttribute("aria-labelledby"); // the heading belongs to the card step, which is not the whole window
   kit.takeKeys(keys);
   // The browser ends full screen itself on Escape and tells no key handler, so the end of full screen is what closes TV mode.
   // An Escape at the very start can end it before the page has heard that it began: entered covers that.
