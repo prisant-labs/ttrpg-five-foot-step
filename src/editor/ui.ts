@@ -11,7 +11,7 @@ import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
-import { PLAYER_HINT, openPrintDialog, showCopy } from "./print-dialog";
+import { PLAYER_HINT, openPrintDialog, shortName, showCopy } from "./print-dialog";
 import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported } from "../core/map-link";
 import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
@@ -2115,8 +2115,7 @@ const UI: UISelf = (() => {
     let way: ShareWay | null = "players"; // null: the players' link cannot be made, and nothing else is chosen for the DM
     const secrets = " It shows secret doors, traps, labels and notes, so it is only for someone who may see\u00a0them."; // the link opens the DM's map: nothing on it is hidden
     // The row names the level that the link holds. The DM may be looking at another one: Bird's-eye has a picture of its own, and it can show an older map.
-    const levelName = Array.from(map.levels[at].name), short = levelName.length > 40 ? levelName.slice(0, 40).join("").trimEnd() + "…" : levelName.join("");
-    const which = map.levels.length > 1 ? "Only this level: “" + short + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
+    const which = map.levels.length > 1 ? "Only this level: “" + shortName(map.levels[at].name) + "” (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + "), as your players may see it." : "Your map, as your players may see it.";
     const PLAYERS_TEXT = tie(which + " Left out: secret doors, hidden traps, DM markers, labels, notes, creatures, the names of the map and the level, and pieces that lie hidden under other pieces.");
     const WHOLE_TEXT = "Anyone who opens this link gets this exact map. It carries every level and every edit." + secrets;
     // The short link carries no name, so what opens has the name the generator gives. New map's own "Untitled map" is not a name anyone chose.
