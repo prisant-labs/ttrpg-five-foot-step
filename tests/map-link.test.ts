@@ -798,12 +798,43 @@ describe("map link: the Player copy of the mat sheet and the Photo, without the 
   it("leaves out a piece of another size that lies wholly under others", () => {
     expect(shown(sized(room(["table", 3, 3], ["rug", 3, 3], ["crate", 5, 3], ["crate", 5, 4]), 0, 3, 2))).toEqual(["rug", "crate", "crate"]);
   });
-  // Known limits. Nobody knows on which squares such a piece is drawn, so it may be wholly under the crate, and it must not be named then. And a square with a
-  // piece on it counts as hidden, however small that piece is: most of a chest shows round a torch. A rule that looks at the drawing would change both.
-  it("leaves out a half covered piece of another size whose drawing nobody knows, and a chest under a torch", () => {
+  // A torch, candles, a lever and a lantern are small. Most of a larger piece shows round them, so they do not hide it from these two copies. The link stays careful.
+  it("keeps a piece that shows round a torch, candles, a lever or a lantern, which the link still leaves out", () => {
+    for (const top of ["torch", "candles", "lever", "lantern"]) for (const under of ["chest", "crate", "barrel", "pedestal", "throne", "hatch"]) {
+      const m = room([under, 3, 3], [top, 3, 3]);
+      expect(shown(m), top + " on " + under).toEqual([under, top]);
+      expect(inLink(m), top + " on " + under).toEqual([top]);
+    }
+    expect(shown(room(["table", 3, 3], ["candles", 3, 3], ["candles", 4, 3]))).toEqual(["table", "candles", "candles"]);
+    // The small pieces still hide each other by squares, so of the four only the top one is named.
+    expect(shown(room(["chest", 3, 3], ["torch", 3, 3], ["candles", 3, 3], ["lever", 3, 3], ["lantern", 3, 3]))).toEqual(["chest", "lantern"]);
+  });
+  it("leaves out a piece that shows little or nothing under them, and one that a larger piece hides as well", () => {
+    for (const under of ["lever", "candles", "lantern", "stool", "bloodstain"]) expect(shown(room([under, 3, 3], ["torch", 3, 3])), under).toEqual(["torch"]);
+    expect(shown(room(["pedestal", 3, 3], ["crystal_ball", 3, 3]))).toEqual(["crystal_ball"]);
+    expect(shown(room(["chest", 3, 3], ["rug", 3, 2], ["torch", 3, 3]))).toEqual(["rug", "torch"]);
+    // A table that was made smaller is drawn smaller, and nobody has measured what shows of it under a torch.
+    expect(shown(sized(room(["table", 3, 3], ["torch", 3, 3]), 0, 1, 1))).toEqual(["torch"]);
+  });
+  it("keeps a large resized piece that only small pieces lie on", () => {
+    expect(shown(sized(room(["round_rug", 3, 3], ["lever", 4, 4]), 0, 4, 4))).toEqual(["round_rug", "lever"]);
+    expect(shown(sized(room(["ritual_circle", 3, 3], ["candles", 5, 5]), 0, 5, 5))).toEqual(["ritual_circle", "candles"]);
+    expect(shown(sized(room(["round_table", 3, 3], ["candles", 4, 4]), 0, 3, 3))).toEqual(["round_table", "candles"]);
+  });
+  // The link always leaves out a stool of an even size, because four hedges that cross on its middle hide it. Here a stool with nothing on it stays.
+  it("keeps a stool of 2 by 2 squares with nothing on it, and leaves it out where a hedge touches it", () => {
+    const stool = () => sized(room(["stool", 3, 3]), 0, 2, 2), hedged = stool();
+    expect(shown(stool())).toEqual(["stool"]);
+    expect(inLink(stool())).toEqual([]);
+    setEdge(hedged.levels[0], 4, 3, "w", { type: "window", variant: "hedge" });
+    expect(shown(hedged)).toEqual([]);
+    expect(shown(sized(room(["stool", 3, 3], ["rug", 3, 3]), 0, 2, 2))).toEqual(["rug"]);
+  });
+  // Known limits. Nobody knows on which squares such a piece is drawn, so it may be wholly under the chair, and it must not be named then.
+  it("leaves out a partly covered piece of another size whose drawing nobody knows", () => {
     expect(RESIZED.has("round_table")).toBe(false);
     expect(shown(sized(room(["round_table", 3, 3], ["crate", 3, 3]), 0, 3, 1))).toEqual(["crate"]);
-    expect(shown(room(["chest", 3, 3], ["torch", 3, 3]))).toEqual(["torch"]);
+    expect(shown(sized(room(["round_rug", 3, 3], ["chair", 4, 4]), 0, 4, 4))).toEqual(["chair"]);
   });
 });
 
