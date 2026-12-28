@@ -8,7 +8,7 @@ import type { CatalogEntry } from "../src/core";
 import { RESIZED } from "../src/core/map-link";
 
 interface Group { word: string; why: string; kinds: string }
-const { groups } = JSON.parse(readFileSync(new URL("../scripts/measure-resized.kinds.json", import.meta.url), "utf8")) as { groups: Group[] };
+const { groups, keptThin } = JSON.parse(readFileSync(new URL("../scripts/measure-resized.kinds.json", import.meta.url), "utf8")) as { groups: Group[]; keptThin: { kinds: string } };
 const listed = groups.flatMap((g) => g.kinds.split(" ").map((id): [string, string] => [id, g.word]));
 /** The word for a kind that a players' link never holds, or "" for one that it can hold. */
 const neverWord = (e: CatalogEntry) => (e.placement === "edge" ? "door" : e.creature ? "creature" : e.dmOnly ? "gm" : "");
@@ -32,9 +32,12 @@ describe("map link: every kind of piece in another size", () => {
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
     expect([...ids, ...RESIZED.keys()].filter((id) => !Object.hasOwn(CATALOG_BY_ID, id))).toEqual([]);
   });
+  it("names as thin and kept only kinds with a fills or long entry", () => {
+    expect(keptThin.kinds.split(" ").filter((id) => !["fills", "long"].includes(RESIZED.get(id) ?? ""))).toEqual([]);
+  });
   it("says for each group why, and keeps creatures, doors and the game master's own pieces apart from the kinds that are measured", () => {
     expect(groups.filter((g) => !/^[A-Z].*\.$/.test(g.why)).map((g) => g.word)).toEqual([]);
-    const wrong = listed.filter(([id, word]) => (neverWord(CATALOG_BY_ID[id]) ? word !== neverWord(CATALOG_BY_ID[id]) : !["gaps", "spills", "faint", "narrow"].includes(word)));
+    const wrong = listed.filter(([id, word]) => (neverWord(CATALOG_BY_ID[id]) ? word !== neverWord(CATALOG_BY_ID[id]) : !["gaps", "spills", "faint", "thin", "held", "narrow"].includes(word)));
     expect(wrong).toEqual([]);
   });
 });

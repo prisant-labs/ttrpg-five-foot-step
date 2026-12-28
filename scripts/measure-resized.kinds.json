@@ -31,6 +31,16 @@
       "kinds": "barrel anvil tree rocks brazier lantern wheel ladder portal cauldron armor_stand sacks urn treasure_pile obelisk scarecrow archery_target training_dummy ore_pile totem shrine basin pine_tree dead_tree palm_tree stump stalagmite crystal cactus ice_block nest street_lamp anchor capstan dragon_eggs coin_scatter tall_clock candelabra contraband figurehead tide_pool wind_bent_tree floating_rock mooring_post rope_bridge giant_tankard moonbloom wisp_light briar_throne bucket key_rack giant_clam sluice_wheel sealed_slab battlement battlement_corner arrow_barrel signal_fire crystal_ball magic_mirror specimen_tank drain_mouth broken_column jackal_statue stone_stele shelf_fungus cave_column cocoon ice_hole frozen_figure"
     },
     {
+      "word": "thin",
+      "why": "It fits a pattern, but it is thin: laid over empty space, it hides less than half of a square, so the empty space beside it still shows. With an entry the players' link would put a floor there.",
+      "kinds": "ballista beached_hull channel_weir giant_table hitching_post keg_rack mast pipe_manifold rimstone_pool snow_drift star_map stocks weapon_rack"
+    },
+    {
+      "word": "held",
+      "why": "It is held out by hand, although it reaches the limit. It is made to lie along the end of a floor, and over empty space it hides little more than half of a square. So the empty space beside it still shows, and with an entry the players' link would put a floor there.",
+      "kinds": "cliff_edge"
+    },
+    {
       "word": "narrow",
       "why": "It fits a pattern, but with too little to spare. A new entry needs at least 80 pixels in a square that shows it, and at most 12 in one that does not.",
       "kinds": "portrait glow_lichen"
