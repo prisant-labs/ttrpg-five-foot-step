@@ -336,6 +336,8 @@ Opening a link gives the map fresh ids and runs it through `migrate()`, so a lin
 - `SEE_THROUGH` names two pieces that hide nothing when they lie on something alone: cobwebs and tracks. Two pieces over one square always hide, also two cobwebs.
 - A piece that gives light is left out like any other. The picture can still show its glow, and the link then does not.
 
+The Player copy of the mat sheet and of a Bird's-eye Photo go by the same squares, with fewer pieces left out (`withoutCovered`). A torch, candles, a lever or a lantern does not hide the kinds of `SHOWS_ROUND_SMALL` there. They leave out only the pieces: the floors and marks stay as `playerView` gives them. An object with a door's id, which only a file changed by hand holds, stays in these two copies.
+
 **Marks and floors.**
 
 - Under a piece that hides, the marks for "nobody can enter" and difficult ground are written as the floor usually has them. A lone cobweb or tracks are the exception.
