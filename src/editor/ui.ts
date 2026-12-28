@@ -1192,7 +1192,7 @@ const UI: UISelf = (() => {
 
   /* ---------------- properties panel ---------------- */
   function row(label: string, control: Node, id?: string) { return h("div", { class: "field" }, id ? h("label", { for: id, text: label }) : h("span", { class: "flabel", text: label }), control); }
-  function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
+  function bind(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, get: () => unknown, prop?: "checked") { binders.push(() => { if (input.tagName === "SELECT" || document.activeElement !== input) { const v = get(); (input as unknown as Record<string, unknown>)[prop || "value"] = prop === "checked" ? !!v : (v == null ? "" : v); } }); }
   function fText(id: string, label: string, get: () => string | undefined, set: (v: string) => void, placeholder?: string) {
     const input = h("input", { id, type: "text", value: get() || "", autocomplete: "off", placeholder });
     input.addEventListener("change", () => set(input.value));
@@ -2475,19 +2475,29 @@ const UI: UISelf = (() => {
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area", "scatter"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
+  /** Undo or Redo by key. list: the drop-down that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the map, so the
+      same drop-down gets it back. Where the step took the drop-down away, the map gets it. */
+  function undoByKey(redo: boolean, list: HTMLElement | null) {
+    if (redo) Editor.redo(); else Editor.undo();
+    if (!list) return;
+    const again = document.getElementById(list.id);
+    if (again?.offsetParent) again.focus({ preventScroll: true }); else focusMap();
+  }
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    // A drop-down holds no text that the browser could undo, so Undo and Redo work from it. Its letters and arrow keys stay its own.
+    const list = t?.tagName === "SELECT" ? t : null, undoKey = lk === "z" || lk === "y";
     if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
-      if ((ev.ctrlKey || ev.metaKey) && !typing && (lk === "z" || lk === "y")) { ev.preventDefault(); if (lk === "y" || ev.shiftKey) Editor.redo(); else Editor.undo(); }
+      if ((ev.ctrlKey || ev.metaKey) && (!typing || list) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); }
       return;
     }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
-      if (typing) return; // leave native undo and copy alone inside fields
+      if (typing && !(list && undoKey)) return; // leave native undo and copy alone inside fields
       if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
-      if (lk === "z") { ev.preventDefault(); if (ev.shiftKey) Editor.redo(); else Editor.undo(); } else if (lk === "y") { ev.preventDefault(); Editor.redo(); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {
