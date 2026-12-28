@@ -40,7 +40,7 @@ describe("run-suite shards", () => {
     it(`target ${target}: the whole list in order with no shard`, () => {
       expect(list(target)).toEqual(declared);
     });
-    for (let count = 1; count <= 4; count++) {
+    for (let count = 1; count <= 5; count++) {
       it(`target ${target}: ${count} shard(s) together run every script exactly once, none empty`, () => {
         const parts = Array.from({ length: count }, (_, i) => list(target, "--shard", `${i + 1}/${count}`));
         for (const part of parts) expect(part.length).toBeGreaterThan(0);
@@ -82,13 +82,13 @@ describe("run-suite shards", () => {
 
 // The workflow writes Chromium's shard count in four places. A matrix shorter than the count would pass while running only part of the list.
 describe("e2e.yml Chromium shards", () => {
-  it("runs four shards, and the job name, E2E_SHARD and the step name say the same count", () => {
+  it("runs five shards, and the job name, E2E_SHARD and the step name say the same count", () => {
     const workflow = fs.readFileSync(".github/workflows/e2e.yml", "utf8");
     const job = /\n  chromium:\n([\s\S]*?)\n  [\w-]+:\n/.exec(workflow)![1];
     const matrix = /\n {8}shard: \[([\d, ]+)\]/.exec(job)![1].split(",").map(Number);
-    expect(matrix).toEqual([1, 2, 3, 4]);
+    expect(matrix).toEqual([1, 2, 3, 4, 5]);
     const counts = [...job.matchAll(/\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
-    expect(counts).toEqual([4, 4, 4]);
+    expect(counts).toEqual([5, 5, 5]);
     expect(job).toContain("name: e2e-out-chromium-${{ matrix.shard }}\n"); // one name for all shards would keep only the last one's pictures
   });
 });
