@@ -126,7 +126,7 @@ function check(s: LooseStored): { ok: true; prebuilt: PersonalPrebuilt } | Refus
   }
 
   for (const o of Array.isArray(s.objects) ? s.objects : [null]) {
-    if (!isRecord(o) || typeof o.typeId !== "string" || !o.typeId || ![0, 90, 180, 270].includes(o.rotation) || !isInt(o.w, 1, OVERHANG) || !isInt(o.h, 1, OVERHANG) || !isRecord(o.props)) return refuse("An object in it is damaged.");
+    if (!isRecord(o) || typeof o.typeId !== "string" || !o.typeId || o.typeId in Object.prototype || ![0, 90, 180, 270].includes(o.rotation) || !isInt(o.w, 1, OVERHANG) || !isInt(o.h, 1, OVERHANG) || !isRecord(o.props)) return refuse("An object in it is damaged.");
     const [ow, oh] = effSize(o);
     if (!isInt(o.x, 1 - ow, w - 1) || !isInt(o.y, 1 - oh, h - 1)) return refuse("An object lies outside it.");
     if (isConnector(o) || o.props.linkedObjectId || o.props.linkedLevelId) return refuse("It holds stairs or another way between levels, which would lead nowhere.");

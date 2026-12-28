@@ -867,6 +867,7 @@ const SPRITES: Record<string, TexFn> = {
   },
   // ---- end #46
 };
+Object.setPrototypeOf(SPRITES, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
    The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
    proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
@@ -885,7 +886,7 @@ const spritePainter = (c: Ctx, paper?: boolean): Painter => ({
   dot: (x, y, r, k) => orb(c, x, y, r, k),
 });
 /** The creature drawings as a paper standee takes them: without the marks that would sit on its fold line. */
-const PAPER_SPRITES: Record<string, TexFn> = {};
+const PAPER_SPRITES: Record<string, TexFn> = Object.create(null);
 for (const e of CATALOG) if (e.creature) {
   const draw = (paper: boolean): TexFn => (c) => {
     const a = e.sprite3d.height * WALL_H / e.sprite3d.w!; // a creature's sprite3d always has w
