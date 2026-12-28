@@ -97,6 +97,7 @@ const SCRIPTS = [
   'editor-map-link.cjs',
   'editor-link-share.cjs',
   'editor-odd-names.cjs',
+  'editor-level-names.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;
