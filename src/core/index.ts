@@ -10,3 +10,4 @@ export * from "./personal";
 export * from "./map-link";
 export * from "./types";
 export * from "./nav";
+export * from "./shapes";

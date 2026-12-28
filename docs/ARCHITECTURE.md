@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 4,137 lines in 29 files |
 | Built editor | `assets/index-*.js` 802,564 bytes, `assets/platform-*.js` 11,645, `index.html` 79,756 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,359,736 bytes raw, 606,495 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-28) |
-| Unit tests | 2,176 tests in 74 files, all passing (2026-12-28) |
+| Unit tests | 2,208 tests in 75 files, all passing (2026-12-28) |
 | Browser scripts | 50 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -161,7 +161,7 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `index.html` | The editor page's HTML and CSS. It loads `src/editor/main.ts`. |
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
 | `src/core/` | The four core modules, `area.ts` and `personal.ts` (an area of a map, and the DM's own prebuilts), `index.ts` (the re-exports), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
-| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`, `area-tool.ts`, `dress-tool.ts`, `dress-panel.ts`, `my-prebuilts.ts`, `prebuilts-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
+| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`, `shape-finder.ts`, `area-tool.ts`, `dress-tool.ts`, `dress-panel.ts`, `my-prebuilts.ts`, `prebuilts-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
 | `src/birdseye/` | The 29 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
@@ -198,20 +198,22 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/map-link.ts` | 593 | 46,963 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `withoutCovered`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
 | `src/core/search-words.ts` | 28 | 2,010 | `SEARCH_WORDS` | Words that a game master may type for a piece or a room whose name, tooltip and setting do not hold them (#46). The two searches of the library read it, and it is shown nowhere. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 12, 49 | 10,480, 316, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/core/shapes.ts` | 282 | 18,317 | `measureShape`, `fitsShape`, `shapePick`, `openWays`, `layoutOf`, `layoutOverlap` and others | Twelve maps by shape (#405): reads a finished level, says whether it has a shape, and chooses the maps to show. It changes nothing. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 13, 49 | 10,480, 342, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 3,412 | 321,198 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,482 | 125,030 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 903 | 86,246 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
 | `src/editor/fp-shared.ts` (R1.9 X7) | 67 | 8,016 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,748 | 253,340 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,781 | 255,684 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
 | `src/editor/io.ts` (was `08-io.js`) | 1,083 | 82,114 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 242 | 18,270 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
 | `src/editor/print-dialog.ts` (issue #33) | 299 | 23,183 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
 | `src/editor/tv-mode.ts` (issue #39) | 318 | 24,912 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/shape-finder.ts` | 181 | 10,262 | `shapeFinder` | The view in the New map window that searches fresh random seeds in short slices and draws each picture with its mark. It keeps nothing. |
 | `src/editor/area-tool.ts` | 350 | 25,315 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-tool.ts` | 182 | 12,871 | `createDressTool` | Dress a room, Another arrangement and Scatter (#40): what a click, a stroke and R do, each in one undo step, and the messages. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-panel.ts` | 85 | 6,955 | `dressPanel`, `objectModes`, `picture`, `DRESS_HOW` | What the Objects panel shows for the two (#40): the row that chooses, the amount, and a card with a drawn picture for each theme and kind. `ui.ts` hands it the panel helpers. |

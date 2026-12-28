@@ -30,7 +30,7 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
       window.__frames = (n, ms) => { for (let i = 0; i < n; i++) { k += ms; for (const cb of q.splice(0)) cb(k); } };
     });
     const page = await ctx.newPage();
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(30000); // a click waits while Bird's-eye draws in software: up to 2 s on a PC, and once more than 10 s on GitHub
     page.on('pageerror', (e) => errors.push(e.message));
     await E2E.openEditor(page);
     await page.click('#new-create');

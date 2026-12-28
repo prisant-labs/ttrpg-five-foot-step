@@ -109,6 +109,13 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
 - **Fields.** Map name, width and height in squares, and a Style dropdown. A new map is 5 to 100 squares on each side, and 30 by default.
 - **Starter layout options.** Seed, Objects (Sparse, Normal, Busy) and Hazards (None, Some, Many). They show only for a generated layout.
 - **Create map** makes a generated starter layout. **Create blank map** makes an empty grid.
+- **Choose a shape…** **(unreleased)** is offered for the Dungeon setting. It takes the place of the list of settings with two shapes, **A main room with many ways in** and **A long walk to the farthest room**, and neither is chosen beforehand. After you choose one, up to twelve pictures appear as they are found. Each comes from a fresh random seed, with the size, Objects and Hazards that the window holds. A click on a picture makes exactly that map, and **Twelve others** searches again. Each picture has a mark that shows why the map fits.
+  - A way into the main room counts when it leads on to another room with every secret door shut and the furniture in place. Doors side by side are one way. A secret door is shown as a hollow dot and is not counted.
+  - The main room is at least 4 squares larger than the next room, and at least a tenth of its own size larger. The party can reach it without finding a secret door.
+  - For a long walk, every room can be reached without a secret door, no secret door shortens the walk, and furniture does not make it much longer.
+  - No offered map has a room that furniture closes off. A room counts as closed off when nobody can get in, or when furniture cuts off more than half of the squares that a person could stand on.
+  - No two pictures share more than 60 percent of their floor, under any turn or mirroring.
+  - When fewer than twelve maps fit, the window shows those and says so. With Busy objects on a large map, most maps have a closed-off room, so the window often finds none and asks for fewer objects.
 - **Or open.** "Continue" reopens the map you worked on last, when this browser has one. If you have removed that map in another tab, it says so. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
