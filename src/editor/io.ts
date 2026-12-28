@@ -1022,6 +1022,7 @@ function onLinkArrive(raw: string) {
 function openArrived(res: LinkRead) {
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
   goodArrivals++;
+  if (closeLinkQuestion) closeLinkQuestion(); // an earlier link that was answered can have asked again while this one was being read
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
