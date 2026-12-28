@@ -130,10 +130,10 @@ function shapeFinder(kit: FinderKit) {
       do {
         const next = found.shift();
         if (next) { // one picture, drawn from its seed
-          const seed = next.item, cv = picture(Generators.newMap(settingId, seed, opts), wanted, next.m, styleId);
+          const seed = next.item, cv = picture(Generators.newMap(settingId, seed, opts), wanted, next.m, styleId), words = why(wanted, next.m);
           cv.setAttribute("aria-hidden", "true");
-          grid.append(h("li", {}, h("button", { class: "shape-card", type: "button", "data-seed": seed, onclick: () => kit.pick(seed) },
-            cv, h("span", { class: "shape-n", text: "Map " + ++shown + ". " }), h("span", { class: "shape-why", text: why(wanted, next.m) }))));
+          grid.append(h("li", {}, h("button", { class: "shape-card", type: "button", "data-seed": seed, "aria-label": "Map " + ++shown + ". " + words, onclick: () => kit.pick(seed) },
+            cv, h("span", { class: "shape-why", text: words }))));
         } else if (!pick.done) {
           const seed = kit.newSeed();
           found.push(...pick.add(Generators.newMap(settingId, seed, opts).levels[0], seed));

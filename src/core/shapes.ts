@@ -196,7 +196,7 @@ const SHAPE_COUNT = 12, SHAPE_OVERLAP = 0.6, SHAPE_TRIES = 1200;
 /** "Many ways in" starts at three: two is the common case. For the first tries only four or more are shown, then three will do. */
 const WAYS = 3, BETTER_WAYS = 4, PATIENCE = 300;
 /** "A long walk" is long for this size of map: among the longest tenth of the first maps that could be offered. */
-const SAMPLE_TRIES = 150, SAMPLE_USABLE = 20, SAMPLE_MOST = 600, LONG_PART = 0.9;
+const SAMPLE_TRIES = 300, SAMPLE_USABLE = 20, SAMPLE_MOST = 600, LONG_PART = 0.9;
 /** The walk has to come from the layout: with the furniture taken away it may be at most about an eighth shorter. */
 const DETOUR = 1.15;
 
@@ -239,7 +239,8 @@ function shapePick<T>(shape: ShapeId) {
         if (tries === PATIENCE) bar = WAYS;
       } else if (bar === Infinity && tries >= SAMPLE_TRIES && (waiting.length >= SAMPLE_USABLE || tries >= SAMPLE_MOST)) {
         const walks = waiting.map((q) => q.value).sort((a, b) => a - b);
-        bar = walks.length ? walks[Math.floor((walks.length - 1) * LONG_PART)] : 0;
+        // Where hardly any map of this size can be offered, "among the longest" says nothing: then every one that can is shown.
+        bar = walks.length >= SAMPLE_USABLE ? walks[Math.floor((walks.length - 1) * LONG_PART)] : 0;
       }
       return release();
     },

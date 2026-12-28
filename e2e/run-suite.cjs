@@ -99,6 +99,7 @@ const SCRIPTS = [
   'editor-odd-names.cjs',
   'editor-variants.cjs',
   'editor-lighter-page.cjs',
+  'editor-shape-maps.cjs',
   // ---- end lane C
 ];
 const toRun = shard ? SCRIPTS.filter((_, i) => i % shard.count === shard.index - 1) : SCRIPTS;
