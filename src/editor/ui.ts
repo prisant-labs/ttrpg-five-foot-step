@@ -25,7 +25,7 @@ import { DRESS_HOW, dressPanel, objectModes, picture } from "./dress-panel";
 import type { DressPanelKit } from "./dress-panel";
 import { platform } from "../platform/index";
 import type { PrefKey } from "../platform/types";
-import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, SampleMap, Setting } from "../core/types";
+import type { Category, CatalogEntry, Cell, Density, DoorState, EdgeType, ObjectProps, Edge, EraseMode, GenOptions, GridMap, HazardLevel, Level, LinkParams, MapObject, Op, SampleMap, Setting } from "../core/types";
 import type { AnyPrebuilt, CellPos, CellRect, ClipboardPayload, EditorState, Selection, ThumbEntry, Tool, ToolId, UIApi, WallType } from "./types";
 
 // The members of UI that only this file (and main.js, the tests and the e2e scripts) use; the others are UIApi's.
@@ -109,11 +109,21 @@ const UI: UISelf = (() => {
     erase: "M9.5 2.5l4 4-6.5 6.5H4.5l-2-2zM6 6l4 4M7 13h7",
   };
   const genPrefs: { density: Density; hazards: HazardLevel } = { density: "normal", hazards: "normal" };
-  /** The share-link parameters of the last generation, tied to the map object it made. Any other way of getting a map (a file, a sample, a blank map) leaves it pointing at an older map object, so it stops counting. */
-  let lastGen: { map: GridMap; params: LinkParams } | null = null;
+  /** The share-link parameters of each generation of one map object, the oldest first. Any other way of getting a map (a file, a sample, a blank map)
+      brings another object, so they stop counting. step: the first op of the undo step that made the layout, or null when the map came that way. */
+  let gens: { map: GridMap; params: LinkParams; step: Op | null }[] = [];
   /** The map that the open Share window offers, or null with no such window. */
   let sharedMap: GridMap | null = null;
-  function rememberGen(params: Partial<LinkParams> | null) { lastGen = params ? { map: S().map, params: Object.assign({}, params) as LinkParams } : null; }
+  /** Call it right after the generation: the newest undo step is then the one that made the layout, and a map that was just set has none. */
+  function rememberGen(params: Partial<LinkParams> | null) {
+    const map = S().map;
+    gens = params ? gens.filter((g) => g.map === map).concat({ map, params: Object.assign({}, params) as LinkParams, step: History.newest() }) : [];
+  }
+  /** The parameters of the layout that the open map has now: those of the newest generation that Undo has not taken back, or null. */
+  function lastGen(map: GridMap): LinkParams | null {
+    for (let i = gens.length - 1; i >= 0; i--) if (gens[i].map === map && !(gens[i].step && History.undone(gens[i].step!))) return gens[i].params;
+    return null;
+  }
   let catalogKey = "", propsKey = "", binders: (() => void)[] = [], modalCleanup: (() => void) | null = null, saveStatus = { text: "", warn: false }, flash: string | null = null, flashHolds: (() => boolean) | undefined, bannerHolds: (() => boolean) | undefined, flashTimer: ReturnType<typeof setTimeout> | null = null, linkLevelChoice: string | null = null;
   const collapsed = new Set<string>();
   // The library's kinds (Furniture, Doors, ...) and prebuilt groups start folded; the ones opened are kept here (gridwalk.libOpen).
@@ -1499,8 +1509,9 @@ const UI: UISelf = (() => {
   const guardOpened = () => { if ($("modalRoot").querySelector(".home, .loses")) guardTwice(); };
   /** Whether the dialog that is on screen now still is, for an action that has to wait: leaving the dialog calls it off. Undefined with no dialog. */
   function whileOpen() { const box = $("modalRoot").firstElementChild; return box ? () => box.isConnected : undefined; }
-  function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string) {
-    if (modalOpen() && !closeModal()) return;
+  /** The window that was made, or null when the one on screen would not close. */
+  function openModal(content: unknown[], onClose?: (() => void) | null, extraClass?: string): HTMLElement | null {
+    if (modalOpen() && !closeModal()) return null;
     closeMenu(); hoverCard.hide(true);
     const root = $("modalRoot"), box = h("div", { class: "modal" + (extraClass ? " " + extraClass : ""), role: "dialog", "aria-modal": "true" }, content);
     root.replaceChildren(box); root.hidden = false; $("app").inert = true; guardOpened(); // inert: Tab stays out of the page behind the window
@@ -1509,6 +1520,7 @@ const UI: UISelf = (() => {
     const first = box.querySelector<HTMLElement>("[data-autofocus]") || box.querySelector<HTMLElement>("button, input");
     if (first) { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }
     box.scrollTop = 0;
+    return box;
   }
   function closeModal() {
     const root = $("modalRoot");
@@ -2021,20 +2033,38 @@ const UI: UISelf = (() => {
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
+  /** What a window says when the browser refuses a copy from it. It stands inside the window, because the message at the bottom lies under it, and
+      a touch screen has no Ctrl key. The line is a live region, so it is in the window, empty, before there are words for it. */
+  function refusedNote() {
+    const el = h("div", { class: "copy-refused", "aria-live": "polite", style: "color:var(--brass)" });
+    const clear = () => { el.textContent = ""; el.style.padding = ""; };
+    const say = () => {
+      el.textContent = window.matchMedia("(pointer: coarse)").matches ? "Selected for you: hold a finger on the selected text, then choose\u00a0Copy." : "Selected for you: press Ctrl+C to\u00a0copy.";
+      el.style.padding = "8px 0 0"; el.scrollIntoView({ block: "nearest" });
+    };
+    return { el, say, clear };
+  }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
+    const refused = refusedNote();
+    const copy = async () => {
+      try { await platform.clipboard.writeText(text); copyRefused = false; refused.clear(); toast("Copied. Paste it into a .json file."); }
+      catch (e) {
+        if (!area.isConnected) { toast("The text was not copied."); return; }
+        area.focus(); area.select(); refused.say();
+      }
+    };
     openModal([
-      h("h1", { text: title }), h("p", { text: message }), area,
-      h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); copyRefused = false; toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+      h("h1", { text: title }), h("p", { text: message }), area, refused.el,
+      h("div", { class: "foot" }, btn("Close", closeModal), h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: copy })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
   function shareCase(): ShareCase {
     const map = S().map;
     if (!map.seed) return { kind: "hand" };
-    const mem = lastGen && lastGen.map === map && lastGen.params.settingId === map.settingId && lastGen.params.seed === map.seed ? lastGen.params : null;
+    const gen = lastGen(map), mem = gen && gen.settingId === map.settingId && gen.seed === map.seed ? gen : null;
     let params = null, exact = false;
     if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
     else { params = Generators.recoverLink(map); exact = !!params; }
@@ -2107,6 +2137,7 @@ const UI: UISelf = (() => {
       const from = way, mine = ++asked; // only the answer to the last click moves the button
       try {
         await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        refused.clear();
         news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
         if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
         if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
@@ -2117,7 +2148,7 @@ const UI: UISelf = (() => {
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
         if (mine === asked) { forget(); label(); }
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
-        field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
+        field.focus(); field.select(); refused.say();
       }
     };
     const row = (id: ShareWay, name: string, text: string) => {
@@ -2138,7 +2169,8 @@ const UI: UISelf = (() => {
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
     const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
-    const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
+    const refused = refusedNote();
+    const linkBox = h("div", { class: "share-linkbox" }, field, refused.el, publicNote);
     const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
     /** Tell a screen reader about a link that has just been made or refused. */
     function tell(id: ShareWay, name: string, offer: LinkOffer) {
@@ -2167,7 +2199,7 @@ const UI: UISelf = (() => {
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
-      if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
+      if (field.value !== link) { field.value = link; refused.clear(); if (document.activeElement === field) field.select(); }
       const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
       const appears = !!warning && long.textContent !== warning;
       long.hidden = !warning; say(long, warning);
@@ -2203,16 +2235,18 @@ const UI: UISelf = (() => {
     openModal([h("h1", { text: title }), h("p", { text: message }), h("img", { src: url, alt: "Exported map", style: "max-width:100%;border:1px solid var(--line)" }), h("div", { class: "foot" }, h("button", { class: "btn primary", type: "button", text: "Close", "data-autofocus": true, onclick: closeModal }))]);
   }
   /** Ask before something happens. loses: the answer yes loses work, so Cancel is the emphasised button and the keyboard starts on it: a held Enter cannot accept the loss.
-      onNo runs after any other way out, unless another dialog has taken this one's place. */
-  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void) {
+      onNo runs after any other way out, unless another dialog has taken this one's place.
+      Gives back what closes this question while it is still on screen. It leaves every other window alone. */
+  function confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): () => void {
     let said = false;
     const go = btn(yes, () => { said = true; closeModal(); onYes(); }, loses ? null : "primary"), cancel = btn("Cancel", closeModal, loses ? "primary" : null);
     (loses ? cancel : go).setAttribute("data-autofocus", "true");
-    openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }), loses ? "loses" : "");
+    const box = openModal([h("h1", { text: title }), h("p", { text: message }), h("div", { class: "foot" }, cancel, go)], onNo && (() => { if (!said) setTimeout(() => { if (!modalOpen()) onNo(); }, 0); }), loses ? "loses" : "");
+    return () => { if (box && box.isConnected) closeModal(); };
   }
   /** Ask before something replaces a map the browser could not keep. The editor cannot know what is in the DM's files, so the text says what is lost if it is not in one. */
   function askToReplace(what: string, yes: string, onYes: () => void) {
-    confirmBox("Go on without keeping your\u00a0map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
+    return confirmBox("Go on without keeping your\u00a0map?", what + " replaces the map you have open, and this browser could not keep a copy of yours. You lose anything you have not saved to a file. To keep it, choose Cancel, save your map, then try\u00a0again.", yes, () => { IO.letGo(); onYes(); }, true);
   }
 
   /* ---------------- first person ---------------- */

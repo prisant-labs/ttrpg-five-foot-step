@@ -437,7 +437,7 @@ function shape() {
       report('7. A damaged link pasted into an open tab gives its reason and keeps the open map', /^Could not open that link: .+\.$/.test(await banner(page)) && (await page.evaluate(shape)) === mine && (await modalText(page)) === '' && (await page.evaluate(() => location.hash)) === '', await banner(page));
       const start = await fresh({ path: '/' + cut });
       await start.waitForSelector('.picker .setting-card');
-      report('7. A damaged link at the start gives its reason and starts a new map', /Could not open that link: .+\. Starting a new map instead\./.test(await banner(start)) && (await start.evaluate(() => location.hash)) === '', await banner(start));
+      report('7. A damaged link at the start gives its reason and starts a new map', /Could not open that link: .+\. Starting a new map\u00a0instead\./.test(await banner(start)) && (await start.evaluate(() => location.hash)) === '', await banner(start));
       const named = await fresh({ path: '/' + hashOf(link) });
       await hasMap(named);
       const odd = decode(link);
@@ -573,9 +573,10 @@ function shape() {
       await page.evaluate(drawn);
       await share(page); await bothDone(page);
       await page.click('#share-copy'); await page.evaluate(() => window.__refuse());
-      await page.waitForFunction(() => /Selected for you|Link copied|not copied/.test(document.getElementById('stTool').textContent));
+      await page.waitForFunction(() => /Selected for you/.test(document.getElementById('modalRoot').textContent));
+      const said = await page.evaluate(() => { const line = document.querySelector('#modalRoot .copy-refused'); return line ? line.textContent : ''; });
       const sel = await page.evaluate(() => { const f = document.getElementById('share-link'); return { at: document.activeElement.id, all: f.selectionStart === 0 && f.selectionEnd === f.value.length && f.value.length > 0 }; });
-      report('14. A clipboard that says no: the link is selected to copy by hand', /^Selected for you/.test(await status(page)) && sel.at === 'share-link' && sel.all, [await status(page), sel]);
+      report('14. A clipboard that says no: the link is selected to copy by hand, and the window says so', /^Selected for you/.test(said) && sel.at === 'share-link' && sel.all, [said, sel]);
       report('14. After a refusal the button does not say that anything was copied', (await button(page)).text === 'Copy link', await button(page));
       for (const [way, what] of [['file', 'with no field on screen'], ['link', 'with another link in the field']]) {
         await close(page); await page.waitForFunction(() => !/Selected for you|not copied/.test(document.getElementById('stTool').textContent), null, { timeout: 10000 });

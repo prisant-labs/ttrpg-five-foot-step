@@ -366,6 +366,7 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 - **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
 - **The limit** is 400 undo steps. Older steps are dropped.
 - **The newest step.** `newest()` gives the first op of the step that Undo would take back, or null. Dress a room uses it to know whether its last click is still the last change.
+- **A step taken back.** `undone(op)` is true when Undo has taken back the step that starts with that op, and Redo has not put it back. Share uses it, so that it never offers a generated layout that was undone.
 - **A step remembers the level on screen.** `onScreen()` gives the level before the step, and the editor's `changed()` reports the level after it with `shown(levelId)`. After an undo or redo, `leadsTo(map, current)` names the level to show, or null to stay. A step without these ids leads to the level it changed. The ids live in memory only and never reach the map.
 - **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before, and `onApply` hears nothing of it, so whoever counts ops does not take it for an edit. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
 
@@ -418,7 +419,7 @@ A module refers to another by an imported name. Where two modules import each ot
 3. If the address carried a share link, it opens its map: a seed link generates it, and a map link carries it.
 4. Otherwise, if a hosted viewer handed over a working map, it restores that map.
 5. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
-6. It listens for a share link arriving later as a hash change. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost.
+6. It listens for a share link arriving later as a hash change. The question of an earlier link closes at once. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost. A link that the game master already chose to open is the one exception: while the browser is still keeping the open map, only a later link that reads well overtakes it.
 
 The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
 
@@ -640,7 +641,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 | `recoverLink(map)` | Searches for params that reproduce an existing map. The ids give the level count. It tries the nine density and hazard pairs, and stops after the first map when the floor plan rules all of them out. |
 | `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
 
-`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
+`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link in the editor's own key order that stops short is reported as damaged or incomplete, and so is one with a broken percent code. With the keys in another order, a number that was cut short cannot be told from a whole one.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
 

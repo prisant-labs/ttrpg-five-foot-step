@@ -95,6 +95,7 @@ const SCRIPTS = [
   'editor-variants.cjs',
   'editor-open-edges.cjs',
   'editor-map-link.cjs',
+  'editor-link-share.cjs',
   'editor-odd-names.cjs',
   // ---- end lane C
 ];

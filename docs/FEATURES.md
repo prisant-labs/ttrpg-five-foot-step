@@ -858,6 +858,8 @@ The Share window offers four ways, and you choose one at a time **(unreleased)**
 - Where a piece hides the floor, the link writes the floor beside it. A bridge that you made longer over empty squares therefore gets a strip of floor under it in the players' map, and there the party can walk across it. When you made a piece larger and another piece stands on it, open the link once and look at the floor there: a square of floor can be missing.
 - A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.
 - A link opens the map in the editor. In a tab that already holds a map, it asks before it replaces it.
+- A short link still opens when an app has put a full stop, a bracket or a quote after it. A link that was cut short says that it arrived damaged or incomplete, and asks for it to be sent again. When a second link arrives before you answered the first, only the second one counts.
+- When the browser refuses a copy, the window says so under the selected text, and says how to copy it on a computer or on a touch screen.
 - Versions 0.9.0 and earlier cannot open a map link. They answer that the link is missing v.
 - A link made by an older generator opens with a warning that the map may differ. A link from generator version 2 warns only when its map really changed.
 

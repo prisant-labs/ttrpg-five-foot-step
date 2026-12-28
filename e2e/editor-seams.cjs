@@ -157,7 +157,8 @@ const EXPECTED_SESSION_KEYS = [
       report('4b. The Copy JSON button puts the same JSON on the clipboard', clip === dump.text && /Copied/.test(toast), { toast, clipEqual: clip === dump.text });
     } else {
       E2E.skip('4b. clipboard read-back of the Copy JSON button', 'no clipboard-read permission grant in this browser; only the toast is checked');
-      report('4b. The Copy JSON button reports a copy, or selects the text for the DM to copy', /Copied|Selected for you/.test(toast), toast);
+      const inWindow = await ev(page, () => document.getElementById('modalRoot').textContent);
+      report('4b. The Copy JSON button reports a copy, or selects the text for the DM to copy', /Copied/.test(toast) || /Selected for you/.test(inWindow), toast);
     }
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     // Ctrl+A selects every object on the level; Ctrl+C copies them; Ctrl+V pastes them.

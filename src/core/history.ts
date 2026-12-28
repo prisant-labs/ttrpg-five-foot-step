@@ -29,6 +29,7 @@ function createHistory(): HistoryApi {
   let undoStack: Step[] = [], redoStack: Step[] = [], tx: Step | null = null;
   let fresh: Step | null = null; // the newest step, until shown() says which level was on screen after it
   let last: { step: Step; goal: string | null | undefined } | null = null; // what undo or redo just did, for leadsTo
+  const takenBack = new WeakSet<Op>(); // the first op of each step that Undo took back and Redo has not put back, for undone
   const newStep = (label?: string): Step => ({ label: label || "Edit", ops: [], from: api.onScreen ? api.onScreen() : null });
   const push = (step: Step) => { undoStack.push(step); redoStack = []; fresh = step; trim(); };
 
@@ -106,7 +107,7 @@ function createHistory(): HistoryApi {
       last = null;
       if (!step) return null;
       for (let i = step.ops.length - 1; i >= 0; i--) applyOp(map, step.ops[i], false);
-      redoStack.push(step); fresh = null; last = { step, goal: step.from };
+      redoStack.push(step); takenBack.add(step.ops[0]); fresh = null; last = { step, goal: step.from };
       return step.label;
     },
     redo(map) {
@@ -115,7 +116,7 @@ function createHistory(): HistoryApi {
       last = null;
       if (!step) return null;
       for (const op of step.ops) applyOp(map, op, true);
-      undoStack.push(step); fresh = null; last = { step, goal: step.to || step.from };
+      undoStack.push(step); takenBack.delete(step.ops[0]); fresh = null; last = { step, goal: step.to || step.from };
       return step.label;
     },
     /** The level on screen now that an action is over. The step it made remembers it, for Redo. */
@@ -149,6 +150,9 @@ function createHistory(): HistoryApi {
     },
     /** The first op of the step that Undo would take back, or null. It tells one step from another, for whoever keeps something beside a step. */
     newest: () => (undoStack.length ? undoStack[undoStack.length - 1].ops[0] : null),
+    /** Whether Undo has taken back the step that starts with this op, and Redo has not put it back. It stays true after a new edit has ended any
+        chance of Redo. A step too old to be undone is still in the map, so it is false for it. */
+    undone: (op) => takenBack.has(op),
     canUndo: () => undoStack.length > 0 || !!(tx && tx.ops.length),
     canRedo: () => redoStack.length > 0,
     sizes: () => ({ undo: undoStack.length, redo: redoStack.length }),
