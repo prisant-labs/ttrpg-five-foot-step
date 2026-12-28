@@ -574,7 +574,7 @@ Every setting has a generator. The same setting, seed and options always give th
 
 | Option | Choices | Effect |
 |---|---|---|
-| Seed | Any text up to 64 characters | The same seed gives the same map. A blank seed picks a random one of eight letters and digits **(unreleased)**. |
+| Seed | Any text. A seed of more than 64 characters does not fit in a short link. | The same seed gives the same map. A blank seed picks a random one of eight letters and digits **(unreleased)**. |
 | Levels | The choices in the table above | How many levels to make. |
 | Size | 5 to 100 squares each way | The size of each level. The ship ignores it. |
 | Objects | Sparse, Normal, Busy | Thins out or adds to the dressing after the layout is made. |
@@ -849,15 +849,15 @@ The Share window offers four ways, and you choose one at a time **(unreleased)**
 
 | Way | What it shares | Notes |
 |---|---|---|
-| Link for players | One level, as the Player copy shows it. The window names that level. | Chosen at the start on every map. |
-| Link for another game master | The whole map, with every level and every edit, secrets included. | A generated map that you did not edit gets the short link with its setting, seed and options. Three of the samples (The Sunken Keep, The Gilded Gull and Millbrook Market) get a map link, because they have stairs or ladders that their generator does not place. That link carries no name, and the window says under which name a renamed map opens. |
+| Link for players | One level, as the Player copy shows it. On a map with more than one level, the window names that level. | Chosen at the start on every map. |
+| Link for another game master | The whole map, with every level and every edit, secrets included. | A generated map that you did not edit gets the short link with its setting, seed and options. A seed of more than 64 characters does not fit in a short link, so such a map gets a map link. Three of the samples (The Sunken Keep, The Gilded Gull and Millbrook Market) get a map link, because they have stairs or ladders that their generator does not place. The short link carries no name, and the window says under which name a renamed map opens. A map that is still called Untitled map opens under its setting and seed, and the window does not say so. |
 | File (.json) | The whole map, secrets included. | Always. |
 | Image (.png) | A picture of one level, through the Export dialog. | Always. Tick Player copy for players. |
 
-- A link for players leaves out secret doors, hidden traps, DM markers, labels, notes, creatures, pieces that lie hidden under other pieces, and the names of the map and the level. The window says how many pieces are left out because they lie under others or have an unusual size, and how many secret doors still show as a lone piece of wall. The window names the level that goes out. The link carries the setting, which gives the map its look, so players see the name of the setting, and the window says so.
+- A link for players leaves out secret doors, hidden traps, DM markers, labels, notes, creatures, pieces that lie hidden under other pieces, and the names of the map and the level. The window says how many pieces are left out because they lie under others or have an unusual size, and how many secret doors still show as a lone piece of wall. On a map with more than one level, the window names the level that goes out. The link carries the setting, which gives the map its look, so players see the name of the setting, and the window says so.
 - Each link choice shows its length beside its name. Over 2,000 characters the window warns that some chat apps cannot send it in one message. Over 32,000 there is no link, and the window says what to send instead. A link can also be refused for a level with very many pieces, lights, labels or secret doors, and the window says which.
 - When the players' link cannot be made, nothing is chosen for you.
-- A generated map that was edited too much for a link still gets the link to its original layout, without the edits. The window says first that the map is too large for a link with your edits, and that you can save the file and send it.
+- A generated map that was edited too much for a link still gets the link to its original layout, without the edits. The editor remembers that layout only until you reload the page or open the map again. The window says first why your edits cannot go in a link. For a map that is too large, it also says that you can save the file and send it.
 - After a copy that worked, the button reads **Copied** for two seconds, and a screen reader is told that the link was copied.
 - Where a piece hides the floor, the link writes the floor beside it. A bridge that you made longer over empty squares therefore gets a strip of floor under it in the players' map, and there the party can walk across it. When you made a piece larger and another piece stands on it, open the link once and look at the floor there: a square of floor can be missing.
 - A browser without the needed compression (Safari before 16.4) cannot make or open map links. The short link, the file and the picture still work there.

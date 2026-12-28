@@ -129,17 +129,17 @@ The reasons come from [HISTORY.md](HISTORY.md).
 
 The editor does not display its version yet.
 
-## Size and scale on 2026-12-23
+## Size and scale on 2026-12-28
 
 | Measure | Value |
 |---|---|
-| Editor and core source | 14,092 lines in 24 files (`src/core/` 3,740 in 10, `src/editor/` 10,352 in 14) |
-| Platform layer | 940 lines in 10 files |
-| Bird's-eye source | 2,982 lines in 23 files |
-| Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
-| Whole `dist/` | 3,246,205 bytes raw, 565,306 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-26) |
-| Unit tests | 2,100 tests in 69 files, all passing (2026-12-27) |
-| Browser scripts | 45 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
+| Editor and core source | 20,346 lines in 37 files (`src/core/` 6,048 in 17, `src/editor/` 14,298 in 20) |
+| Platform layer | 993 lines in 10 files |
+| Bird's-eye source | 4,137 lines in 29 files |
+| Built editor | `assets/index-*.js` 802,564 bytes, `assets/platform-*.js` 11,645, `index.html` 79,756 (limits in `size-budget.json`) |
+| Whole `dist/` | 3,359,736 bytes raw, 606,495 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-28) |
+| Unit tests | 2,176 tests in 74 files, all passing (2026-12-28) |
+| Browser scripts | 50 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
 ## The main weaknesses
@@ -162,7 +162,7 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
 | `src/core/` | The four core modules, `area.ts` and `personal.ts` (an area of a map, and the DM's own prebuilts), `index.ts` (the re-exports), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
 | `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`, `area-tool.ts`, `dress-tool.ts`, `dress-panel.ts`, `my-prebuilts.ts`, `prebuilts-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
-| `src/birdseye/` | The 23 Bird's-eye modules, TypeScript, with three.js from npm. |
+| `src/birdseye/` | The 29 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
 | `src/platform/` | The platform interface (`types.ts`), the start-up link router (`startup-link.ts`), the web adapter (`web-storage.ts`, `web-kept-maps.ts`, `web-files.ts`, `web-links.ts`, `web-misc.ts`), the save rule both adapters share (`kept-rule.ts`), the desktop stub (`desktop.ts`) and `index.ts`, which picks one at build time, stage R1.7. See [The platform layer](#the-platform-layer-stage-r17). |
@@ -179,37 +179,37 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 
 ### The source files
 
-The page shell is `index.html` at the repository root. The sections run in the order below, and every one is a module: four in `src/core/`, and the editor's in `src/editor/`. The old `legacy` folder is gone (deleted in R1.5 S6), and R1.6 converted each file to TypeScript. The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Lines and bytes were counted with `wc -l` and `wc -c` on 2026-12-23, on the tree at `b364a2d`, and for `io.ts` and `earlier-maps.ts` again on 2026-12-24.
+The page shell is `index.html` at the repository root. The sections run in the order below, and every one is a module: four in `src/core/`, and the editor's in `src/editor/`. The old `legacy` folder is gone (deleted in R1.5 S6), and R1.6 converted each file to TypeScript. The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Lines and bytes were counted as `wc -l` and `wc -c` count them, on 2026-12-28.
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 862 | 78,388 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 749 | 55,790 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `index.html` | 880 | 79,657 | None | The page's HTML and CSS, and the one script tag. |
+| `src/core/model.ts` (was `01-model.js`) | 754 | 56,665 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
 | `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
 | `src/core/tables/catalog.ts` (R1.9 X2) | 412 | 36,869 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 216 | 31,985 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `src/core/history.ts` (was `02-history.js`) | 162 | 8,410 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,865 | 160,016 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/history.ts` (was `02-history.js`) | 166 | 8,879 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,918 | 163,407 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
-| `src/core/personal.ts` | 287 | 23,349 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
+| `src/core/personal.ts` | 287 | 23,381 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
 | `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/map-link.ts` | 593 | 46,963 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `withoutCovered`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
 | `src/core/search-words.ts` | 28 | 2,010 | `SEARCH_WORDS` | Words that a game master may type for a piece or a room whose name, tooltip and setting do not hold them (#46). The two searches of the library read it, and it is shown nowhere. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 11, 49 | 10,455, 288, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 12, 49 | 10,480, 316, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
 | `src/editor/render2d.ts` (was `04-render2d.js`) | 3,412 | 321,198 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,480 | 124,847 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
-| `src/editor/sprites.ts` (R1.9 X4) | 902 | 86,106 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,482 | 125,030 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
+| `src/editor/sprites.ts` (R1.9 X4) | 903 | 86,246 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
-| `src/editor/fp-shared.ts` (R1.9 X7) | 66 | 7,928 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,661 | 245,846 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.ts` (was `08-io.js`) | 1,071 | 81,076 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/fp-shared.ts` (R1.9 X7) | 67 | 8,016 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,748 | 253,340 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.ts` (was `08-io.js`) | 1,083 | 82,114 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
 | `src/editor/print-map.ts` (issue #33) | 242 | 18,270 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
-| `src/editor/print-dialog.ts` (issue #33) | 292 | 22,523 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
-| `src/editor/tv-mode.ts` (issue #39) | 317 | 24,799 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
+| `src/editor/print-dialog.ts` (issue #33) | 299 | 23,183 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
+| `src/editor/tv-mode.ts` (issue #39) | 318 | 24,912 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
 | `src/editor/area-tool.ts` | 350 | 25,315 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
@@ -218,7 +218,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/my-prebuilts.ts` | 73 | 4,433 | `MyPrebuilts` | The DM's own prebuilts in the browser's storage (#43), and a level to draw one from. |
 | `src/editor/prebuilts-dialog.ts` | 195 | 17,727 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43), and prebuilts to and from a file (#44). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
-| `src/editor/types.ts` | 507 | 33,807 | Types | One interface per editor object, and the page's globals. |
+| `src/editor/types.ts` | 507 | 33,819 | Types | One interface per editor object, and the page's globals. |
 | `src/platform/` | 993 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
@@ -950,6 +950,8 @@ Two later pieces are proposals, and nothing in them is scheduled or approved. Ru
 - The list of files in the source table, on the tree at `712ca20`. Its line and byte counts were measured again on 2026-12-23 (see below).
 - The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows that existed at `712ca20` (`security.yml` was added later and is described from its own file).
 - `npm test`: 774 tests in 32 files passed. `npm run build` and `node scripts/check-size.mjs` passed.
+
+**Measured again on 2026-12-28 (high confidence):** the line and byte counts in the source table and in "Size and scale".
 
 **Measured again on 2026-12-23 (high confidence):** the line and byte counts in the source table and in "Size and scale", with `wc`, on the tree that joins #329 and #330; the test count from `npm test`, the sizes from `npm run build` and `node scripts/check-size.mjs`, and the script count from `node e2e/run-suite.cjs --list`. The descriptions beside the counts were not re-read.
 

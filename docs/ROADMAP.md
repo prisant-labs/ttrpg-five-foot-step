@@ -65,6 +65,8 @@ All of these are data entries; none changes the save format.
 
 A new setting also adds its Parchment paper and ink to the `PARCHMENT` table in `src/birdseye/ink.ts`, because Bird's-eye draws its ink view from that table. `tests/viewer-parchment.test.ts` fails until the row is there.
 
+A new object or creature also needs an entry in `RESIZED` (`src/core/map-link.ts`) or a place in `scripts/measure-resized.kinds.json`, or `tests/resized-list.test.ts` fails. A new object is not in `SHOWS_ROUND_SMALL` (same source file) until somebody adds it. Until then, the Player copy of the mat sheet and the Photo leave it out when torches, candles, levers or lanterns lie on every square of it.
+
 A coast-like setting also sets `ambience: ["sea"]` in its own row, so Walk plays the sea everywhere in it, also under a ceiling. No shared code changes. A setting copied from Coast or Pirate cove inherits the field; set `ambience: []` to leave the sea out. Add `"dry"` when its levels under a ceiling are rooms and not caves, as in Lighthouse: Walk then plays no drips there.
 
 ### Where rows go: one block per lane
