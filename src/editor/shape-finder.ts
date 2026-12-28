@@ -153,7 +153,7 @@ function shapeFinder(kit: FinderKit) {
           say(shown >= SHAPE_COUNT ? "Twelve maps found. A click on one makes it."
             : shown === 0 ? nothing(pick.furniture, opts)
               : (shown === 1 ? "Only one map of this shape was found" : "Only " + shown + " maps of this shape were found") + " at this size. A click on one makes it."
-                + (pick.furniture && opts.density !== "sparse" ? " With fewer objects there are more." : ""));
+                + (pick.furniture && opts.density !== "sparse" ? " Fewer objects may find more." : ""));
           return;
         }
       } while (performance.now() < until);
