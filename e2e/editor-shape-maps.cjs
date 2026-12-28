@@ -45,6 +45,14 @@ const report = (name, ok, detail) => {
     const newMapWindow = async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.locator('.modal.picker').waitFor(); };
     const shaped = async (id) => { await page.click('#new-shape'); await page.click('.shape-choice[data-shape="' + id + '"]'); await found(); };
     const levels = () => page.evaluate(() => JSON.stringify(window.Gridwalk.Editor.state.map.levels));
+    /** The pictures without their mark: how many pixels of the mark's colour each has, and the fewest that a mark of its size shows. */
+    const marks = () => page.evaluate(() => [...document.querySelectorAll('.shape-card canvas')].map((cv) => {
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let pink = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 255) + Math.abs(d[i + 1] - 31) + Math.abs(d[i + 2] - 107) < 40) pink++;
+      return { pink, least: Math.max(cv.width, cv.height), size: cv.width + 'x' + cv.height };
+    }).filter((m) => m.pink < m.least));
+    const head = () => page.evaluate(() => document.querySelector('.picker-head h1').textContent + ' ' + document.querySelector('.picker-head p').textContent.replace(/\u00a0/g, ' '));
     /** Whether the generator goes quiet: no map is made in half a second. */
     const quiet = async () => { await pause(100); const before = await page.evaluate(() => window.made); await pause(500); return (await page.evaluate(() => window.made)) === before; };
     /** The most floor that two of the pictured maps share, under every turn and mirroring of the square map. */
@@ -79,7 +87,10 @@ const report = (name, ok, detail) => {
     report('1. Another setting and a blank canvas offer none', !tavern && !blank && await offered(), { tavern, blank });
 
     /* 2. Nothing is chosen beforehand */
+    const headBefore = await head();
     await page.click('#new-shape');
+    const headShaping = await head();
+    report('2. The head of the window says what is on screen', /^Pick a setting /.test(headBefore) && !/Pick a setting|Double-click/.test(headShaping) && /picture/.test(headShaping), headShaping);
     const start = await page.evaluate(() => ({
       pressed: [...document.querySelectorAll('.shape-choice')].map((b) => b.getAttribute('aria-pressed')), pictures: document.querySelectorAll('.shape-card').length,
       focus: document.activeElement.className, seedShown: !!document.getElementById('new-seed').offsetParent, createShown: !!document.getElementById('new-create').offsetParent, list: !!document.querySelector('.picker-settings').offsetParent,
@@ -88,6 +99,7 @@ const report = (name, ok, detail) => {
     report('2. No shape is chosen beforehand, and nothing is searched', start.pressed.join() === 'false,false' && start.pictures === 0 && /shape-choice/.test(start.focus), start);
     report('2. The list, the seed and Create map make way', !start.seedShown && !start.createShown && !start.list);
     await page.click('#shape-back');
+    report('2. Back to settings brings the head back', (await head()) === headBefore);
     report('2. Back to settings brings them back', await page.evaluate(() => !!document.getElementById('new-seed').offsetParent && !!document.getElementById('new-create').offsetParent && !!document.querySelector('.picker-settings').offsetParent && document.activeElement.id === 'new-shape'));
 
     /* 3. Twelve of each shape */
@@ -100,6 +112,7 @@ const report = (name, ok, detail) => {
       seen.push(...got.map((c) => c.seed));
       report('3. ' + id + ': twelve pictures, and the search says so', got.length === 12 && /^Twelve maps found/.test(await status()), got.length + ', ' + await status());
       report('3. ' + id + ': each says why it fits', got.every((c) => words.test(c.why)), got.find((c) => !words.test(c.why)) || got[0].why);
+      report('3. ' + id + ': each picture carries its mark', (await marks()).length === 0, (await marks()).slice(0, 3));
       report('3. ' + id + ': each has a name for a screen reader', got.every((c, i) => c.name === 'Map ' + (i + 1) + '. ' + c.why), got[0].name);
       report('3. ' + id + ': each seed is an ordinary new one', got.every((c) => SEED.test(c.seed)) && new Set(got.map((c) => c.seed)).size === 12);
       const most = await closest(got.map((c) => c.seed), 30);
@@ -178,6 +191,30 @@ const report = (name, ok, detail) => {
     report('6. Fewer than twelve are shown with their number', few.length === 12 || (few.length === 0 ? /^No map/ : few.length === 1 ? /^Only one map of this shape was found at this size/ : new RegExp('^Only ' + few.length + ' maps of this shape were found at this size')).test(said), few.length + ': ' + said);
     await page.keyboard.press('Escape'); await closed();
 
+    // A very narrow map: the picture is 20 pixels wide, and its mark must still be seen.
+    await newMapWindow();
+    await page.fill('#new-width', '5'); await page.fill('#new-height', '100'); await page.selectOption('#new-density', 'sparse');
+    await shaped('long');
+    const thin = (await cards()).length, unmarked = await marks();
+    report('6. A very narrow map still shows each mark', thin > 0 && unmarked.length === 0, { pictures: thin, unmarked: unmarked.slice(0, 3) });
+    await page.screenshot({ path: path.join(OUT, 'shape-long-narrow.png') });
+    await page.keyboard.press('Escape'); await closed();
+    // Busy objects on a large map: furniture closes off a room on nearly every one, so the search gives up soon and says what helps.
+    await newMapWindow();
+    await page.fill('#new-width', '60'); await page.fill('#new-height', '60'); await page.selectOption('#new-density', 'busy');
+    const madeBefore = await page.evaluate(() => window.made);
+    await shaped('hub');
+    const tried = (await page.evaluate(() => window.made)) - madeBefore, advice = (await status()).replace(/\u00a0/g, ' ');
+    report('6. Busy objects on a large map: the search stops after 100 maps and names fewer objects', tried === 100 && (await cards()).length === 0
+      && advice === 'Furniture closes off a room on most maps of this size, so no map was found. Try fewer objects or a smaller map.', { tried, advice });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const narrowPlain = await page.evaluate(faults, '.shape-finds'), extra = await page.addStyleTag({ content: WIDE });
+    const narrowWide = await page.evaluate(faults, '.shape-finds');
+    await extra.evaluate((e) => e.remove()); await extra.dispose();
+    report('6. That sentence leaves no word alone on a phone, also in wide letters', narrowPlain.length === 0 && narrowWide.length === 0, narrowPlain.concat(narrowWide).slice(0, 4));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press('Escape'); await closed();
+
     /* 7. The keyboard alone */
     await newMapWindow();
     await page.focus('#new-shape'); await page.keyboard.press('Enter');
@@ -241,9 +278,9 @@ const report = (name, ok, detail) => {
         await p.setViewportSize(size);
         await p.locator('.shape-choice[data-shape="' + id + '"]').click();
         await p.waitForFunction(() => /found/.test(document.getElementById('shape-status').textContent));
-        const plain = await p.evaluate(faults, '.shape-finds');
+        const plain = await p.evaluate(faults, '.shape-finds, .picker-head');
         const style = await p.addStyleTag({ content: WIDE });
-        const wide = await p.evaluate(faults, '.shape-finds');
+        const wide = await p.evaluate(faults, '.shape-finds, .picker-head');
         await style.evaluate((s) => s.remove()); await style.dispose();
         report('9. ' + id + ' at ' + size.width + ': no line holds one word alone, also in wide letters', plain.length === 0 && wide.length === 0, plain.concat(wide).slice(0, 4));
       }

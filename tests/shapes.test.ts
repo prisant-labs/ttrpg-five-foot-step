@@ -157,8 +157,8 @@ describe("measureShape", () => {
     const m = measureShape(hub())!, sized = (squares: number, lead: number) => fitsShape("hub", { ...m, lead, hall: { ...m.hall, squares } });
     expect(sized(20, 4)).toBe(true);
     expect(sized(20, 3)).toBe(false);
-    expect(sized(60, 9)).toBe(true);
-    expect(sized(60, 8)).toBe(false);
+    expect(sized(60, 6)).toBe(true);
+    expect(sized(60, 5)).toBe(false);
   });
 
   it("tells a walk that is long only because of furniture", () => {

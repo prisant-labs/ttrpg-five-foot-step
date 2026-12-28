@@ -203,8 +203,9 @@ function layoutOverlap(a: Layout, b: Layout): number {
 
 /** Twelve maps at a time, no two sharing more than this part of their floor, and a search that gives up after this many maps. */
 const SHAPE_COUNT = 12, SHAPE_OVERLAP = 0.6, SHAPE_TRIES = 1200;
-/** The main room is larger than the next room by at least 4 squares, and by at least this part of its own size, so that it is seen at once. */
-const LEAD = 4, LEAD_PART = 0.15;
+/** The main room is larger than the next room by at least 4 squares, and by at least one in this many of its own squares, so that a large main
+    room is not one that is hardly larger than the next. */
+const LEAD = 4, LEAD_ONE_IN = 10;
 /** A search gives up after this many maps when none could be offered and furniture closed off a room on at least this part of them. That is
     so on a large Dungeon with busy objects, where each try is slow and the full number of tries would take a slow tablet minutes. */
 const GIVE_UP_AT = 100, GIVE_UP_PART = 0.98;
@@ -219,7 +220,7 @@ const DETOUR = 1.15;
 /** Whether a level may be offered at all for a shape. */
 function fitsShape(shape: ShapeId, m: LevelShape): boolean {
   if (m.rooms < 2 || m.closed) return false;
-  if (shape === "hub") return !m.hallHidden && m.lead >= Math.max(LEAD, m.hall.squares * LEAD_PART) && openWays(m) >= WAYS;
+  if (shape === "hub") return !m.hallHidden && m.lead >= LEAD && m.lead * LEAD_ONE_IN >= m.hall.squares && openWays(m) >= WAYS;
   // Every room must be reachable without finding a secret door, so that "the farthest room" means one thing, and no secret door may shorten the walk.
   return !m.hidden && !m.shortcut && m.walk <= m.bareWalk * DETOUR;
 }

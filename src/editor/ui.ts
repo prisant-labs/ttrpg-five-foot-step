@@ -1719,11 +1719,20 @@ const UI: UISelf = (() => {
     // Create map go: each picture is made from its own seed.
     const shapeBtn = h("button", { class: "btn", type: "button", id: "new-shape", text: "Choose a\u00a0shape…", title: "Twelve pictures of maps with the shape you ask for", onclick: () => setShaping(true) });
     const make = h("div", { class: "picker-make" }, createBtn, shapeBtn);
+    // The head of the window, which says what is on screen below it.
+    const headTitle = h("h1"), headText = h("p");
+    function headSays(on: boolean) {
+      headTitle.textContent = on ? "Pick a map" : "Pick a setting";
+      headText.textContent = on ? "Each picture is a Dungeon map with your size, objects and hazards. A click on one makes that\u00a0map."
+        : "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and set its options before you create the\u00a0map.";
+    }
+    headSays(false);
     let shaping = false;
     /** What a starter layout is made with, apart from its setting and seed. */
     const options = () => ({ levels: Generators.defaultLevels(chosen), width: clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), height: clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), density: density.value as Density, hazards: hazards.value as HazardLevel });
     function setShaping(on: boolean, shape: ShapeId | null = null) {
       shaping = on;
+      headSays(on);
       index.hidden = list.hidden = make.hidden = seedRow.hidden = genHint.hidden = on;
       finder.el.hidden = !on;
       finder.choose(shape);
@@ -1842,8 +1851,8 @@ const UI: UISelf = (() => {
     openModal([
       h("div", { class: "picker-head" },
         h("div", {},
-          h("h1", { text: "Pick a setting" }),
-          h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and set its options before you create the\u00a0map." }),
+          headTitle,
+          headText,
           firstRun ? null : h("p", { class: "picker-warn", text: replaceNote() }))),
       h("div", { class: "picker-body" },
         h("div", { class: "picker-main" }, index, list, finder.el),

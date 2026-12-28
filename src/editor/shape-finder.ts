@@ -27,6 +27,8 @@ interface FinderKit {
 
 /** A picture's side in pixels, how long one turn of the search may take, and how long typing a size waits before the search starts again. */
 const PICTURE = 420, SLICE_MS = 24, TYPING_MS = 300;
+/** The largest width and height of a new map, as the New map window allows. */
+const MAX_SIDE = 100;
 const ACCENT = "#ff1f6b";
 
 const SHAPES: { id: ShapeId; name: string; key: string }[] = [
@@ -44,6 +46,10 @@ function why(shape: ShapeId, m: LevelShape): string {
   const room = (/^(8|11|18|8\d)$/.test(String(m.hall.w)) ? "an " : "a ") + m.hall.w + " by " + m.hall.h + " room";
   return tie(openWays(m) + " ways into " + room.replace(/ /g, "\u00a0") + (secrets ? ", and " + (secrets === 1 ? "a secret door" : secrets + " secret doors") : "")); // the room's size stays on one line
 }
+
+/** How much larger or smaller than usual to draw the marks. A picture is shown with its longer side filling the box, so that side counts; on a
+    very narrow map a dot still fits across the shorter side. */
+const markScale = (width: number, height: number) => Math.min(Math.max(width, height) / PICTURE, Math.min(width, height) / 24);
 
 /** The mark that shows why a map fits, drawn on its picture. z: pixels to a square. */
 function mark(c: CanvasRenderingContext2D, shape: ShapeId, m: LevelShape, z: number, u: number) {
@@ -76,8 +82,14 @@ function picture(map: GridMap, shape: ShapeId, m: LevelShape, styleId: string): 
   const cv = Render2D.renderToCanvas(map, L, z, { styleId, showGrid: false, labels: false });
   const c = cv.getContext("2d")!;
   c.setTransform(1, 0, 0, 1, margin * z, margin * z); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.shadowColor = "transparent";
-  mark(c, shape, m, z, cv.width / PICTURE);
+  mark(c, shape, m, z, markScale(cv.width, cv.height));
   return cv;
+}
+
+/** What to say when a search ends with no map. It names what helps: never a larger map than the largest, or when furniture is the trouble. */
+function nothing(furniture: boolean, { width = 0, height = 0, density }: GenOptions): string {
+  if (furniture) return "Furniture closes off a room on most maps of this size, so no map was found. Try " + (density === "sparse" ? "a smaller map." : "fewer objects or a smaller map.");
+  return "No map of this shape was found at this size. Try a " + (width < MAX_SIDE || height < MAX_SIDE ? "larger" : "smaller") + " map.";
 }
 
 function shapeFinder(kit: FinderKit) {
@@ -139,8 +151,9 @@ function shapeFinder(kit: FinderKit) {
           found.push(...pick.add(Generators.newMap(settingId, seed, opts).levels[0], seed));
         } else {
           say(shown >= SHAPE_COUNT ? "Twelve maps found. A click on one makes it."
-            : shown === 0 ? "No map of this shape was found at this size. Try a larger map."
-              : (shown === 1 ? "Only one map of this shape was found" : "Only " + shown + " maps of this shape were found") + " at this size. A click on one makes it.");
+            : shown === 0 ? nothing(pick.furniture, opts)
+              : (shown === 1 ? "Only one map of this shape was found" : "Only " + shown + " maps of this shape were found") + " at this size. A click on one makes it."
+                + (pick.furniture && opts.density !== "sparse" ? " With fewer objects there are more." : ""));
           return;
         }
       } while (performance.now() < until);
