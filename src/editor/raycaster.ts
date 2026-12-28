@@ -642,7 +642,7 @@ const Raycaster: RaycasterSelf = (() => {
       }
     };
     const list: Tex[] = [], add = (draw: TexFn, amt: number, seed: number, glow?: GlowFn | null) => list.push(texFrom(draw, amt, seed, glow, size, true)) - 1;
-    s = { list, edge: [] as number[], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null } as TexSet; // ceil and ripple are set below, before anything reads them
+    s = { list, edge: [] as number[], floor: Object.create(null), sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null } as TexSet; // ceil and ripple are set below, before anything reads them
     const wallGlow = glowOf(t3.wall.gen, 11);
     s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
     s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17, true) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17, true), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
@@ -797,7 +797,9 @@ const Raycaster: RaycasterSelf = (() => {
   }
 
   const FULLBRIGHT: Record<string, number> = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
+  Object.setPrototypeOf(FULLBRIGHT, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
   const FLOAT: Record<string, number> = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
+  Object.setPrototypeOf(FLOAT, null);
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
   Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
