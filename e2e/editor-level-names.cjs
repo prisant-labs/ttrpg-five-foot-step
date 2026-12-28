@@ -332,6 +332,12 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     await page.keyboard.press('Control+y');
     const walkAgain = await state();
     check('and Ctrl+Y', walkAgain.sky === false && walkAgain.value === 'closed', walkAgain);
+    // A drop-down in a window belongs to the window: Undo from it leaves the map behind the window alone.
+    await page.click('#btnFile'); await page.click('#btnExport'); await page.waitForSelector('#exp-ppc');
+    await page.focus('#exp-ppc');
+    await page.keyboard.press('Control+z');
+    const behind = await page.evaluate(() => ({ sky: Gridwalk.Editor.level().lighting.openSky ?? null, mode: Gridwalk.Editor.state.mode, focus: document.activeElement.id }));
+    check('in Walk, Ctrl+Z from a drop-down in a window does not undo the map behind it', behind.mode === 'fp' && behind.sky === false && behind.focus === 'exp-ppc', behind);
     await ctx.close();
   });
 
