@@ -9,6 +9,8 @@ const params = (settingId: string, over: Partial<LinkParams> = {}): LinkParams =
 const ok = (text: string) => { const r = G.decodeLink(text); if (!r.ok) throw new Error("expected a valid link: " + r.reason); return r; };
 const reason = (text: string) => { const r = G.decodeLink(text); if (r.ok) throw new Error("expected a rejected link"); return r.reason; };
 const good = G.encodeLink(params("dungeon")) as string;
+/** The reason for a link that was cut or damaged on the way. */
+const CUT = "it arrived damaged or incomplete, so ask for it to be sent\u00a0again";
 /** Swap one key's value in an otherwise valid link. */
 const withKey = (key: string, value: string) => good.split("&").map((p) => (p.startsWith(key + "=") ? key + "=" + value : p)).join("&");
 const without = (key: string) => good.split("&").filter((p) => !p.startsWith(key + "=")).join("&");
@@ -76,7 +78,8 @@ describe("share link: encode and decode", () => {
     expect(reason(withKey("z", "some"))).toMatch(/hazard/);
   });
   it("rejects missing keys, repeated keys, an empty link and plain nonsense", () => {
-    for (const k of ["v", "s", "seed", "w", "h", "l", "d", "z"]) expect(reason(without(k)), k).toMatch(new RegExp("missing .*" + k));
+    for (const k of ["v", "s", "seed", "w", "h", "l", "d"]) expect(reason(without(k)), k).toMatch(new RegExp("missing .*" + k));
+    expect(reason(without("z"))).toBe(CUT); // without its last key, a link reads as one that was cut short
     expect(reason(good + "&w=31")).toMatch(/repeats/);
     expect(reason("")).toMatch(/empty/);
     expect(reason("#")).toMatch(/empty/);
@@ -103,6 +106,54 @@ describe("share link: encode and decode", () => {
     const seed = "<img src=x onerror=alert(1)>", r = ok(G.encodeLink(params("dungeon", { seed })) as string), m = G.mapFromLink(r.params);
     expect(m.seed).toBe(seed); expect(m.name).toContain(seed);   // the name is data; the page must show it only as text
     expect(m.levels.length).toBeGreaterThan(0);
+  });
+});
+
+// A chat app or a mail program can take what follows a link for a part of it, and can cut a long one short.
+describe("share link: changed on the way", () => {
+  /** The bytes of each character as a browser writes them into an address, also for the marks encodeURIComponent leaves as they are. */
+  const percent = (mark: string) => Array.from(new TextEncoder().encode(mark), (b) => "%" + b.toString(16).toUpperCase().padStart(2, "0")).join("");
+  const MARKS = [".", ",", ";", ":", "!", "?", ")", "]", "}", ">", "<", "(", "\"", "'", "`", "*", "_", "~", "|", "-", "\u2019", "\u201D", "\u00BB", "\u203A", "\u2026", "\u3002", " ", "\u00A0", "\u200B", "\uFEFF", ").", "\".", "**", ">)."];
+  it("opens a link with a mark after it, as it was sent", () => {
+    for (const mark of MARKS) for (const tail of [mark, percent(mark)]) {
+      expect(ok(good + tail).params, JSON.stringify(tail)).toEqual(ok(good).params);
+      expect(ok("#" + good + tail).versionMatches, JSON.stringify(tail)).toBe(true);
+    }
+  });
+  it("reads a link as it stands first, so a seed that ends in such a mark keeps it, also as the last value", () => {
+    for (const seed of ["a.", "a!", "a'", "a(", "a)", "a*", "a~", "a-", "a_", "a ", "a\u201D", "(a)", "..."]) {
+      const text = G.encodeLink(params("dungeon", { seed })) as string, parts = text.split("&");
+      const seedLast = [...parts.filter((p) => !p.startsWith("seed=")), ...parts.filter((p) => p.startsWith("seed="))].join("&");
+      expect(ok(text).params.seed, seed).toBe(seed);
+      expect(ok(seedLast).params.seed, seed).toBe(seed);
+    }
+    expect(ok(good + "&future=1.").params).toEqual(ok(good).params); // a key it does not know is ignored, whatever it holds
+  });
+  it("says of every beginning of a link that it arrived damaged or incomplete", () => {
+    for (const whole of [good, "v=3&s=village&seed=%E2%80%9Cx%20y%E2%80%9D&w=100&h=55&l=2&d=sparse&z=none"]) {
+      expect(G.decodeLink(whole).ok, whole).toBe(true);
+      for (let n = 2; n < whole.length; n++) expect(reason(whole.slice(0, n)), whole.slice(0, n)).toBe(CUT);
+    }
+  });
+  it("says the same of a cut link with a mark after it", () => {
+    for (const cut of [good.slice(0, -1), good.slice(0, -3), good.slice(0, 30)]) for (const mark of [".", ")", "\u2026", "%E2%80%A6", "%22"]) expect(reason(cut + mark), cut + mark).toBe(CUT);
+  });
+  it("says it of a last value that is the beginning of a word, also when the keys are in another order", () => {
+    const rest = good.split("&").filter((p) => !/^[sdz]=/.test(p)).join("&");
+    for (const end of ["s=dungeon&d=normal&z=", "s=dungeon&d=normal&z=ma", "s=dungeon&z=none&d=spar", "d=normal&z=none&s=dunge"]) expect(reason(rest + "&" + end), end).toBe(CUT);
+  });
+  it("keeps the message of a value that is wrong and not cut, also with a mark after it", () => {
+    expect(reason(withKey("z", "some"))).toMatch(/unknown hazard level/);
+    expect(reason(withKey("z", "some") + ".")).toMatch(/unknown hazard level/);
+    expect(reason(withKey("z", "normally"))).toMatch(/unknown hazard level/);
+    expect(reason(withKey("s", "nope") + ")")).toMatch(/unknown setting/);
+    expect(reason(withKey("w", "200") + ".")).toMatch(/whole number/);
+    expect(reason(good + "&w=31")).toMatch(/repeats/);
+    for (const junk of ["map=1.abc", "a=b", "garbage", "top.", "v"]) expect(reason(junk), junk).not.toBe(CUT);
+  });
+  it("takes a long run of marks without reading the link over and over", () => {
+    expect(G.decodeLink(good + ".".repeat(100_000)).ok).toBe(false);
+    expect(G.decodeLink("%".repeat(100_000)).ok).toBe(false);
   });
 });
 
