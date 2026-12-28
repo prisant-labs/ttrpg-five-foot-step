@@ -1495,9 +1495,9 @@ const UI: UISelf = (() => {
   let opener: (() => HTMLElement | null) | null = null, openedOn: GridMap | null = null, handedBack: HTMLElement | null = null; // openedOn: the map when the window opened
   for (const type of ["keydown", "pointerdown"]) window.addEventListener(type, () => { byKey = type === "keydown"; fromMenu = null; }, true);
   /** How to find that button again once the window is gone, also when its part of the page has been built anew. Null when no button or field opened it. */
-  function openerOf(el: Element | null): (() => HTMLElement | null) | null {
-    if (!(el instanceof HTMLElement) || el === document.body || el === $("cv")) return null;
-    const id = el.id, row = el.closest("#lvRows") ? el.dataset.i : undefined, box = el.parentElement?.closest("[id]")?.id ?? "", text = el.textContent;
+  function openerOf(at: Element | null): (() => HTMLElement | null) | null {
+    if (!at || at === document.body || at === $("cv")) return null;
+    const el = at as HTMLElement, id = el.id, row = el.closest("#lvRows") ? el.dataset.i : undefined, box = el.parentElement?.closest("[id]")?.id ?? "", text = el.textContent;
     return () => el.isConnected ? el : id ? document.getElementById(id) : row !== undefined ? $("lvRows").querySelector<HTMLElement>('.lv[data-i="' + row + '"]')
       : [...document.getElementById(box)?.querySelectorAll("button") ?? []].find((b) => b.textContent === text) ?? null;
   }
