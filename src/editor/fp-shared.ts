@@ -47,6 +47,7 @@ interface LeafSeg { ax: number; ay: number; bx: number; by: number; u0: number; 
   const OPAQUE = [0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0], BLOCKS = [0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1], IS_DOOR = [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1];
   // Fire-like lights flicker; the amount is the brightness swing either side of normal. Render-only, never saved. Unlisted lights hold steady.
   const FIRE = 0.18, FLICKER: Record<string, number> = { torch: FIRE, brazier: FIRE, campfire: FIRE, fireplace: FIRE, bonfire: FIRE, fire: FIRE, candles: FIRE, chandelier: FIRE, forge: FIRE, lava: 0.06 };
+  Object.setPrototypeOf(FLICKER, null); // a file can name any word as a kind of object
   const DOOR_MS = 250; // how long a door takes to swing, slide or rise
   // A wood, iron, double or barred door swings on a hinge while it opens or closes (see drawLeaves), away from the player, hinged at the end where the 2D map draws
   // the hinge. Once open it is not drawn, as before. SWING is indexed by edge code. PULL: the hinge slides this far in as the leaf turns, so a leaf near 90 degrees

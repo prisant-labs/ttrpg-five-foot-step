@@ -65,6 +65,7 @@ export function buildAO(L?: Loose, edges?: Loose) {
 export const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
 export const BAKE_GAINS: Dict = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
+Object.setPrototypeOf(BAKE_GAINS, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
 const RAYS = Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return [Math.cos(a), Math.sin(a)]; }); // the directions of a source's rays, as in lightPolygon
 const rgbaOf = (n?: Loose, a?: Loose) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
 /* The light is painted at most BAKE_STEP sources at a time. A level with no more than that, such as every level of the sample maps, is painted at once, as it always was. A more crowded one is painted a step a frame while the overview shows it
@@ -133,7 +134,9 @@ function dotTexture() {
   dotTex = new THREE.CanvasTexture(cv); return dotTex;
 }
 export const EMBERS: Dict = { brazier: [0.66, 22], campfire: [0.24, 16], torch: [1.1, 8], forge: [0.7, 12], fire: [0.2, 14], fireplace: [0.3, 8], bonfire: [0.6, 24] }; // typeId: [flame height, ember count]
+Object.setPrototypeOf(EMBERS, null);
 export const SMOKE: Dict = { torch: 8, brazier: 11, campfire: 14, forge: 9, fire: 8, bonfire: 18 }; // typeId: wisps of smoke (a subset of EMBERS: the smoke leaves from the same point as the embers)
+Object.setPrototypeOf(SMOKE, null);
 // #46 lane B (objects for existing settings)
 Object.assign(EMBERS, { signal_fire: [1.04, 22] }); Object.assign(SMOKE, { signal_fire: 18 }); // it burns to be seen far off, so it smokes as much as a bonfire
 /** One thin smoke particle sheet: grey puffs that widen and fade as they rise. Each point carries [fade, size factor] in the attribute "puff"; the fade is applied to the sprite's alpha. */
