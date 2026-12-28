@@ -44,7 +44,7 @@ function labels(m: ReturnType<typeof crowded>, styleId: string, pxPerCell: numbe
 }
 
 /** Every label that the maps write in the four styles, at three zooms, panned, in a picture file and on paper. */
-function everyDrawing(maps: ReturnType<typeof crowded>[]) {
+function everyDrawing(maps: ReturnType<typeof crowded>[], moreThan: number) {
   const all: string[] = [];
   for (const m of maps) for (const style of ["tactical", "parchment", "painted", "print"]) {
     const n = m.level.width;
@@ -55,7 +55,7 @@ function everyDrawing(maps: ReturnType<typeof crowded>[]) {
     all.push(...labels(m, style, 40, 0, 0, n * 40, n * 40, { wholeTokens: true }));
     all.push(...labels(m, style, 40, 20, 20, n * 40 + 40, n * 40 + 40, { whole: true, bandX: 0.5, bandY: 0.5 }));
   }
-  expect(all.length).toBeGreaterThan(3000);
+  expect(all.length).toBeGreaterThan(moreThan);
   return createHash("sha256").update(all.join("\n")).digest("hex");
 }
 
@@ -63,13 +63,13 @@ describe("the places of the labels", () => {
   // If a change to the label rules is intended, look at the new places on screen, then put the received fingerprint below.
   it("are the places they had before the placing was made faster", () => {
     const maps = [crowded(12, 90, 2, 7), crowded(24, 400, 3, 11), crowded(9, 60, 1, 5), crowded(16, 300, 6, 3, true)];
-    expect(everyDrawing(maps)).toBe("46afc3a235c95a92d363e316620481187d726f353b2c241517e3a489f73906c9");
+    expect(everyDrawing(maps, 5000)).toBe("46afc3a235c95a92d363e316620481187d726f353b2c241517e3a489f73906c9");
   });
   // The pieces are grouped only above 40 labels. These maps have 10, 37, 38 and 40 labels, which are not grouped, and 41 in a heap, which are.
   it("are the same places with few labels, and on both sides of the number where the pieces are grouped", () => {
     const maps = [crowded(12, 90, 9, 7), crowded(24, 400, 11, 11), crowded(16, 300, 8, 3, true), crowded(16, 400, 10, 13), crowded(16, 410, 10, 17, true)];
     expect(maps.map((m) => m.level.objects.filter((o) => o.props.label).length)).toEqual([10, 37, 38, 40, 41]);
-    expect(everyDrawing(maps)).toBe("4c26ff85f05f1bdff703823c5d0ef3afda3577d5654202f5556886dacf49a65b");
+    expect(everyDrawing(maps, 4000)).toBe("4c26ff85f05f1bdff703823c5d0ef3afda3577d5654202f5556886dacf49a65b");
   });
 });
 
