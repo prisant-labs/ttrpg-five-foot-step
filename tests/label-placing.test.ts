@@ -44,6 +44,7 @@ function labels(m: ReturnType<typeof crowded>, styleId: string, pxPerCell: numbe
 }
 
 describe("the places of the labels", () => {
+  // If a change to the label rules is intended, look at the new places on screen, then put the received fingerprint below.
   it("are the places they had before the placing was made faster", () => {
     const all: string[] = [];
     const maps = [crowded(12, 90, 2, 7), crowded(24, 400, 3, 11), crowded(9, 60, 1, 5), crowded(16, 300, 6, 3, true)];
