@@ -409,8 +409,10 @@ const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
 /** The small pieces. Each counts so only in its usual size, one square. */
 const SMALL = new Set(["torch", "candles", "lever", "lantern"]);
 /** The kinds that still show at least a quarter of themselves with the four small pieces together on every square of them, in every map style and turn, at 40
-    pixels a square. Measured on 2026-12-28 with software drawing: the least of these showed 26 percent. A hatch under a rug shows 8 to 14 percent. The kinds
-    that are not here showed less, or are the small pieces themselves, or come in a later version. A small piece hides those, as in a link. */
+    pixels a square. Measured on 2026-12-28 with software drawing: the least of these showed 26 percent. For comparison, a hatch under a rug shows 8 to 14
+    percent. With each of the four in all four turns, sixteen pieces on a square, the least showed 11 percent, and 6 percent at 160 pixels a square, so none of
+    these is ever wholly hidden by them. The kinds that are not here showed less than a quarter, or are the small pieces themselves, or come in a later
+    version. A small piece hides those, as in a link. */
 const SHOWS_ROUND_SMALL = new Set(("acid_pool alchemy_table altar anchor archery_target arrow_barrel ballista banner banquet_table barrel basin battlement battlement_corner "
   + "beached_hull bed bedroll bench bier bonfire book_stacks bookshelf boulder brambles brazier briar_throne bridge broken_column bucket bunk_bed "
   + "burial_niches buried_head bush cage campfire candelabra cannon capstan cart catapult cauldron cave_column censer chair chandelier "
