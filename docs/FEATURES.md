@@ -526,7 +526,7 @@ Links always run both ways. Stairs up pair with stairs down. A ladder pairs with
 | Style | Look |
 |---|---|
 | Tactical | Flat colours, a crisp grid, shaded objects, soft shadows and additive light pools. It is the default. |
-| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. In Bird's-eye it draws the 3D overview as an inked map **(new in v0.6.0)**. |
+| Parchment | Paper with stains and grain, wobbly ink lines, a dashed pencil grid and cross-hatching outside the walls. It draws no shadows. Object names and the measuring label are in upright Georgia **(unreleased)**. In Bird's-eye it draws the 3D overview as an inked map **(new in v0.6.0)**. |
 | Painted | Generated textures, blurred shadows, and darkness that light sources cut through. |
 | Print **(beta, new in v0.6.0)** | White paper with lightly tinted floors, outlined objects and bold black walls, which save ink and leave room for pencil marks. The outside walls of a room or cave are a little thinner than the walls between rooms. Light pools are off. It carries a Beta label in the style lists and the export dialog, because nobody has printed it on real paper yet. |
 
