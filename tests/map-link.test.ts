@@ -364,9 +364,12 @@ describe("map link: what gets no link", () => {
     floor.levels[0].cells[0][0] = makeCell("toString");
     expect(await why(floor)).toMatch(/floor with a name/);
     const typed = makeMap({ width: 5, height: 5 }), o = makeObject("barrel", 1, 1);
-    o.typeId = "constructor"; // canonical() throws on it, as opening such a file does
+    o.typeId = "constructor"; // canonical() keeps it as any unknown kind, and the link refuses the name
     typed.levels[0].objects.push(o);
-    expect(await why(typed)).toMatch(/cannot carry/);
+    expect(await why(typed)).toMatch(/object with a name/);
+    const broken = makeMap({ width: 5, height: 5 });
+    broken.levels.push(null as never); // canonical() throws on a level that is nothing
+    expect(await why(broken)).toMatch(/cannot carry/);
   });
   it("says that a map is too large when its JSON or its link would be", async () => {
     const long = makeMap({ width: 100, height: 100 });
@@ -642,7 +645,7 @@ describe("map link: a piece that lies hidden under another", () => {
   });
   it("counts in an unusual size on the squares where it is drawn, as measured", () => {
     const ids = (how: string) => [...RESIZED].filter(([, h]) => h === how).map(([id]) => id);
-    expect(["fills", "long", "first", "middle"].map((how) => ids(how).length)).toEqual([49, 7, 28, 7]);
+    expect(["fills", "long", "first", "middle"].map((how) => ids(how).length)).toEqual([50, 12, 35, 7]);
     expect([...RESIZED.keys()].filter((id) => !CATALOG_BY_ID[id] || CATALOG_BY_ID[id].dmOnly || CATALOG_BY_ID[id].creature)).toEqual([]);
     expect([...ids("first"), ...ids("middle")].filter((id) => CATALOG_BY_ID[id].footprint.join() !== "1,1")).toEqual([]);
     const crateOn = (id: string, w: number, h: number, x: number, y: number, turn = 0) => inLink(sized(room([id, 3, 3, turn], ["crate", x, y]), 0, w, h)).length === 2;
@@ -661,6 +664,33 @@ describe("map link: a piece that lies hidden under another", () => {
       expect(inLink(sized(room([id, 2, 2], ["crate", 3, 3]), 0, 5, 4)), id).toEqual([id, "crate"]);
       expect(inLink(sized(sized(room([id, 2, 2], ["market_stall", 2, 2]), 0, 3, 3), 1, 3, 3)), id).toEqual(["market_stall"]);
     }
+  });
+  it("keeps a piece of another size with something on part of it, where the measurement says where it is drawn", () => {
+    // A scroll rack of 4 by 1 shows on every one of its squares, so a crate on one end leaves it in the link. Two squares deep, nobody knows.
+    expect(inLink(sized(room(["scroll_rack", 2, 3], ["crate", 5, 3]), 0, 4, 1))).toEqual(["scroll_rack", "crate"]);
+    expect(inLink(sized(room(["scroll_rack", 2, 3], ["crate", 5, 3]), 0, 4, 2))).toEqual(["crate"]);
+    // A catapult that is made one square deep, under a crate at both ends.
+    expect(inLink(sized(room(["catapult", 2, 3], ["crate", 2, 3], ["crate", 5, 3]), 0, 4, 1))).toEqual(["catapult", "crate", "crate"]);
+    // A sludge vat fills any size. A floor grate and egg sacs stay in their first square.
+    expect(inLink(sized(room(["sludge_vat", 3, 3], ["crate", 3, 3]), 0, 3, 3))).toEqual(["sludge_vat", "crate"]);
+    for (const id of ["floor_grate", "egg_sacs"]) {
+      expect(inLink(sized(room([id, 3, 3], ["crate", 4, 4]), 0, 3, 3)), id).toEqual([id, "crate"]);
+      expect(inLink(sized(room([id, 3, 3], ["crate", 3, 3]), 0, 3, 3)), id).toEqual(["crate"]);
+    }
+  });
+  it("adds no floor to the empty space beside a thin piece of another size", () => {
+    // Which squares of row y have a floor: F for a floor, a full stop for empty space. The pieces are so thin that the picture shows that empty space.
+    const row = (m: GridMap, y: number) => linkPlayerCopy(m, 0).levels[0].cells[y].map((c) => (c ? "F" : ".")).join("");
+    const rooms = (wide: number, holds: (x: number, y: number) => boolean, id: string, x: number, y: number, w: number) => {
+      const m = makeMap({ width: wide, height: 8 });
+      m.levels[0].cells = m.levels[0].cells.map((cells, cy) => cells.map((_, cx) => (holds(cx, cy) ? makeCell("stone") : null)));
+      m.levels[0].objects.push(makeObject(id, x, y, 0));
+      return sized(m, 0, w, 1);
+    };
+    // A cliff edge along the first empty row below a floor, and a hitching post across the gap between two rooms.
+    const cliff = rooms(10, (x, y) => x >= 1 && x < 9 && y >= 1 && y < 4, "cliff_edge", 1, 4, 5);
+    const post = rooms(13, (x, y) => (x <= 4 || x >= 8) && y >= 1 && y < 6, "hitching_post", 3, 3, 7);
+    expect([row(cliff, 4), row(post, 3)]).toEqual(["..........", "FFFFF...FFFFF"]);
   });
   it("is left out under a piece that is left out itself, where that one may be the only thing that hides it", () => {
     // An anvil of 3 by 3 squares with a crate on it goes, and the lever and the marks under the rest of the anvil go with it.
@@ -1084,7 +1114,7 @@ describe("map link: more of the players' link", () => {
   });
   it("says in plain words that a map cannot be read", () => {
     const m = room(["barrel", 1, 1]);
-    m.levels[0].objects[0].typeId = "constructor"; // canonical() throws on it
+    m.levels.push(null as never); // canonical() throws on a level that is nothing
     expect(() => linkPlayerCopy(m, 0)).toThrow("The map holds something that a link cannot carry.");
   });
 });
