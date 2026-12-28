@@ -400,9 +400,9 @@ export interface UIApi {
   /** Add the prebuilts of one or more files to the DM's own, with one message. The map stays as it is. unused: files of the same drop that hold no prebuilts. */
   addPrebuilts(files: { name: string; text: string }[], unused?: string[]): void;
   /** onNo: called when the DM says no, by any route (Cancel, Esc, a click outside). */
-  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): void;
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): () => void;
   /** Ask before something replaces a map the browser could not keep a copy of (IO.whenSafe calls its ask). what starts the sentence: "The shared map". */
-  askToReplace(what: string, yes: string, onYes: () => void): void;
+  askToReplace(what: string, yes: string, onYes: () => void): () => void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
   /** The panel's field with the keyboard in it, when the DM typed there and the map has not heard of it. Null for an emptied field, and for a level's width or height, which could cut the level. */
