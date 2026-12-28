@@ -641,7 +641,7 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 | `recoverLink(map)` | Searches for params that reproduce an existing map. The ids give the level count. It tries the nine density and hazard pairs, and stops after the first map when the floor plan rules all of them out. |
 | `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
 
-`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link that stops short, or has a broken percent code, is reported as damaged or incomplete.
+`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link in the editor's own key order that stops short is reported as damaged or incomplete, and so is one with a broken percent code. With the keys in another order, a number that was cut short cannot be told from a whole one.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
 

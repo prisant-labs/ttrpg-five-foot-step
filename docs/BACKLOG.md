@@ -75,6 +75,9 @@ The tests of the work on rows 14, 17, 21 and 22 found or noted these, and no row
 - **Very large maps.** The editor can stand still for a while on a map with a very large number of labels, walls or lights.
 - **A level that you delete while Bird’s-eye is open.** Until you press Refresh, the walker can still climb to it. The level button and Share then name another level than the picture. Version 0.9.0 does it too.
 - **A level that you rename while Bird’s-eye is open.** The picture keeps the old name until you press Refresh, and nothing marks Refresh.
+- **Shrunk pieces that draw past their squares.** Eleven kinds draw over the next square when you make them smaller than usual: the cart, the pump cylinder, the outfall pipe, the burial niches, the ossuary wall, the open sarcophagus, the bier, the banquet table, the catapult, the orrery and the unfinished golem. At a usual zoom most of it is cut off. At a very high zoom, or in a large picture file, it is not, and it can cover a small piece beside it. The silt fan does it at every zoom. The cure is the line in `src/editor/render2d.ts` that presses thirteen newer kinds together, and it changes how such shrunk pieces look on existing maps.
+- **A link that arrives while a mat sheet is being drawn.** The editor asks no question, and the link is lost.
+- **Two copies at the same moment.** When the browser answers two copy requests in the wrong order, the message of the older one can stand in the Share window.
 - **Print at one inch a square names no level.** Export and Share do. The right level prints.
 
 ## Closed without building

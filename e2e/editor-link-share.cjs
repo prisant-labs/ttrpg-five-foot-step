@@ -171,6 +171,31 @@ const switches = () => {
     }
     await close(page);
   });
+  // After "Open it" the wait can run out while a later map link is still being read. The first link then asks again, and that question must go when the later one has been read.
+  await part('2. A map link that is read slowly', async () => {
+    const page = await open(link('castle'));
+    await page.click('#btnShare');
+    await page.waitForFunction(() => { const f = document.getElementById('share-link'); return f && /#map=/.test(f.value); });
+    const mapHash = await page.evaluate(() => document.getElementById('share-link').value.replace(/^[^#]*/, ''));
+    await page.keyboard.press('Escape');
+    await arrive(page, link('first'));
+    await busy(page);
+    await press(page, 'Open it');
+    await page.evaluate(() => { window.__hold = true; });
+    await arrive(page, mapHash);
+    await page.waitForFunction((other) => { const h = document.querySelector('#modalRoot:not([hidden]) h1'); return h && h.textContent === other; }, OTHER);
+    report('2. While a map link is being read, the answered link asks again when the browser is too slow', (await seed(page)) === 'two', await seed(page));
+    // The later link is read now, and the browser takes a moment again before that link can ask. In that moment nothing may offer the first map.
+    await page.evaluate(() => { const IO = Gridwalk.IO, whenSafe = IO.whenSafe; IO.whenSafe = (...a) => { IO.whenSafe = whenSafe; setTimeout(() => whenSafe(...a), 1000); }; IO.autosaveFailing = () => false; window.__hold = false; window.__release(); });
+    await page.waitForTimeout(400);
+    report('2. Once the later map link is read, the question of the first one is gone', (await title(page)) === '', await title(page));
+    await page.waitForFunction(() => !document.getElementById('modalRoot').hidden);
+    await page.waitForTimeout(800); // a press right after a window changed does not count
+    await press(page, 'Open anyway');
+    await page.waitForFunction(() => Gridwalk.Editor.state.map.seed !== 'two');
+    { const name = await page.evaluate(() => Gridwalk.Editor.state.map.name); report('2. And the later map opens', name === 'Shared map' && (await title(page)) === '', [name, await title(page)]); } // a link for players carries no seed
+    await close(page);
+  });
   await part('2. The other question', async () => {
     // The browser cannot keep the open map at all.
     const page = await open(link('castle'));
