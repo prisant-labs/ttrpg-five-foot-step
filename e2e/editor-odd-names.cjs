@@ -91,7 +91,8 @@ const broken = (p) => (p.startsWith('THROWS') ? p.slice(0, 200) : 'another pictu
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-    page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !E2E.ignoreConsole(m) && !/GL Driver Message/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
+    // the browsers' own notes about their WebGL drivers are warnings too, and say nothing about the map
+    page.on('console', (m) => { if ((m.type() === 'error' || (m.type() === 'warning' && !/WebGL/.test(m.text()))) && !E2E.ignoreConsole(m)) errors.push(m.type() + ': ' + m.text()); });
     await E2E.openEditor(page);
     await page.click('#new-create'); // the start-up picker covers the view buttons
     await page.addStyleTag({ content: '#stTool.flash { padding-top: 0 !important; padding-bottom: 0 !important; }' }); // a status message would change the size of the view for a few seconds
