@@ -81,7 +81,7 @@ const report = (name, ok, detail) => {
     report('the script ran to its end', false, e.message.split('\n')[0]);
   } finally {
     await browser.close();
-    console.log('took ' + Math.round((Date.now() - started) / 1000) + ' s');
-    process.exit(failed ? 1 : 0);
   }
+  console.log('took ' + Math.round((Date.now() - started) / 1000) + ' s');
+  process.exit(failed ? 1 : 0);
 })();
