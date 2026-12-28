@@ -211,8 +211,6 @@ const LEAD = 4, LEAD_ONE_IN = 10;
 /** A search gives up after this many maps when none could be offered and furniture closed off a room on at least this part of them. That is
     so on a large Dungeon with busy objects, where each try is slow and the full number of tries would take a slow tablet minutes. */
 const GIVE_UP_AT = 100, GIVE_UP_PART = 0.99;
-/** Furniture is named as the trouble only when a map with a closed room would fit without its furniture. So many of them are looked at. */
-const UNFURNISHED_LOOKS = 40;
 /** "Many ways in" starts at three: two is the common case. For the first tries only four or more are shown, then three will do. */
 const WAYS = 3, BETTER_WAYS = 4, PATIENCE = 300;
 /** "A long walk" is long for this size of map: among the longest tenth of the maps seen so far that could be offered. The first few are
@@ -238,7 +236,7 @@ function shapePick<T>(shape: ShapeId) {
   const walks: number[] = []; // of every map that could be offered for a long walk, shortest first
   let waiting: Waiting<T>[] = [], tries = 0, bar = shape === "hub" ? BETTER_WAYS : Infinity;
   let shut = 0, fits = 0, gaveUp = false; // maps with a closed room, and maps that could be offered
-  let looks = 0, freed = false; // freed: one of the closed maps would fit without its furniture
+  let freed = false; // one of the closed maps would fit without its furniture
   const done = () => gaveUp || shown.length >= SHAPE_COUNT || tries >= SHAPE_TRIES;
   /** The waiting maps that reach the bar, best first, leaving out near-doubles of what is shown. */
   function release() {
@@ -262,7 +260,8 @@ function shapePick<T>(shape: ShapeId) {
       const m = measureShape(L);
       if (m && m.rooms > 1 && m.closed) {
         shut++;
-        if (!freed && looks < UNFURNISHED_LOOKS) { looks++; freed = fitsShape(shape, measureShape(unfurnished(L))!); }
+        // Furniture is named as the trouble only when it is: each closed map is looked at without it, until one fits or the give-up point is past.
+        if (!freed && tries <= GIVE_UP_AT) freed = fitsShape(shape, measureShape(unfurnished(L))!);
       }
       if (m && fitsShape(shape, m)) {
         fits++;

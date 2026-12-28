@@ -311,6 +311,13 @@ describe("shapePick on maps with a known answer", () => {
     expect(pick.furniture).toBe(false);
   });
 
+  it("blames furniture also when the first map that would fit without it comes late", () => {
+    const pick = shapePick<string>("hub");
+    for (let i = 0; i < 90; i++) pick.add(shutSmall(), "shut");
+    pick.add(shut(), "shut");
+    expect(pick.furniture).toBe(true);
+  });
+
   it("goes on searching while two maps in a hundred have every room open", () => {
     const open = plan(["aaa", "bbb"]);
     door(open, 1, 1, "n");
