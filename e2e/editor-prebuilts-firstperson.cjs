@@ -106,8 +106,9 @@ const E2E = require('./browser.cjs');
   await E2E.repaintAll(p1);
   await p1.screenshot({ path: 'e2e/out/q1-share-dialog.png' });
   await p1.click('#share-copy');
-  await p1.waitForFunction(() => /Link copied|Selected for you/.test(document.getElementById('stTool').textContent), null, { timeout: 5000 }).catch(() => {}); // the toast comes after the clipboard answers
-  check('share: Copy link answers with a toast (copied, or selected for Ctrl+C when the clipboard is blocked)', /Link copied|Selected for you/.test(await p1.locator('#stTool').innerText()), await p1.locator('#stTool').innerText());
+  const answer = () => p1.evaluate(() => document.getElementById('stTool').textContent + ' ' + document.getElementById('modalRoot').textContent);
+  await p1.waitForFunction(() => /Link copied/.test(document.getElementById('stTool').textContent) || /Selected for you/.test(document.getElementById('modalRoot').textContent), null, { timeout: 5000 }).catch(() => {}); // the words come after the clipboard answers
+  check('share: Copy link answers (copied, or selected for Ctrl+C when the clipboard is blocked)', /Link copied|Selected for you/.test(await answer()), await p1.locator('#stTool').innerText());
   await closeModal(p1);
   // edit one cell, then share again: the game master's link is now a map link that carries the edit (the link to the original layout is in editor-map-link)
   await p1.evaluate(() => { const L = Gridwalk.Editor.level(); for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) if (L.cells[y][x]) { Gridwalk.Editor.updateCell(x, y, (c) => { c.note = 'edited by the test'; }); return; } });

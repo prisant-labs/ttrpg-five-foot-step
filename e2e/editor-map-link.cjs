@@ -573,9 +573,10 @@ function shape() {
       await page.evaluate(drawn);
       await share(page); await bothDone(page);
       await page.click('#share-copy'); await page.evaluate(() => window.__refuse());
-      await page.waitForFunction(() => /Selected for you|Link copied|not copied/.test(document.getElementById('stTool').textContent));
+      await page.waitForFunction(() => /Selected for you/.test(document.getElementById('modalRoot').textContent));
+      const said = await page.evaluate(() => { const line = document.querySelector('#modalRoot .copy-refused'); return line ? line.textContent : ''; });
       const sel = await page.evaluate(() => { const f = document.getElementById('share-link'); return { at: document.activeElement.id, all: f.selectionStart === 0 && f.selectionEnd === f.value.length && f.value.length > 0 }; });
-      report('14. A clipboard that says no: the link is selected to copy by hand', /^Selected for you/.test(await status(page)) && sel.at === 'share-link' && sel.all, [await status(page), sel]);
+      report('14. A clipboard that says no: the link is selected to copy by hand, and the window says so', /^Selected for you/.test(said) && sel.at === 'share-link' && sel.all, [said, sel]);
       report('14. After a refusal the button does not say that anything was copied', (await button(page)).text === 'Copy link', await button(page));
       for (const [way, what] of [['file', 'with no field on screen'], ['link', 'with another link in the field']]) {
         await close(page); await page.waitForFunction(() => !/Selected for you|not copied/.test(document.getElementById('stTool').textContent), null, { timeout: 10000 });

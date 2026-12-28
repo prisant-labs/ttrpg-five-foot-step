@@ -2034,12 +2034,30 @@ const UI: UISelf = (() => {
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
   /** Fallback when the browser will not download: show the JSON to copy. */
+  /** What a window says when the browser refuses a copy from it. It stands inside the window, because the message at the bottom lies under it, and
+      a touch screen has no Ctrl key. The line is a live region, so it is in the window, empty, before there are words for it. */
+  function refusedNote() {
+    const el = h("div", { class: "copy-refused", "aria-live": "polite", style: "color:var(--brass)" });
+    const clear = () => { el.textContent = ""; el.style.padding = ""; };
+    const say = () => {
+      el.textContent = window.matchMedia("(pointer: coarse)").matches ? "Selected for you: hold a finger on the selected text, then choose\u00a0Copy." : "Selected for you: press Ctrl+C to\u00a0copy.";
+      el.style.padding = "8px 0 0"; el.scrollIntoView({ block: "nearest" });
+    };
+    return { el, say, clear };
+  }
   function openTextDump(title: string, message: string, text: string) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
+    const refused = refusedNote();
+    const copy = async () => {
+      try { await platform.clipboard.writeText(text); copyRefused = false; refused.clear(); toast("Copied. Paste it into a .json file."); }
+      catch (e) {
+        if (!area.isConnected) { toast("The text was not copied."); return; }
+        area.focus(); area.select(); refused.say();
+      }
+    };
     openModal([
-      h("h1", { text: title }), h("p", { text: message }), area,
-      h("div", { class: "foot" }, btn("Close", closeModal),
-        h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: async () => { try { await platform.clipboard.writeText(text); copyRefused = false; toast("Copied. Paste it into a .json file."); } catch (e) { area.focus(); area.select(); toast("Selected for you: press Ctrl+C to copy."); } } })),
+      h("h1", { text: title }), h("p", { text: message }), area, refused.el,
+      h("div", { class: "foot" }, btn("Close", closeModal), h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: copy })),
     ]);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
@@ -2119,6 +2137,7 @@ const UI: UISelf = (() => {
       const from = way, mine = ++asked; // only the answer to the last click moves the button
       try {
         await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
+        refused.clear();
         news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
         if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
         if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
@@ -2129,7 +2148,7 @@ const UI: UISelf = (() => {
       catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
         if (mine === asked) { forget(); label(); }
         if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
-        field.focus(); field.select(); toast("Selected for you: press Ctrl+C to copy.");
+        field.focus(); field.select(); refused.say();
       }
     };
     const row = (id: ShareWay, name: string, text: string) => {
@@ -2150,7 +2169,8 @@ const UI: UISelf = (() => {
     const long = h("small", { class: "share-long" }); // moves into the chosen row, so that a short window shows it above its buttons
     const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: what a screen reader is told when a link is ready or cannot be made
     const publicNote = base.publicSite ? h("p", { class: "hint", text: "This link opens the public Five Foot Step site, not the copy of the editor you are using\u00a0now." }) : null;
-    const linkBox = h("div", { class: "share-linkbox" }, field, publicNote);
+    const refused = refusedNote();
+    const linkBox = h("div", { class: "share-linkbox" }, field, refused.el, publicNote);
     const body = h("div", { id: "share-body", "data-case": sc.kind }, h("div", { class: "share-ways", role: "radiogroup", "aria-label": "How to share" }, rows.map((r) => r.el)), linkBox, news);
     /** Tell a screen reader about a link that has just been made or refused. */
     function tell(id: ShareWay, name: string, offer: LinkOffer) {
@@ -2179,7 +2199,7 @@ const UI: UISelf = (() => {
       for (const r of rows) r.el.classList.toggle("on", r.id === way);
       const offer = way === "players" ? players : way === "link" ? whole : null, link = offer && offer.state === "ready" ? offer.link : "";
       linkBox.hidden = !offer;
-      if (field.value !== link) { field.value = link; if (document.activeElement === field) field.select(); }
+      if (field.value !== link) { field.value = link; refused.clear(); if (document.activeElement === field) field.select(); }
       const warning = link.length <= MAP_LINK_WARN_CHARS ? "" : "This link is " + link.length.toLocaleString("en-US") + " characters long. Some chat apps cannot send that in one message. If it arrives broken, send " + (way === "players" ? "a Player copy picture" : "the file") + "\u00a0instead.";
       const appears = !!warning && long.textContent !== warning;
       long.hidden = !warning; say(long, warning);
