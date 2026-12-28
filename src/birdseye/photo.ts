@@ -32,10 +32,15 @@ function mapChanged() {
   return changed;
 }
 if (handSnapshot) platform.birdseye.handoff.onChangedElsewhere(mapChanged);
+/** The mark that the editor puts on a Player copy that leaves out the hidden pieces (handoff3d in src/editor/ui.ts). A copy without it is from an earlier editor
+    and may hold them. It stays in the browser until the next edit or hand-over, so a page that is loaded again after an update can read it. */
+const PLAYER_RULE = 2;
 export function readPlayer(hand?: Loose, map?: Loose) {
   sourceReason = "This hand-over has no Player copy. " + reopen;
   if (hand.player === null) sourceReason = "This map is too large for a player photo in this browser. Use Export with the Player copy.";
   if (!hand.player) return;
+  sourceReason = "This Player copy is from an earlier version of the editor. Reload the editor, then open Bird’s-eye\u00a0again.";
+  if (hand.playerRule !== PLAYER_RULE) return;
   sourceReason = "The Player copy does not match this map. " + reopen;
   try {
     const copy = JSON.parse(hand.player);

@@ -338,7 +338,8 @@ function drawnSquares(o: MapObject, footprint: [number, number]): Drawn {
     measured, a floor changed at least 100 pixels in its best style. An empty square that floors, walls or the border of the level close in is not told.
     Squares are counted row by row. */
 interface Coverage { hidden: MapObject[]; marks: Uint8Array; floors: Uint8Array }
-function coverage(level: Level): Coverage {
+/** forPicture: for the Player copy of the mat sheet and the Photo, not for a link. There a stool of an even size stays unless a hedge touches it. */
+function coverage(level: Level, forPicture = false): Coverage {
   const { width, height } = level, size = width * height;
   // Of the pieces kept so far, the top one first: whether a square is under one that hides, and how many are over it (2 means 2 or more).
   const covered = new Uint8Array(size), over = new Uint8Array(size), floors = new Uint8Array(size), beside = new Uint8Array(size), hidden: MapObject[] = [];
@@ -366,8 +367,9 @@ function coverage(level: Level): Coverage {
     // piece is left out: not telling a hidden thing comes first. A cross is larger. It is told, because it shows beside all but a few small pieces.
     if (o.w < entry.footprint[0] || o.h < entry.footprint[1]) for (const at of squaresOf(on.x - 1, on.y - 1, on.w + 2, on.h + 2)) beside[at] = 2;
     // Of a piece whose drawing nobody knows, a square past the level counts as covered. So one that is larger than its level is left out. A stool of an even
-    // size is so small on the corner between its middle squares that four hedges which cross there hid it, so it is left out always.
-    const left = !bare || (!on.known && (bare < on.w * on.h || o.typeId === "stool"));
+    // size is so small on the corner between its middle squares that four hedges which cross there hid it, so a link leaves it out always.
+    const hedged = () => level.edges.some((e) => e.variant === "hedge" && e.x >= on.x && e.x <= on.x + on.w && e.y >= on.y && e.y <= on.y + on.h);
+    const left = !bare || (!on.known && (bare < on.w * on.h || (o.typeId === "stool" && (!forPicture || hedged()))));
     if (left && entry.placement !== "edge") hidden.push(o);
     // A piece that is left out adds nothing from here on, so nothing in the link tells that it was there. There are two exceptions, and a player could
     // notice either. One is the marks above. The other is a piece that is left out although it may be drawn on a bare square of the level: what lies
@@ -403,6 +405,41 @@ function coverage(level: Level): Coverage {
     is drawn. Where nobody knows that, it is left out when any square of it lies under another piece or past the level, and it is named here too. A piece that
     draws on no square of the level is named as well. A piece that gives light is no exception. An object with a door's id is never named. */
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
+/* The mat sheet and the Photo are for people who look at them, so they keep more than a link does: a small piece does not hide a larger one from them. */
+/** The small pieces. Each counts so only in its usual size, one square. */
+const SMALL = new Set(["torch", "candles", "lever", "lantern"]);
+/** The kinds that still show at least a quarter of themselves with the four small pieces together on every square of them, in every map style and turn, at 40
+    pixels a square. Measured on 2026-12-28 with software drawing: the least of these showed 26 percent. For comparison, a hatch under a rug shows 8 to 14
+    percent. With each of the four in all four turns, sixteen pieces on a square, the least showed 11 percent, and 6 percent at 160 pixels a square, so none of
+    these is ever wholly hidden by them. The kinds that are not here showed less than a quarter, or are the small pieces themselves, or come in a later
+    version. A small piece hides those, as in a link. */
+const SHOWS_ROUND_SMALL = new Set(("acid_pool alchemy_table altar anchor archery_target arrow_barrel ballista banner banquet_table barrel basin battlement battlement_corner "
+  + "beached_hull bed bedroll bench bier bonfire book_stacks bookshelf boulder brambles brazier briar_throne bridge broken_column bucket bunk_bed "
+  + "burial_niches buried_head bush cage campfire candelabra cannon capstan cart catapult cauldron cave_column censer chair chandelier "
+  + "channel_weir chasm chest cliff_edge cobweb cocoon coffin coin_scatter contraband coral counter crate crystal crystal_ball cupboard dead_tree "
+  + "deep_water desk dig_hoist dragon_eggs drain_mouth dust_sheet egg_sacs fallen_column fence figurehead fire fireplace fishing_net "
+  + "floating_rock floor_grate flotsam flowers flowstone forge fountain frozen_figure gangplank gate_winch geyser giant_bed giant_chair "
+  + "giant_clam giant_hearth giant_table giant_tankard glow_lichen grand_stair grave_goods gravestone great_lamp great_skull half_buried_wall "
+  + "harpsichord hatch hay_bale hedge hide_rack hitching_post ice_block ice_hole jackal_statue keg_rack kelp key_rack ladder lava leaf_scatter "
+  + "lectern lily_pads living_arch lobster_pots log magic_mirror market_stall mast mine_cart moonbloom mooring_post murder_hole mushrooms nest "
+  + "obelisk open_sarcophagus ore_pile orrery ossuary_wall outfall_pipe palisade palm_tree pedestal pillar pine_tree pipe_manifold plank_cot "
+  + "player_start portal portrait pot_shards puffballs pump_cylinder rail_track reeds refuse_heap rigging rimstone_pool ritual_circle rocks rope "
+  + "rope_bridge round_rug round_table rowboat rubble_scatter rug sacks sand_drift sarcophagus scorch_mark scroll_rack scum_patch sealed_slab "
+  + "shackles shelf_fungus shrine signal_bell signal_fire silt_fan sled sludge_vat sluice_wheel snow_drift snow_house snow_wall specimen_tank "
+  + "spiral_stairs stairs_down stairs_up stalagmite star_map statue stocks stone_stele stump table tall_clock telescope tent thin_ice throne "
+  + "tide_pool toadstool_ring totem tracks trapdoor treasure_pile tree trough unfinished_golem urn wardrobe weapon_rack web well wheel "
+  + "wind_bent_tree wisp_light woodpile workbench").split(" "));
+/** The level without the pieces that lie hidden, for a picture or a list for players that is not a link: the Player copy of the mat sheet and of a Bird's-eye
+    Photo. Give it the level as playerView() makes it, with creatures off. It goes by squares as coveredPieces() does, with two differences. A torch, candles,
+    a lever or a lantern does not hide a kind of SHOWS_ROUND_SMALL that has at least its usual size. And a stool of an even size with nothing on it stays.
+    A resized piece whose drawing nobody knows is still left out when a larger piece lies on part of it. An object with a door's id, which only a file changed
+    by hand holds, stays. Never changes the level it is given. */
+function withoutCovered(level: Level): Level {
+  const small = (o: MapObject) => SMALL.has(o.typeId) && o.w === 1 && o.h === 1;
+  const all = new Set(coverage(level, true).hidden), underLarger = new Set(coverage({ ...level, objects: level.objects.filter((o) => !small(o)) }, true).hidden);
+  const seenRound = (o: MapObject) => SHOWS_ROUND_SMALL.has(o.typeId) && o.w >= CATALOG_BY_ID[o.typeId].footprint[0] && o.h >= CATALOG_BY_ID[o.typeId].footprint[1];
+  return { ...level, objects: level.objects.filter((o) => !(seenRound(o) ? underLarger : all).has(o)) };
+}
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
     this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
@@ -552,5 +589,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap };
+export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap, withoutCovered };
 export type { MapLinkDecoded, MapLinkEncoded };

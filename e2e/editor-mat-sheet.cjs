@@ -475,6 +475,39 @@ async function main() {
     check('saving sheets on a busy page takes under three seconds a sheet', busySave.n > 0 && busySave.ms < busySave.n * 3000, busySave);
     check('every printed and saved sheet is encoded directly, never through canvas.toBlob', await page.evaluate(() => window.sheetToBlob) === 0, await page.evaluate(() => window.sheetToBlob));
 
+    // A hatch under a rug: the Player copy says and draws nothing of it. It leads to another level, so it would also bring a note and a badge.
+    const covered = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Rug Room', width: 12, height: 10 }), L = map.levels[0];
+      map.levels.push(M.makeLevel({ name: 'Cellar', width: 12, height: 10, elevation: -1 }));
+      for (let y = 1; y <= 7; y++) for (let x = 1; x <= 9; x++) L.cells[y][x] = M.makeCell('stone');
+      const hatch = M.makeObject('hatch', 3, 3); hatch.props.linkedLevelId = map.levels[1].id;
+      const table = M.makeObject('table', 6, 2); table.w = 2; table.h = 2; // made larger, with crates on half of it
+      L.objects.push(hatch, M.makeObject('rug', 2, 2), table, M.makeObject('crate', 6, 2), M.makeObject('crate', 6, 3));
+      L.objects.push(M.makeObject('chest', 8, 5), M.makeObject('torch', 8, 5));
+      const without = { ...map, levels: [{ ...L, objects: L.objects.filter(o => o !== hatch) }, map.levels[1]] };
+      const sheet = (m, player) => {
+        const set = IO.matPages(m, 0, player, 'letter'), s = set.layout.sections[0];
+        return { count: set.count, key: s.legend.map(r => r.name), notes: s.notes.map(n => n.name), badges: s.badges.size,
+          occupants: [...s.occupants.values()].map(p => p.x + ',' + p.y + ' ' + p.keys.map(k => k.name).join('+')), footprints: s.footprints.length,
+          pages: [...Array(set.count).keys()].map(i => set.draw(i).toDataURL()).join() };
+      };
+      const player = sheet(map, true), bare = sheet(without, true), dm = sheet(map, false);
+      const png = player.pages.split(',')[1];
+      const same = player.pages === bare.pages; delete player.pages; delete bare.pages; delete dm.pages;
+      return { player, bare, dm, same, png };
+    });
+    fs.writeFileSync(out + 'x-mat-rug-over-hatch.png', Buffer.from(covered.png, 'base64'));
+    check('a Player copy does not name a hatch that lies under a rug, and keeps no note, badge or mark of it',
+      !covered.player.key.includes('Hatch') && JSON.stringify(covered.player) === JSON.stringify(covered.bare), covered.player);
+    check('its pages are drawn as for the same level without the hatch', covered.same);
+    check('a Player copy still names a table that was made larger and has crates on half of it', covered.player.key.includes('Table'), covered.player.key);
+    check('a Player copy still names a chest under a torch, which shows round it', covered.player.key.includes('Chest') && covered.player.key.includes('Torch'), covered.player.key);
+    await page.click('#btnFile'); await page.click('#btnMatSheet');
+    const hint = await page.locator('.mat-dialog .hint').first().textContent();
+    check('the Mat sheet window says that hidden pieces stay off a Player copy', /pieces that lie hidden under others/.test(hint), hint);
+    await page.keyboard.press('Escape');
+    check('the DM copy of that level names the hatch, with its note', covered.dm.key.includes('Hatch') && covered.dm.notes.some(n => n.includes('Hatch')), covered.dm);
+
     if (E2E.isChromium) for (const size of [60, 200]) {
       const measure = () => page.evaluate(size => {
         const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Timing', width:size, height:size }), level = map.levels[0];

@@ -328,7 +328,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
     { // the player photo builds its own doors; a curtain the DM opened while walking has to stand open there too
       const json = JSON.stringify(mk([], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'curtain' }], 12));
-      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
+      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json, playerRule: 2 })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
       await page.evaluate(() => { Spike.fx.setReduced(true); Spike.setMode('walk'); const P = Spike.state.P; P.x = 4.55; P.z = 1.5; P.a = Math.PI; }); await page.waitForTimeout(300);
       const prompt = await page.textContent('#prompt'); await page.evaluate(() => { Spike.interact(); Spike.setMode('over'); }); await page.waitForTimeout(300);
       const inPhoto = await page.evaluate(() => new Promise((res) => { const r = Spike.renderer, draw = r.render, dm = Spike.world; setTimeout(() => res(null), 15000);

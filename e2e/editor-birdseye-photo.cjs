@@ -73,6 +73,23 @@ async function main() {
     });
     console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, npc, objective, treasure, goblin, spike trap and cell note, and keeps the player start');
     console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
+    // A hatch under a rug stays out of the Player copy that the Photo is built from. The DM's map keeps it, and so does a table that only shows in part.
+    const hand = await page.evaluate(() => {
+      const { Model, Editor, UI } = Gridwalk, sample = Editor.state.map, fixture = Model.makeMap({ width: 12, height: 10 }), level = fixture.levels[0];
+      for (let y = 1; y <= 7; y++) for (let x = 1; x <= 9; x++) level.cells[y][x] = Model.makeCell('stone');
+      const table = Model.makeObject('table', 6, 2); table.w = 2; table.h = 2;
+      level.objects.push(Model.makeObject('hatch', 3, 3), Model.makeObject('rug', 2, 2), table, Model.makeObject('crate', 6, 2), Model.makeObject('crate', 6, 3));
+      level.objects.push(Model.makeObject('chest', 8, 5), Model.makeObject('torch', 8, 5));
+      Editor.setMap(fixture);
+      try {
+        if (!UI.handoff3d()) throw Error('Covered fixture hand-over failed');
+        const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+        const types = text => JSON.parse(text).levels[0].objects.map(o => o.typeId).join();
+        return { dm: types(hand.json), player: types(hand.player) };
+      } finally { Editor.setMap(sample); }
+    });
+    assert.deepEqual(hand, { dm: 'hatch,rug,table,crate,crate,chest,torch', player: 'rug,table,crate,crate,chest,torch' }, 'the Player hand-over leaves out the hatch under the rug and keeps the chest under the torch');
+    console.log('PASS Player hand-over leaves out a hatch under a rug, keeps a table that shows in part and a chest under a torch, and the DM hand-over keeps them all');
     const before = await map();
     const el = id => page.locator('#'+id);
     const waitClosed = () => page.waitForFunction(() => !document.querySelector('.view3d iframe'));
@@ -420,7 +437,7 @@ async function main() {
           for (const [i, id] of ['npc', 'objective', 'treasure', 'chest', 'player_start'].entries()) L.objects.push(Model.makeObject(id, i + 1, 2));
           Editor.setMap(m);
           if (!UI.handoff3d()) throw Error('The hand-over failed');
-          // The stored copy, rewritten as 0.7.1 wrote it: the three markers are still in it.
+          // The stored copy with the three markers in it, as 0.7.1 wrote it.
           const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d')), copy = JSON.parse(hand.player);
           copy.levels[0].objects = JSON.parse(hand.json).levels[0].objects;
           hand.player = JSON.stringify(copy);
@@ -428,8 +445,32 @@ async function main() {
           return copy.levels[0].objects.map((o) => o.typeId).join();
         });
         assert.equal(kept, 'npc,objective,treasure,chest,player_start', 'control: the stored copy holds the three markers');
-        await tab.goto(await E2E.url('/birdseye/index.html?from=editor'));
-        await tab.waitForFunction(() => window.Spike?.world && !Spike.lift.on, null, { timeout: 60000, polling: 100 });
+        const arrive = async () => {
+          await tab.goto(await E2E.url('/birdseye/index.html?from=editor'));
+          await tab.waitForFunction(() => window.Spike?.world && !Spike.lift.on, null, { timeout: 60000, polling: 100 });
+        };
+        // An earlier editor put no mark on its Player copy, and that copy may hold pieces that lie hidden under others. So the page takes no photo from it.
+        const mark = await ep.evaluate(() => {
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d')), was = hand.playerRule;
+          delete hand.playerRule;
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+          return was;
+        });
+        await arrive();
+        let files = 0; tab.on('download', () => files++);
+        await tab.click('#bPhoto');
+        await tab.waitForFunction(() => document.getElementById('dioramaStatus').textContent, null, { timeout: 60000, polling: 100 });
+        const said = await tab.locator('#dioramaStatus').textContent();
+        assert.match(said, /earlier version of the editor\. Reload the editor/, 'a Player copy without the mark gives no photo');
+        await tab.waitForTimeout(500);
+        assert.equal(files, 0, 'and no file comes');
+        console.log('PASS a Player copy that an earlier editor stored gives no photo, and the page says what to do');
+        await ep.evaluate((was) => {
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+          hand.playerRule = was;
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+        }, mark);
+        await arrive();
         // Every frame drawn of a world other than the DM's is the photo's.
         await tab.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__photo = [];
           r.render = function (s, c) { if (Spike.world !== dm) window.__photo.push(Spike.world.levels[0].L.objects.map((o) => o.typeId).join()); return draw.call(this, s, c); }; });
@@ -437,7 +478,7 @@ async function main() {
           const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 60000 }), tab.click('#bPhoto')]);
           await file.saveAs(path.join(output, 'birdseye-photo-old-handover.png'));
           assert.deepEqual([...new Set(await tab.evaluate(() => window.__photo))], ['chest,player_start'], 'a photo from a copy that 0.7.1 stored shows none of the three markers');
-          console.log('PASS a Player copy that an older editor stored loses its NPC, Objective and Treasure markers before the photo');
+          console.log('PASS a Player copy loses any NPC, Objective and Treasure markers before the photo');
         }
       } finally { await ctx.close().catch(() => {}); }
     }

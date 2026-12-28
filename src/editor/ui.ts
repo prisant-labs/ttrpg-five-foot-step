@@ -12,7 +12,7 @@ import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
 import { PLAYER_HINT, openPrintDialog, shortName, showCopy } from "./print-dialog";
-import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported } from "../core/map-link";
+import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported, withoutCovered } from "../core/map-link";
 import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
@@ -72,7 +72,7 @@ type PanelKey = ToolId | SidePanel;
 type Msg3d = { type: "gridwalk:levels"; layout: "side" | "stacked" } | { type: "gridwalk:level"; id: string; n: number } | { type: "gridwalk:leave"; view: EditorState["view"] }
   | { type: "gridwalk:key"; key: string } | { type: "gridwalk:fly" | "gridwalk:photo" | "gridwalk:stop" };
 /** What the 3D viewer is handed through localStorage. at is dropped on the second try, player when it does not fit. */
-interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null }
+interface Handoff3d { at?: number; level: number; json: string; creatures?: Record<string, CreatureHandoff>; player?: string | null; playerRule?: number }
 // The element $(id) returns: the one PageIds names for a fixed id, else a plain HTMLElement.
 type PageElement<K extends string> = K extends keyof PageIds ? PageIds[K] : HTMLElement;
 // The attributes h() takes: any name, with the handlers this file passes typed so their event parameter is known.
@@ -2062,7 +2062,7 @@ const UI: UISelf = (() => {
       h("fieldset", { class: "mat-levels" }, h("legend", { text: "Levels to print" }), rows),
       h("div", { class: "name-row" }, h("label", { for: "mat-paper" }, "Paper", paper),
         h("label", { class: "check", for: "mat-player" }, player, "Player copy")),
-      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall, or in a fence as more fence. At an open drop with nothing drawn beside it, it is left off. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. Both copies leave creatures\u00a0off." }),
+      h("p", { class: "hint", text: "On a Player copy, a secret door prints as plain wall, or in a fence as more fence. At an open drop with nothing drawn beside it, it is left off. Hidden traps, DM markers, labels, notes, map names and level names stay off the sheet. So do pieces that lie hidden under others, and some resized pieces that are partly covered. Both copies leave creatures\u00a0off." }),
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
@@ -2328,7 +2328,8 @@ const UI: UISelf = (() => {
     try {
       const payload: Handoff3d = { at: Date.now(), level: walker < 0 ? st.levelIndex : walker, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
       if (cr) payload.creatures = cr;
-      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
+      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => withoutCovered(playerView(level, { creatures: false }))) });
+      payload.playerRule = 2; // says that the copy leaves out the hidden pieces: the Photo refuses one without it (PLAYER_RULE in src/birdseye/photo.ts)
       try {
         const hand = JSON.stringify(payload), saved = platform.autosave.read();
         // Probe the real store atomically. Legal trailing JSON whitespace reserves the next autosave
