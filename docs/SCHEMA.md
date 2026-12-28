@@ -390,7 +390,7 @@ A new piece should draw something in each of its squares at its usual size, beca
 
 No link is written that could not be read, so a map past one of these limits gets no link, and the file is the way to send it. For the Share dialog, `MAP_LINK_WARN_CHARS` (2,000) and `MAP_LINK_MAX_CHARS` (32,000) are lengths of the whole address.
 
-A link can pass every limit and still be slow. With 10,000 rugs on one level, the first step into Walk takes several seconds, once. With 500 labelled pieces among thousands of others, opening, an edit, zoom, undo or redo can hold Firefox for up to 1.7 seconds, and each move of the mouse over the map takes up to 0.6 seconds, because the editor places the labels again. With 600 pieces that give light, zoom, undo and redo can hold WebKit for up to 1.7 seconds.
+A link can pass every limit and still be slow. With 10,000 rugs on one level, the first step into Walk takes several seconds, once. With 500 very long labels on pieces heaped on one square among thousands of others, opening, an edit, zoom, undo or redo can hold WebKit for a second or more, and each move of the mouse over the map takes 0.3 to 0.5 seconds there, because the editor places the labels again and draws their text. With 600 pieces that give light, zoom, undo and redo can hold WebKit for up to 1.7 seconds.
 
 To change the form, raise the number after `map=` and keep reading the old one.
 
