@@ -7,7 +7,7 @@ import {
   CATALOG, CATALOG_BY_ID, Generators, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS,
   MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, RESIZED, SEE_THROUGH, TERRAINS, canonical, coveredPieces, decodeMapLink, effSize, encodeMapLink, getEdge,
   isMapLink, linkPlayerCopy, makeCell, makeLevel, makeMap, makeObject, mapLinksSupported, objectLayer, packMap, playerLighting, playerView, setEdge, unpackMap,
-  type CatalogEntry, type GridMap, type Lighting, type MapObject, type MapLinkDecoded, type MapLinkEncoded,
+  type CatalogEntry, type GridMap, type Lighting, type MapObject, type MapLinkDecoded, type MapLinkEncoded, withoutCovered,
 } from "../src/core";
 
 /** The text of the link for a map. */
@@ -779,6 +779,31 @@ describe("map link: a piece that lies hidden under another", () => {
     expect([tiny("lever", 5, 5), tiny("torch", 5, 5)]).toEqual([["lever"], ["torch"]]);
     // A rug fills its size, so it stays while some of it lies on the level.
     expect(tiny("rug", 20, 20)).toEqual(["rug"]);
+  });
+});
+
+// The mat sheet and the Bird's-eye Photo have their Player copy from withoutCovered. It goes by the same squares as the link.
+describe("map link: the Player copy of the mat sheet and the Photo, without the pieces that lie hidden", () => {
+  const shown = (m: GridMap) => withoutCovered(playerView(m.levels[0])).objects.map((o) => o.typeId);
+  it("leaves out a hatch under a rug, as the link does, and changes nothing that it is given", () => {
+    const m = room(["hatch", 3, 3], ["rug", 3, 2], ["chest", 6, 6]), view = playerView(m.levels[0]), before = JSON.stringify(view);
+    expect(withoutCovered(view).objects.map((o) => o.typeId)).toEqual(["rug", "chest"]);
+    expect(inLink(m)).toEqual(["rug", "chest"]);
+    expect(JSON.stringify(view)).toBe(before);
+  });
+  it("keeps a piece of another size that is half covered, where its drawing is known to fill its squares", () => {
+    expect(shown(sized(room(["table", 3, 3], ["crate", 3, 3], ["crate", 3, 4]), 0, 2, 2))).toEqual(["table", "crate", "crate"]);
+    expect(shown(sized(room(["rug", 3, 3], ["crate", 3, 3], ["crate", 3, 4]), 0, 2, 2))).toEqual(["rug", "crate", "crate"]);
+  });
+  it("leaves out a piece of another size that lies wholly under others", () => {
+    expect(shown(sized(room(["table", 3, 3], ["rug", 3, 3], ["crate", 5, 3], ["crate", 5, 4]), 0, 3, 2))).toEqual(["rug", "crate", "crate"]);
+  });
+  // Known limits. Nobody knows on which squares such a piece is drawn, so it may be wholly under the crate, and it must not be named then. And a square with a
+  // piece on it counts as hidden, however small that piece is: most of a chest shows round a torch. A rule that looks at the drawing would change both.
+  it("leaves out a half covered piece of another size whose drawing nobody knows, and a chest under a torch", () => {
+    expect(RESIZED.has("round_table")).toBe(false);
+    expect(shown(sized(room(["round_table", 3, 3], ["crate", 3, 3]), 0, 3, 1))).toEqual(["crate"]);
+    expect(shown(room(["chest", 3, 3], ["torch", 3, 3]))).toEqual(["torch"]);
   });
 });
 

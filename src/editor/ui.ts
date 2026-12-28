@@ -12,7 +12,7 @@ import { Bus, Editor, TOOLS } from "./editor";
 import { IO } from "./io";
 import { Raycaster } from "./raycaster";
 import { PLAYER_HINT, openPrintDialog, shortName, showCopy } from "./print-dialog";
-import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported } from "../core/map-link";
+import { MAP_LINK_MAX_CHARS, MAP_LINK_WARN_CHARS, coveredPieces, encodeMapLink, linkPlayerCopy, mapLinksSupported, withoutCovered } from "../core/map-link";
 import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
@@ -2328,7 +2328,7 @@ const UI: UISelf = (() => {
     try {
       const payload: Handoff3d = { at: Date.now(), level: walker < 0 ? st.levelIndex : walker, json: IO.toJSON(st.map) }, cr = creaturesHandoff(st.map);
       if (cr) payload.creatures = cr;
-      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => playerView(level, { creatures: false })) });
+      payload.player = IO.toJSON({ ...st.map, levels: st.map.levels.map((level) => withoutCovered(playerView(level, { creatures: false }))) });
       try {
         const hand = JSON.stringify(payload), saved = platform.autosave.read();
         // Probe the real store atomically. Legal trailing JSON whitespace reserves the next autosave

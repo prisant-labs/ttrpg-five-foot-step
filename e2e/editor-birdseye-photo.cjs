@@ -73,6 +73,22 @@ async function main() {
     });
     console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, npc, objective, treasure, goblin, spike trap and cell note, and keeps the player start');
     console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
+    // A hatch under a rug stays out of the Player copy that the Photo is built from. The DM's map keeps it, and so does a table that only shows in part.
+    const hand = await page.evaluate(() => {
+      const { Model, Editor, UI } = Gridwalk, sample = Editor.state.map, fixture = Model.makeMap({ width: 12, height: 10 }), level = fixture.levels[0];
+      for (let y = 1; y <= 7; y++) for (let x = 1; x <= 9; x++) level.cells[y][x] = Model.makeCell('stone');
+      const table = Model.makeObject('table', 6, 2); table.w = 2; table.h = 2;
+      level.objects.push(Model.makeObject('hatch', 3, 3), Model.makeObject('rug', 2, 2), table, Model.makeObject('crate', 6, 2), Model.makeObject('crate', 6, 3));
+      Editor.setMap(fixture);
+      try {
+        if (!UI.handoff3d()) throw Error('Covered fixture hand-over failed');
+        const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+        const types = text => JSON.parse(text).levels[0].objects.map(o => o.typeId).join();
+        return { dm: types(hand.json), player: types(hand.player) };
+      } finally { Editor.setMap(sample); }
+    });
+    assert.deepEqual(hand, { dm: 'hatch,rug,table,crate,crate', player: 'rug,table,crate,crate' }, 'the Player hand-over leaves out the hatch under the rug');
+    console.log('PASS Player hand-over leaves out a hatch under a rug, keeps a table that shows in part, and the DM hand-over keeps both');
     const before = await map();
     const el = id => page.locator('#'+id);
     const waitClosed = () => page.waitForFunction(() => !document.querySelector('.view3d iframe'));

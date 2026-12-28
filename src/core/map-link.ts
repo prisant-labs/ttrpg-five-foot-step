@@ -403,6 +403,15 @@ function coverage(level: Level): Coverage {
     is drawn. Where nobody knows that, it is left out when any square of it lies under another piece or past the level, and it is named here too. A piece that
     draws on no square of the level is named as well. A piece that gives light is no exception. An object with a door's id is never named. */
 const coveredPieces = (level: Level): MapObject[] => coverage(level).hidden;
+/** The level without those pieces, for a picture or a list for players that is not a link: the Player copy of the mat sheet and of a Bird's-eye Photo. Give it the
+    level as playerView() makes it, with creatures off. It goes by squares as the link does, and leaves out the pieces that coveredPieces() names, so no wholly
+    hidden piece gets through. The one exception is an object with a door's id, which only a file changed by hand holds: it stays. Some pieces that still show
+    in part are left out too: one under a smaller piece in the same square, as a chest under a torch, and one of another size whose drawing nobody knows.
+    Never changes the level it is given. */
+function withoutCovered(level: Level): Level {
+  const hidden = new Set(coveredPieces(level));
+  return { ...level, objects: level.objects.filter((o) => !hidden.has(o)) };
+}
 
 /** The floor of a players' link. A mark that a piece hides becomes the floor's own value. A floor that is hidden becomes the one that shows nearest to it, on
     this side of any wall. So the link does not carry what a piece hides, and looks as if the floor beside the piece went on under it. A hidden square is
@@ -552,5 +561,5 @@ async function decodeMapLink(text: string): Promise<MapLinkDecoded> {
   } catch (e) { return { ok: false, reason: e instanceof Refusal ? e.message : DAMAGED }; }
 }
 
-export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap };
+export { coveredPieces, decodeMapLink, encodeMapLink, isMapLink, linkPlayerCopy, MAP_LINK_MAX_BYTES, MAP_LINK_MAX_CHARS, MAP_LINK_MAX_DEPTH, MAP_LINK_MAX_EDGES, MAP_LINK_MAX_LABELS, MAP_LINK_MAX_LEVELS, MAP_LINK_MAX_LIGHTS, MAP_LINK_MAX_OBJECTS, MAP_LINK_MAX_SAVED, MAP_LINK_MAX_SECRETS, MAP_LINK_READ_MAX_CHARS, MAP_LINK_VERSION, MAP_LINK_WARN_CHARS, mapLinksSupported, packMap, playerLighting, RESIZED, SEE_THROUGH, unpackMap, withoutCovered };
 export type { MapLinkDecoded, MapLinkEncoded };

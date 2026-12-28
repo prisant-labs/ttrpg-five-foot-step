@@ -5,7 +5,7 @@ import { Library } from "../core/library";
 import { isLibraryText } from "../core/personal";
 import { History, createHistory } from "../core/history";
 import { Generators } from "../core/generators";
-import { decodeMapLink, isMapLink, type MapLinkDecoded } from "../core/map-link";
+import { decodeMapLink, isMapLink, withoutCovered, type MapLinkDecoded } from "../core/map-link";
 import { Render2D } from "./render2d";
 import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
@@ -666,7 +666,7 @@ const IO: IOSelf = (() => {
   }
   function matLevel(level: Level, player: boolean): Level {
     if (player) {
-      const view = playerView(level); // its objects and their props are copies
+      const view = withoutCovered(playerView(level)); // its objects and their props are copies
       for (const o of view.objects) o.props.trapDC = null; // a trapped chest or web stays in sight; its DC must not
       return view;
     }
