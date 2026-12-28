@@ -2033,7 +2033,6 @@ const UI: UISelf = (() => {
       total, h("p", { class: "hint", text: "Print at 100% (actual size). This sheet is not to\u00a0scale." }),
       h("div", { class: "foot" }, copy, btn("Cancel", closeModal), png, print)], null, "mat-dialog");
   }
-  /** Fallback when the browser will not download: show the JSON to copy. */
   /** What a window says when the browser refuses a copy from it. It stands inside the window, because the message at the bottom lies under it, and
       a touch screen has no Ctrl key. The line is a live region, so it is in the window, empty, before there are words for it. */
   function refusedNote() {
@@ -2045,6 +2044,7 @@ const UI: UISelf = (() => {
     };
     return { el, say, clear };
   }
+  /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
     const refused = refusedNote();
