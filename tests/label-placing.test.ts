@@ -43,22 +43,33 @@ function labels(m: ReturnType<typeof crowded>, styleId: string, pxPerCell: numbe
   return out;
 }
 
+/** Every label that the maps write in the four styles, at three zooms, panned, in a picture file and on paper. */
+function everyDrawing(maps: ReturnType<typeof crowded>[]) {
+  const all: string[] = [];
+  for (const m of maps) for (const style of ["tactical", "parchment", "painted", "print"]) {
+    const n = m.level.width;
+    for (const z of [16, 40, 71.5]) {
+      all.push(...labels(m, style, z, 30, 20, 4000, 4000));
+      all.push(...labels(m, style, z, -z * 4, -z * 5, 700, 500)); // panned: the labels off the screen are placed and not written
+    }
+    all.push(...labels(m, style, 40, 0, 0, n * 40, n * 40, { wholeTokens: true }));
+    all.push(...labels(m, style, 40, 20, 20, n * 40 + 40, n * 40 + 40, { whole: true, bandX: 0.5, bandY: 0.5 }));
+  }
+  expect(all.length).toBeGreaterThan(3000);
+  return createHash("sha256").update(all.join("\n")).digest("hex");
+}
+
 describe("the places of the labels", () => {
   // If a change to the label rules is intended, look at the new places on screen, then put the received fingerprint below.
   it("are the places they had before the placing was made faster", () => {
-    const all: string[] = [];
     const maps = [crowded(12, 90, 2, 7), crowded(24, 400, 3, 11), crowded(9, 60, 1, 5), crowded(16, 300, 6, 3, true)];
-    for (const m of maps) for (const style of ["tactical", "parchment", "painted", "print"]) {
-      const n = m.level.width;
-      for (const z of [16, 40, 71.5]) {
-        all.push(...labels(m, style, z, 30, 20, 4000, 4000));
-        all.push(...labels(m, style, z, -z * 4, -z * 5, 700, 500)); // panned: the labels off the screen are placed and not written
-      }
-      all.push(...labels(m, style, 40, 0, 0, n * 40, n * 40, { wholeTokens: true }));
-      all.push(...labels(m, style, 40, 20, 20, n * 40 + 40, n * 40 + 40, { whole: true, bandX: 0.5, bandY: 0.5 }));
-    }
-    expect(all.length).toBeGreaterThan(5000);
-    expect(createHash("sha256").update(all.join("\n")).digest("hex")).toBe("46afc3a235c95a92d363e316620481187d726f353b2c241517e3a489f73906c9");
+    expect(everyDrawing(maps)).toBe("46afc3a235c95a92d363e316620481187d726f353b2c241517e3a489f73906c9");
+  });
+  // The pieces are grouped only above 40 labels. These maps have 10, 37, 38 and 40 labels, which are not grouped, and 41 in a heap, which are.
+  it("are the same places with few labels, and on both sides of the number where the pieces are grouped", () => {
+    const maps = [crowded(12, 90, 9, 7), crowded(24, 400, 11, 11), crowded(16, 300, 8, 3, true), crowded(16, 400, 10, 13), crowded(16, 410, 10, 17, true)];
+    expect(maps.map((m) => m.level.objects.filter((o) => o.props.label).length)).toEqual([10, 37, 38, 40, 41]);
+    expect(everyDrawing(maps)).toBe("4c26ff85f05f1bdff703823c5d0ef3afda3577d5654202f5556886dacf49a65b");
   });
 });
 
@@ -72,10 +83,32 @@ describe("the work of placing the labels", () => {
   const looks = (m: ReturnType<typeof crowded>, px: number) => { expect(labels(m, "tactical", px, 0, 0, 1400, 900).length).toBeGreaterThan(0); return Render2D.labelLooks(); };
 
   // Before the change every one of the 500 labels was weighed against all 10,000 pieces, at least 5,000,000 looks, and again for each place it tried.
+  // The two bounds lie just above the counts of today, and below the counts that come out when a losing place is weighed to its end.
   it("looks at few boxes when pieces lie in a heap", () => {
-    expect(looks(atTheLimit(20, true), 40)).toBeLessThan(1500000); // most of these are looks at the other labels, which lie on one another
+    expect(looks(atTheLimit(20, true), 40)).toBeLessThan(900000); // most of these are looks at the other labels, which lie on one another
   });
   it("looks at few boxes when pieces lie all over a large level", () => {
-    expect(looks(atTheLimit(150, false), 40)).toBeLessThan(400000);
+    expect(looks(atTheLimit(150, false), 40)).toBeLessThan(101000);
+  });
+
+  /** How many entries one drawing puts in a Map. Only the grouping of the pieces does that here. */
+  function entries(m: ReturnType<typeof crowded>) {
+    const set = Map.prototype.set;
+    let n = 0;
+    Map.prototype.set = function (key, value) { n++; return set.call(this, key, value); };
+    try { labels(m, "tactical", 40, 0, 0, 4000, 4000); } finally { Map.prototype.set = set; }
+    return n;
+  }
+  it("groups the pieces only when there are more than a few dozen labels", () => {
+    expect(entries(crowded(100, 10000, 2000, 3))).toBe(0); // 5 labels
+    expect(entries(crowded(100, 400, 10, 3))).toBe(0); // 40 labels
+    expect(entries(crowded(100, 410, 10, 3))).toBeGreaterThan(300); // 41 labels
+  });
+  it("does not measure any piece on a level without labels", () => {
+    const m = crowded(100, 1000, 1, 3);
+    let reads = 0;
+    for (const o of m.level.objects) { const x = o.x; o.props.label = ""; Object.defineProperty(o, "x", { get: () => { reads++; return x; } }); }
+    expect(labels(m, "tactical", 40, 0, 0, 4000, 4000)).toEqual([]);
+    expect(reads).toBe(0);
   });
 });

@@ -51,7 +51,7 @@ type EdgeAt = Pick<Edge, "x" | "y" | "side">;
 // What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
 type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & { props?: Partial<ObjectProps> };
 interface LabelBox { x: number; y: number; w: number; h: number }
-/** What a label is weighed against: the box of one or more pieces (n of them), and whether a creature stands in it. */
+/** What a label is weighed against: the box of one piece, or of n pieces that share it, and whether a creature stands in it. */
 interface LabelSpot extends LabelBox { cr: boolean; n: number }
 // What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
 type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
@@ -3118,6 +3118,8 @@ const Render2D: Render2DSelf = (() => {
     return (m.radius ? "Radius " : "") + ft + " ft · " + sq + (sq === 1 ? " square" : " squares");
   }
   let labelLooks = 0; // how many boxes the last drawing's label placing weighed a label against (tests/label-placing.test.ts)
+  // Above this many labels the pieces are grouped and sorted first. With fewer, that work costs more than it saves.
+  const GROUP_ABOVE = 40;
   function drawOverlay(c: Ctx, W: number, H: number, scene: TileScene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
@@ -3237,17 +3239,20 @@ const Render2D: Render2DSelf = (() => {
       c.font = "600 " + fs + "px " + (sk ? SKETCH_FACE : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       // Every label is placed, also one off the screen, and in pixels from the level's corner. So a label keeps its place while the map is panned.
-      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId], cr = !!(e && e.creature); return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr, key: o.x + "," + o.y + "," + ew + "," + eh + "," + cr }; });
+      const named = level.objects.some((o) => o.props && o.props.label); // without a label there is nothing to place, so no piece is measured
+      const boxes = !named ? [] : level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature), n: 1 }; });
       const meet = (b: LabelBox, q: LabelBox) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y;
       const air = sk || PRINT ? fs * 0.3 : 0; // Parchment and Print draw a label with no box behind it, so two labels side by side need a clear space between them
       const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: -bx, y0: -by, x1: level.width * z + bx, y1: level.height * z + by } : null;
       const labelled = boxes.filter((q) => q.o.props && q.o.props.label).sort((a, b) => a.o.y - b.o.y || a.o.x - b.o.x);
       const file = scene.wholeTokens ? { x0: -ox, y0: -oy, x1: W - ox, y1: H - oy } : null; // a picture file: a label on an outer square stays inside it
-      // A label weighs a piece only by its box and by whether a creature stands in it, so pieces that share both, such as a pile of rugs, are one spot that counts for their number.
-      // The spots are sorted by their top edge, so a label looks only at the rows within its reach. All of this is made anew for each drawing: a drag moves pieces in place.
-      const spots = new Map<string, LabelSpot>();
-      if (labelled.length) for (const q of boxes) { const s = spots.get(q.key); if (s) s.n++; else spots.set(q.key, { x: q.x, y: q.y, w: q.w, h: q.h, cr: q.cr, n: 1 }); }
-      const rows = [...spots.values()].sort((a, b) => a.y - b.y), tall = rows.reduce((t, q) => Math.max(t, q.h), 0);
+      // A label weighs a piece only by its box and by whether a creature stands in it. So with many labels, pieces that share both, such as a pile of rugs, are one spot that
+      // counts for their number, and the spots are sorted by their top edge, so a label looks only at the rows within its reach. With few labels, each label looks at every piece.
+      // All of this is made anew for each drawing: a drag moves pieces in place.
+      const grouped = labelled.length > GROUP_ABOVE, spots = new Map<string, LabelSpot>();
+      const keyOf = (q: (typeof boxes)[number]) => q.o.x + "," + q.o.y + "," + q.w + "," + q.h + "," + q.cr;
+      if (grouped) for (const q of boxes) { const key = keyOf(q), s = spots.get(key); if (s) s.n++; else spots.set(key, { x: q.x, y: q.y, w: q.w, h: q.h, cr: q.cr, n: 1 }); }
+      const rows: LabelSpot[] = grouped ? [...spots.values()].sort((a, b) => a.y - b.y) : boxes, tall = grouped ? rows.reduce((t, q) => Math.max(t, q.h), 0) : 0;
       for (const me of labelled) {
         const o = me.o, inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
         const tw = c.measureText(o.props.label).width + pad * 2, mx = me.x + me.w / 2 - tw / 2, my = me.y + me.h / 2 - th / 2, up = me.y - th - g, dn = me.y + me.h + g;
@@ -3255,10 +3260,10 @@ const Render2D: Render2DSelf = (() => {
         const cands = [{ x: mx, y: dn }, { x: mx, y: up }, { x: mx, y: dn + th + g }, { x: mx, y: up - th - g }, { x: me.x + me.w + g, y: my }, { x: me.x - tw - g, y: my }, { x: mx, y: me.y + me.h - th }, { x: mx, y: me.y }];
         if (within) for (const cd of cands) if (cd.x === mx) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); else cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th)); // a label slides along the edge
         const reach = { x: me.x - tw - g - air, y: me.y - 2 * (th + g), w: me.w + 2 * (tw + g + air), h: me.h + 4 * (th + g) }, things: LabelSpot[] = [], names = placed.filter((q) => meet(reach, q));
-        const mine = spots.get(me.key)!;
+        const mine: LabelSpot = grouped ? spots.get(keyOf(me))! : me;
         let lo = 0, hi = rows.length; // the first spot low enough to reach up to this label (one pixel to spare: meet decides)
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].y < reach.y - tall - 1) lo = mid + 1; else hi = mid; }
-        for (let i = lo; i < rows.length && rows[i].y < reach.y + reach.h; i++) { labelLooks++; const q = rows[i]; if ((q !== mine || q.n > 1) && meet(reach, q)) things.push(q); }
+        while (grouped && lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].y < reach.y - tall - 1) lo = mid + 1; else hi = mid; }
+        for (let i = lo; i < rows.length && (!grouped || rows[i].y < reach.y + reach.h); i++) { labelLooks++; const q = rows[i]; if ((q !== mine || q.n > 1) && meet(reach, q)) things.push(q); }
         let best: LabelBox = null!, bestScore = 1e9;
         cands.forEach((cd, i) => {
           if (!bestScore) return;
