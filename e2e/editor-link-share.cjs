@@ -150,15 +150,25 @@ const switches = () => {
     }
     await close(page);
   });
-  await part('2. After "Open it"', async () => {
-    // The answer "Open it" was given, and the browser is still keeping the map when a damaged link arrives.
+  // The answer "Open it" was given, and the browser is still keeping the map when another link arrives. Only a link that reads well overtakes it.
+  for (const [say, later] of [['a damaged one', BAD], ['a good one', link('third')]]) await part('2. After "Open it", then ' + say, async () => {
     const page = await open(link('castle'));
     await arrive(page, link('first'));
     await busy(page);
     await press(page, 'Open it');
-    await arrive(page, BAD);
+    await arrive(page, later);
+    report('2. After "Open it", nothing has opened while the browser is slow (then ' + say + ' arrives)', (await seed(page)) === 'two', await seed(page));
+    await page.evaluate(() => { window.__slow = false; });
     await page.waitForTimeout(2200);
-    report('2. After "Open it", a later damaged link stops the question that would follow', (await title(page)) === '' && (await seed(page)) === 'two', [await title(page), await seed(page)]);
+    if (later === BAD) {
+      report('2. The answered map opens although a damaged link arrived meanwhile', (await seed(page)) === 'first' && (await title(page)) === '', [await seed(page), await title(page)]);
+      report('2. And the damaged link is still reported', (await banner(page)) === 'Could not open that link: ' + DAMAGED + '.', await banner(page));
+    } else {
+      report('2. A newer good link still wins over the answered one, and asks', (await seed(page)) === 'two' && (await title(page)) === ASK, [await seed(page), await title(page)]);
+      await press(page, 'Open it');
+      await page.waitForTimeout(250);
+      report('2. And it is the newer one that opens', (await seed(page)) === 'third' && (await title(page)) === '', [await seed(page), await title(page)]);
+    }
     await close(page);
   });
   await part('2. The other question', async () => {

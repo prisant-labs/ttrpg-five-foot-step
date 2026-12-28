@@ -975,8 +975,9 @@ type LinkRead = LinkDecoded | MapLinkDecoded;
 type LinkOpened = Extract<LinkRead, { ok: true }>;
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
 function openSharedLink(res: LinkOpened, keepOpenMap?: boolean, openAnyway?: boolean) {
-  // When the browser cannot keep the open map, ask again, and say so. A link that arrives during the wait overtakes this one (stillLast).
-  if (!openAnyway) { IO.whenSafe(() => showSharedMap(res, true, keepOpenMap), () => askToOpenLink(res, keepOpenMap), keepOpenMap, stillLast()); return; }
+  // When the browser cannot keep the open map, ask again, and say so. This link was chosen, so during the wait only a later link that reads well overtakes it.
+  const mine = goodArrivals;
+  if (!openAnyway) { IO.whenSafe(() => showSharedMap(res, true, keepOpenMap), () => askToOpenLink(res, keepOpenMap), keepOpenMap, () => mine === goodArrivals); return; }
   const kept = IO.flushAutosave(keepOpenMap); // try once more; the DM's answer still stands
   IO.letGo();
   showSharedMap(res, kept, keepOpenMap);
@@ -1000,15 +1001,16 @@ function showSharedMap(res: LinkOpened, kept: boolean, keepOpenMap?: boolean) {
 function askToOpenLink(res: LinkOpened, keepOpenMap?: boolean) {
   closeLinkQuestion = UI.askToReplace("The shared map", "Open anyway", () => openSharedLink(res, keepOpenMap, true));
 }
-/** How many links have arrived in the open tab. Only the last link counts. */
-let arrivals = 0;
+/** How many links have arrived in the open tab, and how many of them read well. Only the last link counts, but a damaged one takes back no "Open it". */
+let arrivals = 0, goodArrivals = 0;
 /** For what a link does after a wait: true while no later link has arrived. */
 function stillLast() { const mine = arrivals; return () => mine === arrivals; }
 /** Closes the question that a link asked last, when it is still on screen, and nothing else. */
 let closeLinkQuestion: (() => void) | null = null;
 /** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. The map can be
     edited while a map link is read, so what to keep of it is decided only afterwards. The question of an earlier link closes at once, whatever the
-    new one turns out to be, and an earlier link that is still being read, or waits for the browser to keep the map, asks nothing afterwards. */
+    new one turns out to be, and an earlier link that is still being read, or waits for the browser to keep the map before its question, asks nothing
+    afterwards. */
 function onLinkArrive(raw: string) {
   arrivals++;
   if (closeLinkQuestion) closeLinkQuestion();
@@ -1019,6 +1021,7 @@ function onLinkArrive(raw: string) {
 }
 function openArrived(res: LinkRead) {
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
+  goodArrivals++;
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
