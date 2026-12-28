@@ -5,7 +5,8 @@
 //
 // Nothing here may keep an element handle. page.waitForSelector, page.$ and page.evaluateHandle hand the test a handle, and a handle that is
 // not disposed keeps its whole window alive: about 860 elements and 112 listeners for each New map window. That looks exactly like a leak in
-// the editor, and it is not one. Wait with locator().waitFor() or page.waitForFunction() instead.
+// the editor, and it is not one. Wait with locator().waitFor(), or with page.waitForFunction() and a function that returns true or false.
+// waitForFunction hands back a handle to what its function returns, so a function that returns an element keeps that element alive too.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure.
 const E2E = require('./browser.cjs');
 
