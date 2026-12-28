@@ -80,3 +80,4 @@ export function tex(kind?: Loose, a?: Loose, b?: Loose, repX?: Loose, repY?: Loo
   t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX || 1, repY || 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(key, t); return t;
 }
 export const FLOOR_KIND: Dict = { stone: "slabs", cobblestone: "cobble", wood_planks: "planks" };
+Object.setPrototypeOf(FLOOR_KIND, null); // a file can name any word as a kind, so no table looked up by kind has a prototype

@@ -1376,3 +1376,4 @@ export const PROPS: Dict = {
   },
   // ---- end #46
 };
+Object.setPrototypeOf(PROPS, null); // a file can name any word as a kind, so no table looked up by kind has a prototype

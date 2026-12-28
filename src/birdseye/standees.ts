@@ -34,6 +34,7 @@ export const LEAN_TALL: Dict = { stairs_up: WALL_H, ladder: WALL_H, spiral_stair
   fallen_column: 0.87, // #96 lane: the two stone rims reach 0.84 cells above the floor.
   floating_rock: 0.95 /* #96 lane: the Sky island's rock hovers (FLOATING zeroes its TALL) but its model rises to 0.90 cells, so a standee beside it must lean back; 0.95 leaves a little margin */,
   wisp_light: 0.95 /* #96 lane: the tip of the floating flame is at 0.90 */ };
+Object.setPrototypeOf(LEAN_TALL, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
 GEO.standee = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); // one wide and one tall, its bottom edge on y = 0, facing +z
 GEO.baseDisc = new THREE.CylinderGeometry(1, 1, 1, 24);
 GEO.shadowDisc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2); // flat, facing up
