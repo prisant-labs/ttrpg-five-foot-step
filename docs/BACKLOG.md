@@ -70,7 +70,7 @@ Rows 35 and 37 to 48 were added on 2026-12-21, when the owner asked for an issue
 
 The tests of the work on rows 14, 17, 21 and 22 found or noted these, and no row above covers them.
 
-- **A heavier page.** After many new maps in one tab, about 880 page elements stay behind for each new map. Version 0.9.0 does it too.
+- **Memory of Bird's-eye.** The page kept about 200 MB more after 120 visits to Bird's-eye on one map, and nobody has looked for the cause. The counts of page elements and event listeners stay flat.
 - **Very large maps.** The editor can stand still for a while on a map with a very large number of labels, walls or lights.
 - **Shrunk pieces that draw past their squares.** Eleven kinds draw over the next square when you make them smaller than usual: the cart, the pump cylinder, the outfall pipe, the burial niches, the ossuary wall, the open sarcophagus, the bier, the banquet table, the catapult, the orrery and the unfinished golem. At a usual zoom most of it is cut off. At a very high zoom, or in a large picture file, it is not, and it can cover a small piece beside it. The silt fan does it at every zoom. The cure is the line in `src/editor/render2d.ts` that presses thirteen newer kinds together, and it changes how such shrunk pieces look on existing maps.
 - **A link that arrives while a mat sheet is being drawn.** The editor asks no question, and the link is lost.

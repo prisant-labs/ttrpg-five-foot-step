@@ -19,17 +19,17 @@ jobs:
   # Chromium runs as shards so the step stays well inside its limit. A shard runs its share of the scripts in e2e/run-suite.cjs (E2E_SHARD,
   # "N/M") against the Vite build (run-suite builds dist/ first) and uploads its screenshots under its own
   # name. The gather job compares them with e2e/reference/ once.
-  # Four shards since 2026-12-26: shard 2 of 3 took 1,066 of its 1,200 seconds in run 51909354994. On that run's script times no shard of the four
-  # takes more than about 13 minutes. e2e/run-suite.cjs has the seconds for every browser.
+  # Five shards since 2026-12-28: on a slow day shard 1 of 4 took 18 of its 20 minutes (pull request 413). On the script times of run
+  # 52324006185 no shard of the five takes more than about 14 minutes. e2e/run-suite.cjs has the seconds for every browser.
   chromium:
-    name: e2e (chromium ${{ matrix.shard }}/4)
+    name: e2e (chromium ${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     env:
-      E2E_SHARD: ${{ matrix.shard }}/4
+      E2E_SHARD: ${{ matrix.shard }}/5
     # Locally one browser's phase 1 run takes about 7 minutes (2026-12-14), and CI about 1.6 times as long; a hang should fail fast with its log, not hold a runner.
     timeout-minutes: 30
     steps:
@@ -70,7 +70,7 @@ jobs:
           sudo find /etc/apt/sources.list.d ! -type d ! -name ubuntu.sources -print -delete
           bash .github/scripts/download-browser-packages.sh chromium
           npx playwright install --with-deps --no-shell chromium
-      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/4)
+      - name: Phase 1 editor, Vite build (Chromium shard ${{ matrix.shard }}/5)
         timeout-minutes: 20
         run: npm run e2e
       - name: Upload screenshots

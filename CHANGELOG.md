@@ -80,6 +80,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Label placing in `drawOverlay` (`src/editor/render2d.ts`) weighs fewer boxes. Above 40 labels on a level (`GROUP_ABOVE`), pieces with the same box count as one entry, and the entries are sorted by their top edge. A level without labels measures no piece. `tests/label-placing.test.ts` holds the places by two fingerprints taken from the code before the change, and counts boxes instead of milliseconds.
 - `withoutCovered()` in `src/core/map-link.ts` makes the Player copy of the mat sheet and of the Photo. `SHOWS_ROUND_SMALL` lists the 213 kinds that show at least a quarter of themselves with a torch, candles, a lever and a lantern together on them. A new kind is not in the list until somebody measures it, so those four hide it. The players' link does not use the list (#35).
 - The Bird's-eye hand-over carries `playerRule: 2`, and the Photo refuses a Player copy without it. `dropOldMarkers` in `src/birdseye/old-copy.ts` now meets an old marker only in the browser test (#35).
+- `e2e/editor-lighter-page.cjs` holds that the page does not get heavier with use: the counts of page elements and event listeners after 11 rounds of new maps and windows stay within 5% of the counts after 3. It runs in Chromium only. A test run had reported growth of about 880 elements for each new map. That was the test's own doing: `page.waitForSelector` returns a handle, and a handle that is not disposed keeps a closed window alive.
+- Chromium runs its browser scripts on CI in five shards instead of four, because one share took 18 of its 20 minutes. Four pairs of scripts changed places in `e2e/run-suite.cjs` to even out the shares.
 
 ## [0.9.0] - 2026-12-26
 
