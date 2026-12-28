@@ -151,6 +151,19 @@ describe("share link: changed on the way", () => {
     expect(reason(good + "&w=31")).toMatch(/repeats/);
     for (const junk of ["map=1.abc", "a=b", "garbage", "top.", "v"]) expect(reason(junk), junk).not.toBe(CUT);
   });
+  // Keys in another order can put a number or the seed at the end. A cut leaves a shorter one that reads well, so it is not read without the mark.
+  it("does not read a link again without its mark when a number or the seed is at its end", () => {
+    const endingIn = (key: string, value: string) => without(key) + "&" + key + "=" + value;
+    for (const mark of [".", ")", "%2E", "\u2026", ".)"]) for (const [key, value] of [["h", "7"], ["w", "7"], ["h", "30"], ["l", "1"], ["seed", "x".repeat(64)]]) {
+      expect(reason(endingIn(key, value) + mark), key + "=" + value + mark).toBe(CUT);
+    }
+  });
+  it("still reads it again when the word of s, d or z is at its end", () => {
+    for (const key of ["s", "d", "z"]) {
+      const value = good.split("&").find((p) => p.startsWith(key + "="))!.slice(2);
+      expect(ok(without(key) + "&" + key + "=" + value + ".").params, key).toEqual(ok(good).params);
+    }
+  });
   it("takes a long run of marks without reading the link over and over", () => {
     expect(G.decodeLink(good + ".".repeat(100_000)).ok).toBe(false);
     expect(G.decodeLink("%".repeat(100_000)).ok).toBe(false);

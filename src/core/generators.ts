@@ -1832,7 +1832,8 @@ const Generators: GeneratorsSelf = (() => {
   /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data.
       A chat app or a mail program can take a full stop, a bracket or a quote that follows a link for a part of it. A map link does not mind
       (map-link.ts reads its letters up to the first one it never has). A link of this kind is read as it stands first, because a seed can
-      end in such a mark, and only a refused one is read again without them. */
+      end in such a mark, and only a refused one is read again without them. That counts only when the word of s, d or z is then at the end:
+      a number or a seed there may have been cut short, and the shorter one would open another map. */
   function decodeLink(text: string): LinkDecoded {
     let raw = String(text == null ? "" : text);
     if (raw[0] === "#") raw = raw.slice(1);
@@ -1843,7 +1844,7 @@ const Generators: GeneratorsSelf = (() => {
       if (shorter === null) break;
       raw = shorter;
       const again = readLink(raw);
-      if (again.ok) return again;
+      if (again.ok) return /(?:^|&)[sdz]=[^&]*$/.test(raw) ? again : refused(LINK_DAMAGED);
     }
     return wasCut(raw) ? refused(LINK_DAMAGED) : asSent;
   }
