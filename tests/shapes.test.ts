@@ -266,8 +266,15 @@ function hub4() {
   return L;
 }
 
-/** A room that a barrel in its doorway closes off. */
+/** hub4() with a barrel that closes off the west room. Without the barrel it has both shapes. */
 function shut() {
+  const L = hub4();
+  put(L, "barrel", 2, 4);
+  return L;
+}
+
+/** Two small rooms, with a barrel in the doorway between them. Without the barrel it still has no main room. */
+function shutSmall() {
   const L = plan(["aaa", "bbb"]);
   door(L, 1, 1, "n");
   put(L, "player_start", 0, 0);
@@ -296,6 +303,23 @@ describe("shapePick on maps with a known answer", () => {
       expect(pick.furniture).toBe(true);
     });
   }
+
+  it("does not blame furniture when the shape could not fit without it either", () => {
+    const pick = shapePick<string>("hub");
+    for (let i = 0; i < 100; i++) pick.add(shutSmall(), "shut");
+    expect(pick.done).toBe(true);
+    expect(pick.furniture).toBe(false);
+  });
+
+  it("goes on searching while two maps in a hundred have every room open", () => {
+    const open = plan(["aaa", "bbb"]);
+    door(open, 1, 1, "n");
+    put(open, "player_start", 0, 0);
+    const pick = shapePick<string>("hub");
+    for (let i = 0; i < 100; i++) pick.add(i < 2 ? open : shut(), "");
+    expect(pick.done).toBe(false);
+    expect(pick.furniture).toBe(true);
+  });
 
   it("does not give up early once a map could be offered", () => {
     const pick = shapePick<string>("hub");

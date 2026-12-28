@@ -199,6 +199,13 @@ const report = (name, ok, detail) => {
     report('6. A very narrow map still shows each mark', thin > 0 && unmarked.length === 0, { pictures: thin, unmarked: unmarked.slice(0, 3) });
     await page.screenshot({ path: path.join(OUT, 'shape-long-narrow.png') });
     await page.keyboard.press('Escape'); await closed();
+    // A main room cannot be had on so narrow a map, with furniture or without: the advice is size, not objects.
+    await newMapWindow();
+    await page.fill('#new-width', '5'); await page.fill('#new-height', '100');
+    await shaped('hub');
+    const narrow = (await status()).replace(/\u00a0/g, ' ');
+    report('6. Where furniture is not the trouble, the advice does not blame it', (await cards()).length === 0 && narrow === 'No map of this shape was found at this size. Try a larger map.', narrow);
+    await page.keyboard.press('Escape'); await closed();
     // Busy objects on a large map: furniture closes off a room on nearly every one, so the search gives up soon and says what helps.
     await newMapWindow();
     await page.fill('#new-width', '60'); await page.fill('#new-height', '60'); await page.selectOption('#new-density', 'busy');

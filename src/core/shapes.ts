@@ -138,8 +138,7 @@ function measureShape(L: Level): LevelShape | null {
   const dist = roomDistances(rooms, known.dist), distAll = roomDistances(rooms, every.dist);
   const walk = Math.max(0, ...dist), far = dist.indexOf(walk), route: Square[] = [];
   if (far >= 0) for (let c = rooms[far].find((c) => known.dist[c] === walk)!; c >= 0; c = known.from[c]) route.unshift({ x: c % w, y: Math.floor(c / w) });
-  // Stairs stay: they are part of the layout, not furniture.
-  const bare = walkFrom(walkNav({ ...L, objects: L.objects.filter((o) => CATALOG_BY_ID[o.typeId]?.connector) }, false), start.x, start.y), distBare = roomDistances(rooms, bare.dist);
+  const bare = walkFrom(walkNav(unfurnished(L), false), start.x, start.y), distBare = roomDistances(rooms, bare.dist);
   /** Whether furniture cuts off more than half of the squares of a room that somebody could stand on. */
   const mostly = (cells: number[], dist: Int32Array) => cells.filter((c) => dist[c] >= 0).length * 2 < cells.filter((c) => canStand(shutNav, (c % w) + 0.5, Math.floor(c / w) + 0.5)).length;
 
@@ -153,6 +152,9 @@ function measureShape(L: Level): LevelShape | null {
     bareWalk: Math.max(0, ...distBare),
   };
 }
+
+/** The level with its furniture taken away. The stairs and the party's start stay: they are part of the layout. */
+const unfurnished = (L: Level): Level => ({ ...L, objects: L.objects.filter((o) => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId]?.connector) });
 
 /** The ways into the main room that players can see. A secret door is not one. */
 const openWays = (m: LevelShape): number => m.ways.filter((way) => !way.secret).length;
@@ -208,7 +210,9 @@ const SHAPE_COUNT = 12, SHAPE_OVERLAP = 0.6, SHAPE_TRIES = 1200;
 const LEAD = 4, LEAD_ONE_IN = 10;
 /** A search gives up after this many maps when none could be offered and furniture closed off a room on at least this part of them. That is
     so on a large Dungeon with busy objects, where each try is slow and the full number of tries would take a slow tablet minutes. */
-const GIVE_UP_AT = 100, GIVE_UP_PART = 0.98;
+const GIVE_UP_AT = 100, GIVE_UP_PART = 0.99;
+/** Furniture is named as the trouble only when a map with a closed room would fit without its furniture. So many of them are looked at. */
+const UNFURNISHED_LOOKS = 40;
 /** "Many ways in" starts at three: two is the common case. For the first tries only four or more are shown, then three will do. */
 const WAYS = 3, BETTER_WAYS = 4, PATIENCE = 300;
 /** "A long walk" is long for this size of map: among the longest tenth of the maps seen so far that could be offered. The first few are
@@ -234,6 +238,7 @@ function shapePick<T>(shape: ShapeId) {
   const walks: number[] = []; // of every map that could be offered for a long walk, shortest first
   let waiting: Waiting<T>[] = [], tries = 0, bar = shape === "hub" ? BETTER_WAYS : Infinity;
   let shut = 0, fits = 0, gaveUp = false; // maps with a closed room, and maps that could be offered
+  let looks = 0, freed = false; // freed: one of the closed maps would fit without its furniture
   const done = () => gaveUp || shown.length >= SHAPE_COUNT || tries >= SHAPE_TRIES;
   /** The waiting maps that reach the bar, best first, leaving out near-doubles of what is shown. */
   function release() {
@@ -249,13 +254,16 @@ function shapePick<T>(shape: ShapeId) {
   return {
     get done() { return done(); },
     get tries() { return tries; },
-    /** True when furniture closed off a room on most of the maps tried: fewer objects is then what helps. */
-    get furniture() { return shut * 2 > tries; },
+    /** True when furniture closed off a room on most of the maps tried, and taking it away can give this shape: fewer objects may then help. */
+    get furniture() { return freed && shut * 2 > tries; },
     add(L: Level, item: T): { item: T; m: LevelShape }[] {
       if (done()) return [];
       tries++;
       const m = measureShape(L);
-      if (m && m.rooms > 1 && m.closed) shut++;
+      if (m && m.rooms > 1 && m.closed) {
+        shut++;
+        if (!freed && looks < UNFURNISHED_LOOKS) { looks++; freed = fitsShape(shape, measureShape(unfurnished(L))!); }
+      }
       if (m && fitsShape(shape, m)) {
         fits++;
         waiting.push({ item, m, layout: layoutOf(L), value: shape === "hub" ? openWays(m) : m.walk });
