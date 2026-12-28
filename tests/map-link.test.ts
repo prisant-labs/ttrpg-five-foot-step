@@ -364,9 +364,12 @@ describe("map link: what gets no link", () => {
     floor.levels[0].cells[0][0] = makeCell("toString");
     expect(await why(floor)).toMatch(/floor with a name/);
     const typed = makeMap({ width: 5, height: 5 }), o = makeObject("barrel", 1, 1);
-    o.typeId = "constructor"; // canonical() throws on it, as opening such a file does
+    o.typeId = "constructor"; // canonical() keeps it as any unknown kind, and the link refuses the name
     typed.levels[0].objects.push(o);
-    expect(await why(typed)).toMatch(/cannot carry/);
+    expect(await why(typed)).toMatch(/object with a name/);
+    const broken = makeMap({ width: 5, height: 5 });
+    broken.levels.push(null as never); // canonical() throws on a level that is nothing
+    expect(await why(broken)).toMatch(/cannot carry/);
   });
   it("says that a map is too large when its JSON or its link would be", async () => {
     const long = makeMap({ width: 100, height: 100 });
@@ -1084,7 +1087,7 @@ describe("map link: more of the players' link", () => {
   });
   it("says in plain words that a map cannot be read", () => {
     const m = room(["barrel", 1, 1]);
-    m.levels[0].objects[0].typeId = "constructor"; // canonical() throws on it
+    m.levels.push(null as never); // canonical() throws on a level that is nothing
     expect(() => linkPlayerCopy(m, 0)).toThrow("The map holds something that a link cannot carry.");
   });
 });

@@ -28,14 +28,16 @@ const DEFAULT_SIZE = 30;
 const MAX_SIZE = 200;
 const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
 
-const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
+/** The floors by id. Like the two tables below, it has no prototype, so a name every object inherits ("constructor", "toString") is an unknown floor like any other. */
+const TERRAIN_BY_ID: Record<string, Terrain> = Object.assign(Object.create(null), Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t])));
 
 /** The settings by id. The table has no prototype, so a name every object inherits ("constructor", "toString") is an unknown setting like any other. */
 const SETTING_BY_ID: Record<string, Setting> = Object.assign(Object.create(null), Object.fromEntries(SETTINGS.map((s) => [s.settingId, s])));
 /** The setting to draw and generate with. An unknown id (a newer version's setting) gives Dungeon; the map keeps its own id. */
 const getSetting = (id: string): Setting => SETTING_BY_ID[id] || SETTINGS[0];
 
-const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
+/** The catalog by id, without a prototype as above: a file can name any word as a kind of object. */
+const CATALOG_BY_ID: Record<string, CatalogEntry> = Object.assign(Object.create(null), Object.fromEntries(CATALOG.map((e) => [e.typeId, e])));
 const CATEGORIES: Category[] = [
   { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
   { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
@@ -448,7 +450,7 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
     level.edges = [...edgeSeen.values()].sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
     for (const o of Array.isArray(L.objects) ? L.objects : []) {
       if (!o || typeof o.typeId !== "string") continue;
-      const ce = CATALOG_BY_ID[o.typeId];
+      const ce = knownType(o.typeId);
       if (!ce) warn('Unknown object type "' + o.typeId + '" kept as a placeholder.');
       const p = o.props && typeof o.props === "object" ? o.props : {};
       const obj: MapObject = {

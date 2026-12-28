@@ -2263,7 +2263,7 @@ const Render2D: Render2DSelf = (() => {
   };
   // Paper keeps the hue of the floor under a thin white wash. Each reused terrain
   // pattern gets a different symbol here, so similar tints have a second cue.
-  const printFloor = Object.fromEntries(TERRAINS.map(t => [t.terrainId, mix(t.color, "#ffffff", 0.90)]));
+  const printFloor: Record<string, string> = Object.assign(Object.create(null), Object.fromEntries(TERRAINS.map(t => [t.terrainId, mix(t.color, "#ffffff", 0.90)])));
   const printMarks: Record<string, number[][]> = {
     sand: [[.18,.61, .45,.43, .78,.62]], snow: [[.34,.50,.66,.50],[.50,.34,.50,.66]],
     basalt: [[.25,.63,.50,.34],[.48,.68,.73,.39]], ash: [[.22,.40,.43,.40],[.58,.65,.80,.65]],
@@ -2289,7 +2289,7 @@ const Render2D: Render2DSelf = (() => {
     } else if (PATTERNS[terrain.pattern]) PATTERNS[terrain.pattern](c, x, y, ink, ink);
   }
   const terrainColor = (id: string) => (TERRAIN_BY_ID[id] ? TERRAIN_BY_ID[id].color : "#b04fb0");
-  const WASH: Record<string, number> = { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }; // how strongly a terrain tints the paper in parchment
+  const WASH: Record<string, number> = Object.assign(Object.create(null), { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }); // how strongly a terrain tints the paper in parchment
   /** Apply fn inside the frame of one side of a cell edge: local x runs along the edge, local +y points into the cell. */
   function sideFrame(c: Ctx, x: number, y: number, side: EdgeSide, flip: boolean, fn: () => void) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
 
@@ -2749,8 +2749,8 @@ const Render2D: Render2DSelf = (() => {
   /* ---- generated textures for the Painted style: a 256 px tile covers 4 cells and wraps seamlessly ---- */
   function vnoise(x: number, y: number, per: number, s: number) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a: number, b: number) => hash(((a % per) + per) % per, ((b % per) + per) % per, s); return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
   function fbm(u: number, v: number, s: number, sx?: number, sy?: number) { let a = 0, amp = 0.5, f = 4; for (let k = 0; k < 4; k++) { a += vnoise(u * f * (sx || 1), v * f * (sy || 1), f * Math.max(sx || 1, sy || 1), s + k) * amp; amp *= 0.5; f *= 2; } return a / 0.9375; }
-  const TEXNAME: Record<string, string> = { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
-    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }, paintTex: Record<string, HTMLCanvasElement> = {};
+  const TEXNAME: Record<string, string> = Object.assign(Object.create(null), { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
+    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }), paintTex: Record<string, HTMLCanvasElement> = {};
   // Simple painted floors: [base colour, noise strength, kind of marks]
   const PSPEC: Record<string, [string, number, string]> = { sand: ["#d6c08a", 0.22, "dots"], snow: ["#e6edf3", 0.12, "dots"], ice: ["#b5d9ea", 0.2, "cracks"], marble: ["#d6d2ca", 0.14, "veins"], tile: ["#b7a288", 0.2, "check"], carpet: ["#96383d", 0.26, "weave"],
     brick: ["#a06450", 0.26, "brick"], gravel: ["#a39d92", 0.3, "pebbles"], moss: ["#6c8c4e", 0.5, "blades"], basalt: ["#4d4a50", 0.4, "cracks"], ash: ["#8b8682", 0.3, "dots"], farmland: ["#86603c", 0.3, "furrow"],
@@ -2855,7 +2855,7 @@ const Render2D: Render2DSelf = (() => {
 
     // 1. floor fills in device pixels (no seams)
     if (pt) { // one textured fill per terrain
-      world(); const byT: Record<string, number[]> = {};
+      world(); const byT: Record<string, number[]> = Object.create(null);
       if (x0 > 0 || y0 > 0 || x1 < level.width || y1 < level.height) { // a repaint: fill the terrains in the order a whole-level draw does (their edges overlap by a hair, so the order shows)
         for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && !byT[cl.terrainId]) byT[cl.terrainId] = []; }
       }
