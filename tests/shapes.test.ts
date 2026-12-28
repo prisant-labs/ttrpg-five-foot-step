@@ -113,6 +113,54 @@ describe("measureShape", () => {
     expect(fitsShape("hub", m)).toBe(false);
   });
 
+  it("does not count a way in when something further down its corridor blocks it", () => {
+    const L = hub();
+    put(L, "barrel", 2, 4); // not at the main room's doorway: at the far end of the west corridor
+    const m = measureShape(L)!;
+    expect(openWays(m)).toBe(2);
+    expect(fitsShape("hub", m)).toBe(false);
+  });
+
+  it("does not count a way in that reaches another room only through a secret door", () => {
+    const L = hub();
+    door(L, 11, 4, "w", "secret"); // the far door of the east corridor
+    const m = measureShape(L)!;
+    expect(openWays(m)).toBe(2);
+    expect(fitsShape("hub", m)).toBe(false);
+  });
+
+  it("does not offer a main room that the party reaches only through a secret door", () => {
+    const L = hub();
+    door(L, 6, 2, "n", "secret"); // the start is in the north room, so the main room is now behind a secret door
+    door(L, 6, 7, "n"); // and the south door is an ordinary one, so three ways into the main room still lead to a room
+    const m = measureShape(L)!;
+    expect(openWays(m)).toBe(3);
+    expect(m.hallHidden).toBe(true);
+    expect(fitsShape("hub", m)).toBe(false);
+    expect(measureShape(hub())!.hallHidden).toBe(false);
+  });
+
+  it("counts a room as closed off when furniture cuts off more than half of it", () => {
+    const rows = ["aaaaa", "zzzzz", "zzzzz", "zzzzz", "zzzzz"];
+    const behind = (row: number) => {
+      const L = plan(rows);
+      door(L, 2, 1, "n");
+      put(L, "player_start", 0, 0);
+      for (let x = 0; x < 5; x++) put(L, "barrel", x, row);
+      return measureShape(L)!;
+    };
+    expect(behind(2).closed).toBe(1); // 5 of the room's 15 free squares can be reached
+    expect(behind(3).closed).toBe(0); // 10 of 15
+  });
+
+  it("asks a main room to be clearly the largest, more so when it is big", () => {
+    const m = measureShape(hub())!, sized = (squares: number, lead: number) => fitsShape("hub", { ...m, lead, hall: { ...m.hall, squares } });
+    expect(sized(20, 4)).toBe(true);
+    expect(sized(20, 3)).toBe(false);
+    expect(sized(60, 9)).toBe(true);
+    expect(sized(60, 8)).toBe(false);
+  });
+
   it("tells a walk that is long only because of furniture", () => {
     const rows = ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "zz      "];
     const L = plan(rows);
@@ -209,4 +257,66 @@ describe("shapePick", () => {
       expect(tries).toBe(SHAPE_TRIES);
     }, 30_000);
   }
+});
+
+/** hub() with an ordinary south door: four ways in, so the first map of a search shows it at once. */
+function hub4() {
+  const L = hub();
+  door(L, 6, 7, "n");
+  return L;
+}
+
+/** A room that a barrel in its doorway closes off. */
+function shut() {
+  const L = plan(["aaa", "bbb"]);
+  door(L, 1, 1, "n");
+  put(L, "player_start", 0, 0);
+  put(L, "barrel", 1, 1);
+  return L;
+}
+
+describe("shapePick on maps with a known answer", () => {
+  it("shows only one of two nearly identical maps", () => {
+    const twin = hub4();
+    twin.cells[0][4] = makeCell("stone"); // one square more
+    expect(layoutOverlap(layoutOf(hub4()), layoutOf(twin))).toBeGreaterThan(SHAPE_OVERLAP);
+    const pick = shapePick<string>("hub");
+    expect(pick.add(hub4(), "one").map((g) => g.item)).toEqual(["one"]);
+    expect(pick.add(twin, "two")).toEqual([]);
+  });
+
+  for (const shape of ["hub", "long"] as const) {
+    it(`gives up early on "${shape}" when furniture closes off a room on nearly every map`, () => {
+      const pick = shapePick<string>(shape);
+      for (let i = 0; i < 99; i++) pick.add(shut(), "shut");
+      expect(pick.done).toBe(false);
+      pick.add(shut(), "shut");
+      expect(pick.done).toBe(true);
+      expect(pick.tries).toBe(100);
+      expect(pick.furniture).toBe(true);
+    });
+  }
+
+  it("does not give up early once a map could be offered", () => {
+    const pick = shapePick<string>("hub");
+    pick.add(hub4(), "good");
+    for (let i = 0; i < 200; i++) pick.add(shut(), "shut");
+    expect(pick.done).toBe(false);
+  });
+
+  it("does not blame furniture, and does not give up early, when the map has no second room", () => {
+    const pick = shapePick<string>("hub");
+    for (let i = 0; i < 200; i++) pick.add(plan(["aaa", "aaa"]), "one room");
+    expect(pick.done).toBe(false);
+    expect(pick.furniture).toBe(false);
+  });
+
+  it("stops soon on a large Dungeon with busy objects, and blames the furniture", () => {
+    const pick = shapePick<string>("hub");
+    let found = 0;
+    for (let i = 0; !pick.done; i++) found += pick.add(Generators.newMap("dungeon", "busy-test-" + i, { levels: 1, width: 60, height: 60, density: "busy" }).levels[0], "").length;
+    expect(found).toBe(0);
+    expect(pick.tries).toBe(100);
+    expect(pick.furniture).toBe(true);
+  }, 60_000);
 });

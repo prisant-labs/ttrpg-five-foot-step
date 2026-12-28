@@ -17,18 +17,20 @@ interface LevelShape {
   /** The largest room, and by how many squares it is larger than the next one. */
   hall: { x: number; y: number; w: number; h: number; squares: number };
   lead: number;
-  /** The ways into the main room that somebody can walk through. */
+  /** The ways into the main room that somebody can walk through. One that is not secret leads to another room, with every secret door shut. */
   ways: WayIn[];
   /** Squares of walking from the party's start to the farthest room, and the squares walked through. No secret door is used. */
   walk: number;
   route: Square[];
   /** Locked doors on that route. */
   locked: number;
-  /** Rooms that furniture closes off: nobody gets in, also with every door and secret door open, or the way in that needs no secret door is
-      there without the furniture and not with it. */
+  /** Rooms that furniture closes off: nobody gets in, also with every door and secret door open, or more than half of the free squares cannot be
+      reached. The second also counts with secret doors shut, where the party would get in without the furniture. */
   closed: number;
   /** Rooms that are reached only through a secret door. */
   hidden: number;
+  /** True when the party reaches the main room only through a secret door. */
+  hallHidden: boolean;
   /** True when a secret door makes the walk to the farthest room shorter. */
   shortcut: boolean;
   /** The walk to the farthest room with the furniture taken away, to tell a long layout from a barrel in the way. */
@@ -49,15 +51,15 @@ function step(nav: Nav, x: number, y: number, dx: number, dy: number): boolean {
   return straight(x, y, x + dx, y) && straight(x + dx, y, x + dx, y + dy) && straight(x, y, x, y + dy) && straight(x, y + dy, x + dx, y + dy);
 }
 
-/** The number of steps from one square to every other (-1: cannot get there), and the square each was reached from. */
-function walkFrom(nav: Nav, sx: number, sy: number) {
+/** The number of steps from one square to every other (-1: cannot get there), and the square each was reached from. No step goes onto a shut square. */
+function walkFrom(nav: Nav, sx: number, sy: number, shut?: Set<number>) {
   const w = nav.w, dist = new Int32Array(w * nav.h).fill(-1), from = new Int32Array(w * nav.h).fill(-1), queue = [sy * w + sx];
   dist[queue[0]] = 0;
   for (let k = 0; k < queue.length; k++) {
     const c = queue[k], x = c % w, y = (c - x) / w;
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy, n = ny * w + nx;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= nav.h || dist[n] >= 0 || !step(nav, x, y, dx, dy)) continue;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= nav.h || dist[n] >= 0 || shut?.has(n) || !step(nav, x, y, dx, dy)) continue;
       dist[n] = dist[c] + 1; from[n] = c; queue.push(n);
     }
   }
@@ -83,16 +85,20 @@ function roomsOf(L: Level) {
 
 const edgeKey = (side: string, x: number, y: number) => side + x + "," + y;
 
-/** The doorways on the border of a room that somebody can walk through, grouped into ways in. */
-function waysInto(L: Level, room: number[], reached: Int32Array): WayIn[] {
-  const w = L.width, inside = new Set(room), edges = new Map<string, Edge>(L.edges.map((e) => [edgeKey(e.side, e.x, e.y), e]));
+/** The doorways on the border of the main room, grouped into ways in. A secret door counts when the squares on both sides of it can be reached.
+    Any other door counts only when somebody can walk through it and on to another room, with every secret door shut and without coming back
+    through the main room: a corridor that only leads back, or that furniture blocks further down, is no way in. */
+function waysInto(L: Level, hall: number[], others: number[][], known: Nav, reached: Int32Array): WayIn[] {
+  const w = L.width, inside = new Set(hall), edges = new Map<string, Edge>(L.edges.map((e) => [edgeKey(e.side, e.x, e.y), e]));
+  const leadsOn = (from: number) => { const { dist } = walkFrom(known, from % w, Math.floor(from / w), inside); return others.some((cells) => cells.some((c) => dist[c] >= 0)); };
   const doors: { side: "n" | "w"; x: number; y: number; secret: boolean }[] = [];
-  for (const c of room) {
+  for (const c of hall) {
     const x = c % w, y = (c - x) / w;
     for (const [side, ex, ey, nx, ny] of [["n", x, y, x, y - 1], ["n", x, y + 1, x, y + 1], ["w", x, y, x - 1, y], ["w", x + 1, y, x + 1, y]] as const) {
       const n = ny * w + nx, e = edges.get(edgeKey(side, ex, ey));
-      if (!e || (e.type !== "door" && e.type !== "secret") || nx < 0 || ny < 0 || nx >= w || ny >= L.height || inside.has(n)) continue;
-      if (reached[c] >= 0 && reached[n] >= 0) doors.push({ side, x: ex, y: ey, secret: e.type === "secret" }); // furniture in the doorway: nobody gets through
+      if (!e || (e.type !== "door" && e.type !== "secret") || nx < 0 || ny < 0 || nx >= w || ny >= L.height || inside.has(n) || reached[c] < 0) continue;
+      const open = e.type === "secret" ? reached[n] >= 0 : step(known, x, y, nx - x, ny - y) && leadsOn(n); // furniture in the doorway: nobody gets through
+      if (open) doors.push({ side, x: ex, y: ey, secret: e.type === "secret" });
     }
   }
   const beside = (a: (typeof doors)[number], b: (typeof doors)[number]) => a.side === b.side && (a.side === "n" ? a.y === b.y && Math.abs(a.x - b.x) === 1 : a.x === b.x && Math.abs(a.y - b.y) === 1);
@@ -128,18 +134,21 @@ function measureShape(L: Level): LevelShape | null {
   const xs = main.map((c) => c % w), ys = main.map((c) => Math.floor(c / w));
   const hall = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1, squares: main.length };
 
-  const known = walkFrom(walkNav(L, false), start.x, start.y), every = walkFrom(walkNav(L, true), start.x, start.y);
+  const shutNav = walkNav(L, false), known = walkFrom(shutNav, start.x, start.y), every = walkFrom(walkNav(L, true), start.x, start.y);
   const dist = roomDistances(rooms, known.dist), distAll = roomDistances(rooms, every.dist);
   const walk = Math.max(0, ...dist), far = dist.indexOf(walk), route: Square[] = [];
   if (far >= 0) for (let c = rooms[far].find((c) => known.dist[c] === walk)!; c >= 0; c = known.from[c]) route.unshift({ x: c % w, y: Math.floor(c / w) });
   // Stairs stay: they are part of the layout, not furniture.
   const bare = walkFrom(walkNav({ ...L, objects: L.objects.filter((o) => CATALOG_BY_ID[o.typeId]?.connector) }, false), start.x, start.y), distBare = roomDistances(rooms, bare.dist);
+  /** Whether furniture cuts off more than half of the squares of a room that somebody could stand on. */
+  const mostly = (cells: number[], dist: Int32Array) => cells.filter((c) => dist[c] >= 0).length * 2 < cells.filter((c) => canStand(shutNav, (c % w) + 0.5, Math.floor(c / w) + 0.5)).length;
 
   return {
-    rooms: rooms.length, hall, lead: main.length - (bySize[1] ? bySize[1].length : 0), ways: waysInto(L, main, every.dist),
+    rooms: rooms.length, hall, lead: main.length - (bySize[1] ? bySize[1].length : 0), ways: waysInto(L, main, rooms.filter((cells) => cells !== main), shutNav, every.dist),
     walk, route, locked: lockedOn(L, route),
-    closed: rooms.filter((_, i) => distAll[i] < 0 || (dist[i] < 0 && distBare[i] >= 0)).length,
+    closed: rooms.filter((cells, i) => distAll[i] < 0 || mostly(cells, every.dist) || (distBare[i] >= 0 && mostly(cells, known.dist))).length,
     hidden: dist.filter((d, i) => d < 0 && distBare[i] < 0 && distAll[i] >= 0).length,
+    hallHidden: dist[rooms.indexOf(main)] < 0,
     shortcut: far >= 0 && distAll[far] < walk,
     bareWalk: Math.max(0, ...distBare),
   };
@@ -194,6 +203,11 @@ function layoutOverlap(a: Layout, b: Layout): number {
 
 /** Twelve maps at a time, no two sharing more than this part of their floor, and a search that gives up after this many maps. */
 const SHAPE_COUNT = 12, SHAPE_OVERLAP = 0.6, SHAPE_TRIES = 1200;
+/** The main room is larger than the next room by at least 4 squares, and by at least this part of its own size, so that it is seen at once. */
+const LEAD = 4, LEAD_PART = 0.15;
+/** A search gives up after this many maps when none could be offered and furniture closed off a room on at least this part of them. That is
+    so on a large Dungeon with busy objects, where each try is slow and the full number of tries would take a slow tablet minutes. */
+const GIVE_UP_AT = 100, GIVE_UP_PART = 0.98;
 /** "Many ways in" starts at three: two is the common case. For the first tries only four or more are shown, then three will do. */
 const WAYS = 3, BETTER_WAYS = 4, PATIENCE = 300;
 /** "A long walk" is long for this size of map: among the longest tenth of the maps seen so far that could be offered. The first few are
@@ -205,7 +219,7 @@ const DETOUR = 1.15;
 /** Whether a level may be offered at all for a shape. */
 function fitsShape(shape: ShapeId, m: LevelShape): boolean {
   if (m.rooms < 2 || m.closed) return false;
-  if (shape === "hub") return m.lead >= 4 && openWays(m) >= WAYS;
+  if (shape === "hub") return !m.hallHidden && m.lead >= Math.max(LEAD, m.hall.squares * LEAD_PART) && openWays(m) >= WAYS;
   // Every room must be reachable without finding a secret door, so that "the farthest room" means one thing, and no secret door may shorten the walk.
   return !m.hidden && !m.shortcut && m.walk <= m.bareWalk * DETOUR;
 }
@@ -218,7 +232,8 @@ function shapePick<T>(shape: ShapeId) {
   const shown: Layout[] = [];
   const walks: number[] = []; // of every map that could be offered for a long walk, shortest first
   let waiting: Waiting<T>[] = [], tries = 0, bar = shape === "hub" ? BETTER_WAYS : Infinity;
-  const done = () => shown.length >= SHAPE_COUNT || tries >= SHAPE_TRIES;
+  let shut = 0, fits = 0, gaveUp = false; // maps with a closed room, and maps that could be offered
+  const done = () => gaveUp || shown.length >= SHAPE_COUNT || tries >= SHAPE_TRIES;
   /** The waiting maps that reach the bar, best first, leaving out near-doubles of what is shown. */
   function release() {
     const out: { item: T; m: LevelShape }[] = [];
@@ -233,14 +248,19 @@ function shapePick<T>(shape: ShapeId) {
   return {
     get done() { return done(); },
     get tries() { return tries; },
+    /** True when furniture closed off a room on most of the maps tried: fewer objects is then what helps. */
+    get furniture() { return shut * 2 > tries; },
     add(L: Level, item: T): { item: T; m: LevelShape }[] {
       if (done()) return [];
       tries++;
       const m = measureShape(L);
+      if (m && m.rooms > 1 && m.closed) shut++;
       if (m && fitsShape(shape, m)) {
+        fits++;
         waiting.push({ item, m, layout: layoutOf(L), value: shape === "hub" ? openWays(m) : m.walk });
         if (shape === "long") { const at = walks.findIndex((walk) => walk > m.walk); walks.splice(at < 0 ? walks.length : at, 0, m.walk); }
       }
+      if (tries === GIVE_UP_AT && !fits && shut >= tries * GIVE_UP_PART) gaveUp = true;
       if (shape === "hub") {
         if (tries === PATIENCE) bar = WAYS;
       } else if (walks.length >= SAMPLE_USABLE) bar = walks[Math.floor((walks.length - 1) * LONG_PART)];
