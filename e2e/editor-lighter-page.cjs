@@ -43,8 +43,8 @@ const report = (name, ok, detail) => {
     const escape = async () => { await open(); await page.keyboard.press('Escape'); await closed(); };
     const newMapWindow = async () => { await page.click('#btnFile'); await page.click('#btnNew'); await page.locator('.modal.picker').waitFor(); };
     // One round: a new map from the New map window, then each of the other windows once. Every round uses one seed, so it makes the same map.
-    // The editor keeps the small pictures of the object types that it has drawn, up to one for each type and size. With a new seed each round,
-    // new types would keep arriving, and the count would rise for a while without anything being wrong.
+    // The editor keeps drawn pictures of objects to use again, at most 600 of them (KIT_MAX in src/editor/render2d.ts), and Chromium counts each
+    // as an element. With a new seed each round, new pictures would keep arriving, and the count would rise until that cache is full.
     async function round() {
       await newMapWindow();
       await page.fill('#new-seed', 'lighter');
