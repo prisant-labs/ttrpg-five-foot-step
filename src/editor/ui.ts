@@ -6,6 +6,7 @@ import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
 import { DRESS_THEMES, SCATTER_KINDS } from "../core/dress";
 import { History } from "../core/history";
+import type { ShapeId } from "../core/shapes";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
 import { Bus, Editor, TOOLS } from "./editor";
@@ -17,6 +18,7 @@ import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
+import { shapeFinder } from "./shape-finder";
 import { isLibraryText } from "../core/personal";
 import { MyPrebuilts } from "./my-prebuilts";
 import { addPrebuilts, askRemovePrebuilt, myPrebuiltGroups, openRenamePrebuilt, openSavePrebuilt, prebuiltFiles, savePrebuiltsFile, shelfTrouble } from "./prebuilts-dialog";
@@ -1684,7 +1686,7 @@ const UI: UISelf = (() => {
     return "This replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not\u00a0changed." : ". Save it first if you want to keep\u00a0it.");
   }
   /** What the New map window holds, so that coming back from Home finds it as it was left. */
-  interface Picked { chosen: string; blank: boolean; name: string; width: string; height: string; seed: string; density: string; hazards: string; previewStyle: string; styleTouched: boolean }
+  interface Picked { chosen: string; blank: boolean; name: string; width: string; height: string; seed: string; density: string; hazards: string; previewStyle: string; styleTouched: boolean; shaping: boolean; shape: ShapeId | null }
   function openNewMap(firstRun?: boolean, replaceAnyway?: boolean, safe?: boolean, kept?: Picked) {
     // Everything in this dialog replaces the open map. Ask before it opens, not on Create, so an answer never throws away what was typed in it.
     if (!firstRun && !replaceAnyway && !safe) { IO.whenSafe(() => openNewMap(false, false, true, kept), () => askToReplace("A new map", "New map anyway", () => openNewMap(false, true, false, kept)), false, whileOpen()); return; }
@@ -1707,18 +1709,36 @@ const UI: UISelf = (() => {
     const hint = (text: string) => h("small", { class: "picker-hint", text });
     const sizeHint = hint(""), genHint = hint(""), densHint = hint(""), hazHint = hint("");
     sizeHint.classList.add("keep"); // the size in feet stays on a short window; see head.html
-    const genOpts = h("div", { class: "picker-gen" }, genHint,
-      h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one.")),
+    const seedRow = h("label", { for: "new-seed", title: "Any word or number. The same seed, setting, size and options always build the same map. The seed is shown after the map is made, so you can rebuild or share it." }, "Seed", seed, hint("The same seed rebuilds the same map. Leave it blank for a new one."));
+    const genOpts = h("div", { class: "picker-gen" }, genHint, seedRow,
       h("label", { for: "new-density", title: "How much furniture and how many props to place. Doors, stairs and lights are never removed." }, "Objects", density, densHint),
       h("label", { for: "new-hazards", title: "Traps and dangerous ground, such as pits, webs or thin ice. Each one gets a DC from 11 to 16." }, "Hazards", hazards, hazHint));
     const chosenCap = h("span", { class: "set-group" }), chosenName = h("strong", { class: "picker-chosen-name" }), chosenBlurb = h("small", { class: "picker-chosen-blurb" });
     const createBtn = h("button", { class: "btn primary picker-create", type: "button", id: "new-create", text: "Create map", "data-autofocus": true, onclick: () => create() });
+    // Twelve maps by shape (shape-finder.ts), for the Dungeon setting. While it is open it takes the place of the list of settings, and the seed and
+    // Create map go: each picture is made from its own seed.
+    const shapeBtn = h("button", { class: "btn", type: "button", id: "new-shape", text: "Choose a shape…", title: "Twelve pictures of maps with the shape you ask for", onclick: () => setShaping(true) });
+    const make = h("div", { class: "picker-make" }, createBtn, shapeBtn);
+    let shaping = false;
+    /** What a starter layout is made with, apart from its setting and seed. */
+    const options = () => ({ levels: Generators.defaultLevels(chosen), width: clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), height: clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), density: density.value as Density, hazards: hazards.value as HazardLevel });
+    function setShaping(on: boolean, shape: ShapeId | null = null) {
+      shaping = on;
+      index.hidden = list.hidden = make.hidden = seedRow.hidden = genHint.hidden = on;
+      finder.el.hidden = !on;
+      finder.choose(shape);
+      if (!on) { shapeBtn.focus(); return; }
+      finder.el.querySelector<HTMLElement>(".shape-choice")!.focus({ preventScroll: true });
+      const box = dialog();
+      if (scroller() === box) box.scrollTop += finder.el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8; // on a narrow window the pictures may be far above the button
+    }
     function syncSide() {
       const st = getSetting(chosen);
       chosenCap.textContent = blank ? "Blank canvas" : "Setting";
       chosenName.textContent = blank ? "Empty grid" : st.name;
       chosenBlurb.textContent = blank ? "Floors, walls and objects come from the setting you choose below." : st.blurb;
       settingLabel.hidden = !blank; genOpts.hidden = blank;
+      shapeBtn.hidden = blank || chosen !== "dungeon";
       if (settingSel.value !== chosen) settingSel.value = chosen;
       createBtn.textContent = blank ? "Create blank map" : "Create map";
       cards.forEach((c, i) => c.classList.toggle("on", !blank && SETTINGS[i].settingId === chosen));
@@ -1736,12 +1756,15 @@ const UI: UISelf = (() => {
         normal: haz.length ? "This setting places " + (haz.length > 4 ? "hazards such as " : "") + hazardList(haz) + "." : "This setting places no hazards on its own. Choose Many to add pits and spike traps.",
         many: haz.length ? "Adds more hazards of the kinds this setting uses." : "Adds pits and spike traps.",
       } as Record<string, string>)[hazards.value];
+      finder.changed();
     }
     [width, height].forEach((el) => el.addEventListener("input", syncSide));
     [density, hazards].forEach((el) => el.addEventListener("change", syncSide));
     // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
     // new map then opens in that style; a map made without touching it keeps the current style.
     let previewStyle = kept ? kept.previewStyle : "tactical", styleTouched = !!kept && kept.styleTouched, styleDd: { el: HTMLElement; paint: () => void } | null = null;
+    const finder = shapeFinder({ h, newSeed: randomSeed, request: () => ({ settingId: chosen, opts: options(), styleId: previewStyle }), pick: (sd) => create(sd), leave: () => setShaping(false) });
+    finder.el.hidden = true;
     const choose = (id: string | null) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
     const cards = SETTINGS.map((s) => {
       const b = settingCard(s, previewStyle, { w: 560, h: 280, title: "Double-click to create a starter layout", onclick: () => choose(s.settingId) });
@@ -1758,12 +1781,12 @@ const UI: UISelf = (() => {
       previewStyle = id; styleTouched = true;
       cards.forEach((c, i) => settingPreview(c.querySelector<HTMLCanvasElement>("canvas")!, SETTINGS[i], previewStyle));
     });
-    function create() {
-      const w = clamp(Math.round(Number(width.value) || DEFAULT_SIZE), 5, 100), hh = clamp(Math.round(Number(height.value) || DEFAULT_SIZE), 5, 100), nm = name.value.trim() || "Untitled map";
+    /** picked: the seed of the picture that was clicked. It takes the place of the seed field. */
+    function create(picked?: string) {
+      const opts = options(), { width: w, height: hh } = opts, nm = name.value.trim() || "Untitled map";
       if (!blank) {
         if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
-        const sd = seed.value.trim() || randomSeed();
-        const opts = { levels: Generators.defaultLevels(chosen), width: w, height: hh, density: density.value as Density, hazards: hazards.value as HazardLevel };
+        const sd = picked || seed.value.trim() || randomSeed();
         Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
         rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
         toast("Generated a starter layout for " + getSetting(chosen).name + " from seed “" + sd + "”. Everything is editable.");
@@ -1823,7 +1846,7 @@ const UI: UISelf = (() => {
           h("p", { text: "Each setting brings its own floors, walls, objects and first-person look. Double-click a setting to start, or choose one and set its options before you create the\u00a0map." }),
           firstRun ? null : h("p", { class: "picker-warn", text: replaceNote() }))),
       h("div", { class: "picker-body" },
-        h("div", { class: "picker-main" }, index, list),
+        h("div", { class: "picker-main" }, index, list, finder.el),
         h("aside", { class: "picker-side" },
           h("div", { class: "picker-chosen" }, chosenCap, chosenName, chosenBlurb),
           settingLabel,
@@ -1834,17 +1857,18 @@ const UI: UISelf = (() => {
               h("label", { for: "new-height", title: "How many " + GRID_FEET + "-foot squares tall, from 5 to 100." }, "Height (squares)", height)),
             sizeHint),
           genOpts,
-          h("div", { class: "picker-make" }, createBtn),
+          make,
           h("div", { class: "picker-other" },
             h("span", { class: "set-group", text: "Or open" }),
             h("div", { class: "picker-pair" }, auto ? h("button", { class: "btn", type: "button", id: "new-continue", title: "Continue “" + auto.name + "”", onclick: () => { void IO.restoreAutosave(whileOpen()); showEarlier(); } }, h("span", { text: "Continue “" + auto.name + "”" })) : null,
-              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => { const left: Picked = { chosen, blank, name: name.value, width: width.value, height: height.value, seed: seed.value, density: density.value, hazards: hazards.value, previewStyle, styleTouched }; openHomeScreen(() => openNewMap(firstRun, replaceAnyway, false, left), replaceAnyway); } })),
+              h("button", { class: "btn", type: "button", id: "new-earlier", text: "Earlier maps…", title: "The maps you worked on before, as pictures", onclick: () => { const left: Picked = { chosen, blank, name: name.value, width: width.value, height: height.value, seed: seed.value, density: density.value, hazards: hazards.value, previewStyle, styleTouched, shaping, shape: finder.shape() }; openHomeScreen(() => openNewMap(firstRun, replaceAnyway, false, left), replaceAnyway); } })),
             sample,
             h("button", { class: "btn", type: "button", id: "new-load", text: "Load a file", onclick: () => { closeModal(); IO.pickFile(replaceAnyway); } })))),
-    ], null, "picker");
+    ], () => finder.stop(), "picker"); // every way out ends the search and drops its pictures
     if (!list.isConnected) return; // a dialog that is still drawing stays open, and this one did not open
     showEarlier();
     follow(list); follow(dialog());
+    if (kept && kept.shaping) setShaping(true, kept.shape);
     spy();
     void Keeper.refresh(); // another tab may have kept a map since
   }
