@@ -11,6 +11,11 @@
 //   fills: every square holds at least 60 pixels in every style. long: the same while the piece is one square deep. first and middle (kinds of one
 //   square): the first square of the turned piece, or the square in the middle (odd sides only), holds at least 60 pixels in every style, and no other
 //   square of the piece changes 25 pixels or more in any style.
+// A fills or long kind is also drawn over empty space, over the same sizes and places. There it has to change at least half of the pixels of every square
+// it is said to fill, in every style. A thinner kind lets the empty space show beside it, and the players' link would put a floor there. The entries that
+// are older than this limit and do not reach it stay: scripts/measure-resized.kinds.json names them in keptThin. A kind under "held" on the list reaches
+// the limit and stays out by hand.
+// It does not look outside the squares of the piece.
 // A new entry has to fit with room to spare (CLEAR below), because a drawing differs a little from place to place. The kinds without an entry are
 // listed with a reason in scripts/measure-resized.kinds.json, and the run checks that list too. It ends with exit code 1 when the table or the list
 // says something else than the drawing does.
@@ -27,6 +32,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PX = 40, LEAST = 60, SEEN = 25, STYLES = ["tactical", "parchment", "painted", "print"];
 /** What a new entry needs: this many pixels in a square that holds the piece, and no more than this in a square that does not. */
 const CLEAR = { least: 80, most: 12 };
+/** What a fills or long entry needs over empty space, in every square that it is said to fill. */
+const HALF = PX * PX / 2;
 const PAGES = Number(process.env.PAGES) || Math.max(1, Math.min(5, availableParallelism() - 1));
 /** The place of the piece for the run over all sizes, and the other places. Their x + y take all eight values that change the pen of Parchment. */
 const PLACE = [2, 2], OTHER_PLACES = [[3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [5, 5], [6, 5]];
@@ -59,16 +66,17 @@ async function source() {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** Runs in the page. jobs: kinds with a colour choice. sizes: sizes in squares on the map, closed under a swap of the sides. For each job it says, for
+/** Runs in the page. jobs: kinds with a colour choice. sizes: sizes in squares on the map, closed under a swap of the sides. ground: the floor under the
+    piece, or null for empty space. For each job it says, for
     each pattern, the fewest pixels in a square that must hold something, the most in a square that must hold nothing, and the first size and turn that
     did not fit. */
-async function draw({ jobs, sizes, place, light, PX, STYLES, LEAST, SEEN }) {
+async function draw({ jobs, sizes, place, ground, light, PX, STYLES, LEAST, SEEN }) {
   const { Model, Render2D } = window.Gridwalk;
   const [px0, py0] = place;
   const floor = (w, h) => {
     const m = Model.makeMap({ settingId: "dungeon", width: w, height: h }), L = m.levels[0];
     m.id = "m"; L.id = "l";
-    L.cells = L.cells.map((row) => row.map(() => Model.makeCell("stone")));
+    L.cells = L.cells.map((row) => row.map(() => (ground ? Model.makeCell(ground) : null)));
     return m;
   };
   /** The pixels of the squares of a piece of ew by eh squares. */
@@ -132,8 +140,14 @@ const clearly = (result, pattern) => fits(result, pattern) && result[pattern].le
 /** The pattern that a kind fits, the strongest first, or "" for none. */
 const patternOf = (result, how = fits) => ["fills", "first", "middle", "long"].find((p) => how(result, p)) || "";
 
+/** Whether a pattern may stand with what was drawn over empty space. over: that result, where LEAST was half a square. */
+const solid = (over, pattern) => (pattern !== "fills" && pattern !== "long") || (!!over && fits(over, pattern));
+/** The pattern that a new entry may have, or "" for none. */
+const entryFor = (result, over) => patternOf(result, (r, p) => clearly(r, p) && solid(over, p));
+
 /** Why a kind without an entry stays out. The list of scripts/measure-resized.kinds.json is grouped by these words, and it says what each one means. */
-function whyOut(entry, result) {
+function whyOut(entry, result, over) {
+  if (patternOf(result, clearly) && !entryFor(result, over)) return "thin";
   if (patternOf(result)) return "narrow";
   const one = entry.footprint[0] === 1 && entry.footprint[1] === 1;
   if (one && ["first", "middle"].some((p) => result[p].least >= LEAST)) return "spills";
@@ -144,6 +158,7 @@ function whyOut(entry, result) {
 const core = await source();
 const list = JSON.parse(readFileSync(new URL("measure-resized.kinds.json", import.meta.url), "utf8"));
 const listed = new Map(list.groups.flatMap((g) => g.kinds.split(" ").filter(Boolean).map((id) => [id, g.word])));
+const keptThin = new Set(list.keptThin.kinds.split(" ").filter(Boolean));
 /** The word of the list for a kind that a players' link never holds, or "" for one that it can hold. These need a place on the list, not a measurement. */
 const neverWord = (e) => (e.placement === "edge" ? "door" : e.creature ? "creature" : e.dmOnly ? "gm" : "");
 const unknown = named.filter((id) => !core.CATALOG.some((e) => e.typeId === id));
@@ -166,7 +181,7 @@ try {
   };
   /** Draws the jobs in several pages, a few kinds and a few sizes at a time, and adds the results to into (kind id to result). A page is renewed after
       a while, so that a long run does not fill the memory. */
-  const run = async (jobs, sizes, place, into) => {
+  const run = async (jobs, sizes, place, into, ground = "stone", least = LEAST) => {
     const queue = [];
     for (let j = 0; j < jobs.length; j += 4) for (let i = 0; i < sizes.length; i += 40) queue.push({ jobs: jobs.slice(j, j + 4), sizes: sizes.slice(i, i + 40) });
     await Promise.all(Array.from({ length: Math.min(PAGES, queue.length) }, async () => {
@@ -174,7 +189,7 @@ try {
       while (queue.length) {
         if (++done % 12 === 0) { await page.context().close(); page = await open(); }
         const task = queue.shift();
-        const results = await page.evaluate(draw, { ...task, place, light, PX, STYLES, LEAST, SEEN });
+        const results = await page.evaluate(draw, { ...task, place, ground, light, PX, STYLES, LEAST: least, SEEN });
         task.jobs.forEach((job, i) => into.set(job.id, both(into.get(job.id), results[i])));
       }
       await page.context().close();
@@ -191,22 +206,36 @@ try {
     await run(jobsOf(deep), ALL, PLACE, full);
     for (const place of OTHER_PLACES) await run(jobsOf(deep), SAMPLE, place, full);
   }
+  // Over empty space: the kinds that have, or could get, a fills or long entry. A long entry only needs the sizes that are one square deep.
+  const over = new Map();
+  const overOf = (e) => core.RESIZED.get(e.typeId) || patternOf((full.get(e.typeId) || sample.get(e.typeId)), clearly);
+  const filling = kinds.filter((e) => overOf(e) === "fills"), lines = kinds.filter((e) => overOf(e) === "long");
+  const line = ([w, h]) => w === 1 || h === 1;
+  for (const [some, keep] of [[filling, () => true], [lines, line]]) {
+    if (!sampleOnly) await run(jobsOf(some), ALL.filter(keep), PLACE, over, null, HALF);
+    for (const place of sampleOnly ? [PLACE] : OTHER_PLACES) await run(jobsOf(some), SAMPLE.filter(keep), place, over, null, HALF);
+  }
 
   const shown = (r, p) => (r[p].tried ? p + " " + (r[p].not ? "no at " + r[p].not : "yes") + " " + r[p].least + (p === "first" || p === "middle" ? "/" + r[p].most : "") : "");
-  console.log("kind, usual size, entry or reason, then for each pattern: whether it fits, the fewest pixels in a square that holds the piece (first and middle: / the most in another square)");
+  console.log("kind, usual size, entry or reason, then for each pattern: whether it fits, the fewest pixels in a square that holds the piece (first and middle: / the most in another square). Over empty space, fits means at least " + HALF + " pixels.");
   for (const e of kinds) {
-    const id = e.typeId, entry = core.RESIZED.get(id), result = full.get(id) || sample.get(id), why = entry ? "" : whyOut(e, result);
+    const id = e.typeId, entry = core.RESIZED.get(id), result = full.get(id) || sample.get(id), empty = over.get(id);
+    const held = !entry && listed.get(id) === "held" && !!entryFor(result, empty), why = entry ? "" : held ? "held" : whyOut(e, result, empty);
     let verdict = "ok";
     if (entry && !fits(result, entry)) verdict = "WRONG: the table says " + entry + ", which the drawing does not do";
     else if (entry && listed.has(id)) verdict = "WRONG: has an entry and is on the list";
+    else if (entry && !solid(empty, entry)) verdict = keptThin.has(id) ? "ok (thin over empty space, an older entry that stays)" : "WRONG: the table says " + entry + ", and the empty space beside it still shows";
+    else if (keptThin.has(id) && !sampleOnly) verdict = "WRONG: is in keptThin and is not a thin fills or long entry";
     else if (entry && patternOf(result) !== entry) verdict = "ok (also fits " + patternOf(result) + ")";
-    else if (!entry && full.has(id) && patternOf(result, clearly)) verdict = "WRONG: fits " + patternOf(result, clearly) + " clearly and has no entry";
-    else if (!entry && sampleOnly && patternOf(result)) verdict = "the sample fits " + patternOf(result);
+    else if (held) verdict = "ok (held out by hand, see the list)";
+    else if (!entry && full.has(id) && entryFor(result, empty)) verdict = "WRONG: fits " + entryFor(result, empty) + " clearly and has no entry";
+    else if (!entry && sampleOnly && patternOf(result) && !(why === "thin" && listed.get(id) === "thin")) verdict = "the sample fits " + patternOf(result);
     else if (!entry && listed.get(id) !== why) verdict = "WRONG: the list says " + (listed.get(id) || "nothing") + ", the drawing says " + why;
     if (verdict.startsWith("WRONG")) wrong.push(id);
-    if (!entry && patternOf(result, clearly)) found.push(id + " " + patternOf(result, clearly));
+    if (!entry && !held && entryFor(result, empty)) found.push(id + " " + entryFor(result, empty));
     console.log(id.padEnd(22) + e.footprint.join("x") + "  " + (entry ? "entry " + entry : "out, " + why).padEnd(14) + (full.has(id) ? " all sizes  " : " sample     ")
-      + ["fills", "long", "first", "middle"].map((p) => shown(result, p)).filter(Boolean).join(" | ") + "  -> " + verdict);
+      + ["fills", "long", "first", "middle"].map((p) => shown(result, p)).filter(Boolean).join(" | ")
+      + (empty ? "  [over empty space: " + (overOf(e) === "long" ? ["long"] : ["fills", "long"]).map((p) => shown(empty, p)).filter(Boolean).join(" | ") + "]" : "") + "  -> " + verdict);
   }
   const others = core.CATALOG.filter(neverWord), unsaid = others.filter((e) => listed.get(e.typeId) !== neverWord(e) || core.RESIZED.has(e.typeId)).map((e) => e.typeId);
   const strays = [...listed.keys()].filter((id) => !core.CATALOG.some((e) => e.typeId === id));

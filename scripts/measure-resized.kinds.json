@@ -1,5 +1,9 @@
 {
   "about": "The kinds of the catalog that have no entry in RESIZED (src/core/map-link.ts), each under its reason. scripts/measure-resized.mjs checks the reasons against the drawings, and tests/resized-list.test.ts checks that no kind is missing.",
+  "keptThin": {
+    "why": "These entries are older than the limit over empty space and hide less than half of some square there. They stay as they were.",
+    "kinds": "bench cart chair fence fishing_net gravestone lectern log palisade rail_track rigging well"
+  },
   "groups": [
     {
       "word": "creature",
