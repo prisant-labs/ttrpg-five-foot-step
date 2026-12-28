@@ -457,7 +457,7 @@ async function act(page, spec) {
       const { page } = await fresh({ path: '/#share=abc123' });
       const start = await ev(page, () => ({ notice: [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | '), hash: location.hash, href: location.href }));
       report('13a. A start-up link with a key this build does not know (#share=) gives today\'s notice and leaves the address without it',
-        /Could not open that link: the link is missing “v”\. Starting a new map\s+instead\./.test(start.notice) && start.hash === '' && !/#/.test(start.href), start);
+        /Could not open that link: the link is missing “v”\. Starting a new map\u00a0instead\./.test(start.notice) && start.hash === '' && !/#/.test(start.href), start);
       await page.click('#new-create'); await page.waitForTimeout(200);
       await ev(page, () => { document.getElementById('toasts').replaceChildren(); location.hash = '#share=xyz'; });
       await page.waitForFunction(() => location.hash === '' && /Could not open that link/.test([...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' ')), null, { timeout: 5000 }).catch(() => {});
