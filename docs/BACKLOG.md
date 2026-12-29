@@ -79,6 +79,10 @@ Tests and reviews found or noted these, and no row above covers them.
 - **Rock under a town street.** In Bird's-eye, a town street over cellars has only thin rock under its edges. This shows when **Floor edges** is set to **Open drop**.
 - **The notice after a copy on a phone.** After **Copy JSON** or a copied link, the notice at the bottom lies under the window. The Share window also changes its button to **Copied**, and the Copy JSON window shows no other sign.
 - **A door card in Firefox on Windows.** At 310 pixels wide, the card of the Door tool ends in a line of one word. `e2e/editor-hover-card.cjs` fails one check there on the owner's PC, and passes on GitHub's Linux machines.
+- **Walk and Bird's-eye on a phone.** On a screen 390 pixels wide, the hint "Hold the mouse button on the view and drag to look around" runs off the right edge, and the page scrolls sideways. The hint also names a mouse on a touch screen. Bird's-eye can open with a room that stands near a corner of the map half off the screen. Version 0.9.0 does both.
+- **The Map panel after New map.** The panel shows the seed of the new map, but not the Objects and Hazards that you chose in the New map window. **Generate starter layout** then makes another map from the same seed. In version 0.9.0 the panel does not show them either.
+- **The same link opened again.** Each opening of an unchanged link adds one more card with the same map to **Home**. Version 0.9.0 does it too.
+- **A hatch under a rug on the TV and in the one-inch print.** A thin edge of the hatch shows beside the rug, as it does in a picture from **Export**. The link for players, the mat sheet and the **Photo** leave the hatch out. Version 0.9.0 shows the edge on the TV too.
 
 ## Closed without building
 
