@@ -733,7 +733,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       await A.ctx.close(); }
     // 6c. A star map lies closer to the floor than the ink pass can tell apart from the distance where a map of 30 by 30 squares opens, so its material says that it is no floor (noWash in materials.ts). Wherever
     // Tactical shows its blue field, Parchment has to show blue too, not the floor wash, also under the see-through shadow and embers of the brazier that stands on it. (Drawn in software, some floor shows through
-    // the field in every style. Asking Tactical first leaves those places out.) The marks must not reach the page's own canvas, which stays opaque in both styles.
+    // the field in every style. Asking Tactical first leaves those places out.)
+    // The field's blue lies 45 above its red since three.js 0.188, whose sky light shines a little on every surface, and lay 52 above it before; the grey floor's lies about 5 above. The marks must not reach the page's own canvas, which stays opaque in both styles.
     { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
       Object.assign(L, { width: 30, height: 30, edges: [], cells: Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
       L.objects = [put('obj_star_1', 'star_map', 9, 13, 4, 4), put('obj_star_2', 'star_map', 15, 13, 4, 4), put('obj_star_rug', 'rug', 15, 13, 2, 3), put('obj_star_fire', 'brazier', 11, 15, 1, 1)];
@@ -742,7 +743,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const dist = await A.pg.evaluate(() => Spike.state.dist), P = await probe(A.pg, pts), aP = await alpha();
       if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-star-map.png') }); }
       await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: '"tactical"', storageArea: localStorage })); window.__step(3); });
-      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 45 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
+      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 35 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
       check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
       check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
       await A.ctx.close(); }

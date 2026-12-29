@@ -53,7 +53,7 @@ The website puts each part at its own address:
 |---|---|
 | `/` | The editor |
 | `/next/` | A short page that sends visitors to the editor |
-| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js 0.187 inside its script |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js 0.188 inside its script |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string |
 | `/prototypes/style-lab/` | The Style Lab |
 
@@ -111,11 +111,11 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Part | Technology | Version in `package.json` |
 |---|---|---|
 | Editor | TypeScript, Canvas 2D, Web Audio. No libraries at run time. | Not applicable |
-| Bird's-eye on the current three.js | three | `^0.187.0` |
-| Build | Vite, TypeScript, Node scripts | `^8.4.4`, `^7.1.2` |
+| Bird's-eye on the current three.js | three | `^0.188.0` |
+| Build | Vite, TypeScript, Node scripts | `^8.4.6`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^5.0.1` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.66.1`, `^8.0.0`, `^7.0.0` |
-| Checks | dependency-cruiser, oxlint, knip, rolldown | `18.9.1`, `1.98.0`, `6.57.0`, `1.5.1` (pinned) |
+| Checks | dependency-cruiser, oxlint, knip, rolldown | `18.9.1`, `1.99.0`, `6.58.0`, `1.6.0` (pinned) |
 | Runtime for tools | Node 22 (`.nvmrc`); `engines` allows 20.19 or later | Not applicable |
 | License | AGPL-3.0-or-later | Not applicable |
 
@@ -776,7 +776,7 @@ Two things stay where they are. The first is the page's view parameters on `loca
 
 ## 9. The Bird's-eye bridge
 
-The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
+The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.188 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
 
 **Walls and depth.** `src/birdseye/walls.ts` decides where each piece of wall ends at a joint, so that no two pieces share any space. Pieces that overlap have faces in exactly the same plane, and those flicker while the DM zooms, whatever the depth buffer does. The pieces of a level are one instanced mesh, and a small shader patch keeps the wall picture in the place it had before the pieces were cut. In the overview, `fitNear` in `src/birdseye/frame.ts` moves the camera's near plane out on every map, so that flat things a few thousandths of a cell apart stay in order at far zoom. In the stacked overview, `fitUnder` in `src/birdseye/standees.ts` scales a tall creature down so that it stays below a floor that shows above it.
 

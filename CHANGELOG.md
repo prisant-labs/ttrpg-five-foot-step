@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - The website has a history page, at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It tells how Five Foot Step was built, release by release: the need, what you could do afterwards, and how it works.
 
+### Changed
+
+- **Water in Bird's-eye looks a little paler.** Smooth surfaces now catch some light from the sky, so deep water shines, most of all when you look across it from low down. Other surfaces change very slightly. It comes with a new version of the 3D library that draws Bird's-eye. The map view, Walk and your saved maps stay the same (#415).
+
 ### Fixed
 
 - **Walk on a phone.** The hint and the messages stay on the screen, and the page no longer scrolls sideways. The hint now says to drag on the view, which is right for a mouse and for a finger (#420).
@@ -24,6 +28,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - `fitOpening` in `src/birdseye/view.ts` chooses the opening view of Bird's-eye on a window that is narrower than it is high. The far plane of the overview moves out only where a large map needs it, and the wheel and the pinch go out at least as far as the opening view (#420).
 - The memory that Bird's-eye seemed to keep after many visits is held by the browser tool that measured it, not by the editor. `docs/TESTING.md` says how to measure it.
+- Six libraries are up to date: `three` and its types 0.188, `vite` 8.4.6, `rolldown` 1.6.0, `oxlint` 1.99.0 and `knip` 6.58.0. `three` 0.188 gives hemisphere lights a specular part (`getHemisphereLightRadiance`), which changes all 16 Bird's-eye reference pictures. With that one shader line off, all 16 equal the old ones. The star-map check of `e2e/birdseye-effects.cjs` now asks for a blue 35 levels above red, not 45 (#415).
 - The publish workflow also adds `/history/` from the `labs` branch, whose `tools/history/README.md` says how to add a release to the page.
 
 ## [0.10.0] - 2026-12-28
