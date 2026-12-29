@@ -80,6 +80,8 @@ function refuse(url) {
 function guardPage(page) {
   if (!page || page[GUARD]) return page;
   page[GUARD] = true;
+  // Playwright holds back the system's file window only from the moment a test first listens for it, and a fast key press can come before that. So listen from the start.
+  page.on('filechooser', () => {});
   const orig = page.goto.bind(page);
   page.goto = (url, options) => (isFileAddress(url) ? Promise.reject(refuse(url)) : orig(url, options));
   const frame = page.mainFrame();
@@ -182,8 +184,10 @@ function skip(what, reason) {
 
 // True for a console message that the browser itself prints and the page did not cause. Firefox warns about
 // layout forced before stylesheets load, in any page that uses a script before the CSS finishes. Chromium prints nothing like it.
+// Firefox also says once in a page, at the first use of CompressionStream, that microtasks were reordered. Every way of calling it gave the message once
+// (measured on 2026-12-27), and a page that compresses nothing never gave it. The Share window compresses its links, which open as they should.
 function ignoreConsole(m) {
-  return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded/.test(m.text());
+  return NAME === 'firefox' && m.type() === 'warning' && /Layout was forced before the page was fully loaded|execution of microtasks on this page was reordered/.test(m.text());
 }
 
 // Draw every pixel of the page afresh, before each of the 18 screenshots that CI compares pixel for pixel with e2e/reference/.

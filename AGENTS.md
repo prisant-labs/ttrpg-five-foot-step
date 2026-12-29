@@ -12,7 +12,7 @@ The repository holds one app: the Five Foot Step editor, which includes the Bird
 - **Bird's-eye** is the 3D view of a map. Its modules are in `src/birdseye/`, its page is `birdseye/index.html`, and its sample maps are in `public/birdseye/maps/`. It runs on `three` from npm, bundled by Vite, and makes no request to another origin.
 - **The owner answered OD-12 (the one-file copy) on 2026-12-19** with "stop building the one-file copy". There is no single-file build, so the editor is opened from the website. Do not add a framework to it, and do not add a request to another origin without a switch the owner has approved.
 
-Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. It is the one door the tests reach the core through: they import `../src/core`.
+Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. Tests normally reach the core through it, by importing `../src/core`.
 
 ## Commands
 
@@ -62,8 +62,9 @@ src/core/tables/catalog.ts   the object catalog: CATALOG and the helpers that wr
 src/core/library.ts      prebuilt rooms and scenes (PREFABS) and their recipe language
 src/core/history.ts      undo and redo as before/after ops
 src/core/generators.ts   seeded map generators and sample maps
-src/core/index.ts        re-exports the core, types.ts and nav.ts: the tests' one door
+src/core/index.ts        re-exports the core, types.ts and nav.ts: normally the tests' door
 src/core/types.ts        the shared types of the data core; nav.ts holds buildNav and canStand
+src/core/shapes.ts       what shape a finished level has, and which maps Choose a shape shows (#405)
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
 src/editor/raycaster.ts  first person: textures, doors, hazards, sound, input
@@ -75,7 +76,9 @@ src/editor/io.ts         save, load, export, autosave, the in-app self-check, st
 src/editor/print-map.ts  true-scale print: the page planner and the drawing of one page (issue #33)
 src/editor/print-dialog.ts  the Print at one inch a square dialog; its caller hands it the dialog and print helpers
 src/editor/earlier-maps.ts  the rules for keeping earlier maps: which maps get a record, and when the autosave slot may be given to another map
-src/editor/earlier-dialog.ts  the Earlier maps list with its picture cards
+src/editor/home-dialog.ts  Home: the kept maps as picture cards, New map, Open a file and the samples; ui.ts hands it every way to open a map
+src/editor/shape-finder.ts  the twelve maps by shape in the New map window (#405)
+src/editor/tv-mode.ts    TV mode: the bank-card step, and one level full screen at one square to one inch, always the Player copy (issue #39)
 src/editor/types.ts      the shared types of the editor modules
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last
 src/platform/            the one door to the browser: index.ts picks the adapter, types.ts is the interface, web-*.ts is the web adapter, desktop.ts is a stub for a desktop app that is not approved
@@ -125,5 +128,5 @@ The table in `docs/ROADMAP.md` ("Adding content") lists exactly which tables to 
 - **Do not add a formatter or linter that rewrites `src/editor/` or `src/core/`.** Review compares the built bundle byte for byte, and `node scripts/check-move.mjs --moved` compares split modules with their baseline line by line.
 - **Work on a branch and open a pull request.** The owner added this repo to the solo-repo merge list on 2026-12-06, so merges go through the solo-repo merge check (`rules/solo-repo-merges.md` in the owner's global config). Adding a push trigger to `pages.yml` still needs the owner's yes. The owner made the repo public on 2026-12-18.
 - **Record user-visible changes** under `## [Unreleased]` in `CHANGELOG.md`, in plain words for the DM. Developer-only details go under `### For developers`. Versions, tags, releases and site publishing follow [docs/RELEASING.md](docs/RELEASING.md); a tag, a GitHub release or a site publish needs the owner's yes.
-- **The GitHub Pages site is live** at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (public, like the repo). `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. Do not add a push trigger or change repo visibility without the owner's yes. The layout is in the README under "Website".
+- **The GitHub Pages site is live** at https://projects.prisantlabs.com/ttrpg-five-foot-step/ (public, like the repo). `npm run build:site` assembles `_site/`, and `.github/workflows/pages.yml` publishes it only when started by hand. It builds the editor from the latest GitHub release and adds `/labs/` (earlier versions, prototypes, work in progress) from the `labs` branch. Never put an editor under `/labs/` without that branch's storage guard, because every page of the site shares one browser storage. Do not add a push trigger or change repo visibility without the owner's yes. The layout is in the README under "Website".
 - **License: AGPL-3.0-or-later**, chosen by the owner on 2026-12-07 (`LICENSE`, and the `license` field in `package.json`). The owner confirmed the `-or-later` form over `-only` on 2026-12-08. The repo has been public since 2026-12-18. Do not add a dependency, vendored file or asset whose license is incompatible with the AGPL; MIT, ISC, BSD and Apache-2.0 are fine. Two build tools carry other licenses, which the owner approved on 2026-12-22 for build tools only: `lightningcss` (MPL-2.0) and `graceful-fs` (BlueOak-1.0.0), in any version while the license stays the same. `scripts/check-licences.allow.json` lists them, and the `licences` job on every pull request enforces this. Adding a package to that list needs the owner's yes. Do not edit the `LICENSE` text: GitHub detects the license only from the unmodified file.

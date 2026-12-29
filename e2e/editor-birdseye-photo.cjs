@@ -28,7 +28,7 @@ async function main() {
       const level = fixture.levels[0];
       level.cells[1][1] = Model.makeCell('stone');
       level.cells[1][1].note = 'Hidden ledger';
-      for (const [i,id] of ['boss','goblin','spike_trap','chest'].entries()) {
+      for (const [i,id] of ['boss','goblin','spike_trap','chest','npc','objective','treasure','player_start'].entries()) {
         level.cells[2][i] = Model.makeCell('stone');
         level.objects.push(Model.makeObject(id,i,2));
       }
@@ -39,8 +39,8 @@ async function main() {
         if (!UI.handoff3d()) throw Error('Secrecy fixture hand-over failed');
         const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
         const dm = JSON.parse(hand.json).levels[0], player = JSON.parse(hand.player).levels[0];
-        if (!dm.cells[1][1].note || dm.objects.length !== 4) throw Error('Secrecy fixture lost its controls');
-        if (player.objects.length !== 1 || player.objects[0].typeId !== 'chest' ||
+        if (!dm.cells[1][1].note || dm.objects.length !== 8) throw Error('Secrecy fixture lost its controls');
+        if (player.objects.map(o => o.typeId).join() !== 'chest,player_start' ||
             player.cells.some(row => row.some(cell => cell && cell.note))) throw Error('Player hand-over contains a secret or lost the chest');
 
         const door = level => level.edges.find(e => e.x === 1 && e.y === 2 && e.side === 'n');
@@ -71,8 +71,25 @@ async function main() {
         } finally { Storage.prototype.setItem = write; localStorage.removeItem(saveKey); }
       } finally { Editor.setMap(sample); }
     });
-    console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, goblin, spike trap and cell note');
+    console.log('PASS independent Player hand-over walls the secret door, clears the chest label and removes the boss, npc, objective, treasure, goblin, spike trap and cell note, and keeps the player start');
     console.log('PASS an edit beyond the 512 Ki reserve autosaves beside the retired hand-over');
+    // A hatch under a rug stays out of the Player copy that the Photo is built from. The DM's map keeps it, and so does a table that only shows in part.
+    const hand = await page.evaluate(() => {
+      const { Model, Editor, UI } = Gridwalk, sample = Editor.state.map, fixture = Model.makeMap({ width: 12, height: 10 }), level = fixture.levels[0];
+      for (let y = 1; y <= 7; y++) for (let x = 1; x <= 9; x++) level.cells[y][x] = Model.makeCell('stone');
+      const table = Model.makeObject('table', 6, 2); table.w = 2; table.h = 2;
+      level.objects.push(Model.makeObject('hatch', 3, 3), Model.makeObject('rug', 2, 2), table, Model.makeObject('crate', 6, 2), Model.makeObject('crate', 6, 3));
+      level.objects.push(Model.makeObject('chest', 8, 5), Model.makeObject('torch', 8, 5));
+      Editor.setMap(fixture);
+      try {
+        if (!UI.handoff3d()) throw Error('Covered fixture hand-over failed');
+        const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+        const types = text => JSON.parse(text).levels[0].objects.map(o => o.typeId).join();
+        return { dm: types(hand.json), player: types(hand.player) };
+      } finally { Editor.setMap(sample); }
+    });
+    assert.deepEqual(hand, { dm: 'hatch,rug,table,crate,crate,chest,torch', player: 'rug,table,crate,crate,chest,torch' }, 'the Player hand-over leaves out the hatch under the rug and keeps the chest under the torch');
+    console.log('PASS Player hand-over leaves out a hatch under a rug, keeps a table that shows in part and a chest under a torch, and the DM hand-over keeps them all');
     const before = await map();
     const el = id => page.locator('#'+id);
     const waitClosed = () => page.waitForFunction(() => !document.querySelector('.view3d iframe'));
@@ -285,15 +302,16 @@ async function main() {
           assert.ok(await page.evaluate(raw => Gridwalk.IO.loadText(raw,'fixture'),raw));
         }
         frame = await open();
-        // A pin over a hidden marker (#179) belongs to the DM's view. The Player copy of Greywatch Keep keeps its five NPC markers, so the photo of it would show pins if they were built with the level.
+        // A pin over a hidden marker (#179) belongs to the DM's view. The Player copy keeps the party's start, which pins mark too, so the photo of it could show a pin and the sign if they were built with the level.
+        // Greywatch Keep also has five NPC markers, which the DM's world holds and the Player copy does not.
         // Every frame drawn is watched: which world it shows, and how many pin heads are visible in it.
         await frame.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__pins = { dm: [], photo: [] };
           r.render = function (s, c) { let heads = 0, starts = 0; s.traverse((o) => { if (o.userData.pin && o.visible && o.parent.visible) heads += o.count; if (o.userData.start && o.visible) starts++; });
-            const w = Spike.world; window.__pins[w === dm ? 'dm' : 'photo'].push({ heads, starts, npcs: w.levels[0].L.objects.filter((o) => o.typeId === 'npc').length }); return draw.call(this, s, c); }; });
+            const w = Spike.world; window.__pins[w === dm ? 'dm' : 'photo'].push({ heads, starts, npcs: w.levels[0].L.objects.filter((o) => o.typeId === 'npc').length, start: w.levels.flatMap((l) => l.L.objects).filter((o) => o.typeId === 'player_start').length }); return draw.call(this, s, c); }; });
         await savePair('birdseye-' + name);
-        const drawn = await frame.evaluate(() => ({ dm: Math.max(...window.__pins.dm.map((f) => f.heads)), dmStarts: Math.max(...window.__pins.dm.map((f) => f.starts)), photo: window.__pins.photo }));
+        const drawn = await frame.evaluate(() => ({ dm: Math.max(...window.__pins.dm.map((f) => f.heads)), dmStarts: Math.max(...window.__pins.dm.map((f) => f.starts)), dmNpcs: window.__pins.dm[0].npcs, photo: window.__pins.photo }));
         assert.ok(drawn.photo.length > 0 && drawn.photo.every((f) => f.heads === 0 && f.starts === 0), name + ': a player photo shows no pin and no start sign ' + JSON.stringify(drawn));
-        if (name === 'greywatch-keep') { assert.ok(drawn.dm >= 10 && drawn.dmStarts === 1 && drawn.photo[0].npcs === 5, 'control: the DM sees the start sign and the pins (heads and stems) and the Player copy holds the five NPCs ' + JSON.stringify(drawn)); console.log('PASS the DM sees pins over hidden markers and the start sign, and the player photo of the same map shows neither', JSON.stringify(drawn)); }
+        if (name === 'greywatch-keep') { assert.ok(drawn.dm >= 10 && drawn.dmStarts === 1 && drawn.dmNpcs === 5 && drawn.photo.every((f) => f.npcs === 0 && f.start === 1), 'control: the DM sees the start sign and the pins (heads and stems), and the Player copy holds the party\u2019s start and none of the five NPCs ' + JSON.stringify(drawn)); console.log('PASS the DM sees pins over hidden markers and the start sign, and the player photo of the same map shows neither', JSON.stringify(drawn)); }
         await page.click('#btnView2d');
         await waitClosed();
       }
@@ -357,9 +375,9 @@ async function main() {
         };
         const fromTab = (tab) => photo(tab, tab, () => tab.click('#bPhoto'));
         const fromEditor = (f) => photo(ep, f, () => ep.click('#btnPhoto3d'));
-        const slot = () => ep.evaluate(() => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return { json: h.json, player: typeof h.player }; });
-        /** Waits until the view's own window reads the slot the editor wrote. Another tab may see it a moment later. */
-        const sees = async (view) => { const now = await slot(); await view.waitForFunction((n) => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return h.json === n.json && typeof h.player === n.player; }, now, { polling: 100 }); };
+        const slot = (by = ep) => by.evaluate(() => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return { json: h.json, player: typeof h.player }; });
+        /** Waits until the view's own window reads the slot that `by` wrote, the editor unless said. Another tab may see it a moment later, so ask the one that wrote it. */
+        const sees = async (view, by) => { const now = await slot(by); await view.waitForFunction((n) => { const h = JSON.parse(localStorage.getItem('gridwalk.handoff3d')); return h.json === n.json && typeof h.player === n.player; }, now, { polling: 100 }); };
         const refresh = async () => { const old = await inner(); await old.evaluate(() => { window.__old = true; }); await ep.click('#btnRefresh3d'); await ep.waitForFunction(() => { const w = document.querySelector('.view3d iframe')?.contentWindow; return w?.Spike?.world && !w.__old; }, null, { polling: 100 }); return inner(); };
         const secret = () => ep.evaluate(() => Gridwalk.Editor.updateEdge(5, 3, 'w', (e) => { e.type = 'secret'; }));
         const door = () => ep.evaluate(() => Gridwalk.Model.getEdge(Gridwalk.Editor.state.map.levels[0], 5, 3, 'w').type);
@@ -383,6 +401,13 @@ async function main() {
         view = await refresh(); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'the older tab still saves no photo after the editor has handed the new map over');
         assert.equal(await fromEditor(view), 'saved', 'after Refresh the view in the editor saves its photo');
+        // A second editor tab's edit also takes the Player copy out of the hand-over. The photo stays refused, and the sentence must not blame an edit of this map.
+        const other = await ctx.newPage(), mine = await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map)));
+        await E2E.openEditor(other); await other.evaluate(() => Gridwalk.Editor.addLevel()); // any edit, on the second tab's own map
+        await sees(view, other);
+        assert.equal(await ep.evaluate(() => JSON.stringify(Gridwalk.Model.serialize(Gridwalk.Editor.state.map))), mine, 'the map of the first tab did not change');
+        assert.match(await fromEditor(view), /has changed since this view opened, or another editor tab was used\. Refresh Bird’s-eye/, 'a second editor tab is named as a cause');
+        await other.close();
         // The door is a door again and handed over again, so the slot reads as it did when the tab opened. The tab was told of a change, and stays careful.
         await ep.evaluate(() => Gridwalk.Editor.undo()); assert.equal(await door(), 'door'); view = await refresh(); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'a tab that has seen a change stays careful until it is opened again');
@@ -397,6 +422,64 @@ async function main() {
         await ep.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await sees(tab);
         assert.match(await fromTab(tab), /has changed/, 'another map in the editor counts as a change');
         console.log('PASS a Bird’s-eye view that is older than the map saves no photo, and says how to bring it up to date');
+      } finally { await ctx.close().catch(() => {}); }
+    }
+    // Version 0.7.1 kept the NPC, Objective and Treasure markers in the Player copy it stored. A Bird's-eye tab that is loaded again after the update reads that
+    // stored copy before the editor writes a new one, so the page drops those markers itself.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'no-preference', acceptDownloads: true });
+      try {
+        const ep = await ctx.newPage(), tab = await ctx.newPage();
+        await E2E.openEditor(ep); await ep.click('#new-create');
+        const kept = await ep.evaluate(() => {
+          const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 8, height: 6 }), L = m.levels[0];
+          for (let y = 1; y < 5; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = Model.makeCell('stone');
+          for (const [i, id] of ['npc', 'objective', 'treasure', 'chest', 'player_start'].entries()) L.objects.push(Model.makeObject(id, i + 1, 2));
+          Editor.setMap(m);
+          if (!UI.handoff3d()) throw Error('The hand-over failed');
+          // The stored copy with the three markers in it, as 0.7.1 wrote it.
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d')), copy = JSON.parse(hand.player);
+          copy.levels[0].objects = JSON.parse(hand.json).levels[0].objects;
+          hand.player = JSON.stringify(copy);
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+          return copy.levels[0].objects.map((o) => o.typeId).join();
+        });
+        assert.equal(kept, 'npc,objective,treasure,chest,player_start', 'control: the stored copy holds the three markers');
+        const arrive = async () => {
+          await tab.goto(await E2E.url('/birdseye/index.html?from=editor'));
+          await tab.waitForFunction(() => window.Spike?.world && !Spike.lift.on, null, { timeout: 60000, polling: 100 });
+        };
+        // An earlier editor put no mark on its Player copy, and that copy may hold pieces that lie hidden under others. So the page takes no photo from it.
+        const mark = await ep.evaluate(() => {
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d')), was = hand.playerRule;
+          delete hand.playerRule;
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+          return was;
+        });
+        await arrive();
+        let files = 0; tab.on('download', () => files++);
+        await tab.click('#bPhoto');
+        await tab.waitForFunction(() => document.getElementById('dioramaStatus').textContent, null, { timeout: 60000, polling: 100 });
+        const said = await tab.locator('#dioramaStatus').textContent();
+        assert.match(said, /earlier version of the editor\. Reload the editor/, 'a Player copy without the mark gives no photo');
+        await tab.waitForTimeout(500);
+        assert.equal(files, 0, 'and no file comes');
+        console.log('PASS a Player copy that an earlier editor stored gives no photo, and the page says what to do');
+        await ep.evaluate((was) => {
+          const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
+          hand.playerRule = was;
+          localStorage.setItem('gridwalk.handoff3d', JSON.stringify(hand));
+        }, mark);
+        await arrive();
+        // Every frame drawn of a world other than the DM's is the photo's.
+        await tab.evaluate(() => { const r = Spike.renderer, draw = r.render, dm = Spike.world; window.__photo = [];
+          r.render = function (s, c) { if (Spike.world !== dm) window.__photo.push(Spike.world.levels[0].L.objects.map((o) => o.typeId).join()); return draw.call(this, s, c); }; });
+        if (E2E.isChromium) {
+          const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 60000 }), tab.click('#bPhoto')]);
+          await file.saveAs(path.join(output, 'birdseye-photo-old-handover.png'));
+          assert.deepEqual([...new Set(await tab.evaluate(() => window.__photo))], ['chest,player_start'], 'a photo from a copy that 0.7.1 stored shows none of the three markers');
+          console.log('PASS a Player copy loses any NPC, Objective and Treasure markers before the photo');
+        }
       } finally { await ctx.close().catch(() => {}); }
     }
     // R1.7 L1: a Style or Reduce motion change made in the editor's own controls reaches an open Bird's-eye tab through the real storage event

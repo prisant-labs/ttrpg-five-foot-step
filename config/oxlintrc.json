@@ -37,7 +37,13 @@
     "OffscreenCanvas": "readonly",
     "Worker": "readonly",
     "MessageChannel": "readonly",
-    "postMessage": "readonly"
+    "postMessage": "readonly",
+    "btoa": "readonly",
+    "CompressionStream": "readonly",
+    "DecompressionStream": "readonly",
+    "ReadableStream": "readonly",
+    "TextDecoder": "readonly",
+    "TextEncoder": "readonly"
   },
   "rules": {
     "no-undef": "error"

@@ -749,7 +749,7 @@ let viewer3d = STUB_3D;
   await pre.click(); await page.waitForTimeout(60);
   check('Prebuilt: clicking one in the library shows its name', (await tool()) === 'prefab' && (await barChoice()) === preName, (await barChoice()) + ' vs ' + preName);
   await page.keyboard.press('v');
-  check('Select has no choice', (await page.locator('#mbChoice > *').count()) === 0);
+  check('Select: the bar holds Objects and Area, on Objects, and nothing else', JSON.stringify(await page.locator('#mbSelect button').allInnerTexts()) === '["Objects","Area"]' && (await page.locator('#mbSelect button.on').innerText()) === 'Objects' && (await page.locator('#mbChoice button').count()) === 2);
   await page.screenshot({ path: 'e2e/out/menu-bar-select-1440.png', clip: { x: 0, y: stsR.y - 80, width: 1440, height: 80 + stsR.h } });
 
   // ---- 3d. Erase: its four choices sit in the bar, and at the top of the panel two by two with no label wrapped.
@@ -882,14 +882,14 @@ let viewer3d = STUB_3D;
   await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(80);
   await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon'))); await page.waitForTimeout(100);
 
-  // ---- 3h. The bar fits on one row at 1200, 1280 and 1440 px, for every tool, with the longest names it can show.
+  // ---- 3h. The bar fits on one row at 1200, 1280, 1360 and 1440 px, for every tool, with the longest names it can show.
   // slack: the width left at the bar's right end, before the readouts. On Linux (CI, where the references come from) 8 px spare is
   // enough. On Windows the check asks for 70 px, because the same row measured about 60 px wider on Linux (PR 70).
   // hidden: key pairs the bar dropped to fit. None may drop at these widths.
   await G(() => { const s = Gridwalk.Editor.state; s.terrainId = 'cobblestone'; s.doorTypeId = 'door_double'; s.objectTypeId = 'collapsing_floor'; s.placeRotation = 270; s.wallType = 'secret'; s.eraseMode = 'walls'; });
   const barFit = () => G(() => { const row = document.getElementById('mapBar'), k = document.getElementById('mbKeys'), b = row.getBoundingClientRect(), ends = [...row.children].filter((c) => c.offsetParent !== null).map((c) => c.getBoundingClientRect().right); return { slack: Math.round(b.right - Math.max(...ends)), overflow: row.scrollWidth - row.clientWidth, keysCut: k.scrollWidth - k.clientWidth, hidden: k.querySelectorAll(':scope > span[hidden]').length, height: Math.round(document.getElementById('status').getBoundingClientRect().height) }; });
   const SPARE = process.platform === 'linux' ? 8 : 70;
-  for (const [w, hgt] of [[1200, 760], [1280, 800], [1440, 900]]) {
+  for (const [w, hgt] of [[1200, 760], [1280, 800], [1360, 768], [1440, 900]]) {
     await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(200);
     const worst = { slack: 1e9 };
     for (const id of ['select', 'brush', 'room', 'wall', 'door', 'object', 'prefab', 'measure', 'erase']) {
@@ -1255,13 +1255,13 @@ let viewer3d = STUB_3D;
   check('Brush: ] moves the mark to 15 ft', JSON.stringify(await sizeOn()) === JSON.stringify([3, '15 ft']), await sizeOn());
   await page.keyboard.press('['); await page.keyboard.press('['); await page.waitForTimeout(60);
   check('Brush: [ moves the mark back to 5 ft', JSON.stringify(await sizeOn()) === JSON.stringify([1, '5 ft']), await sizeOn());
-  check('Wall shows its four wall types as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
-  check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 9 && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
-  // C4: the wall cards sit two by two, each picture drawn, and the note under them says what the chosen type does.
+  check('Wall shows its five choices as cards, and no list', shows.wall.lib === null && JSON.stringify(shows.wall.walls) === JSON.stringify(['Wall', 'Window', 'Fence', 'Secret', 'Erase']) && !shows.wall.seg.length, shows.wall);
+  check('Door shows the doors as cards, and no list', shows.door.lib === null && shows.door.doors.length === 10 && shows.door.doors.includes('Gate') && shows.door.doors.includes('Iron door') && !shows.door.swatches.length, shows.door.doors);
+  // C4: the wall cards sit three in a row, as the doors do, each picture drawn, and the note under them says what the chosen type does.
   await card('wall').click(); await page.waitForTimeout(80);
   const wallCards = await G(() => [...document.querySelectorAll('#toolOptions [data-wall]')].map((b) => { const r = b.getBoundingClientRect(); return { v: b.dataset.wall, top: Math.round(r.top), left: Math.round(r.left), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), pic: !!b.querySelector('canvas, svg') }; }));
-  check('the wall cards sit two by two, each with a picture', new Set(wallCards.map((c) => c.top)).size === 2 && new Set(wallCards.map((c) => c.left)).size === 2 && wallCards.every((c) => c.pic), wallCards);
-  for (const [v, re] of [['window', /see through/], ['secret', /plain wall/], ['erase', /Removes every wall/], ['wall', /solid wall/]]) {
+  check('the wall cards sit three in a row, each with a picture', new Set(wallCards.map((c) => c.top)).size === 2 && new Set(wallCards.map((c) => c.left)).size === 3 && wallCards.every((c) => c.pic), wallCards);
+  for (const [v, re] of [['window', /see through/], ['fence', /see over/], ['secret', /plain wall/], ['erase', /Removes every wall/], ['wall', /solid wall/]]) {
     await page.locator('#toolOptions [data-wall="' + v + '"]').click(); await page.waitForTimeout(60);
     const now = await G(() => ({ type: Gridwalk.Editor.state.wallType, on: [...document.querySelectorAll('#toolOptions [data-wall].on')].map((b) => b.dataset.wall), note: document.getElementById('wallHint').textContent }));
     check('clicking the ' + v + ' card chooses it, marks only it, and the note explains it', now.type === v && now.on.join() === v && re.test(now.note), now);

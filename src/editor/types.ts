@@ -13,10 +13,13 @@
 // and the raycaster reads the kit through `const KIT = Render2D.kit`.
 import type {
   Cell, CreatureLook, Edge, EdgeSide, EdgeType, EraseMode, EraseTargets, GeneratorsApi, GenOptions, GridMap, HistoryApi, Level, LibraryApi,
-  LinkParams, MapObject, NearestEdge, Op, Prebuilt, Setting,
+  LinkParams, MapObject, NearestEdge, ObjectProps, Op, Prebuilt, Setting,
 } from "../core/types";
 import type * as ModelModule from "../core/model";
 import type { NamedCreatures } from "../core/model";
+import type { Piece } from "../core/area";
+import type { PersonalPrebuilt } from "../core/personal";
+import type { DressDensity } from "../core/dress";
 
 /* ====================================================================== Bus (src/editor/editor.js) */
 
@@ -43,7 +46,9 @@ export interface CellPos { x: number; y: number }
 export interface Point { x: number; y: number }
 /** A rectangle of cells, corners included. */
 export interface CellRect { x0: number; y0: number; x1: number; y1: number }
-export type Selection = { kind: "object"; ids: string[] } | { kind: "edge"; x: number; y: number; side: EdgeSide } | { kind: "cell"; x: number; y: number };
+export type Selection = { kind: "object"; ids: string[] } | { kind: "edge"; x: number; y: number; side: EdgeSide } | { kind: "cell"; x: number; y: number }
+  /** Squares marked with the Select tool's Area choice, corners included. */
+  | ({ kind: "area" } & CellRect);
 /** What the Select tool would act on at the pointer (hitTest). */
 export type HitTarget =
   | { kind: "handle"; which: "rotate" | "resize"; id: string }
@@ -62,13 +67,61 @@ export type Drag =
   | { type: "marquee"; x0: number; y0: number; x1: number; y1: number; cell: HitTarget | null; add: boolean; moved: boolean }
   | { type: "move"; ids: string[]; startCx: number; startCy: number; before: MapObject[]; moved: boolean }
   | { type: "rotate" | "resize"; ids: string[]; before: MapObject[]; cx: number; cy: number; moved: boolean }
-  | { type: "measure" };
+  | { type: "measure" }
+  /** Marking an area. wx, wy: the press, in cells. Only the selection changes. */
+  | { type: "mark"; wx: number; wy: number }
+  /** Moving the marked area. The map changes when the button goes up; until then `piece` is drawn at `at`. */
+  | { type: "area"; startCx: number; startCy: number; at: CellPos; piece: Piece }
+  /** A stroke of the scatter brush: its squares so far, and the pointer's last one. The map changes when the button goes up. */
+  | { type: "scatter"; cells: Map<number, CellPos>; x: number; y: number; erase: boolean };
 /** The Measure tool's line. Editor state only: never saved, never in History, never exported. */
 export interface MeasureLine { levelId: string; x0: number; y0: number; x1: number; y1: number; radius: boolean }
 /** What Copy puts on the clipboard (and what Paste accepts from another tab, so a pasted payload is checked before use). */
 export interface ClipboardPayload { gridwalkClipboard: 1; x0: number; y0: number; objects: MapObject[] }
+/** The area copied last: its text on the system clipboard, and where it was. */
+export interface AreaClip { piece: Piece; text: string; levelId: string; x: number; y: number }
+/** The Select tool's Area choice (area-tool.ts). Everything that changes the map is one undo step. */
+export interface AreaTool {
+  /** The marked area, or null. */
+  current(): Extract<Selection, { kind: "area" }> | null;
+  press(h: Hover, fresh: boolean): Extract<Drag, { type: "mark" | "area" }>;
+  pull(d: Extract<Drag, { type: "mark" | "area" }>, h: Hover): void;
+  drop(d: Extract<Drag, { type: "mark" | "area" }>): void;
+  over(h: Hover | null): boolean;
+  /** Text for the system clipboard, and what was copied in words. Null after a message. */
+  copy(): { text: string; say: string } | null;
+  /** Asks first when stairs would go. taken runs once the area is cut. */
+  cut(taken: (copied: { text: string; say: string }) => void): void;
+  /** text: what the system clipboard holds, which may come from anybody. None means the area copied here. True when it is there and nothing was said yet. */
+  paste(text?: string): boolean;
+  duplicate(): void;
+  remove(): void;
+  turn(): void;
+  nudge(dx: number, dy: number): void;
+  markAll(): void;
+  /** The marked area as a prebuilt without a name yet, and the stairs that are not in it. Null after a message. */
+  toSave(): { prebuilt: PersonalPrebuilt; leftOut: MapObject[] } | null;
+  noteOp(op: Op): void;
+  afterHistory(dir: "undo" | "redo"): void;
+}
+/** What the Object tool does: place one object at a click, dress a whole room, or scatter small things along a drag. */
+export type ObjectMode = "one" | "dress" | "scatter";
+/** Dress a room and Scatter (dress-tool.ts). Everything that changes the map is one undo step. */
+export interface DressTool {
+  /** Whether the newest step on the map is a dressing of this level, which `again` can replace. */
+  last(): boolean;
+  /** Dress the room under the pointer. */
+  fill(h: Hover): void;
+  /** Another arrangement in place of the last one. */
+  again(): void;
+  start(h: Hover, erase: boolean): Extract<Drag, { type: "scatter" }>;
+  pull(d: Extract<Drag, { type: "scatter" }>, h: Hover): void;
+  drop(d: Extract<Drag, { type: "scatter" }>): void;
+  /** Add what a press would do to the overlay: the room's outline, or the brush and its stroke. */
+  show(ov: Overlay, h: Hover | null, d: Extract<Drag, { type: "scatter" }> | null, alt: boolean): void;
+}
 /** The Wall tool's choice: an edge type it draws, or erase. */
-export type WallType = "wall" | "window" | "secret" | "erase";
+export type WallType = "wall" | "window" | "fence" | "secret" | "erase";
 /** Where a walk starts: a position in cells and a facing in radians. */
 export interface WalkStart { x: number; y: number; angle: number }
 
@@ -82,8 +135,21 @@ export interface EditorState {
   tool: ToolId; terrainId: string; brushSize: number; wallType: WallType;
   /** null (plain), "slit" or "stained"; used when wallType is "window". */
   windowVariant: string | null;
+  /** One of FENCES (src/core/fences.ts); used when wallType is "fence". */
+  fenceVariant: string;
   doorTypeId: string; objectTypeId: string; placeRotation: number; prefabId: string; prefabRot: number;
+  /** The colour or material that the next objects placed get, by the id of their set (src/core/variants.ts). A set that is not here gets the default. */
+  variants: Record<string, string>;
   eraseMode: EraseMode;
+  objectMode: ObjectMode; dressThemeId: string; scatterKindId: string;
+  /** How full, for a dressed room and for the scatter brush. */
+  dressDensity: DressDensity;
+  /** The scatter brush, in squares a side. */
+  scatterSize: number;
+  /** The seed for the next dressing or stroke, when a test wants a certain one. Empty: a new one each time. */
+  dressSeed: string;
+  /** The Select tool marks an area of squares, not objects. */
+  selectArea: boolean;
   /** The object the Object tool just placed, which shows the rotate badge. Never saved, never in History. */
   justPlaced: { id: string; levelId: string; t: number } | null;
   badgeHover: boolean;
@@ -94,12 +160,19 @@ export interface EditorState {
   view: { ox: number; oy: number; zoom: number };
   styleId: string; showGrid: boolean; showLight: boolean; showGhost: boolean;
   spaceDown: boolean; altDown: boolean; zooming: boolean; clipboard: ClipboardPayload | null;
+  /** One of the two clipboards is null: the last copy counts. */
+  areaClip: AreaClip | null;
   /** Recently picked catalog type ids, newest first, at most six. */
   recent: string[];
 }
 
 export interface EditorApi {
   state: EditorState;
+  area: AreaTool;
+  /** Switch the Select tool between objects and an area. What was selected is let go. */
+  setSelectArea(on: boolean): void;
+  dress: DressTool;
+  setObjectMode(mode: ObjectMode): void;
   /** The current level. */
   level(): Level;
   /** The ids of the selected objects, or none. */
@@ -128,8 +201,8 @@ export interface EditorApi {
   rotate(): void;
   deleteSelection(): void;
   duplicateSelection(): void;
-  /** The clipboard as JSON text, or null when nothing is selected. */
-  copySelection(): string | null;
+  /** The clipboard as JSON text, or null when nothing is selected. cut: the caller deletes the objects next, and the next paste brings the same ones back. */
+  copySelection(cut?: boolean): string | null;
   /** payload: objects copied in another tab (untrusted, checked before use); none means the editor's own clipboard. True when something was pasted. */
   paste(payload?: ClipboardPayload | null, nudge1?: boolean): boolean;
   selectAll(): void;
@@ -139,6 +212,8 @@ export interface EditorApi {
   /** Esc: cancel a drag, then a measurement, then the selection. True if it did something. */
   escape(): boolean;
   updateObject(id: string, mutate: (o: MapObject) => void): void;
+  /** Give objects of the current level a colour or material ("" for the default), as one undo step. */
+  setVariant(ids: string[], variant: string): void;
   updateCell(x: number, y: number, mutate: (c: Cell) => void): void;
   updateEdge(x: number, y: number, side: EdgeSide, mutate: (e: Edge) => void): void;
   /** Set a property on the map (levelId null) or on a level. key may be a dotted path, such as "lighting.openSky". */
@@ -180,9 +255,11 @@ export interface MapStyle { name: string; sketch?: boolean; paint?: boolean; pri
 /** An object's 2D icon, drawn in cell units into a w x h box. */
 export type IconFn = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 /** The object the Object tool would place under the pointer (ghostPlacement). */
-export interface GhostObject { typeId: string; rotation: number; w: number; h: number; x: number; y: number }
+export interface GhostObject { typeId: string; rotation: number; w: number; h: number; x: number; y: number; props?: Partial<ObjectProps> }
+/** A prebuilt as findPrebuilt gives it. piece is there for one the DM saved. */
+export type AnyPrebuilt = Prebuilt & { piece?: Piece };
 /** The prebuilt the Prebuilt tool would stamp under the pointer, with its rendered preview (prefabGhost). */
-export interface PrefabGhost { x: number; y: number; w: number; h: number; img: HTMLCanvasElement; margin: number; pf: Prebuilt }
+export interface PrefabGhost { x: number; y: number; w: number; h: number; img: HTMLCanvasElement; margin: number; pf?: AnyPrebuilt }
 /** What the editor draws over the map: every field is optional, and the previews pass {}. Built by scene() in editor.js. */
 export interface Overlay {
   selection?: Selection | null; anchor?: CellPos | null; measure?: MeasureLine;
@@ -192,6 +269,8 @@ export interface Overlay {
   edges?: Pick<Edge, "x" | "y" | "side">[]; erase?: boolean; edgeGhosts?: Edge[];
   eraseTargets?: EraseTargets & { rect?: CellRect };
   brush?: { x: number; y: number; n: number; erase: boolean };
+  /** Squares with a light tint: the room a click would dress, or the scatter brush's stroke. */
+  squares?: { cells: Iterable<CellPos>; erase: boolean };
   eraseObject?: string; ghost?: GhostObject | null; prefab?: PrefabGhost | null; hoverTarget?: HitTarget;
   /** Read by drawOverlay; nothing sets it at c09ba2d. */
   linkLine?: Point;
@@ -257,8 +336,8 @@ export interface Render2DApi {
   createCache(): LevelCache;
   /** One level on a new canvas at a chosen scale (PNG export, minimap, previews). */
   renderToCanvas(map: RenderMap, level: Level, pxPerCell: number, opts?: RenderOptions): HTMLCanvasElement;
-  /** One catalog entry or edge into a small canvas (always Tactical). */
-  thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string): void;
+  /** One catalog entry or edge into a small canvas (always Tactical). props: those of the object whose choice of colour it shows. */
+  thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string, props?: Partial<ObjectProps>): void;
   /** An object top-down into any context (the raycaster's floor decals). */
   stamp(c: CanvasRenderingContext2D, o: MapObject): void;
   STYLES: Record<string, MapStyle>;
@@ -298,7 +377,7 @@ export interface RaycasterApi {
   /** volume: 0 to 100, as a number or the text of a range input; null or left out keeps the volume. */
   setAmbience(on: boolean, volume?: number | string | null): void;
   /** A sprite as a canvas: 64 px unless size asks for 128. */
-  spriteCanvas(typeId: string, size?: number): HTMLCanvasElement;
+  spriteCanvas(typeId: string, size?: number, props?: Partial<ObjectProps>): HTMLCanvasElement;
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left. */
   drawSprite(c: CanvasRenderingContext2D, typeId: string, pw: number, ph: number): void;
   hasSprite(typeId: string): boolean;
@@ -311,16 +390,19 @@ export interface UIApi {
   /** Hand the keyboard to the map (does nothing while a dialog is open or while walking). */
   focusMap(): void;
   /** "error" and "warn" show a banner; anything else flashes in the status bar. */
-  toast(message: string, kind?: "error" | "warn"): void;
+  /** holds: the message goes away as soon as this is false. */
+  toast(message: string, kind?: "error" | "warn", holds?: () => boolean, again?: boolean): void;
   /** replaceAnyway: the DM already agreed to lose the open map's unsaved changes, so do not ask again. */
   openNewMap(firstRun?: boolean, replaceAnyway?: boolean): void;
   /** Fallback when the browser will not download: show text to copy. */
   openTextDump(title: string, message: string, text: string): void;
   openImage(title: string, message: string, url: string): void;
+  /** Add the prebuilts of one or more files to the DM's own, with one message. The map stays as it is. unused: files of the same drop that hold no prebuilts. */
+  addPrebuilts(files: { name: string; text: string }[], unused?: string[]): void;
   /** onNo: called when the DM says no, by any route (Cancel, Esc, a click outside). */
-  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): void;
+  confirmBox(title: string, message: string, yes: string, onYes: () => void, loses?: boolean, onNo?: () => void): () => void;
   /** Ask before something replaces a map the browser could not keep a copy of (IO.whenSafe calls its ask). what starts the sentence: "The shared map". */
-  askToReplace(what: string, yes: string, onYes: () => void): void;
+  askToReplace(what: string, yes: string, onYes: () => void): () => void;
   /** IO calls this each time its unsaved-changes flag changes. */
   setSaveStatus(text: string, warn?: boolean): void;
   /** The panel's field with the keyboard in it, when the DM typed there and the map has not heard of it. Null for an emptied field, and for a level's width or height, which could cut the level. */
@@ -351,6 +433,8 @@ export interface MatLayout { sheet: PaperSheet; cell: number; sections: unknown[
 /** paper: "letter" or "a4" (PaperId). Every IO function that takes one falls back to Letter for any other text, and the UI passes a select's value, so it is typed as text. */
 export interface IOApi {
   save(): Promise<void>;
+  /** Why the platform could not save a file, as a sentence. */
+  whyNoFile(reason: "no-route" | "host-failed" | "blocked"): string;
   exportPng(o: ExportPngOptions): void;
   /** Mark the map as changed (schedules an autosave). */
   noteChange(): void;

@@ -60,6 +60,8 @@ Object sprites follow the same rule. At High each sprite is drawn at twice the s
 
 Each prepared level (`lv`) stores its own `ts` and `lr`. Everything that reads a texture or the light grid takes them from `lv`, so the buffers and the indices cannot disagree. Texture sets are cached per setting and size, and sprites per type and size. `spriteCanvas(typeId, size)`, which feeds the catalog contact sheet and the tests, returns the 64 px sprite, or the 128 px one when `size` is 128.
 
+A door, an Undo or an edit prepares the whole level again. The stamped floor of a flat object is taken from the last `prepare()` while its square, everything about the object and the very floor texture under it are the same, and its smaller copies come with it. Only the stamps of the level prepared last are held, and leaving Walk drops them.
+
 ### High-only texture detail (#45)
 
 A texture can draw detail that only High shows, such as mortar grain, wood grain, nail heads and worn edges. `textureSet()` calls `texFrom(..., size, true)`, and `texFrom` then hands the drawing function a second argument `h`: a seeded stream of its own, derived from the texture's seed, when the texture is 128 px, and `null` at 64 px. The detail is keyed to the texture size and not to the detail level, so the 128 px fallback (`hiTexFailed`) draws no detail either. The rules:
@@ -196,6 +198,16 @@ If a pin gives exact rows together with adaptation on, there is no entry measure
 
 On High with adaptation on, the first time the stepper drops a step while the DM walks, a HUD note says `High detail lowered to N rows to keep it smooth`. It shows once per page session (`loweredSaid`), so a view that keeps stepping does not repeat it. Entry measurement never shows the note: it picks a size during the fade-in, before the DM has seen a sharper picture, so nothing was lowered from the DM's point of view.
 
+## Open floor edges (#63)
+
+A level with `lighting.openEdges` has no wall where floor meets empty space. `Prepared.rim` holds the texture of the rock there, and -1 on every other level. With -1 a frame costs one test of a constant for each step of a ray.
+
+- **The empty squares** take one flat colour. Under an open sky it is the colour of the sky at the horizon, so no seam shows there. Under a ceiling it is the full colour of the fog, above the horizon and below it.
+- **The rock** is drawn by `drawRim()` in `src/editor/fp-render.ts`, from inside the ray walk of the wall pass, at the moment a ray comes from empty space onto land. It reaches `DROP` (1.5) squares down. It takes the fog by its distance, as walls do, and fades downward into the colour of the empty squares. It stands under every outline edge, also under a drawn wall, door, window or fence.
+- **It writes no depth.** Everything farther off stands on the floor or above it, so it ends above the row where the rock begins. Everything that overlaps the rock is nearer and is drawn later. The part behind nearer land is clipped at the row where that land ends.
+- **A ray may take `w + h + 1` steps** instead of 96, because no wall stops it at the edge of the land. With 96 steps, land far off on a large map would have no rock.
+- **The texture** is the setting's own wall. Walls of timber, planks, wallpaper or thicket get plain rock, and a ship keeps its planks.
+
 ## Doors that swing, and water that ripples
 
 Two things move in first person, and both stop moving when Reduce motion is on (the Preferences setting, `setReduceMotion`).
@@ -207,6 +219,10 @@ Opening, the leaf turns from shut to 90 degrees on the far side. Over the last `
 The leaf is not on the edge while it turns. `animHit()` lets rays pass, and `drawLeaves()` draws each leaf as a thin textured quad after the walls and before the billboards. Per screen column it intersects the ray with the leaf's segment, takes the texture column from where it hits, and draws the same wall-height strip as the wall pass, with the same light, fog and a side shade that follows the leaf's direction. At 0 degrees a leaf is the whole edge, so the first frame of an opening swing is the closed door pixel for pixel, and the last frame of a closing swing hands over to the wall pass with no more change than one step of the swing. Each leaf pixel is drawn only where no wall is nearer, and it writes its depth into the wall depth buffer. The billboards drawn next test that buffer as they always have, so a billboard in front of a leaf is drawn over it, and one behind it is hidden. A barred door keeps its see-through gaps, because transparent texels are skipped. As the door opens its hinge slides in by `PULL` (0.05 cell), so a leaf near 90 degrees never lies exactly on a wall line beside the doorway, where it would flicker against it.
 
 Because the leaf swings away, no part of it comes nearer to the player than the door line while the player stays on their side of it. The leaf only ever occupies the square on the far side of the door: its hinge stays on the edge and its free end stays within one cell of the edge. Collision, sight and light are unchanged: `canStand`, `Model.castRay` and the baked light read the map, where the edit and the collision change at once and an open door is an open gap.
+
+**Fences (#55)** use the same idea. The wall pass skips an edge with the code `E_FENCE`, and `drawFences()` draws the boxes of `fenceBoxes()` (`src/core/fences.ts`) after the leaves and before the billboards. For each column it finds where the ray enters and leaves a box, and draws the front and, from above, the top. Every pixel is tested against the wall depth buffer and writes its own depth, so a billboard behind a railing shows between the bars. The heights are shares of the wall height, and all are under the eye. A level without fences makes no fence textures and skips the pass. About 1,900 fences on one level mostly cost 1 to 4 ms a frame more than as many windows at Normal, and 1 to 8 ms at High. The dearest view, along many rows of hedges, cost about 5 ms more at Normal and 16 ms more at High. All of this was measured on the test machine without a graphics card (2026-12-25), and an ordinary map has far fewer fences.
+
+**Gates (#55)** are drawn by `drawFences()` too, also when they are open. A closed gate has the edge code `E_GATE`, which the wall pass skips as it skips `E_FENCE`; it stops the player, and F passes it as it passes any closed door. A locked gate has the code `E_FENCE`, so F does not pass it. While a gate swings, its boxes keep the place where the swing ends, and `drawFences()` turns the view round the hinge by the part of the swing that is left. So the drawing loop is the same, and the last frame of a swing equals the frame of a gate that was loaded that way. The leaf always swings to the side that the map shows, and not away from the player. On a map with a gate on all 1,404 sides, a frame took about 10 ms at Normal and 31 to 33 ms at High with wooden gates, and 7 ms and 23 ms with iron ones. The same map took 7 to 10 ms and 22 ms with wooden fences, 6 ms and 20 ms with railings, and 10 ms and 38 ms with hedges (2026-12-25, on the test machine without a graphics card).
 
 The leaf pass runs only while a door swings, and only for that door's leaves. A swing frame draws the open doorway behind the leaf and then the leaf over it, so close to a door it costs about as much as the closed-door view and more than the open one. At High, 720 rows, standing 0.4 to 0.7 cells from a door, a swing frame cost 0.9 to 1.15 times the closed-door view and 1.1 to 1.5 times the open view on the test machine; an independent review measured up to 1.34 times the closed view and 1.83 times the open view, nearest the closed angle. On a machine whose High step already runs near the 13 ms drop line, toggling a door again and again from close by can make the step controller drop one step, which main's cheaper slide did not. Reduce motion skips the swing: E shows the open doorway or the closed door at once, exactly as main does.
 
@@ -230,6 +246,24 @@ Three browser preferences hold the choices. The editor's `store` helper keeps th
 
 They are not map data because they describe the computer and the person, not the map. A DM who opens a shared map should get their own screen's setting, and the save format (schema v2) needs no new version. The Preferences dialog (`openPrefs()`, opened by the gear button) writes them. `init()` reads them and calls `Raycaster.setDetail(...)` and `Raycaster.setSmooth(...)`, next to the `setReduceMotion` call. The mouse mode is chosen in the Walk bar (`#mbMouse`, `setMouseMode()` in `src/editor/ui.ts`), not in Preferences, and `init()` passes it to `Raycaster.setMouseMode(...)`. The control ids are `help-fp-detail` (a select) and `help-fp-smooth` (a checkbox). Keep those ids, with their old `help-` prefix, because the tests use them.
 
+## What touch can do
+
+Walk on a touch screen can look, and nothing more (#301):
+
+| Gesture | What it does |
+|---|---|
+| One finger that drags | Looks around, as far for each pixel as a drag with the mouse button held. The first 8 pixels only tell a drag from a tap. |
+| A tap | Nothing. With Mouse lock on, it does not capture the pointer. |
+| A second finger | Nothing of its own. The first one on the view goes on looking. A thumb that rests on the panel, the rail or a bar does not count, so another finger can look meanwhile. |
+| A pinch or a swipe | The page does not zoom, scroll or go back; the first finger looks around, as in any drag. `#stage` in `index.html` has `touch-action: none`, which also covers the small map, the hint at a door, the warnings and the level button. The bars and the rail around the view allow no pinch either. The root has `overscroll-behavior: none`. |
+| Two fingers while the page is zoomed | They move and zoom the page. A pinch on the texts of the panel zooms the page, and then the view can fill the whole screen, so there has to be a way back from it. The editor sets `--z` on the body while `visualViewport.scale` is above 1, and `touch-action` reads it. |
+
+Touch cannot walk, open a door, use stairs, or switch walking through doors and walls. All of these are keys. They would need buttons on the screen, which is a new feature and is not built. The level button does take you to another level by touch, and the Map button takes you back.
+
+The code is one listener in `build()` in `src/editor/raycaster.ts`. It hands a finger's moves to `onMouseMove()`, so the finger and the mouse turn the view by the same rule. It calls off the mouse press that a browser makes of a tap.
+
+The checks are in `e2e/editor-touch.cjs` (see [TESTING.md](TESTING.md#touch)). They are emulation: nobody has tried this on a real tablet.
+
 ## Sound
 
 Walk can play quiet background sound, made in code with the Web Audio API. There are no sound files and no network requests. It is a browser preference and it is off by default: `gridwalk.ambience` (`"on"` or `"off"`) and `gridwalk.ambienceVolume` (0 to 100, 50 when unset). The Preferences dialog has a "Sound in Walk" checkbox and a volume slider that is disabled while the box is off. Like the other preferences, it never goes into map data, saves or share links.
@@ -240,10 +274,10 @@ All four beds come from one noise buffer, made once with a small local seeded ge
 
 | Bed | What it sounds like | When it is on |
 |---|---|---|
-| drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky |
+| drip | Sparse, randomly timed filtered clicks over a very low room tone | The walked level has no open sky, and the setting's row does not have `"dry"` in `ambience`, as Lighthouse does |
 | wind | Low-passed noise with a slow swell | The level has open sky (`lv.sky`, from `lighting.openSky` or the setting) |
-| sea | Slow swells of filtered noise | Open sky or a Coast or Pirate cove setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a Coast or Pirate cove setting never goes below 0.5 |
-| fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire and lava |
+| sea | Slow swells of filtered noise | Open sky or a coastal setting, and Water or Shallows within 5 cells of the viewer (louder the closer); a coastal setting never goes below 0.5. A setting is coastal when its row in `src/core/tables/settings.ts` has `"sea"` in `ambience`, as Coast, Pirate cove and Lighthouse do |
+| fire | Sparse crackles | Louder the closer the nearest fire object is, and nothing beyond 6 cells. Fire objects are torch, brazier, campfire, forge, fireplace, fire, bonfire, lava, the giant's hearth and the signal fire |
 
 `Raycaster.debug().ambience` is `{ on, state, beds: { drip, wind, sea, fire } }`. `state` is the `AudioContext` state, or `"none"` when none was made. `beds` holds the target gains from 0 to 1 and is computed even with sound off, so tests can check the choice without audio. Sound never touches a drawn frame: `npm run fp-ab` still prints 60 identical. The check is in `e2e/editor-fp-modes.cjs`, which wraps `AudioContext` to count constructions.
 
@@ -268,7 +302,7 @@ These are on `window.Gridwalk.Raycaster`.
 | `releaseMouse()` | Frees a captured pointer without leaving first person, as M does. The `?` key uses it before it opens the shortcuts. |
 | `goToLevel(i, start)` | Walks level `i` instead: same spot if it can stand there, else at `start` (from `Editor.walkStart()`). The level button and the Levels panel use it while walking. |
 | `walked()` | `{ id, name }` of the level being walked, or null outside first person. The walker knows its level by this id, not by its place in the list. |
-| `reconcile()` | Finds the walked level again by id after an edit, undo or redo, and returns its index, -1 if it is gone, or -2 if it changed and has no floor left to stand on. A level that changed (any op on it, its replacement, a new set of levels, or a map property such as the setting, all reported by `noteOp(op)` from the editor's History listener) is prepared again; the player stays put if they can stand there, else moves to the nearest open floor. `Editor.syncWalk()` calls it from `fixLevelIndex()`, so it runs after every edit, undo and redo; on -1 or -2 it ends first person at once and shows a message that says why. |
+| `reconcile()` | Finds the walked level again by id after an edit, undo or redo, and returns its index, -1 if it is gone, or -2 if it changed and has no floor left to stand on. A level that changed (any op on it, its replacement, a new set of levels, or a map property such as the setting, all reported by `noteOp(op)` from the editor's History listener) is prepared again; the player stays put if they can stand there, else moves to the nearest open square they could walk to if objects were no obstacle (so it stays on their side of walls and closed doors), or to the nearest open square anywhere when there is none. Walk itself, a level change (by the list, stairs or a ladder) and G do the same for a walker who cannot stand. `Editor.syncWalk()` calls it from `fixLevelIndex()`, so it runs after every edit, undo and redo; on -1 or -2 it ends first person at once and shows a message that says why. |
 | `debug()` | Returns `W`, `H`, `fps`, `x`, `y`, `a`, `level`, `levelId` (the walked level's id), `stale` (an edit touched that level since it was prepared), `sprites`, `locked`, `mouse` (`"lock"` or `"drag"`), `ghost`, `passDoors`, and the detail fields `detail`, `adapt`, `smooth`, `ladder`, `rows` (the pin, or 0), `fade` (the entry fade still to run, 0 when the view is fully bright), `measuring` (true until entry measurement has picked a step), `texSize` (64 or 128) and `lightRes` (2 or 4). While first person is open, those two describe the level being drawn; otherwise they describe what the next entry will use. It also returns `ambience` (see "Sound") and `leaves` (`{ px, near }`, what the door leaves drew in the last frame; see "Doors that swing, and water that ripples"). |
 
 Every e2e script that takes a first-person screenshot must pin detail before it enters first person:
@@ -281,11 +315,11 @@ The reference screenshots were taken at 380 rows. Without the pin, a fast or slo
 
 ## Proving that Normal is unchanged
 
-`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from the baseline named in `scripts/fp-ab.baseline` (`main`, unless a commit is frozen there) into a temporary folder, builds this checkout fresh with Vite (`npm run build`, into `dist/`; the one-file copy is not used), and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
+`npm run fp-ab` runs [scripts/fp-ab.cjs](../scripts/fp-ab.cjs). It builds the editor from the baseline named in `scripts/fp-ab.baseline` (`main`, which means `origin/main`, unless a commit is frozen there) into a temporary folder, builds this checkout fresh with Vite (`npm run build`, into `dist/`; the one-file copy is not used), and compares first-person canvas pixels (by hash) for every sample map at each of Normal's four row counts. A correct result is `60 identical, 0 different`. Run it before any first-person change and again after. An art-only pull request, one that only redraws sprites, textures or door and window looks, may end with some frames different under decision D12 in [TRANSITION.md](TRANSITION.md): it lists what it redrew and attaches before and after screenshots at Normal and High.
 
 What it proves: at those 60 combinations, Normal draws walls, floors, ceilings, sprites, light and fog byte for byte as the baseline does, and a step change does not alter the pitch.
 
-What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
+What it does not prove: other positions or pitches, walking, door animation (`e2e/editor-fp-motion.cjs` covers the swing, and checks that a door opened with E ends exactly as a door loaded open), the water ripple (Reduce motion holds frame 0), torch flicker, High detail, the HUD and minimap, other window sizes, other browsers, or which step the controller picks. For High detail, run `node scripts/fp-ab.cjs --detail high`. It makes the same comparison at 300, 460, 640 and 720 rows and fails on a difference. Run it after a change that must not change High. CI does not run it. The header of the script lists these limits and explains how it stays repeatable. [TESTING.md](TESTING.md#first-person-ab-check) has the short form.
 
 ## Checklist for a new detail feature
 
@@ -309,6 +343,6 @@ Everything here was run in headless Chromium on one Windows desktop. The owner h
 - **Real laptops.** The step controller's budget, window and cool-down were chosen from desktop numbers and a 4x CPU slowdown that only stands in for a weak laptop. Whether High settles where the plan expects on real weak hardware is unknown.
 - **Retina and 4K screens.** FULL is in CSS pixels. How a high-density screen looks and performs is untested.
 - **Safari and Firefox.** `image-rendering: pixelated` and the smooth setting were checked only in Chromium.
-- **iPads and touch devices.** First person needs a keyboard and mouse, and nothing was tried on a tablet.
+- **iPads and touch devices.** Looking around by touch was checked in Chromium's touch emulation only. Nothing was tried on a tablet, and walking needs a keyboard.
 - **The look of High and of smooth scaling.** The test screenshots prove that High at 720 rows draws and does not change between runs. They do not prove it looks better to a person.
 - **Frame time on slow machines in real use.** The controller's behaviour is tested with made-up costs, not with a genuinely slow computer.

@@ -111,6 +111,43 @@ async function main() {
     for (const [k, name] of Object.entries({ direct: 'matLevel keeps DM details and filters both copies', privatePages: 'renamed clean control and secret-filled Player PNGs match byte for byte',
       distinct: 'DM pages differ from Player pages', same: 'both copies reproduce every page byte for byte', unchanged: 'serialized map unchanged after drawing every page twice' })) check(name, result[k]);
 
+    // A trapped chest or web is no concealed trap, yet the DM needs its DC and a player must not read it (#35).
+    // The words of every page come from the real Print button, so they are what goes on paper.
+    await page.evaluate(() => {
+      const { Model: M, Editor } = Gridwalk, map = M.makeMap({ name: 'Snares', width: 12, height: 10 });
+      map.levels.push(M.makeLevel({ name: 'Below', width: 12, height: 10, elevation: -1 }));
+      const put = (level, typeId, x, y, dc) => { const o = M.makeObject(typeId, x, y); o.props.trapDC = dc; level.objects.push(o); };
+      for (const l of map.levels) for (let y = 1; y <= 8; y++) for (let x = 1; x <= 10; x++) l.cells[y][x] = M.makeCell('stone');
+      put(map.levels[0], 'chest', 2, 2, 12); put(map.levels[0], 'web', 4, 4, 13); put(map.levels[0], 'pit', 6, 6, 14);
+      put(map.levels[1], 'chest', 3, 3, 15); put(map.levels[1], 'web', 5, 5, 16);
+      Editor.setMap(map);
+    });
+    const printedWords = async (player) => {
+      await open(); if (player) await page.check('#mat-player');
+      await page.evaluate(() => {
+        const proto = CanvasRenderingContext2D.prototype, original = proto.fillText; window.words = [];
+        proto.fillText = function (v, ...args) { window.words.push(String(v)); return original.call(this, v, ...args); };
+        window.stopWords = () => { proto.fillText = original; };
+      });
+      const n = await page.evaluate(() => prints);
+      await page.click('#mat-print'); await page.waitForFunction((k) => prints === k + 1, n);
+      return page.evaluate(() => { window.stopWords(); return { words: window.words, pages: document.querySelectorAll('#printRoot img').length }; });
+    };
+    const dcLines = (words) => words.filter((w) => /\bDC\b/.test(w)).map((w) => w.replace(/^\d+\. [A-Z]+\d+\s+/, ''));
+    const dmWords = await printedWords(false), playerWords = await printedWords(true);
+    check('the DM copy prints the DC of a trapped chest and web on each level, as for a pit',
+      dmWords.pages === 2 && JSON.stringify(dcLines(dmWords.words).sort()) === JSON.stringify(['Chest DC 12', 'Chest DC 15', 'Pit DC 14', 'Spider web DC 13', 'Spider web DC 16']), dcLines(dmWords.words));
+    check('no printed Player page says DC, pit or any trap number', playerWords.pages === 2 && playerWords.words.length > 40
+      && !playerWords.words.some((w) => /\bDC\b|\bpit\b|trap/i.test(w)) && playerWords.words.filter((w) => w === 'Chest').length === 2, playerWords.words.filter((w) => /DC|pit|trap|Chest|1[2-6]/i.test(w)));
+    check('Player pages are byte for byte those of the same map without any DC', await page.evaluate(() => {
+      const { IO, Editor } = Gridwalk, map = Editor.state.map, clean = JSON.parse(JSON.stringify(map));
+      for (const l of clean.levels) for (const o of l.objects) o.props.trapDC = null;
+      return map.levels.every((_, i) => { const a = IO.matPages(map, i, true, 'letter'), b = IO.matPages(clean, i, true, 'letter');
+        return a.count === b.count && Array.from({ length: a.count }, (_, j) => j).every((j) => a.draw(j).toDataURL() === b.draw(j).toDataURL()); })
+        && map.levels[0].objects[0].props.trapDC === 12;
+    }));
+    await fixture();
+
     // Read the actual ink inside each grid square, independent of the layout's object list.
     const footprints = await page.evaluate(() => {
       const { IO, Model: M } = Gridwalk, map = M.makeMap({ width: 30, height: 6 });
@@ -169,7 +206,7 @@ async function main() {
       const expected = [], excluded = [];
       M.CATALOG.forEach((e, i) => {
         const x = i % 20, y = Math.floor(i / 20);
-        if (e.edge) { L.edges.push({ x, y, side: 'n', ...e.edge }); expected.push(e.typeId === 'door_locked' ? 'Locked wood door' : e.name); }
+        if (e.edge) { L.edges.push({ x, y, side: 'n', ...e.edge }); expected.push(e.typeId === 'door_locked' ? 'Locked wood door' : e.typeId === 'door_gate' ? 'Wooden gate' : e.name); }
         else { L.objects.push(M.makeObject(e.typeId, x, y)); (e.creature ? excluded : expected).push(e.name); }
       });
       M.TERRAINS.forEach((t, i) => { L.cells[Math.floor(i / 20)][i % 20] = M.makeCell(t.terrainId); });
@@ -183,6 +220,78 @@ async function main() {
         floors: M.TERRAINS.filter(t => !printed.some(s => s.split(', ').includes(t.name))).map(t => t.name), count: set.count };
     });
     check('every floor, object and edge stamp gets a printed key entry, creatures excluded', !catalog.missing.length && !catalog.floors.length && !catalog.creatureLeaks.length, catalog);
+
+    // Open floor edges (#63): where nobody drew anything the key says Drop and the grid shows a thin line with ticks, also where the Player copy leaves out a secret door.
+    const drops = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Cliff post', width: 10, height: 8 }), L = map.levels[0];
+      for (let y = 1; y <= 6; y++) for (let x = 1; x <= 8; x++) if (!(x > 5 && y > 4)) L.cells[y][x] = M.makeCell('stone');   // a notch, so there is an inside corner
+      for (let x = 1; x <= 8; x++) M.setEdge(L, x, 1, 'n', { type: 'wall' });   // the north side has walls, the others have nothing drawn
+      M.setEdge(L, 4, 7, 'n', { type: 'secret' });
+      const read = (player) => {
+        const pages = IO.matPages(map, 0, player, 'letter'), cell = pages.layout.cell, words = [], proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
+        let origin, cv;
+        try {
+          proto.fillText = function (value, ...args) { words.push(String(value)); if (!origin && this.textAlign === 'center') origin = this.getTransform(); return original.call(this, value, ...args); };
+          cv = pages.draw(0);
+        } finally { proto.fillText = original; }
+        const data = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        /** The dark pixels within a quarter square of the line v, along the square in column x, without its corners: rows above the line and rows below it. */
+        const ink = (x, v) => {
+          let above = 0, below = 0; const line = origin.f + v * cell;
+          for (let px = Math.round(origin.e + x * cell + 8); px < origin.e + (x + 1) * cell - 8; px++) for (let py = Math.round(line - cell / 4); py < line + cell / 4; py++)
+            if (data[4 * (py * cv.width + px)] < 110) { if (py < line - 7) above++; else if (py > line + 7) below++; else above += 0.5, below += 0.5; }
+          return { above, below, all: above + below };
+        };
+        /** The same for the upright line u, along the square in row y: columns left of the line and columns right of it. */
+        const side = (u, y) => {
+          let left = 0, right = 0; const line = origin.e + u * cell;
+          for (let py = Math.round(origin.f + y * cell + 8); py < origin.f + (y + 1) * cell - 8; py++) for (let px = Math.round(line - cell / 4); px < line + cell / 4; px++)
+            if (data[4 * (py * cv.width + px)] < 110) { if (px < line - 7) left++; else if (px > line + 7) right++; }
+          return { left, right };
+        };
+        /** Whether there is a dark pixel at (x, y) in the grid, in pixels, or within two of it. */
+        const dark = (x, y) => [-2, 0, 2].some((i) => [-2, 0, 2].some((j) => data[4 * ((Math.round(origin.f + y) + j) * cv.width + Math.round(origin.e + x) + i)] < 110));
+        // The inside corner at column 6, row 5: nine pixels into the empty square from each of the two edges, on their nearest ticks.
+        const corner = { upright: dark(6 * cell + 9, (5 + 1 / 6) * cell), level: dark((6 + 1 / 6) * cell, 5 * cell + 9) };
+        return { corner, words: ['Drop', 'Wall', 'Secret door'].filter((w) => words.includes(w)), wall: ink(2, 1), drop: ink(2, 7), secret: ink(4, 7), west: side(1, 3), east: side(9, 3) };
+      };
+      const walls = read(false);
+      L.lighting.openEdges = true;
+      return { walls, dm: read(false), player: read(true) };
+    });
+    check('without the switch the sheet says Wall and no Drop, and both sides are drawn alike', drops.walls.words.join() === 'Wall,Secret door' && Math.abs(drops.walls.drop.all - drops.walls.wall.all) < drops.walls.wall.all * 0.1, drops.walls);
+    check('with open edges the key says Drop beside Wall', drops.dm.words.join() === 'Drop,Wall,Secret door' && drops.player.words.join() === 'Drop,Wall', { dm: drops.dm.words, player: drops.player.words });
+    check('a drop holds less ink than a wall, with ticks on the empty side only', drops.dm.drop.all < drops.dm.wall.all * 0.65 && drops.dm.drop.below > 20 && drops.dm.drop.above < drops.dm.drop.below, { wall: drops.dm.wall, drop: drops.dm.drop });
+    check('the ticks of an upright drop point to the empty side, west and east', drops.dm.west.left > 20 && drops.dm.west.right === 0 && drops.dm.east.right > 20 && drops.dm.east.left === 0, { west: drops.dm.west, east: drops.dm.east });
+    check('the ticks do not close a box at an inside corner', drops.dm.corner.level && !drops.dm.corner.upright, drops.dm.corner);
+    check('the Player copy draws the left-out secret door as the drop beside it', drops.player.secret.all === drops.player.drop.all && drops.dm.secret.all > drops.dm.drop.all, { player: drops.player.secret, beside: drops.player.drop, dm: drops.dm.secret });
+
+    // The key's own mark for Drop has ticks under its line, and on a map whose floor reaches the left edge the row numbers stand clear of the ticks there.
+    const sheet = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Ledge', width: 6, height: 6 }), L = map.levels[0];
+      for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) L.cells[y][x] = M.makeCell('stone');
+      const read = () => {
+        const pages = IO.matPages(map, 0, false, 'letter'), cell = pages.layout.cell, proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
+        let origin, key, cv;
+        try {
+          proto.fillText = function (value, x, y, ...rest) { if (!origin && this.textAlign === 'center') origin = this.getTransform(); if (value === 'Drop') key = { x: x - 33, y: y - 9 }; return original.call(this, value, x, y, ...rest); };
+          cv = pages.draw(0);
+        } finally { proto.fillText = original; }
+        const c = cv.getContext('2d'), dark = (x, y) => c.getImageData(Math.round(x), Math.round(y), 1, 1).data[0] < 110;
+        /** The dark pixels between the ticks and the row numbers, beside the middle of each of the first six rows. */
+        let between = 0;
+        for (let row = 0; row < 6; row++) {
+          const d = c.getImageData(Math.round(origin.e) - 36, Math.round(origin.f + (row + 0.5) * cell) - 12, 14, 24).data;
+          for (let i = 0; i < d.length; i += 4) if (d[i] < 140) between++;
+        }
+        return { between, mark: key && { tick: dark(key.x, key.y + 5), beside: dark(key.x + 7, key.y + 5) } };
+      };
+      const walls = read();
+      L.lighting.openEdges = true;
+      return { walls, drops: read() };
+    });
+    check('the key draws Drop as a line with ticks', sheet.drops.mark && sheet.drops.mark.tick && !sheet.drops.mark.beside, sheet.drops);
+    check('a row number stands clear of the ticks on the left edge, and where it stood without the switch', sheet.drops.between === 0 && sheet.walls.between > 0, sheet);
 
     const editorState = () => page.evaluate(() => {
       const { IO, Editor, History } = Gridwalk;
@@ -365,6 +474,39 @@ async function main() {
     });
     check('saving sheets on a busy page takes under three seconds a sheet', busySave.n > 0 && busySave.ms < busySave.n * 3000, busySave);
     check('every printed and saved sheet is encoded directly, never through canvas.toBlob', await page.evaluate(() => window.sheetToBlob) === 0, await page.evaluate(() => window.sheetToBlob));
+
+    // A hatch under a rug: the Player copy says and draws nothing of it. It leads to another level, so it would also bring a note and a badge.
+    const covered = await page.evaluate(() => {
+      const { IO, Model: M } = Gridwalk, map = M.makeMap({ name: 'Rug Room', width: 12, height: 10 }), L = map.levels[0];
+      map.levels.push(M.makeLevel({ name: 'Cellar', width: 12, height: 10, elevation: -1 }));
+      for (let y = 1; y <= 7; y++) for (let x = 1; x <= 9; x++) L.cells[y][x] = M.makeCell('stone');
+      const hatch = M.makeObject('hatch', 3, 3); hatch.props.linkedLevelId = map.levels[1].id;
+      const table = M.makeObject('table', 6, 2); table.w = 2; table.h = 2; // made larger, with crates on half of it
+      L.objects.push(hatch, M.makeObject('rug', 2, 2), table, M.makeObject('crate', 6, 2), M.makeObject('crate', 6, 3));
+      L.objects.push(M.makeObject('chest', 8, 5), M.makeObject('torch', 8, 5));
+      const without = { ...map, levels: [{ ...L, objects: L.objects.filter(o => o !== hatch) }, map.levels[1]] };
+      const sheet = (m, player) => {
+        const set = IO.matPages(m, 0, player, 'letter'), s = set.layout.sections[0];
+        return { count: set.count, key: s.legend.map(r => r.name), notes: s.notes.map(n => n.name), badges: s.badges.size,
+          occupants: [...s.occupants.values()].map(p => p.x + ',' + p.y + ' ' + p.keys.map(k => k.name).join('+')), footprints: s.footprints.length,
+          pages: [...Array(set.count).keys()].map(i => set.draw(i).toDataURL()).join() };
+      };
+      const player = sheet(map, true), bare = sheet(without, true), dm = sheet(map, false);
+      const png = player.pages.split(',')[1];
+      const same = player.pages === bare.pages; delete player.pages; delete bare.pages; delete dm.pages;
+      return { player, bare, dm, same, png };
+    });
+    fs.writeFileSync(out + 'x-mat-rug-over-hatch.png', Buffer.from(covered.png, 'base64'));
+    check('a Player copy does not name a hatch that lies under a rug, and keeps no note, badge or mark of it',
+      !covered.player.key.includes('Hatch') && JSON.stringify(covered.player) === JSON.stringify(covered.bare), covered.player);
+    check('its pages are drawn as for the same level without the hatch', covered.same);
+    check('a Player copy still names a table that was made larger and has crates on half of it', covered.player.key.includes('Table'), covered.player.key);
+    check('a Player copy still names a chest under a torch, which shows round it', covered.player.key.includes('Chest') && covered.player.key.includes('Torch'), covered.player.key);
+    await page.click('#btnFile'); await page.click('#btnMatSheet');
+    const hint = await page.locator('.mat-dialog .hint').first().textContent();
+    check('the Mat sheet window says that hidden pieces stay off a Player copy', /pieces that lie hidden under others/.test(hint), hint);
+    await page.keyboard.press('Escape');
+    check('the DM copy of that level names the hatch, with its note', covered.dm.key.includes('Hatch') && covered.dm.notes.some(n => n.includes('Hatch')), covered.dm);
 
     if (E2E.isChromium) for (const size of [60, 200]) {
       const measure = () => page.evaluate(size => {

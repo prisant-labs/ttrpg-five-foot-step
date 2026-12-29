@@ -7,6 +7,7 @@
      - canonical() / serialize() / migrate()
    ====================================================================== */
 
+import { FENCES, isFence, isGate, isLow } from "./fences";
 import { CATALOG } from "./tables/catalog";
 import { SETTINGS, SETTING_GROUPS } from "./tables/settings";
 import { TERRAINS } from "./tables/terrains";
@@ -27,14 +28,16 @@ const DEFAULT_SIZE = 30;
 const MAX_SIZE = 200;
 const VOID_BRUSH = "__void__"; // editor-only brush id, never written to a save
 
-const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t]));
+/** The floors by id. Like the two tables below, it has no prototype, so a name every object inherits ("constructor", "toString") is an unknown floor like any other. */
+const TERRAIN_BY_ID: Record<string, Terrain> = Object.assign(Object.create(null), Object.fromEntries(TERRAINS.map((t) => [t.terrainId, t])));
 
 /** The settings by id. The table has no prototype, so a name every object inherits ("constructor", "toString") is an unknown setting like any other. */
 const SETTING_BY_ID: Record<string, Setting> = Object.assign(Object.create(null), Object.fromEntries(SETTINGS.map((s) => [s.settingId, s])));
 /** The setting to draw and generate with. An unknown id (a newer version's setting) gives Dungeon; the map keeps its own id. */
 const getSetting = (id: string): Setting => SETTING_BY_ID[id] || SETTINGS[0];
 
-const CATALOG_BY_ID = Object.fromEntries(CATALOG.map((e) => [e.typeId, e]));
+/** The catalog by id, without a prototype as above: a file can name any word as a kind of object. */
+const CATALOG_BY_ID: Record<string, CatalogEntry> = Object.assign(Object.create(null), Object.fromEntries(CATALOG.map((e) => [e.typeId, e])));
 const CATEGORIES: Category[] = [
   { id: "door", name: "Doors" }, { id: "hazard", name: "Hazards" }, { id: "furniture", name: "Furniture" },
   { id: "decor", name: "Decor" }, { id: "structure", name: "Structures" },
@@ -44,8 +47,9 @@ const CATEGORIES: Category[] = [
 /** What a connector usually pairs with on the other level. */
 const COUNTERPART: Record<string, string> = { stairs_up: "stairs_down", stairs_down: "stairs_up", ladder: "ladder", trapdoor: "ladder", hatch: "ladder", portal: "portal", spiral_stairs: "spiral_stairs", rope: "rope" };
 const isConnector = (o: MapObject | null): boolean => !!(o && CATALOG_BY_ID[o.typeId] && CATALOG_BY_ID[o.typeId].connector);
-const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway"];
-/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window. */
+const DOOR_VARIANTS: string[] = ["wood", "iron", "double", "portcullis", "barred", "curtain", "archway", "gate", "iron_gate"];
+/** Window types live in the edge's variant field. null is the plain window. makeEdge keeps an unknown window type (a newer build's), so it survives a load and save; it draws as a plain window.
+    Fences (fences.ts) are window types too, and have a list of their own because they do not look like windows. */
 const WINDOW_VARIANTS: string[] = ["slit", "stained"];
 const DOOR_STATES: DoorState[] = ["closed", "open", "locked"];
 const EDGE_TYPES: EdgeType[] = ["wall", "door", "window", "secret"];
@@ -144,9 +148,9 @@ function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: 
   const isDoor = type === "door";
   return {
     x, y, side, type,
-    // An archway has no door to shut, so it is always open. A window type given to a door falls back to a wood door.
+    // An archway has no door to shut, so it is always open. A window or fence type given to a door falls back to a wood door.
     state: isDoor ? (variant === "archway" ? "open" : DOOR_STATES.includes(state!) ? state! : "closed") : null,
-    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
+    variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) || (!!variant && Object.hasOwn(FENCES, variant)) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
   };
 }
 const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
@@ -163,24 +167,24 @@ function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
 }
 
 /* ---- Sight and movement across edges (shared by 2D lighting and the raycaster) ---- */
-const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred"));
+const edgeBlocksSight = (e: Edge | null): boolean => !!e && (e.type === "wall" || e.type === "secret" || (e.type === "door" && e.state !== "open" && e.variant !== "portcullis" && e.variant !== "barred" && !isGate(e)));
 const edgeBlocksMove = (e: Edge | null): boolean => !!e && (e.type !== "door" || e.state !== "open");
-/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. */
+/** Walk a ray (dx,dy normalised) through the grid; returns how far it gets before a sight-blocking edge or empty space. On a level with open edges empty space lets it pass, and only the border of the map ends it: nothing beyond it can be lit. */
 function castRay(level: Level, ox: number, oy: number, dx: number, dy: number, maxDist: number): number {
   let cx = Math.floor(ox), cy = Math.floor(oy);
   if (!getCell(level, cx, cy)) return 0;
-  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const over = level.lighting?.openEdges === true, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
   const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
   let tx = dx !== 0 ? (dx > 0 ? cx + 1 - ox : ox - cx) * tdx : Infinity;
   let ty = dy !== 0 ? (dy > 0 ? cy + 1 - oy : oy - cy) * tdy : Infinity;
   for (let i = 0; i < 80; i++) {
     if (tx < ty) {
       if (tx >= maxDist) return maxDist;
-      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || !getCell(level, cx + sx, cy)) return tx;
+      if (edgeBlocksSight(getEdge(level, sx > 0 ? cx + 1 : cx, cy, "w")) || (over ? cx + sx < 0 || cx + sx >= level.width : !getCell(level, cx + sx, cy))) return tx;
       cx += sx; tx += tdx;
     } else {
       if (ty >= maxDist) return maxDist;
-      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || !getCell(level, cx, cy + sy)) return ty;
+      if (edgeBlocksSight(getEdge(level, cx, sy > 0 ? cy + 1 : cy, "n")) || (over ? cy + sy < 0 || cy + sy >= level.height : !getCell(level, cx, cy + sy))) return ty;
       cy += sy; ty += tdy;
     }
   }
@@ -222,9 +226,12 @@ function locateObject(map: GridMap, id: string): { level: Level; object: MapObje
 /* ---- Objects ---------------------------------------------------------- */
 /** Occupied size in cells after rotation (w,h are stored unrotated). */
 const effSize = (o: Pick<MapObject, "w" | "h" | "rotation">): [number, number] => ((o.rotation % 180) !== 0 ? [o.h, o.w] : [o.w, o.h]);
+/** Flat pieces that are part of the ground, as a pool or a drift is. They lie in the layer of the hazards, so that a trap or thin ice laid on one of them
+    lies on top of it. objectLayer is what the picture, a click (objectAt) and a players' link all read, so the three agree. They also fill any size they are given. */
+const GROUND_PIECES: ReadonlySet<string> = new Set(["glow_lichen", "rimstone_pool", "snow_drift", "ice_hole"]);
 const objectLayer = (o: MapObject): 0 | 1 | 2 => {
   const e = CATALOG_BY_ID[o.typeId];
-  return !e ? 1 : e.category === "hazard" ? 0 : e.category === "marker" || e.creature ? 2 : 1;
+  return !e ? 1 : e.category === "hazard" || GROUND_PIECES.has(e.typeId) ? 0 : e.category === "marker" || e.creature ? 2 : 1;
 };
 /** The automatic label for the next creature of a type: its name and one more than the highest number among that type's automatic labels
     on the level (plus any not yet placed, in `more`). It never fills a gap, so two creatures in one fight never share a number.
@@ -414,6 +421,7 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
         fogColor: L.lighting && typeof L.lighting.fogColor === "string" ? L.lighting.fogColor : null,
         fogDensity: numOrNull(L.lighting && L.lighting.fogDensity),
         openSky: L.lighting && typeof L.lighting.openSky === "boolean" ? L.lighting.openSky : null,
+        ...(L.lighting && L.lighting.openEdges === true ? { openEdges: true as const } : {}), // written only when it is on, so a map without it saves as it always did
       },
     };
     for (let y = 0; y < height; y++) {
@@ -442,7 +450,7 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
     level.edges = [...edgeSeen.values()].sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
     for (const o of Array.isArray(L.objects) ? L.objects : []) {
       if (!o || typeof o.typeId !== "string") continue;
-      const ce = CATALOG_BY_ID[o.typeId];
+      const ce = knownType(o.typeId);
       if (!ce) warn('Unknown object type "' + o.typeId + '" kept as a placeholder.');
       const p = o.props && typeof o.props === "object" ? o.props : {};
       const obj: MapObject = {
@@ -489,8 +497,11 @@ const MIGRATIONS: Record<number, (m: LooseOldSave) => LooseOldSave> = {
     return m;
   },
 };
+/** The mark of a library of prebuilts (personal.ts). Whatever carries it is never a map, also when it has levels. */
+const LIBRARY_KIND = "five-foot-step-prebuilts";
 function migrate(raw: unknown, warnings?: string[]): GridMap {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("This file is not a map: expected a JSON object.");
+  if ((raw as { kind?: unknown }).kind === LIBRARY_KIND) throw new Error("This file holds prebuilts, not a\u00a0map.");
   let m: LooseOldSave = clone(raw);
   let v = Number.isInteger(m.schemaVersion) ? m.schemaVersion : 0;
   if (v > SCHEMA_VERSION) throw new Error("This map uses schema v" + v + ", but this build only understands up to v" + SCHEMA_VERSION + ". Open it in a newer build.");
@@ -540,18 +551,47 @@ function publicNumbers(level: Pick<Level, "objects">, named?: NamedCreatures): M
 
 /** How many of the two squares beside an edge have floor. 1 is the outline of a floor, which counts as a wall whether one is drawn or not. */
 const floorSides = (L: Level, x: number, y: number, side: EdgeSide): number => Number(!!getCell(L, x, y)) + Number(!!(side === "n" ? getCell(L, x, y - 1) : getCell(L, x - 1, y)));
-/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors. end 0 is the left or upper end, 1 the other. */
-function wallAtEnd(L: Level, e: Edge, end: 0 | 1): boolean {
+/** Whether a drawn wall touches one end of an edge, looking along its line past any doors, windows and secret doors, and no further than a fence, which stands in no wall. end 0 is the left or upper end, 1 the other.
+    counts, when given, says which walls count. gone holds the edges that are not in the picture: the look ends there. */
+function wallAtEnd(L: Level, e: Edge, end: 0 | 1, counts?: (wall: Edge) => boolean, gone?: Set<Edge>): boolean {
   for (let at: Edge | null = e; at;) {
     const north: boolean = at.side === "n", x: number = at.x + (north ? end : 0), y: number = at.y + (north ? 0 : end), self: Edge = at;
-    if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall"; })) return true;
+    if (([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(L, ex, ey, side); return o !== self && o?.type === "wall" && (!counts || counts(o)); })) return true;
     at = north ? getEdge(L, end ? x : x - 1, y, "n") : getEdge(L, x, end ? y : y - 1, "w");
+    if (at && (gone?.has(at) || isLow(at))) return false;
+  }
+  return false;
+}
+/** The kind of fence that stands on an edge or touches one of its ends, or null. One in the edge's own line counts first. Where only another gate touches it, that gate names the kind: an iron one a railing, a wooden one a
+     wooden fence. A gate takes its kind from this, and leaves this fence behind when it is taken away. */
+function fenceNear(L: Level, x: number, y: number, side: EdgeSide): string | null {
+  const n = side === "n", [dx, dy] = n ? [1, 0] : [0, 1];
+  const at: [number, number, EdgeSide][] = [[x, y, side], [x - dx, y - dy, side], [x + dx, y + dy, side]];
+  for (const [vx, vy] of [[x, y], [x + dx, y + dy]]) at.push(n ? [vx, vy - 1, "w"] : [vx - 1, vy, "n"], n ? [vx, vy, "w"] : [vx, vy, "n"]);
+  const found = at.map(([ex, ey, s]) => getEdge(L, ex, ey, s)), fence = found.find(isFence), gate = found.slice(1).find(isGate); // the first one is the edge itself
+  return fence ? fence.variant : gate ? (gate.variant === "iron_gate" ? "railing" : "fence") : null;
+}
+/** Whether the outline of a floor is drawn at one end of an edge of it: a wall, a door or a window of an outline touches that end, also round the corner. A secret door says nothing itself,
+    because the copy may leave it out too, so the outline is followed past it. A ring of secret doors only is drawn all round.
+    A work list, not recursion: a long row of secret doors would overflow the stack. */
+function outlineAtEnd(L: Level, e: Edge, end: 0 | 1): boolean {
+  const seen = new Set([e]), work: [Edge, 0 | 1][] = [[e, end]];
+  for (let next = work.pop(); next; next = work.pop()) {
+    const [at, atEnd] = next, x = at.x + (at.side === "n" ? atEnd : 0), y = at.y + (at.side === "n" ? 0 : atEnd);
+    for (const [ex, ey, side] of [[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]) {
+      const o = getEdge(L, ex, ey, side); if (!o || o === at || floorSides(L, ex, ey, side) !== 1) continue;
+      if (o.type !== "secret" || seen.has(o)) return true;
+      seen.add(o); work.push([o, ex === x && ey === y ? 1 : 0]);
+    }
   }
   return false;
 }
 /** Whether a secret door on the outline of a floor stands in a drawn wall. From the door the outline is followed both ways, past doors, windows and other secret doors,
     to the first edge that says so: a wall, or an edge with nothing drawn. A way also ends, with no answer, where the outline turns into another part of the floor (a corridor
-    meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, the other side of the floor decides. */
+    meets a room there, and may be drawn in another way) or meets a wall across the floor. One edge with nothing drawn is a no. With no answer from either way, there must be an edge
+    on the other side of the floor, and one of three things. The outline is drawn at both ends of the door, by doors or windows too: this holds for every door of a fully drawn outline, so
+    that none leaves a gap there. Or a wall of an outline touches one end. Or drawn walls touch both ends and one of them runs on in the door's own line, where leaving the door out would
+    show a gap; this one can still make the door the only wall of its outline. A wall across the floor alone is not enough, or that would happen beside every such wall. */
 function inDrawnWall(L: Level, e: Edge): boolean {
   type V = [number, number];
   const plus = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1]], minus = (a: V): V => [-a[0], -a[1]], floor = (c: V) => !!getCell(L, c[0], c[1]);
@@ -573,21 +613,108 @@ function inDrawnWall(L: Level, e: Edge): boolean {
   }
   if (wall) return true;
   let c = home; while (!entry(c, minus(inward)) && floor(plus(c, inward))) c = plus(c, inward);
-  return !!entry(c, minus(inward));
+  if (!entry(c, minus(inward))) return false;
+  if (outlineAtEnd(L, e, 0) && outlineAtEnd(L, e, 1)) return true;
+  const outline = (w: Edge) => floorSides(L, w.x, w.y, w.side) === 1, inLine = (w: Edge) => w.side === e.side;
+  return ([0, 1] as const).some((end) => wallAtEnd(L, e, end, outline) || (wallAtEnd(L, e, end, inLine) && wallAtEnd(L, e, end ? 0 : 1)));
 }
 /** The secret doors a Player copy leaves out, because a wall drawn there would be the only one in the picture and show where the door is: those on the outline of a floor
-    that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. */
+    that has no drawn wall there, such as one painted with the Brush, and those with no floor on either side that stand in no line of walls. Nothing opens: floor beside empty space is a wall already. With open edges (Lighting.openEdges) the drop is open there, as beside it.
+    With open edges a door with the outline drawn at both its ends stays, by a door or a window too: left out, it would be a gap one square wide in that line, right where the door is.
+    Where a fence or a gate is beside the door, fencedSecrets has the last word. */
 function bareSecrets(level: Level): Set<Edge> {
+  const open = level.lighting.openEdges === true;
   return new Set(level.edges.filter((e) => {
     const sides = e.type === "secret" ? floorSides(level, e.x, e.y, e.side) : 2;
-    return sides === 1 ? !inDrawnWall(level, e) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
+    return sides === 1 ? !inDrawnWall(level, e) && !(open && outlineAtEnd(level, e, 0) && outlineAtEnd(level, e, 1)) : sides === 0 && !(wallAtEnd(level, e, 0) && wallAtEnd(level, e, 1));
   }));
 }
-/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way. */
-const loneSecrets = (level: Level): number => level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && !wallAtEnd(level, e, 0) && !wallAtEnd(level, e, 1)).length;
+/** What stands at one end of a secret door, looked for past other secret doors, ordinary doors and gates, in line and round corners. A gate or a door says nothing about the line it stands in: what comes after it does.
+    drawn: an edge that is no secret door touches that end. outline: such an edge runs along the outline of a floor. wall: a wall touches that end, with no door or gate between. built: a wall, a plain window or an ordinary door does. walled: a wall or a plain window comes there, because a window is part of a wall.
+    low: a fence or a gate does. fence: the kind of the nearest one, by how well it fits: [0] a fence in the door's own line, [1] a fence round a corner, [2] and [3] the same for a gate, which names the kind as in fenceNear.
+    inLine: a wall goes on in the door's own line, with nothing but secret doors and windows between, and no other wall, window or door turns or crosses before it. Where one does, a building has its corner there, and the door stands outside of it.
+    across: the door's own line ends, after any secret doors in it, at a line that runs straight across it. turn: that line runs to one side only, -1 up or left, 1 down or right; else 0.
+    doors: the secret doors that touch that end themselves. A work list, not recursion, as in outlineAtEnd. */
+interface Beside { drawn: boolean; outline: boolean; wall: boolean; built: boolean; walled: boolean; inLine: boolean; across: boolean; turn: -1 | 0 | 1; low: boolean; fence: (string | null)[]; doors: Edge[] }
+function besideSecret(L: Level, e: Edge, end: 0 | 1): Beside {
+  const out: Beside = { drawn: false, outline: false, wall: false, built: false, walled: false, inLine: false, across: false, turn: 0, low: false, fence: [null, null, null, null], doors: [] };
+  const seen = new Set([e]), work: [Edge, 0 | 1, boolean, boolean][] = [[e, end, true, true]]; // an edge, its far end, whether the way there ran straight, and whether it met no door or gate
+  for (let i = 0; i < work.length; i++) {
+    const [at, atEnd, straight, close] = work[i], x = at.x + (at.side === "n" ? atEnd : 0), y = at.y + (at.side === "n" ? 0 : atEnd);
+    for (const [ex, ey, side] of [[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]) {
+      const o = getEdge(L, ex, ey, side); if (!o || seen.has(o)) continue;
+      seen.add(o); const line = straight && side === e.side;
+      if (o.type !== "secret") { out.drawn = true; if (at === e && floorSides(L, ex, ey, side) === 1) out.outline = true; } else if (at === e) out.doors.push(o);
+      if (isLow(o)) { out.low = true; out.fence[(isGate(o) ? 2 : 0) + (line ? 0 : 1)] ||= isFence(o) ? o.variant : o.variant === "iron_gate" ? "railing" : "fence"; if (isFence(o)) continue; }
+      if (close && o.type !== "secret" && !isLow(o)) out.built = true;
+      if (o.type === "wall" || o.type === "window") { out.walled = true; if (o.type === "wall" && close) out.wall = true; }
+      else work.push([o, ex === x && ey === y ? 1 : 0, line, close && o.type === "secret"]);
+    }
+  }
+  const n = e.side === "n", step = end ? 1 : -1;
+  for (let i = step, row = true; ; i += step) { // row: only secret doors so far
+    const x = e.x + (n ? i : 0), y = e.y + (n ? 0 : i), vx = n && !end ? x + 1 : x, vy = !n && !end ? y + 1 : y; // the next edge in line, and the corner of the squares before it
+    const o = getEdge(L, x, y, e.side), turns = n ? [getEdge(L, vx, vy - 1, "w"), getEdge(L, vx, vy, "w")] : [getEdge(L, vx - 1, vy, "n"), getEdge(L, vx, vy, "n")];
+    if (row && (turns.some(Boolean) || o?.type !== "secret")) { out.across = turns.every(Boolean); out.turn = out.across || !turns.some(Boolean) ? 0 : turns[0] ? -1 : 1; row = false; }
+    if (turns.some((t) => t && !isLow(t))) return out;
+    if (o && (o.type === "secret" || (o.type === "window" && !isLow(o)))) continue;
+    out.inLine = o?.type === "wall"; return out;
+  }
+}
+/** The other side of the room or pen that lies beside an edge: the first edge drawn straight across its floor, or null. way: which side of the edge to look at, as Beside.turn. */
+function facing(L: Level, e: Edge, way: -1 | 0 | 1): Edge | null {
+  const n = e.side === "n";
+  for (let i = way; way; i += way) {
+    const back = way < 0 ? i : i - 1, o = getEdge(L, e.x + (n ? 0 : i), e.y + (n ? i : 0), e.side); // back: the square to cross to reach that edge
+    if (!getCell(L, e.x + (n ? 0 : back), e.y + (n ? back : 0))) return null;
+    if (o && o.type !== "secret") return o;
+  }
+  return null;
+}
+/** What a Player copy draws for each secret door that has a fence or a gate beside it: the kind of fence, "wall", or null for nothing. A secret door that is not in the answer has none beside it, and bareSecrets alone decides.
+    A piece of wall in a fence, a piece of fence in a wall, or a gap in either would show where the door is. Beside means at one of its ends, past other secret doors, ordinary doors and gates (besideSecret). In this order:
+    1. Nothing: bareSecrets leaves the door out, so it does not divide two squares of floor, and the drawing goes on at one of its ends at most, where another secret door that gets a piece counts as drawn. The fence simply ends there, and no gap shows.
+       On the outline of a floor, one of the two ends must also be drawn along the outline. Fences that only cross the floor, such as those between the stalls of a stable, leave the outline undrawn, and a piece at the back of one stall would show the door.
+    2. A wall, because the door stands in a wall. Walls or windows come at both of its ends. Or a wall goes on in its own line. Or a wall touches one end, and at the other no fence comes. Or a wall,
+       a window or a door touches one end, and at the other comes a fence that is not in the door's own line. That fence may run straight across: the wall between two cells with a railing in front. Or it turns to one side only, and then the other side
+       of what it closes off tells (facing): the side wall of a porch faces a wall, the side of a pen faces a fence. Where nothing is drawn there, only a wall at the first end makes it a wall. So a fence or a gate beside the wall of a building changes nothing in that wall.
+    3. A piece of fence: all that is left. A fence in the door's own line gives the kind first, then one round a corner, then a gate. This is also the last square of a fence before a building, whether it meets the side of it or runs on in line with its front. */
+function fencedSecrets(level: Level, bare: Set<Edge>): Map<Edge, string | null> {
+  const out = new Map<Edge, string | null>(); if (!level.edges.some(isLow)) return out;
+  const near = new Map<Edge, [Beside, Beside]>(), left = new Set<Edge>(), sides = (e: Edge) => floorSides(level, e.x, e.y, e.side);
+  for (const e of level.edges) {
+    if (e.type !== "secret") continue;
+    const a = besideSecret(level, e, 0), b = besideSecret(level, e, 1); if (!a.low && !b.low) continue;
+    near.set(e, [a, b]); if (bare.has(e)) left.add(e);
+  }
+  const stays = (d: Edge) => !left.has(d) && (near.has(d) || !bare.has(d));
+  for (let before = -1; before !== left.size;) { // a door that gets a piece is itself something drawn beside the next one
+    before = left.size;
+    for (const e of left) { const ends = near.get(e)!; if (ends.every((end) => end.drawn || end.doors.some(stays)) && (sides(e) !== 1 || ends.some((end) => end.outline || end.doors.some((d) => stays(d) && sides(d) === 1)))) left.delete(e); }
+  }
+  /** Whether a wall at end a decides, whatever comes at end b. */
+  const holds = (e: Edge, a: Beside, b: Beside) => {
+    if (a.inLine || (a.wall && !b.low)) return true;
+    if (!a.built || !b.low || b.fence[0] || b.fence[2]) return false;
+    const other = facing(level, e, b.turn);
+    return other ? !isLow(other) : a.wall || b.across;
+  };
+  for (const [e, [a, b]] of near) out.set(e, left.has(e) ? null : (a.walled && b.walled) || holds(e, a, b) || holds(e, b, a) ? "wall" : [0, 1, 2, 3].map((fit) => a.fence[fit] || b.fence[fit]).find(Boolean)!);
+  return out;
+}
+/** How many secret doors a Player copy still shows as a wall that stands alone: between two squares of floor, with no drawn wall at either end. Leaving such a door out would open the way.
+    A secret door beside it that the copy leaves out, or draws as a piece of fence, joins it to nothing. A secret door with a fence or a gate beside it is drawn as a piece of that fence, or it stands in a wall (fencedSecrets).
+    So it counts only as a piece of wall that touches nothing at all, because the secret doors between it and that wall are left out. */
+function loneSecrets(level: Level): number {
+  const gone = bareSecrets(level), fenced = fencedSecrets(level, gone);
+  for (const [e, look] of fenced) if (look === "wall") gone.delete(e); else gone.add(e);
+  const wall = (e: Edge, end: 0 | 1) => wallAtEnd(level, e, end, undefined, gone);
+  const touched = (e: Edge) => [besideSecret(level, e, 0), besideSecret(level, e, 1)].some((end) => end.drawn || end.doors.some((d) => (fenced.has(d) ? fenced.get(d) : !gone.has(d))));
+  return level.edges.filter((e) => e.type === "secret" && floorSides(level, e.x, e.y, e.side) === 2 && (fenced.has(e) ? fenced.get(e) === "wall" && !touched(e) : !wall(e, 0) && !wall(e, 1))).length;
+}
 /** A copy of a level that is safe to show players: no concealed traps or DM markers (catalog dmOnly),
     no object of a type this build does not know (a newer save could hold a hidden creature or trap), no DM labels or cell notes, and secret doors
-    drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
+    drawn as plain wall, or left out where that would be the only wall (bareSecrets; loneSecrets counts those that must stay), or drawn as a piece of the fence they stand in (fencedSecrets). Creatures are left out unless opts.creatures is true. A kept creature keeps its automatic label ("Goblin 3"); one the DM
     named shows the same form with the number publicNumbers gives it, so it does not stand out, or nothing with opts.named "nothing". Never changes the level it is given. */
 function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCreatures }): Level {
   const objects: MapObject[] = [], keep = !!(opts && opts.creatures), numbers = publicNumbers(level, opts && opts.named);
@@ -599,8 +726,12 @@ function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCre
     if (n) label = ce.name + " " + n;
     objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
   }
-  const bare = bareSecrets(level);
-  const edges = level.edges.filter((e) => !bare.has(e)).map((e) => (e.type === "secret" ? makeEdge(e.x, e.y, e.side, "wall") : Object.assign({}, e)));
+  const bare = bareSecrets(level), fenced = fencedSecrets(level, bare), edges: Edge[] = [];
+  for (const e of level.edges) {
+    if (e.type !== "secret") { edges.push(Object.assign({}, e)); continue; }
+    const look = fenced.has(e) ? fenced.get(e) : bare.has(e) ? null : "wall";
+    if (look) edges.push(look === "wall" ? makeEdge(e.x, e.y, e.side, "wall") : makeEdge(e.x, e.y, e.side, "window", null, look));
+  }
   const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
   return Object.assign({}, level, { cells, edges, objects });
 }
@@ -619,5 +750,5 @@ const Model = {
   edgeBlocksSight, edgeBlocksMove, castRay, flicker, levelBelow, locateObject, isConnector, COUNTERPART, playerView, loneSecrets, publicNumbers, creatureLabel, isAutoLabel,
 };
 
-export { canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, inBounds, isAutoLabel, isConnector, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
+export { fenceNear, canonical, castRay, CATALOG, CATALOG_BY_ID, catalogFor, CATEGORIES, cellsEqual, clamp, clampObject, clone, COUNTERPART, creatureLabel, DEFAULT_SIZE, DOOR_STATES, DOOR_VARIANTS, EDGE_TYPES, edgeBlocksMove, edgeBlocksSight, edgeKey, edgesEqual, edgeValid, effSize, ERASE_MODES, eraseIsEmpty, eraseTargetAt, eraseTargets, feetBetween, findObject, flicker, getCell, getEdge, getSetting, GRID_FEET, GROUND_PIECES, inBounds, isAutoLabel, isConnector, LIBRARY_KIND, levelBelow, locateObject, loneSecrets, makeCell, makeEdge, makeLevel, makeMap, makeObject, MAX_SIZE, measureFeet, measureSquares, migrate, Model, nearestEdge, objectAt, objectLayer, playerView, publicNumbers, radiusCells, roundTripOk, SCHEMA_VERSION, serialize, setEdge, SETTING_BY_ID, SETTING_GROUPS, SETTINGS, TERRAIN_BY_ID, TERRAINS, uid, VOID_BRUSH, WINDOW_VARIANTS };
 export type { NamedCreatures };

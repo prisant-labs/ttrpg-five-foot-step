@@ -7,7 +7,8 @@ import { EYE } from "./data.js";
 import { camera, canvas, renderer, sceneCalls } from "./renderer.js";
 import { setDepthScale } from "./geometry.js";
 import { FX } from "./materials.js";
-import { updateFX } from "./effects.js";
+import { stepBakes, updateFX } from "./effects.js";
+import { releaseOutgoing } from "./build.js";
 import { inkDraw } from "./ink.js";
 import { standFrame } from "./standees.js";
 import { pinFrame } from "./pins.js";
@@ -17,17 +18,15 @@ import { flight } from "./fly.js";
 import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
 
 /* ---------------- frame loop ---------------- */
-/** The camera's near plane. In the walk view it stays at 0.05, and so it does in the overview of a map that holds none of the STACKING pieces, except during the plan-to-3D lift, which pushes it out for every map: that keeps every older map drawing exactly as before once the lift is over. In the overview of a map that does, nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
+/** The camera's near plane. In the walk view it stays at 0.05. In the overview nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
     A depth-buffer step is about d*d/(near*2^24) world units at distance d, so a near plane of 25 instead of 0.05 makes flat layers 0.002 apart resolve at every zoom (a step is 0.006 at distance 70 with 0.05).
     Measured in the escalation round of batch M5 (pitch 0.5 to 1.5): about 5.7 to 14.5 at distance 34, 9.5 to 22.5 at 50, 14 to 32.5 at 70 and 21 to 40 at 100 and 120. A low view (pitch 0.12) gets 0.05 to 4.7,
     and the stacking checks still lose nothing there.
-    Turning this on for every map (no STACKING test) was tried and measured. It changes 100 to 10,500 pixels per overview picture of older maps. Nearly all of them are wall faces that overlap where two wall
-    segments meet: those faces are exactly coplanar, so no near plane draws them right, and they already flicker on main at every small zoom step. Moving them fixes nothing and would make
-    older maps differ from main, so the test stays. */
-const STACKING = new Set(["rug", "round_rug", "ritual_circle", "bloodstain", "cobweb", "lily_pads", "tracks", "rail_track", "bones"]); // the flat M5 pieces that lie on or under other flat parts
+    Until issue #179 only a map with rugs, bones or another piece that lies on other flat parts got this, because the walls' overlapping ends hid what it does on every other map. Those ends are cut now (walls.ts),
+    and without it pits, hatches, the creatures' bases and the soft shadows flicker at far zoom on such a map. */
 function fitNear() {
   let near = 0.05;
-  if (state.mode !== "walk") { let top = -Infinity, fine = false; for (const lv of S.world.levels) if (lv.group.visible) { top = Math.max(top, lv.group.position.y); if (lv.fine === undefined) lv.fine = lv.L.objects.some((o?: Loose) => STACKING.has(o.typeId)); fine = fine || lv.fine; } if (fine || lifting) near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
+  if (state.mode !== "walk") { let top = -Infinity; for (const lv of S.world.levels) if (lv.group.visible) top = Math.max(top, lv.group.position.y); near = Math.min(40, Math.max(0.05, 0.5 * (camera.position.y - top - 5))); }
   near = Math.round(near * 20) / 20; // 0.05 steps: the matrix is rebuilt only when the camera has moved a little
   if (near === camera.near) return;
   camera.near = near; camera.updateProjectionMatrix(); setDepthScale(near / 0.05);
@@ -46,6 +45,8 @@ let readings = readReadings();
 platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.readings" || key === null) readings = readReadings(); });
 export function frame(now?: Loose) {
   requestAnimationFrame(frame);
+  // While the page is zoomed, inside the editor the editor's page, two fingers move and zoom that page, or nobody could zoom it back from here. Read each time, because a listener on the editor would outlive this page.
+  try { canvas.style.touchAction = window.parent.visualViewport!.scale > 1.01 ? "pinch-zoom" : ""; } catch (e) { /* a page from elsewhere holds this one */ }
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now; fps += (1 / dt - fps) * 0.06; frames++;
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
@@ -64,8 +65,8 @@ export function frame(now?: Loose) {
   pinFrame(lifting || flight);
   fitNear();
   if (state.mode !== "walk") aimSun();
-  updateLights(now / 1000); updateFX(now / 1000); hud(now);
-  inkDraw();
+  updateLights(now / 1000); updateFX(now / 1000); stepBakes(); hud(now);
+  inkDraw(); releaseOutgoing();
   unsettle(now); if (lifting && lifting.t === null) lifting.t = 0; // the lift's clock starts after its first frame is drawn (hidden), so the shader compile there costs it nothing
   if (frames % 12 === 0) { const lv = S.world.levels[state.level], i = renderer.info.render; $("info").textContent = S.world.map.name + "\n" + lv.L.name + " (" + (lv.L.elevation >= 0 ? "+" : "") + lv.L.elevation + " ft)" + (readings ? "  ·  " + Math.round(fps) + " fps  ·  " + sceneCalls() + " draws  ·  " + Math.round(i.triangles / 1000) + "k tris" : ""); }
   afterDioramaFrame();

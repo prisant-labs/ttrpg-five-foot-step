@@ -11,10 +11,12 @@ export type DoorState = "closed" | "open" | "locked";
 export interface Edge { x: number; y: number; side: EdgeSide; type: EdgeType; state: DoorState | null; variant: string | null }
 export interface ObjectProps { locked: boolean; trapDC: number | null; label: string; linkedLevelId: string | null; linkedObjectId: string | null;
   /** Creatures only. Absent means foe; any other stored value is drawn as a foe. */
-  side?: "ally" | "neutral"; [extra: string]: unknown }
+  side?: "ally" | "neutral";
+  /** The colour or material the DM chose, an id from VARIANTS (src/core/variants.ts). Absent means the default; any value that is not in the object's list is drawn as the default. */
+  variant?: string; [extra: string]: unknown }
 /** x,y = top-left cell of the occupied area; w,h are unrotated; 90/270 swaps them. */
 export interface MapObject { id: string; typeId: string; x: number; y: number; rotation: number; w: number; h: number; props: ObjectProps }
-export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null }
+export interface Lighting { ambient: number | null; fogColor: string | null; fogDensity: number | null; openSky: boolean | null; /** true: no wall where floor meets empty space, but a drop. Left out of a save when it is off, and null after it was turned off (setProp). */ openEdges?: true | null }
 export interface Level { id: string; name: string; elevation: number; width: number; height: number; cells: (Cell | null)[][]; edges: Edge[]; objects: MapObject[]; lighting: Lighting }
 export interface GridMap { schemaVersion: number; id: string; name: string; settingId: string; gridFeetPerCell: number; seed: string | null; levels: Level[] }
 
@@ -22,7 +24,9 @@ export interface GridMap { schemaVersion: number; id: string; name: string; sett
 export interface Terrain { terrainId: string; name: string; passable: boolean; difficult: boolean; color: string; pattern: string; blend: number }
 export interface Setting { settingId: string; name: string; blurb: string; group: string; kin: string[]; defaultTerrain: string; firstLevelName: string; floorPalette: string[]; wallPalette: { wall: string; door: string };
   canvas: { outside: string; empty: string; grid: string }; parchment: { paper: string; ink: string }; objectPalette: string[]; lighting: { ambient: number; fogColor: string; fogDensity: number; tint?: [number, number, number] };
-  textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> } }
+  textures3d: Record<"wall" | "floor" | "ceiling", { gen: string; colors: string[] }> & { sky?: string[] }; generator: { algo: string; params: Record<string, unknown> };
+  /** Sound beds that Walk plays anywhere in this setting. "sea": also under a ceiling, and never below half. "dry": no drips under a ceiling. A table row, never saved. */
+  ambience?: ("sea" | "dry")[] }
 /** A creature token's look: a body shape drawn in one size (T, S, M, L, H, G), a skin and a garb colour, and one feature. */
 export interface CreatureLook { shape: string; size: "T" | "S" | "M" | "L" | "H" | "G"; skin: string; garb: string; feat: string }
 export interface CatalogEntry { typeId: string; category: string; name: string; footprint: [number, number]; blocksMovement: boolean; blocksSight: boolean; icon2d: string;
@@ -48,8 +52,8 @@ export type Op =
   | { t: "order"; a: string[]; b: string[] }
   | { t: "levels"; a: Level[]; b: Level[] };
 /** The object createHistory() returns; `History` (the editor's one instance) has this type too. */
-export interface HistoryApi { onApply: ((op: Op) => void) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): void; cancel(map: GridMap): void;
-  undo(map: GridMap): string | null; redo(map: GridMap): string | null; tentative<T>(map: GridMap, change: () => void, read: () => T): T | null; clear(): void; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
+export interface HistoryApi { onApply: ((op: Op) => void) | null; onScreen: (() => string | null) | null; begin(label?: string): void; exec(map: GridMap, op: Op): void; record(op: Op, label?: string): void; commit(): boolean; cancel(map: GridMap): void;
+  undo(map: GridMap): string | null; redo(map: GridMap): string | null; shown(levelId: string): void; leadsTo(map: GridMap, current: string): string | null; tentative<T>(map: GridMap, change: () => void, read: () => T): T | null; clear(): void; newest(): Op | null; undone(op: Op): boolean; canUndo(): boolean; canRedo(): boolean; sizes(): { undo: number; redo: number }; inTransaction(): boolean }
 
 /* ---- generators (src/core/generators.js) ---- */
 export type Density = "sparse" | "normal" | "busy";

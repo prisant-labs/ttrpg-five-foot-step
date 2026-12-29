@@ -29,7 +29,7 @@
 p, .tool-note, .hint { text-wrap: pretty; }
 /* A read-only value, such as a level's contents, wraps evenly so no word sits alone on its last line. */
 .field output { text-wrap: balance; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body { background: var(--ink); color: var(--text); font: 13px/1.4 var(--font-body); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -147,6 +147,8 @@ select:hover, input:hover, textarea:hover { border-color: var(--muted); }
 #hcard { position: fixed; z-index: 90; box-sizing: border-box; background: var(--raised); border: 1px solid var(--muted); border-radius: 8px; padding: 10px 12px 11px; box-shadow: 0 8px 22px rgba(0,0,0,.55); color: var(--text); pointer-events: none; font: 12px/1.4 var(--font-body); }
 #hcard[hidden] { display: none; }
 #hcard::before { content: ""; position: absolute; left: -6px; top: var(--arrow, 16px); width: 10px; height: 10px; background: var(--raised); border-left: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(45deg); }
+#hcard.from-right::before { left: auto; right: -6px; border: 0 solid var(--muted); border-width: 1px 1px 0 0; }
+#hcard.no-arrow::before { display: none; }
 #hcard .hc-head { display: flex; align-items: center; gap: 8px; }
 #hcard .hc-icon { display: flex; flex: none; }
 #hcard .hc-icon svg { width: 16px; height: 16px; color: var(--brass); }
@@ -194,6 +196,22 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* Erase's four choices, two by two, so no label wraps in the narrow panel */
 .seg.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
 .seg.two button { border-right: 0 !important; padding: 5px 6px; white-space: nowrap; }
+/* The Objects panel's three ways to work, and the pictures of Dress a room and Scatter. */
+.seg.three { display: grid; grid-template-columns: auto auto auto; }
+.seg.three button { padding: 5px 4px; }
+/* Wide letters, as on Linux: the label goes above its row before the row sticks out of the panel. */
+.opt-row.fit { flex-wrap: wrap; }
+.opt-row.fit .seg button { padding: 5px 7px; }
+/* A card keeps its height without its picture: the panel is built again at each pick, and the new cards take the pictures out of the old ones. */
+.cat-item .pic { width: 100%; max-width: 78px; aspect-ratio: 1; align-self: start; }
+.looks.pre .pic { max-width: none; aspect-ratio: 7 / 5; }
+.cat-item .pic canvas { display: block; width: 100%; }
+/* A window narrower than the rail and the panel together cuts the panel off: a tool's choices keep to the part that shows. */
+@media (max-width: 349px) {
+  #optSection { max-width: calc(100vw - 74px); }
+  #optSection .opt-row { flex-wrap: wrap; }
+  .cat-grid.looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .opt-label { font-size: 11px; color: var(--muted); }
 .swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .swatch { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; text-align: left; min-width: 0; }
@@ -206,10 +224,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-tools input[type="search"] { flex: 1 1 0; width: 0; }
 .check { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-/* C4: the Wall tool's four cards sit two by two, a little larger than the object cards; the Door tool's are the object cards. */
-.cat-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.cat-grid.two .cat-item { padding: 6px 4px 6px; }
-.cat-grid.two .cat-item span { font-size: 12px; }
+/* C4: the Wall tool's cards are drawn, not looked up, so Erase has an icon in place of a picture. */
 .cat-item .card-ico { display: grid; place-items: center; width: 100%; max-width: 78px; aspect-ratio: 1; color: #e0806a; }
 .cat-item .card-ico svg.i { width: 30px; height: 30px; stroke-width: 1.3; }
 .cat-item { display: grid; justify-items: center; gap: 2px; padding: 3px 2px 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; min-width: 0; }
@@ -252,6 +267,9 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .cat-grid { margin-bottom: 2px; }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .btn.small { padding: 3px 8px; font-size: 12px; }
+.opt-row .btn { white-space: nowrap; }
+/* A name that is one very long word breaks inside its line, so that it does not push the button beside it out of the panel. */
+.opt-row > .opt-label { min-width: 0; overflow-wrap: anywhere; }
 .cat-item span { font-size: 11px; line-height: 1.15; text-align: center; color: var(--text); overflow-wrap: anywhere; }
 
 /* ---- properties ---- */
@@ -278,7 +296,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .view3d-out { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .view3d-frame { display: block; width: 100%; height: 100%; border: 0; }
 #cv:focus { outline: none; }
-#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 /* Select, Measure and Erase on the map's top left. Picking one leaves the panel as it was. Hidden in Walk and Bird's-eye. */
 #quickTools { position: absolute; left: 8px; top: 8px; z-index: 3; display: grid; gap: 2px; padding: 4px; background: rgba(24,32,36,.96); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 #quickTools button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 7px; background: none; border: 0; border-radius: 6px; font-size: 12.5px; color: var(--text); }
@@ -307,7 +325,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .mb-tool { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding-right: 10px; border-right: 1px solid var(--line); flex: none; }
 .mb-keys { display: inline-flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; }
 .mb-keys > span { display: inline-flex; gap: 4px; align-items: center; flex: none; }
-.mb-keys > span[hidden] { display: none; }
+.mb-keys > span[hidden], .mb-keys:not(:has(> :not([hidden]))) { display: none; } /* no pair left: its divider goes too */
 .mb-keys kbd { font: 10.5px/1.5 var(--font-mono); background: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--text); }
 .mb-choice { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding-left: 10px; border-left: 1px solid var(--line); flex: none; }
 .mb-choice:empty { display: none; }
@@ -342,7 +360,14 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 #app.tools-away #mbShow, #app.tools-away #btnStyle, #app.tools-away #showSep { visibility: hidden; }
 .menu.stylemenu { width: 300px; display: grid; gap: 4px; padding: 6px; }
 .stylemenu[hidden] { display: none; }
-.mb-choice .seg .short, #btnFly3d .short { display: none; }
+.mb-choice .seg .short, .mb-area .short, #btnFly3d .short { display: none; }
+.mb-area { display: inline-flex; align-items: center; gap: 8px; }
+.mb-choice .mb-area b { max-width: none; }
+/* A choice you can click (Select, Erase, Dress a room, Scatter) stands before the keys. fitMapKeys shows and hides key pairs whenever the readings at the right
+   change their width, as when the pointer leaves the map for the choice, and that must not move what the DM is about to click. */
+.mapbar:has(.mb-area, #mbErase) .mb-keys { order: 1; padding-left: 10px; border-left: 1px solid var(--line); }
+.mapbar:has(.mb-area, #mbErase) .mb-choice { padding-left: 0; border-left: 0; }
+#status:has(#stTool.flash[data-over^="keys"]) .mb-keys, #stTool.flash[data-over$="save"] ~ #stSave { visibility: hidden; }
 @container (max-width: 1150px) {
   #btnFly3d .short { display: inline; }
   #btnFly3d .full { display: none; }
@@ -356,7 +381,8 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
    and under 480 px the tool's name goes too (its rail item is lit). fitMapKeys then drops whole key pairs from the end. */
 @container (max-width: 600px) {
   .mb-choice .lbl, .mb-choice .seg .full { display: none; }
-  .mb-choice .seg .short { display: inline; }
+  .mb-choice .seg .short, .mb-area .short { display: inline; }
+  .mb-area .full { display: none; }
   .mb-keys { gap: 8px; }
 }
 @container (max-width: 480px) {
@@ -364,13 +390,15 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 }
 /* The map's own ring shows only when Tab reached it (class set in src/editor/ui.js), never for a click or a focus the page gave it. */
 #stage.kbmap::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 3px solid var(--signal); box-shadow: inset 0 0 0 1px rgba(10,14,16,.75); }
-#stage.dropping::after { content: "Drop a map file to load it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
-  display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); pointer-events: none; }
+#stage.dropping::after { content: "Drop a map to open it, or a prebuilts file to add\00a0 it"; position: absolute; inset: 12px; border: 2px dashed var(--signal); border-radius: 8px;
+  display: grid; place-items: center; background: rgba(16,21,24,.8); font: 600 20px var(--font-display); text-align: center; pointer-events: none; }
 #status { grid-area: status; height: 34px; display: flex; gap: 18px; align-items: center; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line);
   font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-#stHover { font-family: var(--font-mono); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#stHover { font-family: var(--font-mono); color: var(--text); min-width: 35ch; overflow: hidden; text-overflow: ellipsis; } /* room for the hint it shows off the map, so a short reading takes as much (renderStatus) */
 /* A passing message floats over the readouts on the right, so it never takes width from the tool's keys on the left. */
 #status { position: relative; }
+#topbar, #rail, #status { touch-action: pan-x pan-y var(--z,); }
+#stage, #toasts, .tv-mode canvas { touch-action: var(--z, none); }
 #stTool { position: absolute; right: 130px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* fitFlash sets right and max-width */
 #stTool:empty { display: none; }
 #stTool.flash ~ #stHover, #stTool.flash ~ #stZoom { visibility: hidden; }
@@ -420,6 +448,17 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .setrow canvas { width: 74px; height: 37px; border-radius: 4px; display: block; }
 .setrow b { font: 600 14px/1.1 var(--font-display); display: block; }
 .setrow small { color: var(--muted); font-size: 11.5px; }
+/* Save as prebuilt, and Rename prebuilt */
+.modal.naming { width: min(480px, 100%); }
+.pb-pic { display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 10px 0 12px; }
+.pb-pic canvas { max-width: 100%; max-height: 200px; }
+.naming select { padding: 7px 8px; }
+.naming .pb-left, .naming .pb-why, .pb-trouble { color: var(--brass); }
+.naming .pb-why:empty { display: none; }
+.pb-trouble, .pb-came { margin: 0 0 8px; }
+.pb-came { overflow-wrap: anywhere; } .pb-came .btn { margin-top: 5px; }
+.pb-files, .sub-head + .pb-files { margin: 8px 0; }
+.sub-head.open + .pb-files { margin-top: 2px; }
 /* setting picker: landscape on desktop, settings scroll on the left, options stay in view on the right */
 /* Share (F2): one row per way to share, the chosen row lit; the link and its note show under the rows when Link is chosen. */
 .modal.share { width: min(620px, 100%); }
@@ -431,6 +470,23 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .share-way b { font-weight: 600; }
 .share-way small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
 .share-way small.share-size { display: inline; font-size: 12.5px; }
+.share-way small { text-wrap: pretty; overflow-wrap: anywhere; } /* a long seed stays inside its row */
+.share-way small[hidden] { display: none; }
+.share-way small.share-hidden { color: var(--text); }
+.share-way small.share-lone { color: var(--text); }
+.share-way small.share-lone.dm { color: var(--brass); }
+.share-way small.share-long { color: var(--brass); }
+.modal .share-news { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A link row that cannot be chosen: it stays in its place and says why. */
+.share-way.off { cursor: default; background: none; }
+.share-way.off:hover { border-color: var(--line); }
+.share-way.off b { color: var(--muted); }
+.share-way.off small { color: var(--text); }
+.modal.share textarea.share-link::placeholder { color: var(--muted); }
+.modal .share-linkbox p { margin: 6px 0 0; text-wrap: pretty; }
+/* Close and the chosen way's button stay in view while a short window scrolls. */
+.modal.share { padding-bottom: 0; scroll-padding-bottom: 76px; }
+.modal.share .foot { position: sticky; bottom: 0; background: var(--panel); margin: 10px -4px 0; padding: 10px 4px 16px; }
 .share-linkbox[hidden] { display: none; }
 .modal.picker { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; padding-bottom: 16px; }
 .picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
@@ -500,8 +556,25 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker .blank-card strong { padding: 0; flex: none; white-space: nowrap; }
 .picker .blank-card small { padding: 0; min-width: 0; }
 @media (max-width: 430px) { .picker .setting-card.blank-card { flex-wrap: wrap; row-gap: 4px; } .picker .blank-card small { flex: 1 0 100%; padding: 0 4px; } }
-.picker-make { display: grid; }
-.picker-create { padding: 10px 14px; font-size: 15px; }
+.picker-make { display: flex; gap: 8px; }
+.picker-create { flex: 1 1 auto; padding: 10px 14px; font-size: 15px; white-space: nowrap; }
+/* One row also with wide letters, and no taller than Create map: a second row would push Continue out of a short window. */
+.modal .picker-make #new-shape { min-width: 0; padding: 1px 8px; font-size: 12.5px; line-height: 1.15; text-wrap: balance; }
+/* Twelve maps by shape (issue 405): it takes the place of the category buttons and the list of settings. */
+.shape-finds { grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 2px 8px 2px 2px; }
+.shape-head, .shape-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.shape-head h2 { font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); margin: 0; }
+.shape-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
+.shape-choice[aria-pressed="true"] { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); color: var(--brass); }
+.modal .shape-key { max-width: none; margin: 0 0 8px; font-size: 12px; text-wrap: pretty; }
+.modal .shape-status { flex: 1 1 220px; max-width: none; margin: 0; color: var(--text); text-wrap: pretty; }
+.shape-grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, calc(50% - 5px)), 1fr)); gap: 10px; }
+.shape-grid li { display: grid; min-width: 0; }
+.shape-card { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 0 0 8px; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.shape-card:hover { border-color: var(--muted); }
+.shape-card:focus-visible { outline-offset: -3px; }
+.shape-card canvas { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; display: block; background: #151b1e; border-bottom: 1px solid var(--line); }
+.shape-why { padding: 0 8px; font-size: 12.5px; line-height: 1.3; text-wrap: pretty; }
 /* Home: the DM's maps as picture cards on the left, the sample maps beside them on the right, each a list that scrolls, between a fixed head and foot.
    The open map is outlined, and its label is brass. With no maps, or on a narrow window, the two lists are one page under each other. */
 .modal.home { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
@@ -565,6 +638,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   .picker-main { display: block; }
   .picker-index { position: sticky; top: -20px; z-index: 2; background: var(--panel); padding-top: 8px; }
   .picker-settings { overflow: visible; padding-right: 0; }
+  .shape-finds { overflow: visible; padding-right: 2px; }
   .modal.home { padding: 14px; }
   .home .home-body { display: block; overflow-y: auto; }
   .home .home-body section + section { border: 0; padding: 12px 0 0; }
@@ -580,12 +654,12 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .keys dt { color: var(--text); text-wrap: pretty; } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
 /* Firefox has no text-wrap: pretty. Lines of even length are its way to leave no word alone at the end of these short texts. */
-@supports not (text-wrap: pretty) { .modal p, .setting-card strong, .setting-card small, .picker-side .picker-hint, .style-row small, .keys dt { text-wrap: balance; } }
+@supports not (text-wrap: pretty) { .shape-why, .modal p, .setting-card strong, .setting-card small, .picker-side .picker-hint, .style-row small, .keys dt { text-wrap: balance; } }
 .checks { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; font-family: var(--font-mono); font-size: 12px; }
 .checks .ok::before { content: "PASS  "; color: #6fd08c; } .checks .bad::before { content: "FAIL  "; color: var(--danger); }
 .modal textarea.dump { width: 100%; height: 220px; font: 11px/1.3 var(--font-mono); }
 #toasts { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: grid; gap: 6px; z-index: 30; justify-items: center; }
-.toast { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: min(90vw, 560px); text-wrap: pretty; }
+.toast { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 7px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); max-width: min(90vw, 560px); text-wrap: pretty; overflow-wrap: anywhere; }
 /* a small dot says which kind of message it is: red for an error, brass for a warning */
 .toast::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brass); margin-right: 8px; }
 .toast.error::before { background: var(--danger); }
@@ -641,6 +715,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* Only a standee or mat sheet print hides the editor. Each sheet image is sized in inches and includes its own margin. */
 /* Print at one inch a square: the preview beside the options (src/editor/print-dialog.ts). */
 .modal.print-dialog { width: min(1060px, 100%); padding-bottom: 0; }
+.modal.print-dialog > p { overflow-wrap: anywhere; } /* a long level name breaks and stays inside */
 .print-dialog h1 + p { max-width: none; margin-bottom: 12px; }
 .print-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 .print-view .hint, .print-opts .hint { line-height: 1.35; margin-bottom: 8px; }
@@ -661,7 +736,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 /* TV mode: nothing but the map, on black (src/editor/tv-mode.ts). It covers the messages, which may name the map. The words and buttons keep off the rim that some TVs cut away. */
 #modalRoot:has(.tv-mode) { z-index: 40; }
 .modal.tv-mode { position: fixed; inset: 0; width: auto; height: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: #000; box-shadow: none; overflow: hidden; user-select: none; -webkit-user-select: none; font-size: 15px; }
-.tv-mode canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
+.tv-mode canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
 .tv-mode.idle { cursor: none; }
 .tv-mode.idle .tv-bar { visibility: hidden; }
 .tv-bar { position: absolute; inset: auto 0 6vh; width: min(780px, 90vw); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
@@ -767,7 +842,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
       <span id="mbChoice" class="mb-choice"></span>
     </span>
     <span id="stTool"></span>
-    <span id="stHover">Move over the map to read coordinates</span>
+    <span id="stHover">Move over the map to read a square</span>
     <span id="stZoom"></span>
     <span id="stSave"></span>
   </footer>
@@ -807,7 +882,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 <div id="styleMenu" class="menu stylemenu" role="listbox" aria-label="Map style" hidden></div>
 <div id="fileMenu" class="menu" role="menu" aria-label="File" hidden>
   <button id="btnNew" class="mi" type="button" role="menuitem" title="Start a new map from a setting. It replaces the map you have open.">Pick a setting…<small>new map</small></button>
-  <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved .battlemap.json file">Open…<small>Ctrl+O</small></button>
+  <button id="btnLoad" class="mi" type="button" role="menuitem" title="Open a saved map, a .battlemap.json file, or add the prebuilts from a .prebuilts.json file">Open…<small>Ctrl+O</small></button>
   <button id="btnHome" class="mi" type="button" role="menuitem" title="Your maps as pictures, with New map and the sample maps">Home…</button>
   <hr>
   <button id="btnExport" class="mi" type="button" role="menuitem" title="Export the level you are looking at as a PNG image">Picture of this level (PNG)…</button>

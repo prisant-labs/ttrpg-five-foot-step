@@ -41,7 +41,7 @@ function checkBlocks() {
   const EXCEPTIONS = [];
   const missing = cat.filter((e) => e.blocksMovement && e.category !== 'door' && e.category !== 'creature' && !e.connector && !BLOCKS.has(e.typeId) && !EXCEPTIONS.includes(e.typeId)).map((e) => e.typeId);
   const stale = EXCEPTIONS.filter((id) => BLOCKS.has(id));
-  // The Sewers pump house (#157): standing pieces need the editor's sprite height in TALL; the flat silt fan keeps its plate and is in neither list.
+  // The Sewers pump house (#157): standing pieces need the editor's sprite height in TALL; the silt fan is a low mound to walk over and is in neither list.
   const heights = ['sluice_wheel', 'pump_cylinder', 'outfall_pipe'].filter((id) => !(byId[id] && TALL[id] === byId[id].sprite3d.height));
   if (missing.length || stale.length || heights.length) {
     console.error('FAILED viewer/editor mismatch. Blocking in the editor but not in BLOCKS:', JSON.stringify(missing), '| EXCEPTIONS now in BLOCKS:', JSON.stringify(stale), '| TALL differs from sprite3d.height:', JSON.stringify(heights));

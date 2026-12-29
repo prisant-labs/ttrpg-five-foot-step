@@ -46,11 +46,12 @@ describe("the table files of src/core/tables/", () => {
     const length = vm.runInContext(sourceFiles.readCoreModelText() + "\n;CATALOG.length", sandbox);
     expect(length).toBe(CATALOG.length);
     expect(length).toBeGreaterThan(100);
+    expect(vm.runInContext('makeEdge(0, 0, "n", "door", "closed", "hedge").variant', sandbox)).toBe("wood"); // makeEdge reads fences.ts, which the text must hold too
   });
 
   it("no two of the files that readCoreModelText joins declare the same top-level name", () => {
     const seen = new Map<string, string>();
-    for (const b of [...sourceFiles.CORE_TABLE_FILES, "src/core/model"]) {
+    for (const b of [...sourceFiles.CORE_TABLE_FILES, "src/core/fences", "src/core/model"]) {
       for (const n of topLevelNames(sourceFiles.readSource(path.join(repo, b))) as string[]) {
         expect(seen.has(n), `${n} is declared in ${seen.get(n)} and in ${b}`).toBe(false);
         seen.set(n, b);

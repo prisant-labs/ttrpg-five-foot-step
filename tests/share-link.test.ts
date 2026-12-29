@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { Generators, SETTINGS, canonical, makeMap, serialize, type GridMap, type LinkParams } from "../src/core";
+import { Generators, SETTINGS, canonical, decodeMapLink, encodeMapLink, linkPlayerCopy, makeMap, migrate, serialize, type GridMap, type LinkParams } from "../src/core";
 
 const G = Generators;
 /** A map as the compare rule sees it: everything except id and name. */
@@ -8,6 +9,8 @@ const params = (settingId: string, over: Partial<LinkParams> = {}): LinkParams =
 const ok = (text: string) => { const r = G.decodeLink(text); if (!r.ok) throw new Error("expected a valid link: " + r.reason); return r; };
 const reason = (text: string) => { const r = G.decodeLink(text); if (r.ok) throw new Error("expected a rejected link"); return r.reason; };
 const good = G.encodeLink(params("dungeon")) as string;
+/** The reason for a link that was cut or damaged on the way. */
+const CUT = "it arrived damaged or incomplete, so ask for it to be sent\u00a0again";
 /** Swap one key's value in an otherwise valid link. */
 const withKey = (key: string, value: string) => good.split("&").map((p) => (p.startsWith(key + "=") ? key + "=" + value : p)).join("&");
 const without = (key: string) => good.split("&").filter((p) => !p.startsWith(key + "=")).join("&");
@@ -75,7 +78,8 @@ describe("share link: encode and decode", () => {
     expect(reason(withKey("z", "some"))).toMatch(/hazard/);
   });
   it("rejects missing keys, repeated keys, an empty link and plain nonsense", () => {
-    for (const k of ["v", "s", "seed", "w", "h", "l", "d", "z"]) expect(reason(without(k)), k).toMatch(new RegExp("missing .*" + k));
+    for (const k of ["v", "s", "seed", "w", "h", "l", "d"]) expect(reason(without(k)), k).toMatch(new RegExp("missing .*" + k));
+    expect(reason(without("z"))).toBe(CUT); // without its last key, a link reads as one that was cut short
     expect(reason(good + "&w=31")).toMatch(/repeats/);
     expect(reason("")).toMatch(/empty/);
     expect(reason("#")).toMatch(/empty/);
@@ -102,6 +106,67 @@ describe("share link: encode and decode", () => {
     const seed = "<img src=x onerror=alert(1)>", r = ok(G.encodeLink(params("dungeon", { seed })) as string), m = G.mapFromLink(r.params);
     expect(m.seed).toBe(seed); expect(m.name).toContain(seed);   // the name is data; the page must show it only as text
     expect(m.levels.length).toBeGreaterThan(0);
+  });
+});
+
+// A chat app or a mail program can take what follows a link for a part of it, and can cut a long one short.
+describe("share link: changed on the way", () => {
+  /** The bytes of each character as a browser writes them into an address, also for the marks encodeURIComponent leaves as they are. */
+  const percent = (mark: string) => Array.from(new TextEncoder().encode(mark), (b) => "%" + b.toString(16).toUpperCase().padStart(2, "0")).join("");
+  const MARKS = [".", ",", ";", ":", "!", "?", ")", "]", "}", ">", "<", "(", "\"", "'", "`", "*", "_", "~", "|", "-", "\u2019", "\u201D", "\u00BB", "\u203A", "\u2026", "\u3002", " ", "\u00A0", "\u200B", "\uFEFF", ").", "\".", "**", ">)."];
+  it("opens a link with a mark after it, as it was sent", () => {
+    for (const mark of MARKS) for (const tail of [mark, percent(mark)]) {
+      expect(ok(good + tail).params, JSON.stringify(tail)).toEqual(ok(good).params);
+      expect(ok("#" + good + tail).versionMatches, JSON.stringify(tail)).toBe(true);
+    }
+  });
+  it("reads a link as it stands first, so a seed that ends in such a mark keeps it, also as the last value", () => {
+    for (const seed of ["a.", "a!", "a'", "a(", "a)", "a*", "a~", "a-", "a_", "a ", "a\u201D", "(a)", "..."]) {
+      const text = G.encodeLink(params("dungeon", { seed })) as string, parts = text.split("&");
+      const seedLast = [...parts.filter((p) => !p.startsWith("seed=")), ...parts.filter((p) => p.startsWith("seed="))].join("&");
+      expect(ok(text).params.seed, seed).toBe(seed);
+      expect(ok(seedLast).params.seed, seed).toBe(seed);
+    }
+    expect(ok(good + "&future=1.").params).toEqual(ok(good).params); // a key it does not know is ignored, whatever it holds
+  });
+  it("says of every beginning of a link that it arrived damaged or incomplete", () => {
+    for (const whole of [good, "v=3&s=village&seed=%E2%80%9Cx%20y%E2%80%9D&w=100&h=55&l=2&d=sparse&z=none"]) {
+      expect(G.decodeLink(whole).ok, whole).toBe(true);
+      for (let n = 2; n < whole.length; n++) expect(reason(whole.slice(0, n)), whole.slice(0, n)).toBe(CUT);
+    }
+  });
+  it("says the same of a cut link with a mark after it", () => {
+    for (const cut of [good.slice(0, -1), good.slice(0, -3), good.slice(0, 30)]) for (const mark of [".", ")", "\u2026", "%E2%80%A6", "%22"]) expect(reason(cut + mark), cut + mark).toBe(CUT);
+  });
+  it("says it of a last value that is the beginning of a word, also when the keys are in another order", () => {
+    const rest = good.split("&").filter((p) => !/^[sdz]=/.test(p)).join("&");
+    for (const end of ["s=dungeon&d=normal&z=", "s=dungeon&d=normal&z=ma", "s=dungeon&z=none&d=spar", "d=normal&z=none&s=dunge"]) expect(reason(rest + "&" + end), end).toBe(CUT);
+  });
+  it("keeps the message of a value that is wrong and not cut, also with a mark after it", () => {
+    expect(reason(withKey("z", "some"))).toMatch(/unknown hazard level/);
+    expect(reason(withKey("z", "some") + ".")).toMatch(/unknown hazard level/);
+    expect(reason(withKey("z", "normally"))).toMatch(/unknown hazard level/);
+    expect(reason(withKey("s", "nope") + ")")).toMatch(/unknown setting/);
+    expect(reason(withKey("w", "200") + ".")).toMatch(/whole number/);
+    expect(reason(good + "&w=31")).toMatch(/repeats/);
+    for (const junk of ["map=1.abc", "a=b", "garbage", "top.", "v"]) expect(reason(junk), junk).not.toBe(CUT);
+  });
+  // Keys in another order can put a number or the seed at the end. A cut leaves a shorter one that reads well, so it is not read without the mark.
+  it("does not read a link again without its mark when a number or the seed is at its end", () => {
+    const endingIn = (key: string, value: string) => without(key) + "&" + key + "=" + value;
+    for (const mark of [".", ")", "%2E", "\u2026", ".)"]) for (const [key, value] of [["h", "7"], ["w", "7"], ["h", "30"], ["l", "1"], ["seed", "x".repeat(64)]]) {
+      expect(reason(endingIn(key, value) + mark), key + "=" + value + mark).toBe(CUT);
+    }
+  });
+  it("still reads it again when the word of s, d or z is at its end", () => {
+    for (const key of ["s", "d", "z"]) {
+      const value = good.split("&").find((p) => p.startsWith(key + "="))!.slice(2);
+      expect(ok(without(key) + "&" + key + "=" + value + ".").params, key).toEqual(ok(good).params);
+    }
+  });
+  it("takes a long run of marks without reading the link over and over", () => {
+    expect(G.decodeLink(good + ".".repeat(100_000)).ok).toBe(false);
+    expect(G.decodeLink("%".repeat(100_000)).ok).toBe(false);
   });
 });
 
@@ -194,5 +259,100 @@ describe("share link: recoverLink", () => {
     Math.random = () => { touched++; return 0.5; }; Date.now = () => { touched++; return 0; };
     try { expect(G.recoverLink(m)).toEqual(G.recoverLink(m)); } finally { Math.random = realRandom; Date.now = realNow; }
     expect(touched).toBe(0);
+  });
+});
+
+/* A saved map carries no density and no hazard level, so recoverLink has to find them again. In a settlement too small for a house, repair() adds
+   one for the cellar or the upper floor, where the fewest objects stand. So the floor plan differs between options, and recoverLink used to give
+   up when it did not match the plan at normal density and normal hazards. */
+describe("share link: a small map that was saved and opened again", () => {
+  const DENSITIES = ["normal", "sparse", "busy"] as const, HAZARDS = ["normal", "none", "many"] as const;
+  const reopened = (p: LinkParams) => migrate(JSON.parse(JSON.stringify(serialize(G.mapFromLink(p)))));
+  const plan = (m: GridMap) => JSON.stringify(m.levels.map((L) => [L.width, L.height, L.cells, L.edges]));
+  const nine = (id: string, over: Partial<LinkParams>) => DENSITIES.flatMap((density) => HAZARDS.map((hazards) => params(id, { ...over, density, hazards })));
+  /** The params whose map has no link after a save, or a link to another map. */
+  const lost = (all: LinkParams[]) => all.filter((p) => { const map = reopened(p), found = G.recoverLink(map); return !found || shape(G.mapFromLink(found)) !== shape(map); }).map((p) => G.encodeLink(p));
+  const small = params("town", { seed: "p0", levels: 2, width: 12, height: 12, density: "sparse", hazards: "none" });
+
+  it("keeps the link of two-level towns with few objects and no hazards (issue #81)", () => {
+    const towns = [7, 12].flatMap((size) => Array.from({ length: 10 }, (_, i) => ({ ...small, seed: "p" + i, width: size, height: size })));
+    expect(lost(towns)).toEqual([]);
+  });
+  it("keeps the link of 5 by 5 busy Common towns with many hazards (issue #81)", () => {
+    const towns = [1, 2, 3].flatMap((levels) => Array.from({ length: 8 }, (_, i) => params("town", { seed: "p" + i, levels, width: 5, height: 5, density: "busy", hazards: "many" })));
+    expect(lost(towns)).toEqual([]);
+  });
+  it.each(["town", "village", "city"])("finds a link at every density and hazard level: %s", (id) => {
+    const all = [[5, 5], [8, 8], [14, 6]].flatMap(([width, height]) => [2, 3].flatMap((levels) => nine(id, { levels, width, height, seed: "small " + id })));
+    expect(lost(all)).toEqual([]);
+  });
+  it("finds a link for a small map of every setting, at its most levels", () => {
+    const all = SETTINGS.filter((s) => G.hasGenerator(s.settingId)).flatMap((s) => (["sparse", "busy"] as const).map((density, i) =>
+      params(s.settingId, { seed: "tiny", width: 9, height: 9, levels: Math.max(...G.levelChoices(s.settingId)), density, hazards: i ? "many" : "none" })));
+    expect(lost(all)).toEqual([]);
+  }, 30_000); // every setting that generates maps, twice: about 2 seconds here, and over 5 on a busy computer
+  it("finds a link where the furniture decides which secret doors a prison reveals", () => {
+    const all = nine("prison", { seed: "m3", levels: 1, width: 18, height: 18 });
+    expect(new Set(all.map((p) => plan(G.mapFromLink(p)))).size).toBeGreaterThan(1); // the reason this seed is here
+    expect(lost(all)).toEqual([]);
+  });
+  it("still gives no link once such a town is edited", () => {
+    const fresh = () => { const m = reopened(small); expect(G.recoverLink(m)).not.toBeNull(); return m; };
+    expect(plan(fresh())).not.toBe(plan(G.mapFromLink({ ...small, density: "normal", hazards: "normal" })));
+    const note = fresh(); note.levels[1].cells.flat().find(Boolean)!.note = "edited"; expect(G.recoverLink(note)).toBeNull();
+    const turned = fresh(); turned.levels[0].objects[0].rotation = (turned.levels[0].objects[0].rotation + 90) % 360; expect(G.recoverLink(turned)).toBeNull();
+    const wall = fresh(); wall.levels[0].edges.pop(); expect(G.recoverLink(wall)).toBeNull();
+    const fewer = fresh(); fewer.levels[1].objects.pop(); expect(G.recoverLink(fewer)).toBeNull();
+    const more = fresh(); more.levels[0].objects.push({ ...more.levels[0].objects[0], id: "obj_by_hand" }); expect(G.recoverLink(more)).toBeNull();
+    const flat = fresh(); flat.levels.pop(); expect(G.recoverLink(flat)).toBeNull();
+    const seed = fresh(); seed.seed = "p1"; expect(G.recoverLink(seed)).toBeNull();
+  });
+  it("gives no link for a prison whose door was opened by hand", () => {
+    const m = reopened(params("prison", { seed: "m3", levels: 1, width: 18, height: 18 }));
+    const door = m.levels[0].edges.find((e) => e.type === "door" && e.state !== "open")!;
+    door.state = "open";
+    expect(G.recoverLink(m)).toBeNull();
+  });
+});
+
+// The second kind of link carries the map itself (src/core/map-link.ts, issue #81). map-link.test.ts says what it keeps and leaves out.
+/** The map of the old link below, as version 0.9.0 generates it (its JSON with the id and name emptied). */
+const OLD_KEEP = "a6f6f23d7a41840f75004082aab40580d989e9d78ed9da30a70a86748d35a95b";
+describe("share link: map links beside seed links", () => {
+  /** shape() with the ids replaced by their places. */
+  const bare = (m: GridMap) => {
+    const c = canonical(m), names = new Map<string, string>();
+    c.levels.forEach((L, i) => { names.set(L.id, "L" + i); L.objects.forEach((o, j) => names.set(o.id, "O" + i + "." + j)); });
+    for (const L of c.levels) {
+      L.id = names.get(L.id)!;
+      for (const o of L.objects) { o.id = names.get(o.id)!; o.props.linkedLevelId = names.get(o.props.linkedLevelId!) ?? null; o.props.linkedObjectId = names.get(o.props.linkedObjectId!) ?? null; }
+    }
+    c.id = "";
+    return JSON.stringify(c);
+  };
+  it("round trips every sample through a map link", async () => {
+    for (const s of G.SAMPLES) {
+      const made = G.sample(s.id), link = await encodeMapLink(made);
+      expect(link.ok, s.id).toBe(true);
+      const back = await decodeMapLink(link.ok ? "#" + link.text : "");
+      expect(back.ok && bare(back.map), s.id).toBe(bare(made));
+      expect(back.ok && back.warnings, s.id).toEqual([]);
+    }
+  });
+  it("writes a players' link for every sample, and each opens with one level and no seed", async () => {
+    for (const s of G.SAMPLES) {
+      const link = await encodeMapLink(linkPlayerCopy(G.sample(s.id), 0)), back = await decodeMapLink(link.ok ? link.text : "");
+      expect(back.ok && [back.map.levels.length, back.map.seed, back.map.name], s.id).toEqual([1, null, "Shared map"]);
+    }
+  });
+  it("still opens a version 3 seed link made by version 0.9.0, as the same map", () => {
+    const r = ok("v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=2&d=busy&z=many");
+    expect(r.versionMatches).toBe(true);
+    expect(createHash("sha256").update(shape(G.mapFromLink(r.params))).digest("hex")).toBe(OLD_KEEP);
+  });
+  it("gives each kind of link to its own reader", async () => {
+    expect(reason("map=1.abc")).toMatch(/missing|not a Five Foot Step share link/);
+    const seed = await decodeMapLink(good);
+    expect(seed.ok).toBe(false);
   });
 });

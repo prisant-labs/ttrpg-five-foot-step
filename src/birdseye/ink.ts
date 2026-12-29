@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
-import { mix, tex } from "./materials.js";
+import { INK_MARK, mix, tex } from "./materials.js";
 import { drawScene } from "./postfx.js";
 import { platform } from "../platform/index.js";
 import type { PrefKey } from "../platform/types.js";
@@ -42,7 +42,7 @@ const INK_FS = [
   "float inv(float d) { return (far - d * (far - near)) / (near * far); }", // 1/z from the depth buffer: it changes linearly across a flat face, so its second difference is 0 there
   "float wAt(vec2 o) { return inv(texture2D(tDep, vUv + o).x); }",
   "void main() {",
-  "  vec3 c = linearToOutputTexel(vec4(texture2D(tCol, vUv).rgb, 1.0)).rgb;", // the target is read back as linear light; this pass mixes in sRGB numbers, as it did in r128 (paper, ink and the paper tile are sRGB numbers too), and writes them to the canvas unchanged
+  "  vec4 s = texture2D(tCol, vUv); vec3 c = linearToOutputTexel(vec4(s.rgb, 1.0)).rgb;", // the target is read back as linear light; this pass mixes in sRGB numbers, as it did in r128 (paper, ink and the paper tile are sRGB numbers too), and writes them to the canvas unchanged
   "  float d0 = texture2D(tDep, vUv).x, w0 = inv(d0), bg = step(1.0, d0);",
   "  vec2 ox = vec2(px.x * wid, 0.0), oy = vec2(0.0, px.y * wid);",
   "  float e = (abs(wAt(-ox) + wAt(ox) - 2.0 * w0) + abs(wAt(-oy) + wAt(oy) - 2.0 * w0)) / w0;", // a break or a bend in the surface, relative to its distance
@@ -52,7 +52,7 @@ const INK_FS = [
   "  float y = camPos.y + dir.y / (w0 * far);", // the height of the surface this pixel shows
   "  float dy = 2.0 * 5.96e-8 * abs(dir.y) / (far * near * w0 * w0), tf = max(FLO, max(DYK * dy, ZK / w0)), tt = max(0.02, dy);", // a floor is within FLO of the level (a rug at 0.002 and a pit at 0.012 keep their own colour); far views widen that by DYK times the height error of two 24-bit depth steps, and by ZK for each cell of distance, a measured floor error that stays when the near plane is pushed out
   "  vec2 pxz = camPos.xz + dir.xz / (w0 * far), ed = abs(pxz - floor(pxz + 0.5));", "  float onEdge = 1.0 - step(0.075 + min(3.0 * dy, 0.2), min(ed.x, ed.y));", // walls lie on cell edges and are 0.12 thick: only a surface within 0.075 of a grid line is a wall top (the stairs' landing and a tree crown also reach 1.8, but not along a grid line)
-  "  float flo = 0.0, top = 0.0;", "  for (int i = 0; i < 8; i++) { if (i >= lvN) break; flo = max(flo, 1.0 - step(tf, abs(y - lvY[i]))); top = max(top, 1.0 - step(tt, abs(y - lvY[i] - wallH))); }", "  flo *= 1.0 - bg; top *= (1.0 - bg) * onEdge;", // a floor or a wall top of any level on show
+  "  float flo = 0.0, top = 0.0;", "  for (int i = 0; i < 8; i++) { if (i >= lvN) break; flo = max(flo, 1.0 - step(tf, abs(y - lvY[i]))); top = max(top, 1.0 - step(tt, abs(y - lvY[i] - wallH))); }", "  flo *= (1.0 - bg) * step(0.999, s.a); top *= (1.0 - bg) * onEdge;", // a floor or a wall top of any level on show. Alpha below 1 marks a part that is no floor, however near to it (noWash in materials.ts)
   "  c = mix(c, mix(paper, vec3(1.0, 0.984, 0.933), 0.5), flo * WASH);", // floors: the 2D style's wash over the paper, keeping a tint of the floor and its light
   "  float t = (planeY - camPos.y) / min(dir.y, -1e-4);",
   "  c *= mix(vec3(1.0), texture2D(tPaper, (camPos.xz + dir.xz * t) / TILE).rgb / paper, GRAIN * clamp(1.5 - t * length(dir) / 120.0, 0.3, 1.0));", // the paper tile, where this pixel's ray meets the level's floor
@@ -86,7 +86,7 @@ function inkFrame() {
   const P = INK.pass, u = P.u;
   if (INK.pairFor !== S.world) { INK.pairFor = S.world; const [paper, ink] = inkPair(); INK.bg.set(paper); u.paper.value.setStyle(paper, THREE.LinearSRGBColorSpace); u.ink.value.setStyle(ink, THREE.LinearSRGBColorSpace); /* the uniforms hold the hex numbers as they are (no linear conversion); the background is a real colour */ if (P.paperHex !== paper) { u.tPaper.value = paperTex(paper); P.paperHex = paper; } } // once for each map, so a frame allocates nothing
   const bg = scene.background; scene.background = INK.bg;
-  renderer.setRenderTarget(INK.rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+  INK_MARK.value = 0; renderer.setRenderTarget(INK.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); INK_MARK.value = 1; // the marks are for this picture only: the canvas has an alpha channel too, and stays opaque
   scene.background = bg;
   u.near.value = camera.near; u.far.value = camera.far; u.camPos.value.setFromMatrixPosition(camera.matrixWorld);
   const pm = camera.projectionMatrix.elements; u.ray.value.copy(camera.matrixWorld).scale(INK.v.set(1 / pm[0], 1 / pm[5], 1)); u.planeY.value = S.world.levels[S.state.level].group.position.y; u.wallH.value = WALL_H * INK.sw; // the lift scales the walls

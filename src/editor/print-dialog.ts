@@ -1,8 +1,8 @@
-import { effSize, getEdge, loneSecrets, playerView } from "../core/model";
+import { loneSecrets, playerView } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Render2D } from "./render2d";
-import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, planPages, printExtra } from "./print-map";
-import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan, PrintRect } from "./print-map";
+import { PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, PRINT_MIN_MARGIN, drawPrintPage, fewerPagesOrientation, labelBoxes, pagesToPrint, planPages, printExtra } from "./print-map";
+import type { PrintOrientation, PrintPage, PrintPageOptions, PrintPaper, PrintPlan } from "./print-map";
 import type { GridMap, Level } from "../core/types";
 import type { IOApi, RenderMap } from "./types";
 
@@ -34,7 +34,7 @@ const loneText = (lone: number): string => (lone === 1 ? "a secret door shows as
 /** The line beside the buttons that says which copy a picture or a print is. It is brass when the picture gives a secret away.
     labels: the DM copy shows labels, which Export PNG can leave out. lone: the secret doors that a Player copy shows as a wall on its own (loneSecrets). */
 function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: number): void {
-  line.textContent = !player ? "This is the DM copy, with secret doors, traps" + (labels ? ", labels" : "") + " and\u00a0notes."
+  line.textContent = !player ? "This is the DM copy, with secret doors" + (labels ? ", traps and labels" : " and traps") + ". A note on a square shows as a mark, without its\u00a0text."
     : !lone ? "This is the Player copy, without\u00a0secrets."
     : "This is the Player copy, but " + loneText(lone);
   line.classList.toggle("dm", !player || lone > 0);
@@ -42,30 +42,17 @@ function showCopy(line: HTMLElement, player: boolean, labels: boolean, lone: num
 /** What the Player copy box does, for the windows that have one with Creatures beside it. */
 const PLAYER_HINT = "Player copy hides secret doors, hidden traps, DM markers, labels, notes and creatures. Tick Creatures to show them. A label such as Goblin\u00a03 stays. A creature you named shows its kind and a new number, or nothing, as you\u00a0choose.";
 
+/** A level's name as a window shows it: the first 40 letters of a long one. Put it on the page as text, never as HTML. */
+function shortName(name: string): string {
+  const letters = Array.from(name);
+  return letters.length > 40 ? letters.slice(0, 40).join("").trimEnd() + "…" : letters.join("");
+}
+
 /** The most sheets one Print hands to the browser, which holds them all at once. A 40 by 40 level is 30 sheets at the starting settings. */
 const PRINT_LIMIT = 80;
 const PAPER_NAMES: [PrintPaper, string][] = [["letter", "Letter (8.5 × 11 in)"], ["a4", "A4"]];
 const sheetWord = (n: number) => n + (n === 1 ? " page" : " pages");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Whether a page's part of the map area holds any floor, object or free-standing wall of the level.
-    A wall or door beside a floor square is not counted on its own: it prints with that square. With almost no overlap, an outer wall's outer half can be all that reaches a
-    sheet, and no other sheet has it, so the sheet then counts a little beyond its own edges. */
-function pageHasContent(level: Level, page: PrintPage, p: PrintPlan): boolean {
-  const part: PrintRect = page.map, pad = p.overlap < 0.15 ? 0.15 : 0;
-  const x0 = part.x0 - p.extraX - pad, y0 = part.y0 - p.extraY - pad, x1 = part.x1 - p.extraX + pad, y1 = part.y1 - p.extraY + pad;
-  const meets = (ax0: number, ay0: number, ax1: number, ay1: number) => ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
-  for (let y = Math.max(0, Math.floor(y0)); y < Math.min(level.height, Math.ceil(y1)); y++) {
-    for (let x = Math.max(0, Math.floor(x0)); x < Math.min(level.width, Math.ceil(x1)); x++) if (level.cells[y][x]) return true;
-  }
-  const floor = (x: number, y: number) => x >= 0 && y >= 0 && x < level.width && y < level.height && !!level.cells[y][x];
-  return level.objects.some((o) => { const [w, h] = effSize(o); return meets(o.x, o.y, o.x + w, o.y + h); })
-    || level.edges.some((e) => {
-      const north = e.side === "n";
-      if (!getEdge(level, e.x, e.y, e.side) || floor(e.x, e.y) || floor(north ? e.x : e.x - 1, north ? e.y - 1 : e.y)) return false;
-      return north ? meets(e.x, e.y - 0.1, e.x + 1, e.y + 0.1) : meets(e.x - 0.1, e.y, e.x + 0.1, e.y + 1);
-    });
-}
 
 /** A landscape page laid on its side on a portrait sheet. printPages asks the browser for portrait paper, and a sheet printed this way comes out the same, at the same size. */
 function onItsSide(cv: HTMLCanvasElement): HTMLCanvasElement {
@@ -94,12 +81,14 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const marginIn = h("input", { id: "print-margin", type: "number", min: PRINT_MIN_MARGIN, max: PRINT_MAX_MARGIN, step: 0.05, value: margin });
   const overlapIn = h("input", { id: "print-overlap", type: "number", min: 0, max: PRINT_MAX_OVERLAP, step: 0.05, value: overlap });
   const grid = h("input", { id: "print-grid", type: "checkbox", checked: kit.showGrid });
-  const player = h("input", { id: "print-player", type: "checkbox" });
+  const player = h("input", { id: "print-player", type: "checkbox", checked: true }); // the pages usually go on the table, so it starts here each time
   const creatures = h("input", { id: "print-creatures", type: "checkbox", disabled: true }); // off unless ticked: a token could give away an ambush
   const named = kit.namedPick("print-named", () => { refresh(); paintCards(); });
   const skip = h("input", { id: "print-skip", type: "checkbox" }), skipText = h("span"); // ticked while there is an empty page, until the DM unticks it
   let skipEmpty = true;
-  const lone = loneSecrets(level);
+  const lone = loneSecrets(level), at = Math.max(0, map.levels.indexOf(level));
+  // The window names the level that prints, as Export and Share do. The DM's screen only: no name goes on a Player copy.
+  const which = "“" + shortName(level.name) + "”" + (map.levels.length > 1 ? " (level\u00a0" + (at + 1) + "\u00a0of\u00a0" + map.levels.length + ")" : "");
   const copy = h("p", { id: "print-copy", class: "copy-line", "aria-live": "polite" }); // beside Print, so it is in view however far the window has scrolled
   const total = h("p", { id: "print-total", "aria-live": "polite", tabIndex: -1, style: "outline:none" }); // it takes the keyboard while pages are drawn
   const preview = h("canvas", { id: "print-preview", width: 1, height: 1, role: "img", style: "display:block;max-width:100%;margin:0 auto 8px" });
@@ -124,7 +113,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
   const cards = Object.keys(Render2D.STYLES).map((id) => {
     const cv = h("canvas", { width: 200, height: 200, "aria-hidden": "true", style: "aspect-ratio:1" });
     const button = h("button", { type: "button", class: "setting-card compact", "data-style": id, onclick: () => { style = id; refresh(); } },
-      cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? h("span", { class: "beta", text: "Beta" }) : null));
+      cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? [" ", h("span", { class: "beta", text: "Beta" })] : null)); // the space: a screen reader says "Print Beta", not one word
     return { id, cv, button };
   });
   function paintCards() {
@@ -149,13 +138,19 @@ function openPrintDialog(kit: PrintDialogKit): void {
     preview.width = w; preview.height = ht; preview.style.width = w / dpr + "px";
     const c = preview.getContext("2d")!; c.drawImage(base, 0, 0);
     const line = Math.max(1, dpr);
+    if (out.size) { // grey over the sheets left out, but not over what a printed sheet shows of them
+      c.fillStyle = "rgba(92,100,106,.86)";
+      for (const { map: m } of out) c.fillRect(m.x0 * z, m.y0 * z, (m.x1 - m.x0) * z, (m.y1 - m.y0) * z);
+      c.save(); c.beginPath();
+      for (const page of p.pages) if (!out.has(page)) c.rect(page.map.x0 * z, page.map.y0 * z, (page.map.x1 - page.map.x0) * z, (page.map.y1 - page.map.y0) * z);
+      c.clip(); c.drawImage(base, 0, 0); c.restore();
+    }
     for (const page of p.pages) {
       const x = page.map.x0 * z, y = page.map.y0 * z, pw = (page.map.x1 - page.map.x0) * z, ph = (page.map.y1 - page.map.y0) * z, left = out.has(page);
-      if (left) { c.fillStyle = "rgba(92,100,106,.86)"; c.fillRect(x, y, pw, ph); }
-      else { // the strips this sheet shares with the one before it
+      if (!left) { // the strips this sheet shares with the one before it, when that one prints too
         c.fillStyle = "rgba(217,168,74,.28)";
-        if (page.col > 0) c.fillRect(x, y, p.overlap * z, ph);
-        if (page.row > 0) c.fillRect(x, y, pw, p.overlap * z);
+        if (page.col > 0 && !out.has(p.pages[page.index - 1])) c.fillRect(x, y, p.overlap * z, ph);
+        if (page.row > 0 && !out.has(p.pages[page.index - p.cols])) c.fillRect(x, y, pw, p.overlap * z);
       }
       c.lineWidth = 2 * line; c.strokeStyle = "rgba(10,14,16,.8)"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
       c.lineWidth = line; c.strokeStyle = left ? "#aab3b8" : "#f0c265"; c.strokeRect(x + line, y + line, pw - 2 * line, ph - 2 * line);
@@ -176,7 +171,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   /** The plan, the pages that will print and the ones left out, as the options stand. */
   function choose() {
-    const p = plan(), drawn = shown(), empty = p.pages.filter((page) => !pageHasContent(drawn, page, p));
+    const p = plan(), drawn = shown(), needed = new Set(pagesToPrint(drawn, p, labels() ? labelBoxes(renderMap(drawn), drawn, p, style) : [])), empty = p.pages.filter((page) => !needed.has(page));
     const out = new Set(skipEmpty ? empty : []);
     return { p, drawn, empty, out, list: p.pages.filter((page) => !out.has(page)) };
   }
@@ -189,7 +184,8 @@ function openPrintDialog(kit: PrintDialogKit): void {
     for (const { id, button } of cards) { button.classList.toggle("on", id === style); button.setAttribute("aria-pressed", id === style ? "true" : "false"); }
     showCopy(copy, player.checked, true, lone);
     skip.disabled = !empty.length; skip.checked = skipEmpty && !!empty.length;
-    skipText.textContent = !empty.length ? "Leave out empty pages (none here)" : "Leave out " + empty.length + (empty.length === 1 ? " empty page" : " empty pages");
+    // What it leaves out is empty, or only repeats a neighbour's strip (pagesToPrint). The last two words stay together.
+    skipText.textContent = !empty.length ? "Leave out empty or repeated pages (none\u00a0here)" : "Leave out " + empty.length + " empty or repeated\u00a0" + (empty.length === 1 ? "page" : "pages");
     const n = list.length, across = p.cols + " across and " + p.rows + " down";
     total.textContent = !n ? "Every page is empty, so there is nothing to print."
       : (out.size ? sheetWord(n) + " to print, of " + p.pages.length + ": " + across + "." : n === 1 ? "1 page." : sheetWord(n) + ": " + across + ".")
@@ -249,7 +245,6 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   function savePng() {
     // A Player copy goes to the players, so its files carry neither the map name nor the level name (either can give the plot away).
-    const at = Math.max(0, map.levels.indexOf(level));
     const name = player.checked ? "handout-level-" + (at + 1) + "-player-print"
       : io.fileName(map).replace(".battlemap.json", "") + "-" + (level.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "level") + "-print";
     let saved = 0;
@@ -279,7 +274,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
 
   kit.openModal([
     h("h1", { text: "Print at one inch a square" }),
-    h("p", { text: "Prints the level you are looking at, true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
+    h("p", { text: "Prints " + which + ", true to size for miniatures. A large level splits over pages that overlap and tape\u00a0together." }),
     // Above the preview at every width: which copy prints matters more than how it looks, and a narrow window shows only its top.
     h("div", { class: "name-row print-who" }, h("label", { class: "check", for: "print-player" }, player, "Player copy"), h("label", { class: "check", for: "print-creatures" }, creatures, "Creatures"), named.label),
     h("p", { class: "hint", text: PLAYER_HINT }),
@@ -301,4 +296,4 @@ function openPrintDialog(kit: PrintDialogKit): void {
   refresh();
 }
 
-export { PLAYER_HINT, loneText, openPrintDialog, showCopy };
+export { PLAYER_HINT, loneText, openPrintDialog, shortName, showCopy };

@@ -1,15 +1,17 @@
+import { fenceBoxes, GATE_AT, isFence, isGate, lowName } from "../core/fences";
+import { variantOf } from "../core/variants";
 import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, castRay, clamp, effSize, flicker, getCell, getEdge, getSetting, locateObject, makeEdge } from "../core/model";
 import { History } from "../core/history";
 import { Render2D } from "./render2d";
 import { Editor } from "./editor";
 import { IO } from "./io";
 import { platform } from "../platform/index";
-import type { Edge, EdgeSide, GridMap, Level, MapObject, Op, Setting } from "../core/types";
+import type { Edge, EdgeSide, GridMap, Level, MapObject, ObjectProps, Op, Setting } from "../core/types";
 import type { Painter, RaycasterApi, WalkStart } from "./types";
 import type { Ctx, KName, Prepared, Rand, Tex, TexFn, TexSet } from "./fp-shared";
-import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
+import { BLOCKS, E_ARCH, E_BARRED, E_CURTAIN, E_DOUBLE, E_FENCE, E_GATE, E_IRON, E_LOCKED, E_OPEN, E_PORT, E_SECRET, E_SLIT, E_STAINED, E_WALL, E_WINDOW, E_WOOD, FIRE, FLICKER, FOV, IS_DOOR, RADIUS, RES, RIPPLE_IDS, RIPPLE_N, T, WALL_H, mixc } from "./fp-shared";
 import { P, W, H, anims, animOpen, animP, applyLight, fade, leafNear, leafPx, lv, reduceMotion, render, allocFrame, setClockPin, setCtx, setFade, setFocal, setLv, setReduceMotionOn, setRipplePin, setTNow, setViewSize } from "./fp-render";
-import { PAPER_SPRITES, SPRITES, pg } from "./sprites";
+import { PAPER_SPRITES, SPRITES, paintSprite, pg } from "./sprites";
 
 /** The options a texture generator reads. GEN_OF and FLOOR_OF hold them as literals, and each generator reads the few it knows. */
 interface GenOpts { rows?: number; cols?: number; offset?: number; band?: number; moss?: number; h?: number; beams?: number; n?: number; s?: number; d?: string; peb?: number; pr?: number; gn?: number; bed?: number; soil?: number; inlay?: string; rough?: number; crack?: number }
@@ -598,20 +600,29 @@ const Raycaster: RaycasterSelf = (() => {
   /** A texture at half size: each texel is the mean of the four it covers. A texel stays see-through unless at least two of the four are drawn, and glows when at least two glow,
       so the holes in a gate keep their size and a far fungus still glows. */
   function halve(t: Tex): Tex {
-    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h); if (t.glow) out.glow = true;
-    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) {
-      const i = y * 2 * S + x * 2; let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
-      for (const c of [t[i], t[i + 1], t[i + S], t[i + S + 1]]) {
-        const a = c >>> 24, cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255; if (a < 128) continue;
-        n++; r += cr; g += cg; b += cb; if (t.glow && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+    const S = Math.sqrt(t.length), h = S >> 1, out: Tex = new Uint32Array(h * h), glows = !!t.glow; if (glows) out.glow = true;
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) { // no array and no closure for a texel: High makes these copies while the view waits
+      const i = y * 2 * S + x * 2, p = t[i], q = t[i + 1], u = t[i + S], v = t[i + S + 1];
+      if (!glows && (p & q & u & v) < 0) { // all four drawn, which is nearly every texel: add red and blue in one number
+        const rb = (p & 0xff00ff) + (q & 0xff00ff) + (u & 0xff00ff) + (v & 0xff00ff), gs = (p & 0xff00) + (q & 0xff00) + (u & 0xff00) + (v & 0xff00);
+        out[y * h + x] = (0xff000000 | ((rb >>> 2) & 0xff00ff) | ((gs >>> 2) & 0xff00)) >>> 0; continue;
       }
-      const lit = (all: number, glow: number) => (glow + (all - glow) * 0.4) / n; // a texel half on a glow is dimmer, so far fungus does not look larger. The rest counts at 0.4, as rock in a dim cave
-      out[y * h + x] = gn > 1 ? ((200 << 24) | (lit(b, gb) << 16) | (lit(g, gg) << 8) | lit(r, gr)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
+      let n = 0, r = 0, g = 0, b = 0, gn = 0, gr = 0, gg = 0, gb = 0;
+      for (let k = 0; k < 4; k++) {
+        const c = k === 0 ? p : k === 1 ? q : k === 2 ? u : v, a = c >>> 24; if (a < 128) continue;
+        const cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255;
+        n++; r += cr; g += cg; b += cb; if (glows && a === 200) { gn++; gr += cr; gg += cg; gb += cb; }
+      }
+      // a texel half on a glow is dimmer (the rest counts at 0.4, as rock in a dim cave), so far fungus does not look larger
+      out[y * h + x] = gn > 1 ? ((200 << 24) | (((gb + (b - gb) * 0.4) / n) << 16) | (((gg + (g - gg) * 0.4) / n) << 8) | ((gr + (r - gr) * 0.4) / n)) >>> 0 : n > 1 ? ((255 << 24) | ((b / n) << 16) | ((g / n) << 8) | (r / n)) >>> 0 : 0;
     }
     return out;
   }
   const smallOf = new WeakMap<Tex, Tex[]>(); // the smaller copies of a texture, made once: [itself, half size, quarter size]
   function shrink(t: Tex): Tex[] { let s = smallOf.get(t); if (!s) { const half = halve(t); s = [t, half, halve(half)]; smallOf.set(t, s); } return s; }
+  // The stamped floors of the level prepared last. A door or an Undo prepares the whole level again, and a stamp and its copies cost much to make. The key is the square and
+  // all of the object, and `under` must be the very texture it was stamped on. Each prepare() keeps only what it used, so the map never outgrows one level.
+  let stamps = new Map<string, { under: Tex; tex: Tex }>();
   /** All textures for one setting at one pixel size: index 0 wall, 1 ceiling, 2.. doors and windows, then one floor per terrain.
       Every call builds fresh drawing closures, because several textures share one seeded stream (wall, window, secret door). */
   function textureSet(setting: Setting, size: number): TexSet {
@@ -631,7 +642,7 @@ const Raycaster: RaycasterSelf = (() => {
       }
     };
     const list: Tex[] = [], add = (draw: TexFn, amt: number, seed: number, glow?: GlowFn | null) => list.push(texFrom(draw, amt, seed, glow, size, true)) - 1;
-    s = { list, edge: [] as number[], floor: {}, sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null } as TexSet; // ceil and ripple are set below, before anything reads them
+    s = { list, edge: [] as number[], floor: Object.create(null), sky: t3.ceiling.gen === "sky" ? t3.ceiling.colors : null } as TexSet; // ceil and ripple are set below, before anything reads them
     const wallGlow = glowOf(t3.wall.gen, 11);
     s.edge[E_WALL] = add(wallDraw, 14, 1, wallGlow);
     s.ceil = add(t3.ceiling.gen === "sky" ? genTex("beams", [mixc(t3.wall.colors[1], "#ffffff", 0.15), t3.wall.colors[1]], 17, true) : genTex(t3.ceiling.gen, t3.ceiling.colors, 17, true), 12, 2, t3.ceiling.gen === "sky" ? null : glowOf(t3.ceiling.gen, 17));
@@ -786,20 +797,50 @@ const Raycaster: RaycasterSelf = (() => {
   }
 
   const FULLBRIGHT: Record<string, number> = { torch: 1, brazier: 1, campfire: 1, lantern: 1, portal: 1, forge: 1, note_pin: 1, monster_spawn: 1, treasure: 1, fire: 1, candles: 1, street_lamp: 1, bonfire: 1, crystal: 1, mushrooms: 1, fireplace: 1, shrine: 1, npc: 1, boss: 1, objective: 1 };
+  Object.setPrototypeOf(FULLBRIGHT, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
   const FLOAT: Record<string, number> = { note_pin: 0.5, monster_spawn: 0.45, treasure: 0.45, npc: 0.45, boss: 0.45, objective: 0.45 };
+  Object.setPrototypeOf(FLOAT, null);
   // One pair of lines per lane; a lane edits only its own.
   // #96 lane C (nine new settings)
   Object.assign(FULLBRIGHT, { candelabra: 1, giant_hearth: 1, moonbloom: 1, wisp_light: 1, great_lamp: 1 });
   Object.assign(FLOAT, { floating_rock: 0.4, wisp_light: 0.5 });
   Object.assign(FLICKER, { giant_hearth: FIRE, candelabra: FIRE }); // lit objects flicker like the other fires
   // #46 lane B (objects for existing settings)
-  Object.assign(FULLBRIGHT, {});
+  Object.assign(FULLBRIGHT, { signal_fire: 1, crystal_ball: 1, specimen_tank: 1 });
+  Object.assign(FULLBRIGHT, { shelf_fungus: 1 }); // the cave pack
   Object.assign(FLOAT, {});
-  const spriteTex = new Map<string, Tex>(); // keyed by type and pixel size
-  function spriteFor(typeId: string, size?: number): Tex {
-    const S = size || T, key = typeId + "@" + S;
+  Object.assign(FLICKER, { signal_fire: FIRE });
+  const spriteTex = new Map<string, Tex>(); // keyed by type, choice of colour and pixel size
+  function spriteFor(o: { typeId: string; props?: Partial<ObjectProps> }, size?: number): Tex {
+    const typeId = SPRITES[o.typeId] ? o.typeId : "unknown", v = variantOf(o), S = size || T, key = typeId + (v ? "~" + v.id : "") + "@" + S;
     let t = spriteTex.get(key);
-    if (!t) { t = texFrom(SPRITES[typeId] || SPRITES.unknown, 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
+    if (!t) { t = texFrom(paintSprite(SPRITES[typeId], v), 8, typeId.length * 13, null, S); spriteTex.set(key, t); }
+    return t;
+  }
+
+  /** The surface of a fence, one square of it to a texture. The wood's and the iron's grain runs along a rail; an upright piece turns it. */
+  const FENCE_FACES: Record<string, TexFn> = {
+    fence(c) { const r = prng(41); c.fillStyle = "#a37a4b"; c.fillRect(0, 0, T, T); for (let y = 0; y < T; y += 2) { c.fillStyle = r() < 0.5 ? "rgba(58,34,12," + (0.08 + r() * 0.24) + ")" : "rgba(255,226,178," + (0.05 + r() * 0.14) + ")"; c.fillRect(0, y, T, 1 + r()); } },
+    railing(c) { const r = prng(43); c.fillStyle = "#59616c"; c.fillRect(0, 0, T, T); for (let i = 0; i < 40; i++) { c.fillStyle = r() < 0.5 ? "rgba(0,0,0,.16)" : "rgba(255,255,255,.12)"; c.fillRect(r() * T, r() * T, 5 + r() * 14, 1); } },
+    lock(c) { c.fillStyle = "#c9a227"; c.fillRect(0, 0, T, T); }, // on a locked gate
+    hedge(c) { leafFace(c, 47, ["#1f4d27", "#2a6433", "#367a41", "#458b4e"], 620); },
+    rock(c, h) { genTex("cliff", ["#8a8782", "#55524d"], 11)(c, h); }, // no fence: the rock under an open edge (rim, in prepareAt)
+    hedge_top(c) { leafFace(c, 53, ["#275f30", "#33773d", "#43894c", "#549b5b"], 620); },
+  };
+  /** Leaves in four greens, the darkest first, over a dark ground. A leaf that crosses the border is drawn again on the other side, so the texture joins itself. */
+  function leafFace(c: Ctx, seed: number, greens: string[], n: number) {
+    const r = prng(seed); c.fillStyle = "#17391d"; c.fillRect(0, 0, T, T);
+    for (let i = 0; i < n; i++) {
+      const x = r() * T, y = r() * T, a = r() * Math.PI, l = 1.4 + r() * 1.3; c.fillStyle = greens[Math.min(3, (i * 4 / n + r() * 1.2) | 0)];
+      for (const ox of [-T, 0, T]) for (const oy of [-T, 0, T]) if (x + ox > -4 && x + ox < T + 4 && y + oy > -4 && y + oy < T + 4) { c.beginPath(); c.ellipse(x + ox, y + oy, l, l * 0.55, a, 0, 7); c.fill(); }
+    }
+  }
+  /** Settings whose walls are not fit for the rock under an open edge: built of timber, papered, or trees. They get plain rock there, and any other setting its own wall. A ship keeps its planks, which make its hull. */
+  const NO_ROCK = new Set(["timber_frame", "planks_v", "wallpaper", "thicket"]);
+  const fenceTexs = new Map<string, Tex>(); // keyed by name and pixel size
+  function fenceTex(name: string, size: number): Tex {
+    const key = name + "@" + size; let t = fenceTexs.get(key);
+    if (!t) { t = texFrom(FENCE_FACES[name], 10, 40 + name.length, null, size, name === "rock"); fenceTexs.set(key, t); }
     return t;
   }
 
@@ -807,9 +848,11 @@ const Raycaster: RaycasterSelf = (() => {
   function edgeCode(e: Pick<Edge, "type" | "state" | "variant">) {
     if (e.type === "wall") return E_WALL;
     if (e.type === "secret") return E_SECRET;
+    if (isFence(e)) return E_FENCE;
     if (e.type === "window") return e.variant === "slit" ? E_SLIT : e.variant === "stained" ? E_STAINED : E_WINDOW;
     if (e.variant === "archway") return E_ARCH; // always open, but it has a stone frame to draw
     if (e.state === "open") return E_OPEN;
+    if (isGate(e)) return e.state === "locked" ? E_FENCE : E_GATE;
     if (e.variant === "portcullis") return E_PORT;
     if (e.variant === "barred") return E_BARRED;
     if (e.variant === "curtain") return E_CURTAIN;
@@ -833,15 +876,15 @@ const Raycaster: RaycasterSelf = (() => {
   function prepareAt(L: Level, TS: number, LR: number): Prepared {
     const setting = getSetting(map.settingId), w = L.width, h = L.height, ts = textureSet(setting, TS);
     const v: Prepared = { L, w, h, ts: TS, lr: LR, set: ts, tex: ts.list.slice(), floor: new Int16Array(w * h).fill(-1), solid: new Uint8Array(w * h), eN: new Uint8Array(w * (h + 1)), eW: new Uint8Array((w + 1) * h),
-      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], conn: new Map(), hazard: new Map(),
+      light: new Float32Array(w * LR * h * LR), base: new Float32Array(w * LR * h * LR), flick: [], isStatic: false, sprites: [], fences: [], conn: new Map(), hazard: new Map(), rim: -1,
       sky: (L.lighting.openSky != null ? L.lighting.openSky : !!ts.sky) ? (ts.sky || setting.textures3d.sky || ["#86aed4", "#d3e2ee"]) : null,
       amb: L.lighting.ambient != null ? L.lighting.ambient : setting.lighting.ambient, tint: setting.lighting.tint || [1, 1, 1],
       fog: Render2D.rgbOf(L.lighting.fogColor || setting.lighting.fogColor), dens: L.lighting.fogDensity != null ? L.lighting.fogDensity : setting.lighting.fogDensity };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (c) v.floor[y * w + x] = ts.floor[c.terrainId] != null ? ts.floor[c.terrainId] : ts.floor.stone; }
     for (const e of L.edges) { if (e.side === "n") v.eN[e.y * w + e.x] = edgeCode(e); else v.eW[e.y * (w + 1) + e.x] = edgeCode(e); }
     v.rip = []; for (const [idx, frames] of ts.ripple) if (v.floor.includes(idx)) v.rip.push({ idx, frames });
-    const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall
+    const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && v.floor[y * w + x] >= 0, open = L.lighting.openEdges === true;
+    if (!open) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // floor that meets empty space gets an implicit wall, unless the level has open edges
       if (!isFloor(x, y)) continue;
       if (!isFloor(x, y - 1) && !v.eN[y * w + x]) v.eN[y * w + x] = E_WALL;
       if (!isFloor(x, y + 1) && !v.eN[(y + 1) * w + x]) v.eN[(y + 1) * w + x] = E_WALL;
@@ -849,6 +892,7 @@ const Raycaster: RaycasterSelf = (() => {
       if (!isFloor(x + 1, y) && !v.eW[y * (w + 1) + x + 1]) v.eW[y * (w + 1) + x + 1] = E_WALL;
     }
     const dc = document.createElement("canvas"); dc.width = dc.height = TS; const dctx = dc.getContext("2d", { willReadFrequently: true })!; // a canvas just made always has a 2d context
+    const before = stamps; stamps = new Map();
     for (const o of L.objects) {
       const en = CATALOG_BY_ID[o.typeId], [ew, eh] = effSize(o), kind = en ? en.sprite3d.kind : "billboard";
       for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) {
@@ -857,11 +901,16 @@ const Raycaster: RaycasterSelf = (() => {
         if (en && en.blocksMovement) v.solid[i] = 1;
         if (en && en.connector) v.conn.set(i, o);
         if (en && en.category === "hazard") v.hazard.set(i, o);
-        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture
-          const base = new ImageData(new Uint8ClampedArray(v.tex[v.floor[i]].buffer.slice(0)), TS, TS);
-          dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
-          Render2D.stamp(dctx, o);
-          v.tex.push(new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0))); v.floor[i] = v.tex.length - 1;
+        if (kind === "floor") { // stamp the 2D icon onto this cell's floor texture, unless the last prepare() made this very stamp
+          const under = v.tex[v.floor[i]], key = x + "," + y + JSON.stringify(o);
+          let hit = before.get(key);
+          if (hit?.under !== under) {
+            const base = new ImageData(new Uint8ClampedArray(under.buffer.slice(0)), TS, TS);
+            dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.putImageData(base, 0, 0); dctx.setTransform(TS, 0, 0, TS, -x * TS, -y * TS); // one map cell fills the TS x TS texture
+            Render2D.stamp(dctx, o);
+            hit = { under, tex: new Uint32Array(dctx.getImageData(0, 0, TS, TS).data.buffer.slice(0)) };
+          }
+          stamps.set(key, hit); v.tex.push(hit.tex); v.floor[i] = v.tex.length - 1;
         }
       }
       if (kind === "billboard") {
@@ -871,7 +920,7 @@ const Raycaster: RaycasterSelf = (() => {
           sw = s3.w; lift = s3.lift || lift;
           if (!v.sky && hw + lift > 1) { const f = 1 / (hw + lift); sw *= f; sh *= f; lift *= f; }
         }
-        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(SPRITES[o.typeId] ? o.typeId : "unknown", TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
+        v.sprites.push({ x: o.x + ew / 2, y: o.y + eh / 2, tex: spriteFor(o, TS), w: sw, h: sh, lift, bright: !!FULLBRIGHT[o.typeId], d: 0 });
       }
       const li = en && en.light;
       if (li) { // bake this light into the sub-cell light map, blocked by walls
@@ -879,7 +928,7 @@ const Raycaster: RaycasterSelf = (() => {
         const amt = FLICKER[o.typeId] || 0, fi: number[] | null = amt ? [] : null, fv: number[] | null = amt ? [] : null; // a flickering light keeps its own samples instead of going into the base
         for (let sy = Math.max(0, Math.floor((ly - r) * LR)); sy < Math.min(h * LR, Math.ceil((ly + r) * LR)); sy++) for (let sx = Math.max(0, Math.floor((lx - r) * LR)); sx < Math.min(lw, Math.ceil((lx + r) * LR)); sx++) {
           const px = (sx + 0.5) / LR, py = (sy + 0.5) / LR, dx = px - lx, dy = py - ly, d = Math.hypot(dx, dy);
-          if (d >= r || !isFloor(px | 0, py | 0)) continue;
+          if (d >= r || (!open && !isFloor(px | 0, py | 0))) continue; // with open edges the air over a drop is lit as well: the rock and the walls across it read their light there
           if (d > 0.3 && castRay(L, lx, ly, dx / d, dy / d, d) < d - 0.36) continue;
           const val = Math.pow(1 - d / r, 1.4) * 0.85;
           if (fi) { fi.push(sy * lw + sx); fv!.push(val); } else v.base[sy * lw + sx] += val;
@@ -887,8 +936,12 @@ const Raycaster: RaycasterSelf = (() => {
         if (fi && fi.length) v.flick.push({ amount: amt, phase: Math.imul(o.x + 1, 73856093) ^ Math.imul(o.y + 1, 19349663), idx: Int32Array.from(fi), val: Float32Array.from(fv!) });
       }
     }
+    const faces = new Map<string, number>(); // where each fence texture stands in v.tex
+    const face = (name: string) => { let i = faces.get(name); if (i == null) { i = v.tex.push(fenceTex(name, TS)) - 1; faces.set(name, i); } return i; };
+    for (const b of fenceBoxes(L.edges)) v.fences.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, z0: b.z0 * WALL_H, z1: b.z1 * WALL_H, up: b.up, side: face(b.kind), top: face(b.kind === "hedge" ? "hedge_top" : b.kind), gate: b.gate && { n: b.gate.side === "n", ei: b.gate.side === "n" ? b.gate.y * w + b.gate.x : b.gate.y * (w + 1) + b.gate.x, x: b.gate.x + (b.gate.side === "n" ? GATE_AT : 0), y: b.gate.y + (b.gate.side === "n" ? 0 : GATE_AT), open: b.gate.state === "open" } });
+    if (open) v.rim = NO_ROCK.has(setting.textures3d.wall.gen) && setting.settingId !== "ship" ? face("rock") : ts.edge[E_WALL];
     if (TS > T) { // High: smaller copies of what this level draws, for far walls and floors (farMix). A texture it does not draw keeps its place in the list
-      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor]);
+      const used = new Set<number>([ts.ceil, ...ts.edge.filter((i) => i != null), ...(ts.cracks || []), ...v.floor, ...faces.values()]);
       v.rip = v.rip.filter((r) => used.has(r.idx)); // a floor wholly under flat objects is not drawn
       v.small = [0, 1, 2].map((q) => v.tex.map((t, i) => (used.has(i) ? shrink(t)[q] : t)));
       v.ripSmall = [0, 1, 2].map((q) => v.rip!.map((r) => r.frames.map((f) => shrink(f)[q])));
@@ -961,10 +1014,30 @@ const Raycaster: RaycasterSelf = (() => {
     if (!ghost) { ghost = true; say("Walking through walls. Press G to stop."); return; }
     ghost = false;
     if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
-    const best = nearestOpenFloor();
+    const best = openFloorFromHere();
     if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
     P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
     say("Walls block you again. You stepped back onto open floor.");
+  }
+  /** The nearest open square the walker can walk to from their own, through objects but across no edge that blocks them, so a statue against a wall does not put them in the
+      room behind it. Without one, the nearest open square anywhere; null when the level has none. */
+  function openFloorFromHere() {
+    const w = lv!.w, floor = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < lv!.h && lv!.floor[y * w + x] >= 0;
+    const sx = Math.floor(P.x), sy = Math.floor(P.y), queue: [number, number][] = floor(sx, sy) ? [[sx, sy]] : [], seen = new Set([sy * w + sx]);
+    for (let i = 0; i < queue.length; i++) { // nearest first; south before the others, which is behind a walker who faces north
+      const [x, y] = queue[i];
+      if (canStand(x + 0.5, y + 0.5)) return { x: x + 0.5, y: y + 0.5 };
+      for (const [nx, ny, edge] of [[x, y + 1, lv!.eN[(y + 1) * w + x]], [x - 1, y, lv!.eW[y * (w + 1) + x]], [x + 1, y, lv!.eW[y * (w + 1) + x + 1]], [x, y - 1, lv!.eN[y * w + x]]]) {
+        if (!blocks(edge) && floor(nx, ny) && !seen.has(ny * w + nx)) { seen.add(ny * w + nx); queue.push([nx, ny]); }
+      }
+    }
+    return nearestOpenFloor();
+  }
+  /** A walker who cannot stand where they were put (an object that blocks is on the square) would answer no movement key: move them to openFloorFromHere(). */
+  function stepOffBlocked() {
+    if (canStand(P.x, P.y)) return;
+    const s = openFloorFromHere();
+    if (s) { P.x = s.x; P.y = s.y; }
   }
   /** The centre of the nearest square the player can stand on, or null if the level has none. */
   function nearestOpenFloor() {
@@ -1016,14 +1089,15 @@ const Raycaster: RaycasterSelf = (() => {
     }
     return null;
   }
-  const doorName = (e: Pick<Edge, "variant">) => (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door");
+  const doorName = (e: Pick<Edge, "type" | "variant">) => (lowName(e).toLowerCase() || (e.variant === "portcullis" ? "portcullis" : e.variant === "curtain" ? "curtain" : e.variant + " door"));
   function say(text: string) { note = text; noteUntil = performance.now() + 1800; }
   /** Open or close the door ahead. It is a real map edit: it goes through History, so Undo in the editor reverses it. */
   function useDoor(hit: { e: Edge; dist: number }) {
     const e = hit.e;
     if (!levelLive()) return; // never record an edit against a level that is gone or was replaced (interact() reconciles first)
     if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
-    if (e.state === "open" && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
+    // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
+    if (e.state === "open" && (hit.dist < RADIUS + 0.12 || Math.abs(e.side === "n" ? P.y - e.y : P.x - e.x) < RADIUS)) { say("Step clear of the doorway to close it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
     History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
@@ -1072,6 +1146,7 @@ const Raycaster: RaycasterSelf = (() => {
     loadLevel(map.levels.indexOf(loc.level));
     P.x = loc.object.x + ew / 2; P.y = loc.object.y + eh / 2;
     if (!canStand(P.x, P.y)) { P.x = loc.object.x + 0.5; P.y = loc.object.y + 0.5; }
+    stepOffBlocked(); // something may stand on the other end of the stairs
     P.vx = P.vy = 0; setFade(1);
     Editor.setLevel(levelIndex, true); // the level button on the view names the level being walked
   }
@@ -1082,6 +1157,7 @@ const Raycaster: RaycasterSelf = (() => {
     if (i === levelIndex) return true;
     loadLevel(i);
     if (!canStand(P.x, P.y) && start) { P.x = start.x; P.y = start.y; P.a = start.angle || 0; }
+    stepOffBlocked(); // an object may cover that level's Player start
     P.vx = P.vy = 0; lastHazard = null; setFade(1);
     return true;
   }
@@ -1105,7 +1181,7 @@ const Raycaster: RaycasterSelf = (() => {
     levelIndex = i;
     if (stale || lv!.L !== map.levels[i]) {
       loadLevel(i);
-      if (!canStand(P.x, P.y)) { const s = nearestOpenFloor(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
+      if (!canStand(P.x, P.y)) { const s = openFloorFromHere(); if (!s) return -2; P.x = s.x; P.y = s.y; P.vx = P.vy = 0; lastHazard = null; }
     }
     return i;
   }
@@ -1155,17 +1231,20 @@ const Raycaster: RaycasterSelf = (() => {
   }
 
   /* ---------------- input and lifecycle ---------------- */
+  function hold(k: string, down: boolean) { if (k === "q") keys.q_turn = down; else keys[k] = down; }
+  /** Let go of every key: the window that lost the keyboard does not hear of a release. */
+  function dropKeys() { for (const k of Object.keys(keys)) keys[k] = false; }
   function onKey(ev: KeyboardEvent, down: boolean) {
     if (!active) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-    if (ev.ctrlKey || ev.metaKey) return;
+    if (ev.ctrlKey || ev.metaKey) { if (!down) hold(k, false); return; } // a browser or editor shortcut; but a key let go is let go, also with Ctrl down
     ev.stopPropagation(); // the editor's shortcuts must not fire while walking
-    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); exit(); return; }
+    if (down && (k === "Escape" || k === "Tab")) { ev.preventDefault(); if (!ev.repeat) exit(); return; } // a held key does one thing: the Esc that closed a window here, or the Tab that started Walk, does not go on to leave it
     if (down && k === "e" && !ev.repeat) interact();
     if (down && k === "f" && !ev.repeat) passDoors = !passDoors;
     if (down && k === "g" && !ev.repeat) toggleGhost();
     if (down && k === "m" && !ev.repeat) toggleMouse();
-    if (k === "q") keys.q_turn = down; else keys[k] = down;
+    hold(k, down);
     if (["w", "a", "s", "d", "q", "e", "f", "g", "m", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Shift"].includes(k)) ev.preventDefault();
   }
   const kd = (ev: KeyboardEvent) => onKey(ev, true), ku = (ev: KeyboardEvent) => onKey(ev, false);
@@ -1211,8 +1290,18 @@ const Raycaster: RaycasterSelf = (() => {
     stage!.append(wrap);
     cv = wrap.querySelector("#fp") as HTMLCanvasElement; applySmooth(); setCtx(cv.getContext("2d")!); hudTop = wrap.querySelector("#fpTop") as HTMLDivElement; hudPrompt = wrap.querySelector("#fpPrompt") as HTMLDivElement; hudAlert = wrap.querySelector("#fpAlert") as HTMLDivElement; hudMouse = wrap.querySelector("#fpMouse") as HTMLDivElement; mini = wrap.querySelector("#fpMini") as HTMLCanvasElement;
     hudHelp = wrap.querySelector("#fpHelp") as HTMLDivElement; applyMouseText();
-    cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = { x: ev.clientX, y: ev.clientY }; } });
+    cv.addEventListener("mousedown", (ev) => { if (!locked) { if (mouseMode === "lock") requestLock(); dragLook = ev; } });
     window.addEventListener("mouseup", () => { dragLook = null; });
+    // One finger that drags looks around, as a held mouse button does. A tap does nothing: the mouse press that browsers make of it is called off here.
+    // It is the first finger on the view, not the first on the glass: a thumb may rest on the panel or a bar.
+    let from: PointerEvent | null = null;
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) cv.addEventListener(type, (ev) => {
+      if (ev.pointerType !== "touch") return;
+      if (type === "pointerdown") { ev.preventDefault(); if (!from || ev.isPrimary) from = ev; }
+      else if (from?.pointerId !== ev.pointerId) return;
+      else if (type !== "pointermove") from = dragLook = null;
+      else if (dragLook) onMouseMove(ev); else if (Math.hypot(ev.x - from.x, ev.y - from.y) > 8) dragLook = ev;
+    });
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onLockChange);
     window.addEventListener("resize", () => { if (active) setResolution(); });
@@ -1221,15 +1310,16 @@ const Raycaster: RaycasterSelf = (() => {
      Nothing is created until Walk starts with the preference on. The noise comes from a local seeded generator. ---- */
   const AMB_FIRE = new Set(["torch", "brazier", "campfire", "forge", "fireplace", "fire", "bonfire", "lava"]), AMB_WATER = new Set(["water", "shallows"]);
   AMB_FIRE.add("giant_hearth"); // the Giant's hall hearth crackles like the other fires
+  AMB_FIRE.add("signal_fire"); // #46 lane B
   const AMB_MIX: Record<string, number> = { drip: 0.5, wind: 0.4, sea: 0.45, fire: 0.6 }, AMB_MASTER = 0.5;
   let ambOn = false, ambVol = 0.5, ambCtx: AudioContext | null = null, ambNodes: { master: GainNode; g: Record<string, GainNode>; buf: AudioBuffer } | null = null, ambTimer: number | ReturnType<typeof setInterval> = 0, ambOff: number | ReturnType<typeof setTimeout> = 0, ambLevel: Prepared | null = null, ambFires: { x: number; y: number }[] = [], ambSeed = 0x5eed1234;
   function ambRnd() { ambSeed = (ambSeed + 0x6d2b79f5) | 0; let t = Math.imul(ambSeed ^ (ambSeed >>> 15), 1 | ambSeed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  /** What each bed should be doing, 0 to 1: drips under a ceiling, wind under open sky, the sea near water or on a coast, crackling near fire (nothing beyond 6 cells). Works with sound off. */
+  /** What each bed should be doing, 0 to 1: drips under a ceiling (not in a setting whose data says dry), wind under open sky, the sea near water or in a setting whose data lists it, crackling near fire (nothing beyond 6 cells). Works with sound off. */
   function ambTargets() {
     const z: Record<string, number> = { drip: 0, wind: 0, sea: 0, fire: 0 };
     if (!active || !lv) return z;
-    const open = !!lv.sky, coast = ["coast", "cove"].includes(map.settingId);
-    if (open) z.wind = 1; else z.drip = 1;
+    const open = !!lv.sky, beds = getSetting(map.settingId).ambience, coast = !!beds?.includes("sea");
+    if (open) z.wind = 1; else if (!beds?.includes("dry")) z.drip = 1;
     if (open || coast) {
       let dw = 99;
       for (let y = Math.max(0, Math.floor(P.y) - 5); y <= Math.min(lv.h - 1, Math.floor(P.y) + 5); y++) for (let x = Math.max(0, Math.floor(P.x) - 5); x <= Math.min(lv.w - 1, Math.floor(P.x) + 5); x++) {
@@ -1312,11 +1402,12 @@ const Raycaster: RaycasterSelf = (() => {
       setTNow(performance.now()); anims.length = 0;
       loadLevel(index);
       P.x = start.x; P.y = start.y; P.a = start.angle || 0; P.pitch = 0; P.vx = P.vy = 0; setFade(0.6); looked = false;
-      for (const k of Object.keys(keys)) keys[k] = false;
+      stepOffBlocked(); // the start may be a square that was clicked because of the object on it
+      dropKeys();
       wrap!.hidden = false; active = true;
       ambResume();
       startSteps(); setResolution();
-      window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true);
+      window.addEventListener("keydown", kd, true); window.addEventListener("keyup", ku, true); window.addEventListener("blur", dropKeys);
       if (mouseMode === "lock") requestLock();
       last = performance.now(); raf = requestAnimationFrame(frame);
       return true;
@@ -1325,16 +1416,17 @@ const Raycaster: RaycasterSelf = (() => {
   function exit() {
     if (!active) return;
     active = false; cancelAnimationFrame(raf);
-    window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true);
+    window.removeEventListener("keydown", kd, true); window.removeEventListener("keyup", ku, true); window.removeEventListener("blur", dropKeys);
     if (document.pointerLockElement === cv) { locked = false; try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     locked = false; wrap!.hidden = true; ambQuiet();
     setLv(null); ambLevel = null; texSets.clear(); // the pictures of a level are many megabytes: the next walk makes its own
     const i = map.levels.findIndex((l) => l.id === levelId); // the walked level may have moved or gone: never hand the editor a stale index
+    stamps.clear();
     Editor.leaveFirstPerson(i >= 0 ? { levelIndex: i, x: P.x, y: P.y } : null);
   }
 
   /** A sprite as a canvas, for the catalog and for tests: 64 px (Normal) unless size asks for 128 (High), whatever the detail level. */
-  function spriteCanvas(typeId: string, size?: number) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor(SPRITES[typeId] ? typeId : "unknown", S).buffer.slice(0)), S, S), 0, 0); return cv; }
+  function spriteCanvas(typeId: string, size?: number, props?: Partial<ObjectProps>) { const S = size || T, cv = document.createElement("canvas"); cv.width = cv.height = S; cv.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(spriteFor({ typeId, props }, S).buffer.slice(0)), S, S), 0, 0); return cv; }
   /** A sprite drawn fresh into a context, pw by ph pixels from its top left (the standee sheet, #37). The texture is square and a creature's drawing is squeezed across it
       (see sprite3d.w), so width and height scale apart: the panel's own shape undoes the squeeze. Nothing is cached. */
   function drawSprite(c: Ctx, typeId: string, pw: number, ph: number) { c.save(); c.scale(pw / T, ph / T); (PAPER_SPRITES[typeId] || SPRITES[typeId] || SPRITES.unknown)(c, null); c.restore(); }

@@ -394,6 +394,7 @@ function switches(start) {
       await ev(page, () => { location.hash = '#' + Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'normal', hazards: 'normal' }); });
       await page.waitForSelector('#modalRoot h1:has-text("Open the shared map?")');
       report('12. The share-link question says the open map stays', /Yours stays in this browser: to go back to it, choose File, then\sHome\./.test((await dialog(page)).text), (await dialog(page)).text);
+      await pause(700); // Open it stands where Load it was just pressed: at once, that would be the second press of a double click
       await answer(page, 'Open it');
       report('12. The linked map is kept at once', await until(async () => (await stored(page)).filter((m) => m.untouched).length === 2), await names(page));
       report('12. No banner was shown', (await banner(page)) === '', await banner(page));

@@ -153,6 +153,32 @@ describe("stranded floors: a start walled into one square", () => {
   });
 });
 
+describe("stranded floors: a level whose only dry square holds a ladder", () => {
+  /** The map at all nine density and hazard pairs. Every one of them must have the same floor plan. */
+  const nine = (id: string, seed: string, width: number, height: number) => {
+    const maps = (["sparse", "normal", "busy"] as const).flatMap((density) => (["none", "normal", "many"] as const).map((hazards) => make(id, seed, width, height, 3, { density, hazards })));
+    expect(new Set(maps.map((map) => JSON.stringify(map.levels.map((L) => [L.cells, L.edges])))).size, id + " " + seed).toBe(1);
+    return maps;
+  };
+  it.each([["p5-tiny-1", 7], ["p5-why-1", 8]] as const)("gets another one, so the third level is linked too: grotto %s", (seed, size) => {
+    const maps = nine("grotto", seed, size, size);
+    for (const map of maps) {
+      expect(stranded(map)).toEqual([]);
+      checkConnectors(map, seed);
+      checkPlaces(map, seed);
+    }
+    expect(Generators.recoverLink(maps[0]), "its share link is still found").toMatchObject({ seed, width: size, height: size, levels: 3, density: "sparse" });
+  }, 30_000); // agreeing on a dig builds all nine pairs again, for every map here
+  // Counting a ladder's square as taken from the first dig on gives these two a different floor plan at different densities. Then nothing
+  // may dig at all, and maps that worked break. The hashes are of the maps made before a second dig was possible.
+  it.each([
+    ["cove", "aa18", 5, 9, "af13dec0108e4ec9 af13dec0108e4ec9 8e42d49e118697fa d449ff907acd0a20 d449ff907acd0a20 d449ff907acd0a20 d449ff907acd0a20 d449ff907acd0a20 d449ff907acd0a20"],
+    ["grotto", "bb141", 7, 7, "e10072c983962840 e10072c983962840 fb01c5c16b3971fd 3fbbae120239f6c7 3fbbae120239f6c7 d07a453db592888e 17f8191467981b95 17f8191467981b95 7f8d15348c76355b"],
+  ] as [string, string, number, number, string][])("never costs a map the digs it had: %s %s", (id, seed, width, height, before) => {
+    expect(nine(id, seed, width, height).map(hash).join(" ")).toBe(before);
+  });
+});
+
 describe("stranded floors: what the repair leaves alone", () => {
   // These are the hashes of the maps made before the repair existed. A secret door is a way in, so the first two are not broken.
   it.each([

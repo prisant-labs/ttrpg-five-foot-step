@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, COUNTERPART, Generators, Library, SCHEMA_VERSION, SETTINGS, TERRAINS, TERRAIN_BY_ID, buildNav, canStand, createHistory, getCell, getEdge, getSetting, locateObject, makeCell, makeEdge, makeLevel, makeMap, migrate, roundTripOk, serialize, type GridMap } from "../src/core";
 import BASE from "./content/base.json";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
@@ -23,6 +23,29 @@ describe("schema", () => {
     const dir = new URL("./fixtures/maps/", import.meta.url), files = readdirSync(dir).filter((f) => f.endsWith(".json"));
     expect(files.length).toBe(Generators.SAMPLES.length);
     for (const f of files) { const m = migrate(JSON.parse(readFileSync(new URL(f, dir), "utf8"))); expect(m.levels.length).toBeGreaterThan(0); expect(roundTripOk(m)).toBe(true); }
+  });
+});
+
+describe("a level with open edges (issue #63)", () => {
+  const island = () => Generators.newMap("sky_island", "gridwalk");
+  it("keeps the switch through a save and a load", () => {
+    const m = island(); m.levels[0].lighting.openEdges = true;
+    const back = migrate(JSON.parse(json(m)));
+    expect(back.levels[0].lighting.openEdges).toBe(true); expect(json(back)).toBe(json(m)); expect(roundTripOk(m)).toBe(true);
+  });
+  it("saves as it always did when the switch is off, also after it was on", () => {
+    const m = island(), plain = json(m); expect(plain).not.toContain("openEdges");
+    const L = m.levels[0].lighting;
+    for (const off of [false, null, undefined] as const) { (L as unknown as Record<string, unknown>).openEdges = off; expect(json(m), String(off)).toBe(plain); }
+    L.openEdges = true; const saved = JSON.parse(json(m)); delete saved.levels[0].lighting.openEdges; expect(JSON.stringify(saved)).toBe(plain);
+  });
+  it("drops any value but true when it loads", () => {
+    const plain = json(island());
+    for (const v of [false, null, 0, 1, "true", "open", {}, [true]]) {
+      const saved = JSON.parse(plain); saved.levels[0].lighting.openEdges = v;
+      const back = migrate(saved);
+      expect("openEdges" in back.levels[0].lighting, JSON.stringify(v)).toBe(false); expect(json(back), JSON.stringify(v)).toBe(plain);
+    }
   });
 });
 
@@ -175,6 +198,54 @@ describe("history", () => {
     h.begin("Stroke"); name("One");
     expect(h.tentative(m, () => name("Half"), () => m.name)).toBe(null);
     h.commit(); expect([m.name, h.sizes()]).toEqual(["One", { undo: 1, redo: 0 }]);
+  });
+  describe("the level that Undo and Redo lead to", () => {
+    /** Three levels, a history that knows the level on screen, and act(): one action, after which the DM sees level `then`. */
+    const setup = (knows = true) => {
+      const m = makeMap({}); m.levels = ["a", "b", "c"].map((id) => Object.assign(makeLevel({ name: id, width: 4, height: 4 }), { id }));
+      const h = createHistory(); let on = "a";
+      if (knows) h.onScreen = () => on;
+      const cell = (L: string, x = 0) => h.exec(m, { t: "cell", L, x, y: 0, a: null, b: makeCell("stone_floor") });
+      return { m, h, cell, see: (id: string) => { on = id; }, act: (from: string, then: string, fn: () => void) => { on = from; fn(); on = then; if (knows) h.shown(then); },
+        undo: (now: string) => { h.undo(m); return h.leadsTo(m, now); }, redo: (now: string) => { h.redo(m); return h.leadsTo(m, now); } };
+    };
+    const remove = (s: ReturnType<typeof setup>, id: string) => { const idx = s.m.levels.findIndex((l) => l.id === id); s.h.exec(s.m, { t: "level", id, idx, a: s.m.levels[idx], b: null }); };
+    it("stays for a change of the level on screen and for a change of the whole map, and goes to a level that is not on screen", () => {
+      const s = setup();
+      expect(s.h.leadsTo(s.m, "a")).toBe(null);
+      s.act("a", "a", () => s.cell("a")); s.act("c", "c", () => s.h.exec(s.m, { t: "prop", L: null, key: "name", a: s.m.name, b: "New" }));
+      expect([s.undo("b"), s.undo("a"), s.redo("c"), s.redo("b")]).toEqual([null, null, "a", null]);
+    });
+    it("a step on two levels goes to the one that was on screen, from the other one too", () => {
+      const s = setup();
+      s.act("b", "b", () => { s.h.begin("Link"); s.cell("a"); s.cell("b"); s.h.commit(); });
+      expect([s.undo("b"), s.redo("a"), s.undo("c")]).toEqual([null, "b", "b"]);
+    });
+    it("a removed level comes back on screen, and Redo shows the level that was there after it", () => {
+      const s = setup();
+      s.act("b", "a", () => remove(s, "b"));
+      expect([s.undo("c"), s.redo("b"), s.undo("a")]).toEqual(["b", "a", "b"]);
+    });
+    it("a new order of the levels goes back to the level that was on screen", () => {
+      const s = setup();
+      s.act("a", "a", () => s.h.exec(s.m, { t: "order", a: ["a", "b", "c"], b: ["b", "a", "c"] }));
+      expect([s.undo("a"), s.redo("c")]).toEqual([null, "a"]);
+    });
+    it("a step that does not know its level leads to the level it changed, and one that changed the list leaves the view alone", () => {
+      const s = setup(false);
+      s.cell("b"); remove(s, "c");
+      expect([s.undo("a"), s.undo("a"), s.undo("a"), s.redo("a"), s.redo("a")]).toEqual([null, "b", null, "b", null]);
+    });
+    it("a look at half-typed text does not take the place of the step before it", () => {
+      const s = setup();
+      remove(s, "c"); s.h.tentative(s.m, () => { s.cell("a"); s.h.shown("a"); }, () => 1); s.h.shown("b");
+      expect([s.undo("a"), s.redo("a")]).toEqual([null, "b"]);
+    });
+    it("what a step remembers never reaches the map", () => {
+      const s = setup(), before = json(s.m);
+      s.act("a", "b", () => s.cell("a")); s.undo("b");
+      expect(json(s.m)).toBe(before);
+    });
   });
 });
 

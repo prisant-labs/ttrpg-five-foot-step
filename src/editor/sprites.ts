@@ -1,4 +1,6 @@
 import { CATALOG } from "../core/model";
+import { repaint } from "../core/variants";
+import type { Variant } from "../core/variants";
 import { Render2D } from "./render2d";
 import type { Painter } from "./types";
 import type { Ctx, KName, TexFn } from "./fp-shared";
@@ -22,6 +24,12 @@ const kCyl = (c: Ctx, x: number, y: number, w: number, h: number, k: string) => 
 const kOrb = (c: Ctx, x: number, y: number, r: number, k: string, f?: number) => kb(c, f == null ? 1 : f, x - r, y - r, r * 2, r * 2, k, () => { c.beginPath(); c.arc(x, y, r, 0, 7); });
 const kPg = (c: Ctx, k: string, p: number[], f?: number) => { const [x, y, w, h] = KIT.bbox(p); kb(c, f || 0, x, y, w, h, k, () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }); };
 const kGround = (c: Ctx) => KIT.ground(c, T);
+/** #46 winter pack: a shape of snow. White, with a clear blue side away from the light (moved by dx) and a blue edge, so that it shows against a floor of snow. */
+function snowShape(c: Ctx, build: () => void, dx: number) {
+  build(); c.fillStyle = "#86a6d4"; c.fill();
+  c.save(); build(); c.clip(); c.translate(dx, -2); build(); c.fillStyle = "#f8fbff"; c.fill(); c.restore();
+  build(); c.strokeStyle = "#3f5f92"; c.lineWidth = 2; c.stroke();
+}
 const SPRITES: Record<string, TexFn> = {
   table(c) { kBox(c, 4, 6, 56, 12, K.wood); kBox(c, 8, 18, 6, 46, K.woodD); kBox(c, 50, 18, 6, 46, K.woodD); kGround(c); },
   chair(c) { kBox(c, 18, 2, 28, 34, K.woodD); kBox(c, 16, 34, 32, 8, K.wood); kBox(c, 17, 42, 5, 22, K.woodD); kBox(c, 42, 42, 5, 22, K.woodD); kGround(c); },
@@ -400,8 +408,466 @@ const SPRITES: Record<string, TexFn> = {
     orb(c, 40, 40, 13.5, "#251c19"); orb(c, 43, 43, 8, "#0d0908");
     c.beginPath(); c.arc(40, 40, 14, 0.9 * Math.PI, 1.55 * Math.PI); c.strokeStyle = KIT.ramp(K.clay)[0]; c.lineWidth = 2; c.stroke(); kGround(c);
   },
+  burial_niches(c) {
+    kBox(c, 0, 0, 64, 64, K.stone);
+    [[4, 8], [34, 8], [4, 27], [34, 27], [4, 46], [34, 46]].forEach(([x, y], i) => {
+      c.fillStyle = "#17151a"; c.fillRect(x, y, 26, 14);
+      if (i === 3) return;
+      kPg(c, K.cloth, [x + 7, y + 7, x + 13, y + 5, x + 24, y + 9, x + 24, y + 14, x + 7, y + 14], 2); kOrb(c, x + 5, y + 10, 3.6, "#ddd5bf"); ln(c, "#a8936a", 1, [x + 12, y + 6, x + 12, y + 14]); ln(c, "#a8936a", 1, [x + 17, y + 7, x + 17, y + 14]);
+    });
+    kBox(c, 0, 0, 64, 5, K.stoneD); kGround(c);
+  },
+  ossuary_wall(c) {
+    kBox(c, 0, 0, 64, 64, K.stone); c.fillStyle = "#2a221c"; c.fillRect(3, 6, 58, 51);
+    c.save(); c.scale(0.75, 1);
+    for (const y of [11, 34]) for (let i = 0; i < 11; i++) kOrb(c, 9.5 + i * 6.7, y, 3.4, "#cbbf9f");
+    for (const y of [22, 46]) for (let i = 0; i < 5; i++) {
+      const x = 12.5 + i * 15.1; kBox(c, x - 3.5, y + 4, 7, 5, "#cbbf9f"); kOrb(c, x, y, 7, "#ddd5bf");
+      for (const s of [-1, 1]) orb(c, x + s * 2.8, y + 1, 1.9, "#241c18");
+    }
+    c.restore(); kBox(c, 0, 0, 64, 5, K.stoneD); kBox(c, 0, 57, 64, 7, K.stoneD); kGround(c);
+  },
+  open_sarcophagus(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.54, 1);
+    kBox(c, -54, 18, 108, 4, K.stoneD); c.fillStyle = "#17141a"; c.fillRect(-52, 22, 104, 6);
+    kOrb(c, -28, 19, 8, "#ddd5bf"); for (const s of [-1, 1]) orb(c, -28 + s * 3.2, 20, 2, "#241c18");
+    kBox(c, -52, 32, 104, 32, K.stone); kBox(c, -42, 40, 84, 16, K.stoneD); kBox(c, -56, 27, 112, 6, K.stone);
+    ln(c, "#ddd5bf", 3, [-13, 21, -8, 27]); for (const [x, y] of [[-12, 34], [-8, 37], [-4, 36], [0, 32]]) ln(c, "#ddd5bf", 2, [x / 2 - 4, 26, x, 30, x, y]);
+    kPg(c, K.sand, [4, 14, 14, 7, 59, 52, 59, 64, 47, 64], 0); ln(c, "#8f8878", 2, [16, 16, 50, 56]);
+    c.restore(); kGround(c);
+  },
+  bier(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    for (const x of [-42, 42]) { ln(c, K.woodD, 5, [x - 12, 64, x + 10, 34]); ln(c, K.wood, 5, [x + 12, 64, x - 10, 34]); }
+    kBox(c, -64, 33, 128, 5, K.wood);
+    kPg(c, "#7a3d62", [-50, 28, 50, 28, 52, 50, -52, 50]); kBox(c, -52, 47, 104, 3, K.gold);
+    kPg(c, K.cloth, [-34, 29, -30, 17, -14, 12, 12, 15, 34, 19, 44, 16, 49, 20, 49, 29], 2); kOrb(c, -38, 20, 10, K.cloth);
+    for (const [x, y] of [[-14, 12], [8, 15], [28, 18]]) kBox(c, x, y, 4, 29 - y, K.gold);
+    c.restore(); kGround(c);
+  },
+  censer(c) {
+    c.lineCap = "round";
+    for (const [w, a] of [[8, 0.2], [4, 0.45]]) { c.strokeStyle = "rgba(228,230,236," + a + ")"; c.lineWidth = w; c.beginPath(); c.moveTo(45, 34); c.bezierCurveTo(64, 26, 44, 16, 57, 5); c.stroke(); }
+    c.lineCap = "butt"; kCyl(c, 8, 8, 5, 54, K.iron); kBox(c, 2, 60, 18, 4, K.iron);
+    c.strokeStyle = K.ironL; c.lineWidth = 4; c.beginPath(); c.moveTo(10.5, 10); c.quadraticCurveTo(12, 1, 26, 3); c.quadraticCurveTo(38, 4, 40, 11); c.stroke();
+    for (const x of [30, 40, 50]) ln(c, K.gold, 1.5, [40, 11, x, 38]);
+    kPg(c, K.gold, [36, 52, 44, 52, 48, 59, 32, 59]); kOrb(c, 40, 43, 12, K.gold); kBox(c, 27, 42, 26, 4, "#a97a16");
+    for (const x of [34, 40, 46]) orb(c, x, 37, 1.8, "#ff8a2a"); kGround(c);
+  },
+  sealed_slab(c) {
+    kBox(c, 0, 0, 64, 64, K.stone); kBox(c, 0, 0, 64, 9, K.stoneD); kBox(c, 9, 10, 46, 54, "#b4b3ad");
+    ln(c, "#85857f", 2, [15, 16, 49, 16, 49, 60, 15, 60, 15, 16]);
+    for (const s of [-1, 1]) { ln(c, "#25282e", 5, [32 - s * 28, 12, 32 + s * 28, 62]); ln(c, K.ironL, 2, [32 - s * 28, 12, 32 + s * 28, 62]); for (let i = 0; i < 12; i++) { const u = (i + 0.5) / 12; orb(c, 32 - s * 28 + s * 56 * u, 12 + 50 * u, 1.6, "#25282e"); } }
+    c.save(); c.translate(32, 37); c.scale(1.2, 0.93); kOrb(c, 0, 0, 10, "#c8323a", 0); ln(c, "#7d1820", 2.5, [0, -6, 0, 7]); ln(c, "#7d1820", 2.5, [-5, -2, 5, -2]); c.restore(); kGround(c);
+  },
+  grave_goods(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    kPg(c, K.ironL, [0, 12, 5, 8, 62, 58, 57, 62], 2); ln(c, K.gold, 5, [-2, 26, 20, 8]); ln(c, K.woodD, 5, [-6, 4, 6, 14]);
+    kOrb(c, -30, 42, 22, K.clay, 3); kCyl(c, -40, 10, 20, 14, K.clay); kBox(c, -45, 5, 30, 6, "#7a4020"); ln(c, "#7a4020", 3, [-51, 40, -40, 45, -30, 40, -20, 45, -9, 40]);
+    kPg(c, K.gold, [2, 40, 50, 40, 42, 58, 34, 64, 18, 64, 10, 58], 2); for (const x of [14, 26, 38]) kOrb(c, x, 39, 6, "#ffe07a");
+    c.restore(); kGround(c);
+  },
+  battlement(c) { // the parapet runs edge to edge, so a row of them reads as one wall with gaps to shoot through
+    kBox(c, 0, 30, 64, 34, K.stone); ln(c, K.stoneD, 1, [0, 46, 64, 46]); for (const [x, y] of [[16, 30], [44, 30], [6, 46], [30, 46], [54, 46]]) ln(c, K.stoneD, 1, [x, y, x, y + 16]);
+    for (const x of [5, 37]) { kBox(c, x, 8, 22, 23, K.stone); kBox(c, x - 2, 4, 26, 6, K.sand); c.fillStyle = "#22242b"; c.fillRect(x + 9, 14, 4, 13); }
+    kGround(c);
+  },
+  battlement_corner(c) { // a stouter pier where two parapets meet
+    for (const x of [0, 50]) kBox(c, x, 30, 14, 34, K.stone);
+    kBox(c, 12, 8, 40, 56, K.stone); for (const y of [24, 42]) ln(c, K.stoneD, 1, [12, y, 52, y]); for (const [x, y] of [[32, 8], [22, 24], [42, 24], [32, 42]]) ln(c, K.stoneD, 1, [x, y, x, y + 17]);
+    kBox(c, 9, 3, 46, 7, K.sand); c.fillStyle = "#22242b"; c.fillRect(29, 17, 6, 20); kGround(c);
+  },
+  banquet_table(c) { // squeezed by height over width (0.825 / 3.5), so that the wide billboard gives the round dishes back
+    c.save(); c.translate(T / 2, 0); c.scale(0.2357, 1);
+    for (const x of [-124, -46, 36, 114]) kBox(c, x, 40, 10, 24, K.woodD);
+    kBox(c, -132, 34, 264, 9, K.wood);
+    kPg(c, K.red, [-100, 34, 100, 34, 96, 53, -96, 53]); kBox(c, -96, 50, 192, 3, K.gold);
+    for (const x of [-84, 84]) { kBox(c, x - 11, 31, 22, 3, K.gold); kCyl(c, x - 4, 17, 8, 14, K.gold); kBox(c, x - 4, 9, 8, 8, K.cloth); fire(c, x, 9, 4.2); }
+    for (const x of [-52, 52]) { kPg(c, K.clay, [x - 11, 34, x - 13, 25, x - 5, 18, x + 5, 18, x + 13, 25, x + 11, 34], 2); kBox(c, x - 5, 14, 10, 5, K.clay); }
+    kBox(c, -28, 31, 56, 3, K.ironL); kOrb(c, 0, 25, 12, "#a9522a"); ln(c, "#ece5d3", 4, [8, 19, 18, 13]);
+    for (const x of [-116, -68, -30, 30, 68, 116]) { kPg(c, K.gold, [x - 6, 24, x + 6, 24, x + 2, 30, x - 2, 30]); kBox(c, x - 5, 31, 10, 3, K.gold); }
+    c.restore(); kGround(c);
+  },
+  gate_winch(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(0.5625, 1);
+    for (let i = 0; i < 4; i++) for (const [k, lw] of [["#17181c", 4.5], [K.ironL, 2]] as [string, number][]) { c.strokeStyle = k; c.lineWidth = lw; c.beginPath(); c.ellipse(0, 45 + i * 5.6, i % 2 ? 1.6 : 7, 3.8, 0, 0, 7); c.stroke(); }
+    kBox(c, -40, 20, 80, 21, K.wood, 2);
+    for (let x = -18; x <= 14; x += 7) ln(c, K.iron, 4, [x, 20, x + 4, 41]);
+    for (const x of [-42, 42]) {
+      kBox(c, x - 7, 14, 14, 50, K.woodD); kBox(c, x - 12, 58, 24, 6, K.woodD);
+      for (const [dx, dy] of [[12, 22], [-12, 22], [15, -3], [-15, -3]]) { ln(c, K.wood, 4, [x - dx, 30 - dy, x + dx, 30 + dy]); }
+      kOrb(c, x, 30, 7, K.iron);
+    }
+    c.restore(); kGround(c);
+  },
+  arrow_barrel(c) {
+    for (const [x, tx, ty, red] of [[24, 9, 12, 1], [27, 19, 5, 0], [31, 29, 2, 1], [34, 40, 4, 0], [38, 49, 9, 1], [41, 56, 18, 0], [22, 14, 24, 0]]) {
+      ln(c, K.woodL, 2.5, [x, 36, tx, ty]);
+      const dx = x - tx, dy = 36 - ty, n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n, px = -uy, py = ux;
+      pg(c, red ? "#d8404a" : "#f4efe2", [tx, ty, tx + ux * 4 + px * 4.5, ty + uy * 4 + py * 4.5, tx + ux * 12 + px * 4.5, ty + uy * 12 + py * 4.5, tx + ux * 9, ty + uy * 9, tx + ux * 12 - px * 4.5, ty + uy * 12 - py * 4.5, tx + ux * 4 - px * 4.5, ty + uy * 4 - py * 4.5]);
+    }
+    kCyl(c, 14, 32, 36, 32, K.wood); c.fillStyle = "rgba(40,24,10,.4)"; for (let x = 22; x < 46; x += 8) c.fillRect(x, 32, 1, 32);
+    kCyl(c, 13, 36, 38, 4, K.iron); kCyl(c, 13, 54, 38, 4, K.iron); kBox(c, 13, 30, 38, 4, K.woodD); kGround(c);
+  },
+  catapult(c) { // in profile: two wheels, the frame, the padded stop and the arm laid back with its stone
+    c.save(); c.translate(T / 2, 0); c.scale(0.652, 1);
+    kBox(c, -46, 39, 92, 11, K.wood);
+    kPg(c, K.woodD, [-27, 40, -19, 8, -11, 8, -11, 40], 2); kBox(c, -26, 5, 22, 8, K.red); ln(c, K.wood, 5, [-44, 40, -18, 20]);
+    ln(c, K.woodD, 8, [-6, 42, 34, 17]); kPg(c, K.woodL, [24, 14, 46, 14, 40, 25, 31, 25]); kOrb(c, 35, 10, 9, K.stone);
+    kOrb(c, -6, 41, 7, "#d4b85a"); ln(c, "#7d621c", 2, [-9, 36, -2, 46]);
+    for (const x of [-31, 31]) {
+      kOrb(c, x, 50, 14, K.woodD, 0); c.strokeStyle = K.iron; c.lineWidth = 2; c.beginPath(); c.arc(x, 50, 13, 0, 7); c.stroke();
+      for (let i = 0; i < 4; i++) ln(c, K.wood, 2.5, [x - Math.cos(i * 0.785) * 11, 50 - Math.sin(i * 0.785) * 11, x + Math.cos(i * 0.785) * 11, 50 + Math.sin(i * 0.785) * 11]);
+      kOrb(c, x, 50, 4, K.ironL);
+    }
+    c.restore(); kGround(c);
+  },
+  signal_fire(c) {
+    c.save(); c.translate(T / 2, 0); c.scale(1.55, 1);
+    kBox(c, -15, 50, 30, 14, K.stone); kBox(c, -17, 47, 34, 4, K.stoneD); kCyl(c, -4, 34, 8, 14, K.iron);
+    fire(c, -9, 25, 4.8); fire(c, 9, 25, 5.6); fire(c, 0, 25, 8.8);
+    kPg(c, K.iron, [-15, 25, 15, 25, 9, 36, -9, 36], 2); for (const x of [-9, 0, 9]) ln(c, K.ironL, 1.5, [x * 1.5, 25, x, 36]); kBox(c, -16, 23, 32, 3, K.ironL);
+    c.restore(); kGround(c);
+  },
+  orrery(c) { // squeezed by height over width (1.125 / 1.9), so that the wide billboard gives the round planets back
+    c.save(); c.translate(T / 2, 0); c.scale(0.592, 1);
+    kBox(c, -22, 56, 44, 8, K.woodD); kCyl(c, -4, 24, 8, 32, K.gold);
+    c.strokeStyle = K.gold; for (const [rx, ry, lw] of [[48, 8, 2.5], [29, 5, 2]]) { c.lineWidth = lw; c.beginPath(); c.ellipse(0, 24, rx, ry, 0, 0, 7); c.stroke(); }
+    ln(c, K.gold, 2, [0, 24, -43, 13]); ln(c, K.gold, 2, [0, 24, 43, 11]);
+    for (const [x, y, r, k] of [[-43, 12, 8, "#3f6fa8"], [43, 10, 7, K.red], [25, 29, 6, K.cloth], [-26, 21, 5, K.green], [0, 20, 11, "#ffd75e"]] as [number, number, number, string][]) kOrb(c, x, y, r, k);
+    c.restore(); kGround(c);
+  },
+  crystal_ball(c) {
+    kPg(c, "#6b3f9a", [14, 32, 50, 32, 56, 64, 8, 64], 2); ln(c, K.gold, 2, [9, 60, 55, 60]); for (const x of [22, 32, 42]) ln(c, "#55307c", 1.5, [x, 34, x + (x - 32) * 0.3, 58]);
+    kBox(c, 22, 28, 20, 5, K.gold); kOrb(c, 32, 16, 13, "#cfe6ff"); orb(c, 27, 11, 3, "#ffffff"); orb(c, 36, 19, 4, "#b9a5ff");
+  },
+  magic_mirror(c) {
+    kBox(c, 10, 58, 44, 5, K.woodD); kBox(c, 13, 28, 4, 32, K.woodD); kBox(c, 47, 28, 4, 32, K.woodD);
+    const oval = (rx: number, ry: number, k: string) => kb(c, 0, 32 - rx, 30 - ry, rx * 2, ry * 2, k, () => { c.beginPath(); c.ellipse(32, 30, rx, ry, 0, 0, 7); });
+    oval(19, 28, K.gold); oval(14.5, 23, "#a9c9dd"); ln(c, "#eef8ff", 2.5, [24, 32, 36, 14]); ln(c, "#eef8ff", 1.5, [28, 38, 41, 19]); kOrb(c, 32, 3, 3, "#6b3f9a"); kGround(c);
+  },
+  scroll_rack(c) { // rolls on gold rods lie on three shelves, tied in red and blue as on the map
+    kBox(c, 1, 0, 62, 64, K.wood);
+    for (const y of [4, 24, 44]) {
+      c.fillStyle = "#2a1a0c"; c.fillRect(4, y, 56, 16);
+      for (const [x, v, k] of [[5, 9, K.red], [23.5, 9, "#3f6fa8"], [42, 9, K.red], [14, 2, "#3f6fa8"], [33, 2, K.red]] as [number, number, string][]) { ln(c, K.gold, 2.5, [x, y + v + 3.2, x + 17, y + v + 3.2]); kBox(c, x + 2, y + v, 13, 6.5, K.cloth, 2); c.fillStyle = k; c.fillRect(x + 7, y + v, 3, 6.5); }
+    }
+    kGround(c);
+  },
+  specimen_tank(c) {
+    kCyl(c, 12, 52, 40, 12, K.gold); kCyl(c, 12, 0, 40, 7, K.gold); kCyl(c, 15, 7, 34, 45, "#3fc4ab");
+    kOrb(c, 32, 23, 9, "#5a2347"); for (const [x, y] of [[20, 42], [27, 47], [36, 46], [44, 40]]) ln(c, "#5a2347", 3, [32, 27, (32 + x) / 2 + 3, 36, x, y]); orb(c, 28, 22, 2, "#ffe07a"); orb(c, 36, 22, 2, "#ffe07a"); c.fillStyle = "rgba(255,255,255,.45)"; c.fillRect(19, 10, 3, 34);
+  },
+  book_stacks(c) {
+    let y = 64; for (const [x, w, k] of [[6, 30, "#3f6fa8"], [9, 26, K.red], [5, 29, K.greenD], [10, 24, "#7b4fa0"]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); }
+    y = 64; for (const [x, w, k] of [[38, 24, K.red], [40, 20, K.gold]] as [number, number, string][]) { y -= 11; kBox(c, x, y, w, 11, k); c.fillStyle = K.cloth; c.fillRect(x + 3, y + 3, w - 3, 5); } kGround(c);
+  },
+  unfinished_golem(c) { // it lies on its back, head to the left; the loose arm lies under the bench, below its empty socket
+    const k = "#b08a68", glow = "#7df0d8"; c.save(); c.translate(32, 0); c.scale(0.434, 1);
+    kBox(c, -72, 36, 144, 7, K.wood); for (const x of [-66, 56]) kBox(c, x, 43, 10, 21, K.woodD);
+    kPg(c, k, [-43, 35, -43, 21, -30, 18, -30, 35], 2); kPg(c, k, [-67, 35, -70, 22, -65, 12, -58, 10, -56, 14, -53, 14, -51, 6, -46, 13, -41, 14, -40, 22, -43, 35], 2); orb(c, -56, 16, 3, glow);
+    kPg(c, k, [18, 35, 17, 19, 40, 18, 44, 35], 2); kPg(c, k, [42, 35, 41, 22, 62, 22, 62, 35], 2); kPg(c, k, [58, 35, 58, 10, 66, 9, 72, 16, 72, 35], 2);
+    kPg(c, k, [-37, 35, -38, 15, -28, 5, -4, 4, 8, 12, 20, 18, 20, 35], 2);
+    orb(c, -24, 21, 8, "#6b4a30"); orb(c, -24, 21, 5, "#2e1c10"); pg(c, glow, [0, 12, 8, 21, 0, 30, -8, 21]);
+    kPg(c, k, [-26, 49, -4, 51, 16, 50, 34, 49, 34, 61, 16, 60, -4, 60, -26, 62], 2); kOrb(c, -26, 55, 8, k); kPg(c, k, [30, 47, 46, 46, 55, 50, 55, 60, 46, 63, 32, 63], 2); for (const y of [51, 55, 59]) ln(c, "#6b4a30", 1.5, [44, y, 54, y]);
+    c.restore(); kGround(c);
+  },
+  rubble_scatter(c) { // squeezed by height over width (0.225 / 0.9)
+    c.save(); c.translate(T / 2, 0); c.scale(0.25, 1);
+    for (const [k, p] of [[K.stoneD, [-30, 56, -20, 26, 6, 14, 26, 30, 30, 58]], [K.stone, [-106, 62, -96, 34, -70, 18, -46, 28, -38, 62]], [K.stone, [44, 60, 52, 26, 78, 20, 92, 60]], [K.sand, [8, 64, 14, 40, 40, 34, 56, 48, 58, 64]], [K.sand, [-50, 64, -44, 44, -22, 40, -10, 64]], [K.stoneD, [94, 64, 98, 48, 112, 46, 118, 64]], [K.stoneD, [-124, 64, -120, 52, -108, 52, -104, 64]]] as [string, number[]][]) kPg(c, k, p, 2);
+    c.restore(); kGround(c);
+  },
+  pipe_manifold(c) { // squeezed by height over width (1.05 / 1.7), so that wheels and collars stay round on the wide billboard
+    const rust = "#a9582c"; c.save(); c.translate(T / 2, 0); c.scale(0.618, 1);
+    kBox(c, -50, 4, 100, 13, rust, 2); for (const x of [-52, 46]) kBox(c, x, 1, 6, 19, K.iron);
+    for (const x of [-31, 0, 31]) { // down from the header, a collar, then the pipe turns toward the viewer and ends in an open flange
+      kCyl(c, x - 7, 16, 14, 32, rust); kBox(c, x - 10, 20, 20, 5, K.iron); kBox(c, x - 4, 56, 8, 8, K.iron);
+      kOrb(c, x, 47, 13, K.iron, 0); kOrb(c, x, 47, 10, rust); orb(c, x, 47, 6, "#140c09");
+    }
+    for (const [x, y, r] of [[-33, 33, 2.5], [-29, 38, 1.5], [33, 31, 3], [29, 37, 1.5], [-16, 10, 2.5], [18, 11, 3]] as [number, number, number][]) orb(c, x, y, r, "#e08a3c");
+    c.strokeStyle = "#dc503d"; c.lineWidth = 4; c.beginPath(); c.arc(0, 28, 11, 0, 7); c.stroke(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + 0.3; ln(c, "#dc503d", 2, [-Math.cos(a) * 10, 28 - Math.sin(a) * 10, Math.cos(a) * 10, 28 + Math.sin(a) * 10]); } kOrb(c, 0, 28, 3.5, K.gold);
+    c.restore(); kGround(c);
+  },
+  refuse_heap(c) { // squeezed by height over width (0.45 / 0.92): rags, half a plate, a cracked pot and shards
+    c.save(); c.translate(T / 2, 0); c.scale(0.49, 1);
+    kPg(c, "#6a5540", [-63, 64, -54, 46, -38, 36, -22, 18, 2, 12, 20, 22, 36, 18, 50, 40, 63, 64], 2);
+    kPg(c, K.red, [-50, 50, -30, 32, -8, 38, -16, 50, -24, 46, -34, 62, -42, 56]); kPg(c, "#4f7d55", [8, 40, 34, 34, 50, 56, 36, 54, 30, 64, 14, 56]);
+    // half a plate standing on edge, with its blue ring
+    const plate = () => { c.beginPath(); c.arc(-4, 30, 24, Math.PI * 1.02, Math.PI * 1.9); c.lineTo(8, 28); c.lineTo(1, 36); c.lineTo(-9, 27); c.closePath(); };
+    plate(); c.fillStyle = "#f4efe0"; c.fill(); c.strokeStyle = "#3f6fa8"; c.lineWidth = 2.5; c.beginPath(); c.arc(-4, 30, 17, Math.PI * 1.08, Math.PI * 1.82); c.stroke(); c.strokeStyle = "#6b6456"; c.lineWidth = 1.5; plate(); c.stroke();
+    kOrb(c, 33, 40, 15, K.clay, 3); c.fillStyle = "#24150e"; c.beginPath(); c.ellipse(33, 28, 9, 4, 0, 0, 7); c.fill(); pg(c, "#6a5540", [36, 26, 52, 30, 40, 40]);
+    for (const p of [[-52, 62, -44, 50, -36, 63], [-14, 63, -6, 48, 4, 60], [48, 64, 54, 52, 60, 62]]) { pg(c, "#f4efe0", p); ln(c, "#8a8272", 1.2, [...p, p[0], p[1]]); }
+    c.restore(); kGround(c);
+  },
+  drain_mouth(c) { // squeezed by height over width (1.05 / 0.92), so that the arch is round
+    const brick = "#8c4635"; c.save(); c.translate(T / 2, 0); c.scale(1.14, 1);
+    kBox(c, -28, 2, 56, 62, brick);
+    for (let y = 2, row = 0; y < 62; y += 8, row++) { ln(c, "#d8b39a", 1, [-27, y + 8, 27, y + 8]); for (let x = -28 + (row % 2 ? 7 : 14); x < 27; x += 14) ln(c, "#d8b39a", 1, [x, y, x, y + 8]); }
+    const arch = (r: number) => { c.beginPath(); c.moveTo(-r, 64); c.arc(0, 34, r, Math.PI, 0); c.lineTo(r, 64); c.closePath(); };
+    arch(25); c.fillStyle = K.stone; c.fill(); c.strokeStyle = K.stoneD; c.lineWidth = 1.5; c.stroke();
+    for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; ln(c, K.stoneD, 1.5, [Math.cos(a) * 18, 34 + Math.sin(a) * 18, Math.cos(a) * 25, 34 + Math.sin(a) * 25]); }
+    arch(18); c.fillStyle = "#0b0807"; c.fill();
+    pg(c, "#4f7f5a", [-15, 64, -7, 54, 8, 54, 15, 64]); ln(c, "#bfe4d0", 1.5, [-3, 56, -6, 64]); ln(c, "#bfe4d0", 1.5, [4, 56, 6, 64]);
+    for (const x of [-11, -3.7, 3.7, 11]) { const top = 34 - Math.sqrt(18 * 18 - x * x); kCyl(c, x - 1.6, top, 3.2, 64 - top, K.ironL); }
+    kBox(c, -18, 40, 36, 3.5, K.ironL);
+    c.restore(); kGround(c);
+  },
+  sludge_vat(c) { // squeezed by height over width (0.675 / 1.9): the brick front, the coping, muck heaped above it and running over
+    const brick = "#8c4635", muck = "#6d7a26", lit = "#c3cc62"; c.save(); c.translate(T / 2, 0); c.scale(0.355, 1);
+    kBox(c, -86, 24, 172, 40, brick);
+    for (let y = 26, row = 0; y < 62; y += 10, row++) { ln(c, "#d8b39a", 1.5, [-85, y + 10, 85, y + 10]); for (let x = -86 + (row % 2 ? 14 : 28); x < 84; x += 28) ln(c, "#d8b39a", 3, [x, y, x, y + 10]); }
+    kPg(c, muck, [-78, 18, -62, 10, -40, 14, -14, 6, 14, 13, 40, 9, 62, 13, 78, 18], 2);
+    ln(c, K.woodD, 8, [30, 16, 74, 0]); ln(c, K.wood, 3, [31, 14, 73, -1]);
+    for (const [x, y, r] of [[-46, 11, 7], [-10, 7, 6], [20, 12, 4.5], [50, 12, 5], [-66, 14, 3.5]] as [number, number, number][]) { kOrb(c, x, y, r, lit); orb(c, x - r * 0.3, y - r * 0.3, r * 0.28, "#f6fbd0"); }
+    kBox(c, -90, 17, 180, 10, K.stone); for (let x = -60; x < 90; x += 30) ln(c, K.stoneD, 2.5, [x, 18, x, 26]);
+    for (const [x, len, wd] of [[-58, 22, 11], [6, 14, 8], [48, 30, 9]] as [number, number, number][]) { c.fillStyle = muck; c.beginPath(); c.moveTo(x - wd / 2, 16); c.lineTo(x + wd / 2, 16); c.lineTo(x + wd / 2 - 1.5, 17 + len); c.quadraticCurveTo(x, 17 + len + 6, x - wd / 2 + 1.5, 17 + len); c.closePath(); c.fill(); ln(c, lit, 1.5, [x - 1.5, 20, x - 1.5, 14 + len]); }
+    c.restore(); kGround(c);
+  },
+  half_buried_wall(c) { // squeezed by height over width (0.9 / 1.8): stepped courses of sandstone, a painted frieze, a fallen block, and sand banked over the right end
+    const stone = "#bd8c51", mortar = "#6b4622"; c.save(); c.translate(T / 2, 0); c.scale(0.5, 1);
+    kPg(c, stone, [-62, 64, -62, 22, -48, 22, -48, 14, -34, 14, -34, 2, 8, 2, 8, 12, 40, 12, 40, 20, 62, 20, 62, 64]);
+    for (const y of [22, 46]) ln(c, mortar, 1.5, [-61, y, 61, y]);
+    for (const [x, y0, y1] of [[-34, 14, 22], [-13, 3, 22], [8, 12, 22], [-44, 46, 64], [-12, 46, 64], [20, 46, 64]] as [number, number, number][]) ln(c, mortar, 3, [x, y0, x, y1]);
+    kBox(c, -62, 24, 124, 18, "#2a9d94"); ln(c, "#1a5c58", 2, [-61, 25, 61, 25]); ln(c, "#1a5c58", 2, [-61, 41, 61, 41]);
+    c.lineJoin = "miter"; const zig: number[] = []; for (let x = -58, i = 0; x <= 58; x += 11.6, i++) zig.push(x, i % 2 ? 28 : 38); ln(c, "#eafff6", 3, zig);
+    kPg(c, "#efd99b", [-4, 64, 6, 56, 18, 50, 26, 38, 36, 34, 44, 20, 52, 14, 60, 12, 64, 16, 64, 64], 2);
+    ln(c, "#a97f3c", 2, [12, 60, 26, 50, 36, 46, 46, 32, 56, 26]); ln(c, "#a97f3c", 2, [34, 62, 46, 52, 58, 46]);
+    kPg(c, "#c89458", [-58, 64, -56, 54, -38, 52, -36, 64], 2);
+    c.restore(); kGround(c);
+  },
+  broken_column(c) { // squeezed by height over width (0.99 / 0.92): the slim shaft snapped on a slant, the lapis band low on it, and the fallen drum
+    const ivory = "#e9e0c6", core = "#8c795a"; c.save(); c.translate(T / 2, 0); c.scale(1.07, 1);
+    kBox(c, -28, 55, 31, 9, "#b08d5c");
+    kPg(c, ivory, [-24, 58, -24, 1, -18, 9, -13, 6, -8, 16, -3, 14, -1, 24, -1, 58], 3);
+    pg(c, core, [-24, 1, -18, 9, -13, 6, -8, 16, -3, 14, -1, 24, -7, 27, -13, 21, -19, 16, -24, 9]);
+    for (const [x, y] of [[-18, 21], [-12, 26], [-6, 30]] as [number, number][]) ln(c, core, 1.6, [x, y, x, 45]);
+    kBox(c, -24, 46, 23, 7, "#2f5fb0");
+    kPg(c, ivory, [1, 44, 24, 44, 24, 64, 1, 64], 2);
+    for (const y of [50, 57]) ln(c, core, 1.6, [3, y, 22, y]);
+    kOrb(c, 23, 54, 10, ivory, 0); orb(c, 23, 54, 3.4, core);
+    c.restore(); kGround(c);
+  },
+  buried_head(c) { // squeezed by height over width (1.26 / 1.8): the face that the map shows, chin sunk in a bank of sand
+    const stone = "#a8a18f", dark = "#6f6a62", sand = "#ecd596"; c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    for (const x of [-25, 25]) kOrb(c, x, 31, 6, stone);
+    kPg(c, stone, [-23, 22, -19, 8, -8, 1, 8, 1, 19, 8, 23, 22, 21, 41, 14, 55, 6, 62, -6, 62, -14, 55, -21, 41], 3);
+    kPg(c, dark, [-23, 21, -19, 8, -8, 0, 8, 0, 19, 8, 23, 21, 12, 16, -12, 16], 2);
+    for (const x of [-11, -4, 4, 11]) ln(c, "#3f3b36", 1.2, [x * 0.7, 2, x, 15]);
+    pg(c, "#9458c8", [0, 6, 5, 11, 0, 16, -5, 11]); ln(c, "#3a2350", 1, [0, 6, 5, 11, 0, 16, -5, 11, 0, 6]);
+    for (const s of [-1, 1]) { ln(c, "#35312c", 2.4, [s * 3, 25, s * 10, 21.5, s * 19, 25]); pg(c, "#6f695f", [s * 5, 30, s * 11, 26.5, s * 18, 30, s * 11, 33.5]); ln(c, "#35312c", 1.2, [s * 5, 30, s * 11, 33, s * 18, 30]); }
+    kPg(c, "#c4beac", [-3, 23, 3, 23, 8, 42, 0, 45, -8, 42], 0); ln(c, "#5c564c", 1.2, [-8, 42, 0, 45, 8, 42]);
+    pg(c, "#857468", [-11, 50, -5, 47.5, 0, 49, 5, 47.5, 11, 50, 5, 55, -5, 55]); ln(c, "#35312c", 1.4, [-10, 50, 0, 51, 10, 50]);
+    kPg(c, sand, [-45, 64, -40, 52, -28, 47, -16, 57, -4, 56, 12, 58, 24, 52, 28, 38, 38, 36, 45, 48, 45, 64], 2);
+    ln(c, "#a97f3c", 1.6, [-36, 60, -26, 53, -14, 62]); ln(c, "#a97f3c", 1.6, [22, 61, 32, 48, 42, 54]);
+    c.restore(); kGround(c);
+  },
+  jackal_statue(c) { // squeezed by height over width (1.44 / 0.92): the seated jackal of the map icon, on its plinth
+    const coat = "#3a3742", gold = "#f2c044"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    kBox(c, -19, 52, 38, 12, "#c4ac7a"); kBox(c, -20, 49, 40, 4, "#d8c391");
+    kPg(c, coat, [-9, 27, 9, 27, 14, 49, -14, 49], 3);
+    c.lineCap = "round"; for (const [k, w] of [["#17151c", 6.6], ["#4a4654", 4.4]] as [string, number][]) { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.moveTo(10, 38); c.quadraticCurveTo(19, 41, 16.5, 46.5); c.quadraticCurveTo(14, 49.5, 8, 48.5); c.stroke(); } // the tail, curled round on the plinth
+    for (const x of [-8, 3]) { kBox(c, x, 33, 5, 16, "#4a4654"); kBox(c, x - 0.6, 46.5, 6.2, 3, "#4a4654"); }
+    kPg(c, coat, [-10, 15, -13, 0, -2.5, 9], 0); kPg(c, coat, [10, 15, 13, 0, 2.5, 9], 0);
+    pg(c, gold, [-9.3, 12, -11, 3.5, -4.8, 9]); pg(c, gold, [9.3, 12, 11, 3.5, 4.8, 9]);
+    pg(c, gold, [-9, 27, 9, 27, 10.5, 32, 0, 39, -10.5, 32]);
+    kPg(c, coat, [-10.5, 13, -5, 8, 5, 8, 10.5, 13, 7, 20, 4, 24, -4, 24, -7, 20], 3);
+    kPg(c, "#67616f", [-3.6, 17, 3.6, 17, 2.4, 33, 0, 35.5, -2.4, 33], 3);
+    for (const x of [-4.8, 4.8]) orb(c, x, 14.5, 1.7, gold);
+    orb(c, 0, 33.6, 2.1, "#0c0a10");
+    c.restore(); kGround(c);
+  },
+  stone_stele(c) { // squeezed by height over width (1.44 / 0.92): the rose slab with its rounded head and the marks of the map icon
+    const rose = "#b4634f", cream = "#fbeccb"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    kBox(c, -19, 55, 38, 9, "#8c6a4a");
+    const arch = () => { c.beginPath(); c.moveTo(-15, 56); c.lineTo(-15, 16); c.arc(0, 16, 15, Math.PI, 0); c.lineTo(15, 56); c.closePath(); };
+    KIT.body(c, arch, 3, -15, 1, 30, 55, rose, 0.97, 0.24, T, 1.1, true);
+    c.strokeStyle = cream; c.lineWidth = 1.7; c.beginPath(); c.arc(0, 11, 4.6, 0, 7); c.stroke(); orb(c, 0, 11, 1.4, cream);
+    ln(c, cream, 1.7, [-4.6, 11, -10, 15]); ln(c, cream, 1.7, [4.6, 11, 10, 15]);
+    ln(c, cream, 1.7, [-10, 25, -5, 21, 0, 25, 5, 21, 10, 25]);
+    ln(c, cream, 1.7, [-9, 30, -2, 30, -2, 38, -6, 38]); ln(c, cream, 1.7, [10, 30, 3, 30, 3, 40, 10, 40]); orb(c, 7, 35, 1.5, cream); orb(c, -8, 38, 1.5, cream);
+    ln(c, cream, 1.7, [-9, 46, 9, 46]); ln(c, cream, 1.7, [-6, 50, -6, 52]); ln(c, cream, 1.7, [0, 50, 0, 52]); ln(c, cream, 1.7, [6, 50, 6, 52]);
+    c.restore(); kGround(c);
+  },
+  dig_hoist(c) { // squeezed by height over width (1.53 / 1.8): a tripod over the plank mouth of the pit, pulley, rope and bucket, and the spoil heaped clear of the right leg
+    c.save(); c.translate(T / 2, 0); c.scale(0.85, 1);
+    pg(c, "#140d08", [-22, 61, -17, 53, 17, 53, 22, 61]);
+    ln(c, K.woodD, 4, [0, 7, 0, 55]);
+    kBox(c, -26, 59, 47, 5, K.wood); kBox(c, -20, 52, 39, 2.5, K.wood);
+    kPg(c, "#b4853f", [17, 64, 21, 53, 27, 43, 31, 40, 35, 45, 37.5, 54, 37.5, 64], 2); // the spoil, behind the right leg and well past it
+    ln(c, "#6e4a1e", 1.8, [28, 49, 31, 45, 35, 50]); ln(c, "#6e4a1e", 1.8, [27, 59, 31, 54, 36, 59]); orb(c, 33, 55, 1.6, "#6e4a1e");
+    for (const s of [-1, 1]) { kPg(c, K.woodD, [s * -2, 5, s * 3, 3, s * 28, 62, s * 22, 64], 0); ln(c, "#b98a55", 1.2, [s, 8, s * 23.5, 61]); }
+    for (let y = 6; y < 12; y += 2.4) ln(c, "#f3e2ac", 1.6, [-4.5, y, 4.5, y + 1]);
+    kOrb(c, 1, 16, 5, K.gold, 0); orb(c, 1, 16, 1.5, "#2a1a0c");
+    ln(c, "#f3e2ac", 1.8, [5, 17, 5, 33]); ln(c, "#f3e2ac", 1.4, [-4, 39, 5, 31, 14, 39]);
+    kPg(c, K.wood, [-5, 38, 15, 38, 13, 51, -3, 51], 3); ln(c, K.iron, 2.4, [-5, 40, 15, 40]); ln(c, K.iron, 2.4, [-3, 48, 13, 48]);
+    pg(c, "#e3c57c", [-4, 38, 0, 35, 5, 34, 10, 35, 14, 38]);
+    c.restore(); kGround(c);
+  },
+  shelf_fungus(c) { // squeezed by height over width (1.08 / 0.92): a crag of dark rock with the three pale brackets of the map icon, thick uneven shelves that step down its front
+    c.save(); c.translate(T / 2, 0); c.scale(1.174, 1);
+    kPg(c, "#6b6259", [-17, 64, -20, 42, -15, 15, -5, 2, 8, 6, 17, 22, 16, 43, 21, 64], 2);
+    ln(c, "#443d37", 1.4, [-6, 8, -10, 24, -6, 34]); ln(c, "#443d37", 1.4, [9, 12, 6, 24]);
+    for (const [x, y, w] of [[-11, 14, 16], [10, 29, 17], [-2, 46, 25]]) { // each grows out of the rock along its back edge, and its wavy edge comes forward
+      const fan = (dy: number) => () => { c.beginPath(); c.moveTo(x - w, y + dy); c.quadraticCurveTo(x - w * 0.6, y + dy - 4, x, y + dy - 3); c.quadraticCurveTo(x + w * 0.6, y + dy - 4, x + w, y + dy); c.bezierCurveTo(x + w * 1.02, y + dy + 7, x + w * 0.62, y + dy + 9, x + w * 0.42, y + dy + 6); c.bezierCurveTo(x + w * 0.3, y + dy + 12, x - w * 0.22, y + dy + 13, x - w * 0.34, y + dy + 7.5); c.bezierCurveTo(x - w * 0.55, y + dy + 11, x - w * 1.02, y + dy + 8, x - w, y + dy); c.closePath(); };
+      c.fillStyle = "#64761f"; fan(4)(); c.fill(); // the underside
+      KIT.body(c, fan(0), 0, x - w, y - 4, w * 2, 16, "#dcee9c", 0.4, 0.92, T, 1.1, true);
+      c.save(); fan(0)(); c.clip(); c.fillStyle = "#a3c43a"; c.beginPath(); c.ellipse(x - w * 0.1, y - 3, w * 0.66, 5.5, 0, 0, 7); c.fill(); c.fillStyle = "#6f8a22"; c.beginPath(); c.ellipse(x - w * 0.16, y - 4, w * 0.3, 2.6, 0, 0, 7); c.fill(); c.restore();
+    }
+    c.restore(); kGround(c);
+  },
+  cave_column(c) { // squeezed by height over width (1.8 / 0.92): cream-grey rock that spreads at the roof and at the floor, pinched between them, with darker bands
+    c.save(); c.translate(T / 2, 0); c.scale(1.957, 1);
+    const half = [[0, 16], [5, 12.5], [14, 9.5], [28, 8], [40, 9], [52, 11.5], [59, 14], [64, 16]]; // [y, half width]
+    const outline = half.flatMap(([y, w]) => [w, y]).concat(half.slice().reverse().flatMap(([y, w]) => [-w, y]));
+    kPg(c, "#bfb297", outline, 3);
+    c.save(); c.beginPath(); c.moveTo(outline[0], outline[1]); for (let i = 2; i < outline.length; i += 2) c.lineTo(outline[i], outline[i + 1]); c.closePath(); c.clip();
+    for (const [y, h] of [[13, 5], [41, 6]]) { c.fillStyle = "#857966"; c.beginPath(); c.moveTo(-20, y); for (let x = -16; x <= 16; x += 4) c.lineTo(x, y + (x % 8 ? 1.8 : -0.6)); c.lineTo(20, y + h); for (let x = 16; x >= -16; x -= 4) c.lineTo(x, y + h + (x % 8 ? 2 : 0)); c.closePath(); c.fill(); }
+    for (const k of [-0.66, -0.28, 0.14, 0.56]) { c.strokeStyle = "rgba(48,30,16,.55)"; c.lineWidth = 1.3; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w, y) : c.moveTo(k * w, y))); c.stroke(); c.strokeStyle = "rgba(255,236,200,.4)"; c.lineWidth = 0.9; c.beginPath(); half.forEach(([y, w], i) => (i ? c.lineTo(k * w + 1.5, y) : c.moveTo(k * w + 1.5, y))); c.stroke(); }
+    c.restore();
+    pg(c, "#6f6555", [-16, 0, 16, 0, 12, 4, 7, 2.5, 3, 6, -3, 3, -9, 5, -13, 2.5]); pg(c, "#6f6555", [-16, 64, -12, 59, -6, 61, -1, 57.5, 5, 61, 11, 59, 16, 64]);
+    c.restore(); kGround(c);
+  },
+  flowstone(c) { // squeezed by height over width (1.44 / 1.8): a rocky ledge, and the cream folds of the map icon hanging from it over darker rock to the floor
+    c.save(); c.translate(T / 2, 0); c.scale(0.8, 1);
+    kPg(c, "#7a6448", [-35, 64, -37, 10, 37, 10, 35, 64], 0);
+    for (const [x0, x1, y] of [[-39, -23, 56], [-25, -13, 38], [-15, 6, 64], [4, 15, 43], [13, 30, 59], [28, 39, 35]]) {
+      const w = x1 - x0, m = (x0 + x1) / 2, fold = () => { c.beginPath(); c.moveTo(x0, 7); c.lineTo(x1, 7); c.bezierCurveTo(x1 + 1, y * 0.5, x1 - w * 0.16, y * 0.6, x1 - w * 0.12, y - w * 0.45); c.bezierCurveTo(x1 - w * 0.12, y + w * 0.15, x0 + w * 0.12, y + w * 0.15, x0 + w * 0.12, y - w * 0.45); c.bezierCurveTo(x0 + w * 0.16, y * 0.6, x0 - 1, y * 0.4, x0, 7); c.closePath(); };
+      KIT.body(c, fold, 3, x0, 7, w, y - 7, "#ecdab0", 0.97, 0.24, T, 1.4, true);
+      c.strokeStyle = "#c8933f"; c.lineWidth = Math.min(2.8, w * 0.22); c.beginPath(); c.moveTo(m - 1.5, 12); c.bezierCurveTo(m + w * 0.3, y * 0.4, m - w * 0.3, y * 0.62, m, y - w * 0.4); c.stroke();
+      ln(c, "#fff8e2", 1.3, [x0 + w * 0.24, 13, x0 + w * 0.22, y * 0.55]);
+      if (y > 50) pg(c, "#dcc696", [x0 - 3, 64, x0 + 2, 58.5, m, 61, x1 - 2, 58.5, x1 + 3, 64]);
+    }
+    kPg(c, "#8e7656", [-40, 11, -37, 3, -26, 0, -15, 4, -2, 1, 12, 5, 24, 1, 37, 3, 40, 11, 29, 9, 12, 12, -4, 8, -20, 12, -30, 9], 0);
+    c.restore(); kGround(c);
+  },
+  puffballs(c) { // squeezed by height over width (0.54 / 0.92): the fat globes of the map icon on the floor, each with its ragged mouth, and brown dust over the biggest
+    c.save(); c.translate(T / 2, 0); c.scale(0.587, 1);
+    for (const [x, y, r] of [[-39, 52, 12], [22, 42, 22], [-12, 40, 24], [9, 52, 13], [42, 55, 9]]) {
+      kOrb(c, x, y, r, "#cfccc4");
+      const p: number[] = []; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - 1.4, k = i % 2 ? 0.16 : 0.44; p.push(x + Math.cos(a) * r * k, y - r * 0.64 + Math.sin(a) * r * k * 0.62); } pg(c, "#4a3018", p);
+      for (const [dx, dy] of [[-0.5, 0], [0.35, 0.25], [0.55, -0.2], [-0.15, 0.42]]) orb(c, x + dx * r, y + dy * r, 1.3, "#8f8a82");
+    }
+    for (const [x, y, r] of [[-15, 14, 7], [-3, 9, 6], [-24, 9, 5], [3, 17, 4], [-10, 4, 3.5]]) orb(c, x, y, r, "#a8641f");
+    for (const [x, y, r] of [[11, 6, 2.6], [-36, 17, 2.8], [16, 14, 1.8], [-30, 3, 1.6]]) orb(c, x, y, r, "#c08440");
+    c.restore(); kGround(c);
+  },
+  egg_sacs(c) { // squeezed by height over width (0.72 / 0.92): three pointed white sacs speckled violet, tied to the floor by silk
+    c.save(); c.translate(T / 2, 0); c.scale(0.78, 1);
+    for (const p of [[-18, 26, -40, 63], [-14, 20, -28, 2], [13, 8, 40, 63], [15, 10, 30, 1], [-4, 46, -22, 64], [6, 46, 24, 64], [-22, 38, -41, 32], [23, 32, 41, 22]]) ln(c, "#f4f2f8", 1.5, p);
+    for (const [x, y, rx, ry, a] of [[-12, 39, 13, 23, -0.12], [12, 33, 14, 29, 0.05], [-1, 49, 12, 15, 0.16]]) { // upright and crowded, the right one the tallest, as in Bird's-eye
+      c.save(); c.translate(x, y); c.rotate(a);
+      const sac = () => { c.beginPath(); c.moveTo(0, -ry); c.bezierCurveTo(rx * 0.6, -ry * 0.85, rx, -ry * 0.35, rx, ry * 0.2); c.bezierCurveTo(rx, ry * 0.74, rx * 0.55, ry, 0, ry); c.bezierCurveTo(-rx * 0.55, ry, -rx, ry * 0.74, -rx, ry * 0.2); c.bezierCurveTo(-rx, -ry * 0.35, -rx * 0.6, -ry * 0.85, 0, -ry); c.closePath(); };
+      KIT.body(c, sac, 1, -rx, -ry, rx * 2, ry * 2, "#ebe6f4", 0.4, 0.92, T, 1.1, true);
+      for (const [dx, dy, r] of [[-0.32, 0.02, 2.6], [0.38, 0.28, 2.1], [0.08, -0.36, 1.7], [-0.08, 0.56, 1.6]]) orb(c, dx * rx, dy * ry, r, "#6d3f94");
+      c.restore();
+    }
+    c.restore(); kGround(c);
+  },
+  cocoon(c) { // squeezed by height over width (0.9 / 0.92): the long wound bundle of the map icon standing on its point, with the silk that holds it
+    c.save(); c.translate(T / 2, 0); c.scale(0.978, 1);
+    for (const p of [[-10, 9, -31, 63], [10, 9, 31, 63], [-11, 46, -25, 63], [-4, 58, -13, 64], [11, 46, 25, 63], [4, 58, 13, 64]]) ln(c, "#f4f2f8", 1.3, p);
+    const body = [0, 1, 7, 2.5, 11.5, 7, 12.5, 12, 12, 17, 11.5, 20.5, 14, 24, 16.5, 32, 14.5, 42, 9, 53, 3, 61, 0, 63, -3, 61, -9, 53, -14.5, 42, -16.5, 32, -14, 24, -11.5, 20.5, -12, 17, -12.5, 12, -11.5, 7, -7, 2.5];
+    kPg(c, "#d9ccaa", body, 3);
+    c.save(); c.beginPath(); c.moveTo(body[0], body[1]); for (let i = 2; i < body.length; i += 2) c.lineTo(body[i], body[i + 1]); c.closePath(); c.clip();
+    for (const [y0, y1] of [[5, 13], [17, 9], [26, 36], [38, 27], [34, 46], [50, 40], [49, 59]]) { ln(c, "#fbf6e4", 3, [-22, y0 - 2.4, 22, y1 - 2.4]); ln(c, "#7a6c50", 1.6, [-22, y0, 22, y1]); }
+    c.restore(); c.restore(); kGround(c);
+  },
+  snow_house(c) { // squeezed by height over width (1.26 / 1.84, the width of a piece of 2 by 2): the dome of cut blocks, its low tunnel to the front, the dark door and the hide rolled over it
+    const seam = "#5b7ba8"; c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    const dome = () => { c.beginPath(); c.moveTo(-44, 64); c.bezierCurveTo(-46, 26, -28, 2, 0, 2); c.bezierCurveTo(28, 2, 46, 26, 44, 64); c.closePath(); };
+    snowShape(c, dome, -7);
+    for (const p of [[-42, 34, -24, 38, 0, 40, 24, 38, 42, 34], [-30, 14, -16, 18, 0, 19, 16, 18, 30, 14], [-44, 52, -24, 55, 0, 56, 24, 55, 44, 52]]) ln(c, seam, 1.6, p);
+    for (const [x0, y0, x1, y1] of [[0, 3, 0, 19], [-19, 18, -23, 38], [19, 18, 23, 38], [-34, 37, -36, 54], [34, 37, 36, 54], [0, 19, 0, 30], [-27, 55, -28, 64], [27, 55, 28, 64]]) ln(c, seam, 1.6, [x0, y0, x1, y1]);
+    const tunnel = () => { c.beginPath(); c.moveTo(-23, 64); c.lineTo(-23, 46); c.bezierCurveTo(-23, 24, 23, 24, 23, 46); c.lineTo(23, 64); c.closePath(); };
+    snowShape(c, tunnel, -5);
+    c.fillStyle = "#10182a"; c.beginPath(); c.moveTo(-14, 64); c.lineTo(-14, 49); c.bezierCurveTo(-14, 35, 14, 35, 14, 49); c.lineTo(14, 64); c.closePath(); c.fill();
+    kBox(c, -17, 37, 34, 8, "#8a4a26", 2); for (const x of [-8, 8]) ln(c, "#e8cf9a", 1.8, [x, 36.5, x, 45.5]); // the hide, rolled up over the door
+    c.restore(); kGround(c);
+  },
+  snow_wall(c) { // squeezed by height over width (0.81 / 1.8): two courses of cut blocks of snow whose joints do not line up, the ends standing forward, and the wooden shovel
+    const seam = "#44689e"; c.save(); c.translate(T / 2, 0); c.scale(0.45, 1);
+    const wall = () => { c.beginPath(); c.moveTo(-68, 64); c.lineTo(-68, 4); c.quadraticCurveTo(0, 18, 68, 4); c.lineTo(68, 64); c.closePath(); };
+    snowShape(c, wall, -5);
+    c.fillStyle = "#b7cdea"; c.beginPath(); c.moveTo(-68, 13); c.quadraticCurveTo(0, 27, 68, 13); c.lineTo(68, 64); c.lineTo(-68, 64); c.closePath(); c.fill(); // the blue face under the pale top
+    ln(c, seam, 2.2, [-68, 13, -46, 16.5, -23, 19, 0, 20, 23, 19, 46, 16.5, 68, 13]);
+    ln(c, seam, 2.2, [-68, 38, -46, 40, -23, 42, 0, 43, 23, 42, 46, 40, 68, 38]);
+    for (const x of [-34, 0, 34]) ln(c, seam, 3.5, [x, 19, x, 42]);
+    for (const x of [-51, -17, 17, 51]) ln(c, seam, 3.5, [x, 41, x, 64]);
+    for (const x of [-30, 6, 40]) ln(c, seam, 3, [x, 8, x + 3, 19]);
+    c.strokeStyle = "#3f5f92"; c.lineWidth = 3; wall(); c.stroke();
+    ln(c, "#4c2f16", 9, [40, 21, 20, 56]); ln(c, K.wood, 5, [40, 21, 20, 56]); ln(c, "#4c2f16", 7, [33, 18, 49, 25]); ln(c, K.wood, 4, [34, 18.5, 48, 24.5]); // the shovel, leaning
+    kPg(c, K.wood, [5, 52, 29, 49, 33, 62, 9, 64]); ln(c, "#4c2f16", 2.5, [5, 52, 29, 49, 33, 62, 9, 64, 5, 52]);
+    c.restore(); kGround(c);
+  },
+  sled(c) { // squeezed by height over width (0.45 / 1.5, the sled's own width in Walk): seen from the side, a little from above. Two long runners curl up at the front, to the right, and the deck carries the rolled blanket and the load roped down
+    const wood = "#7a4a22", rim = "#3a2410"; c.save(); c.translate(T / 2, 0); c.scale(0.3, 1);
+    /** A runner from the back to its curl at the front, raised by dy for the far one. */
+    const runner = (dx: number, dy: number, k: string) => {
+      const run = () => { c.beginPath(); c.moveTo(-100 + dx, 59 + dy); c.lineTo(52 + dx, 59 + dy); c.bezierCurveTo(82 + dx, 59 + dy, 98 + dx, 48 + dy, 98 + dx, 28 + dy); c.bezierCurveTo(98 + dx, 14 + dy, 78 + dx, 12 + dy, 74 + dx, 22 + dy); };
+      c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = rim; c.lineWidth = 10; run(); c.stroke(); c.strokeStyle = k; c.lineWidth = 6.5; run(); c.stroke();
+    };
+    runner(8, -14, "#5f3a1c"); // the far runner
+    for (const x of [-88, -36, 18]) kBox(c, x, 42, 17, 17, K.woodD, 3); // the posts under the deck
+    kBox(c, -100, 37, 172, 9, K.wood, 2); // the deck
+    kPg(c, "#c09455", [-20, 38, -18, 22, -2, 13, 30, 11, 56, 18, 66, 30, 68, 38], 1); // the load
+    for (const [x, top] of [[4, 13], [36, 12]]) { ln(c, "#6b4f22", 9, [x, 39, x - 4, 25, x + 2, top]); ln(c, "#efdcae", 6, [x, 39, x - 4, 25, x + 2, top]); } // the ropes over the load
+    const roll = () => { c.beginPath(); c.moveTo(-86, 17); c.lineTo(-44, 17); c.bezierCurveTo(-30, 17, -30, 37, -44, 37); c.lineTo(-86, 37); c.bezierCurveTo(-100, 37, -100, 17, -86, 17); c.closePath(); };
+    c.fillStyle = "#8d3b30"; roll(); c.fill(); c.strokeStyle = "#3f1a15"; c.lineWidth = 2.5; roll(); c.stroke(); // the rolled blanket
+    orb(c, -44, 27, 8, "#c0695a"); orb(c, -44, 27, 3.5, "#5f261f"); // the turns of the blanket, seen at its end
+    for (const x of [-82, -64]) ln(c, "#efdcae", 6, [x, 17.5, x, 36.5]); // and its straps
+    runner(0, 0, wood); // the near runner
+    ln(c, "#8a6a34", 6, [88, 16, 102, 34, 100, 52]); ln(c, "#d2b476", 3.5, [88, 16, 102, 34, 100, 52]); // the tow rope
+    c.restore(); kGround(c);
+  },
+  hide_rack(c) { // squeezed by height over width (1.26 / 1.8): two posts and two poles, and the pelt laced between them with its four legs spread
+    c.save(); c.translate(T / 2, 0); c.scale(0.7, 1);
+    for (const x of [-44, 37]) kBox(c, x, 0, 7, 64, K.woodD, 3);
+    kBox(c, -45, 3, 90, 6, K.wood, 2); kBox(c, -44, 50, 88, 6, K.wood, 2);
+    for (const p of [[-33, 12, -39, 6], [33, 12, 39, 6], [-29, 46, -39, 53], [29, 46, 39, 53], [0, 13, 0, 7], [-22, 29, -39, 29], [22, 29, 39, 29], [0, 47, 0, 52]]) ln(c, "#5f3d1d", 1.8, p);
+    const pelt = [-34, 11, -23, 17, -14, 14, -6, 16, -4, 10, 4, 10, 6, 16, 14, 14, 23, 17, 34, 11, 29, 22, 23, 27, 25, 34, 31, 47, 21, 41, 10, 41, 3, 45, 0, 49, -3, 45, -10, 41, -21, 41, -31, 47, -25, 34, -23, 27, -29, 22];
+    kPg(c, "#a65f33", pelt, 1);
+    pg(c, "#70401f", [-16, 27, -7, 24, 7, 24, 18, 28, 7, 33, -7, 33]);
+    ln(c, "#4a2710", 1.5, pelt.concat(pelt.slice(0, 2)));
+    c.restore(); kGround(c);
+  },
+  frozen_figure(c) { // squeezed by height over width (1.44 / 0.92): sunk on their heels, the hood bowed low, the arms wrapped round, frost on hood and shoulders, the staff beside them
+    const rime = "#f7fbff", edge = "#22304a"; c.save(); c.translate(T / 2, 0); c.scale(1.565, 1);
+    ln(c, "#4c2f16", 4.2, [17, 2, 17, 64]); ln(c, K.wood, 2.4, [17, 2, 17, 64]);
+    // wide at the shoulders, drawn in below them and spreading again over the knees on the floor
+    const cloak = () => { c.beginPath(); c.moveTo(-7, 24); c.quadraticCurveTo(-18, 27, -17, 38); c.quadraticCurveTo(-13, 46, -15, 50); c.quadraticCurveTo(-21, 56, -19, 64); c.lineTo(18, 64); c.quadraticCurveTo(20, 56, 14, 50); c.quadraticCurveTo(12, 46, 16, 38); c.quadraticCurveTo(17, 27, 6, 24); c.closePath(); };
+    KIT.body(c, cloak, 3, -20, 24, 39, 40, "#4a6189", 0.97, 0.24, T, 1.1, true);
+    c.strokeStyle = edge; c.lineWidth = 1.2; cloak(); c.stroke();
+    ln(c, "#2c3b58", 2.2, [-1, 48, -2, 63]); ln(c, "#7890b8", 1.6, [-13, 55, -8, 52, -3, 56]); ln(c, "#7890b8", 1.6, [1, 56, 7, 52, 12, 55]); // the fold between the knees, and their tops
+    ln(c, edge, 9, [-13, 36, -5, 45, 8, 44]); ln(c, "#6783b0", 6.6, [-13, 36, -5, 45, 8, 44]); ln(c, edge, 1.2, [3, 41, 8, 46]); // the arms, wrapped round, the hands tucked away
+    // the hood hangs forward: its brim is low, so only the fold under it is dark, and no face shows
+    const hood = () => { c.beginPath(); c.moveTo(-10.5, 25); c.bezierCurveTo(-11.5, 11, -6, 2, 1, 1); c.bezierCurveTo(7, 3, 11, 12, 10.5, 25); c.quadraticCurveTo(6, 33, 0, 37); c.quadraticCurveTo(-6, 33, -10.5, 25); c.closePath(); };
+    KIT.body(c, hood, 1, -11, 1, 22, 36, "#5c769f", 0.4, 0.92, T, 1.1, true);
+    c.strokeStyle = edge; c.lineWidth = 1.2; hood(); c.stroke();
+    ln(c, "#2c3b58", 2.2, [-6, 28, 0, 33, 6, 28]);
+    const patch = (p: () => void) => { c.fillStyle = rime; p(); c.fill(); };
+    patch(() => { c.beginPath(); c.moveTo(-8, 13); c.bezierCurveTo(-6, 3, -2, 1, 1, 1); c.bezierCurveTo(5, 2, 8, 6, 9, 13); c.quadraticCurveTo(5, 9, 3, 14); c.quadraticCurveTo(0, 8, -3, 15); c.quadraticCurveTo(-5, 10, -8, 13); c.closePath(); });
+    for (const s of [-1, 1]) patch(() => { c.beginPath(); c.moveTo(s * 17, 37); c.quadraticCurveTo(s * 17, 27, s * 8, 25); c.quadraticCurveTo(s * 10, 30, s * 13, 30); c.quadraticCurveTo(s * 13, 34, s * 17, 37); c.closePath(); }); // on the shoulders
+    for (const [x, y, len] of [[-15, 34, 8], [14, 34, 6], [-8, 45, 6]]) pg(c, rime, [x - 2.2, y, x + 2.2, y, x, y + len]); // icicles
+    patch(() => { c.beginPath(); c.moveTo(-20, 64); c.quadraticCurveTo(-14, 56, -7, 62); c.quadraticCurveTo(-4, 60, 0, 64); c.closePath(); });
+    patch(() => { c.beginPath(); c.moveTo(6, 64); c.quadraticCurveTo(12, 57, 19, 64); c.closePath(); });
+    c.restore(); kGround(c);
+  },
+  woodpile(c) { // squeezed by height over width (0.72 / 1.8): two rows of split logs, their pale ends to the front, under the lumpy cap of snow
+    const bark = "#4c2f16", pale = "#e8bd77", grain = "#7a4c20"; c.save(); c.translate(T / 2, 0); c.scale(0.4, 1);
+    kBox(c, -76, 18, 152, 46, bark);
+    for (const [y, x, half, turn] of [[26, -48, 1, 0], [26, -16, 0, 0.4], [26, 16, 1, 0], [26, 48, 0, 2.2], [49, -63, 0, 1.2], [49, -31, 1, 0], [49, 1, 0, -0.7], [49, 33, 1, 0], [49, 64, 0, 2.9]]) {
+      const end = (r: number) => { c.beginPath(); if (half) { c.arc(x, y + 6, r, Math.PI, 0); c.closePath(); } else c.arc(x, y, r, 0, 7); };
+      c.fillStyle = bark; end(16); c.fill(); c.strokeStyle = "#2b1a0b"; c.lineWidth = 2; end(16); c.stroke();
+      KIT.body(c, () => end(12), half ? 2 : 1, x - 12, y - (half ? 6 : 12), 24, half ? 12 : 24, pale, 0.4, 0.92, T, 0, true);
+      const hy = half ? y + 4 : y; for (const a of half ? [-1.2, -2.2] : [turn, turn + 2.2, turn + 4.1]) ln(c, grain, 2, [x, hy, x + Math.cos(a) * 8, hy + Math.sin(a) * 8]);
+    }
+    const cap = () => { c.beginPath(); c.moveTo(-79, 17); c.quadraticCurveTo(-76, 7, -62, 5); c.quadraticCurveTo(-48, -1, -28, 5); c.quadraticCurveTo(-8, -3, 12, 4); c.quadraticCurveTo(34, -2, 50, 5); c.quadraticCurveTo(72, 3, 79, 17); c.quadraticCurveTo(66, 22, 54, 15); c.quadraticCurveTo(38, 23, 22, 15); c.quadraticCurveTo(4, 22, -12, 15); c.quadraticCurveTo(-30, 23, -46, 15); c.quadraticCurveTo(-64, 23, -79, 17); c.closePath(); };
+    snowShape(c, cap, -3);
+    c.restore(); kGround(c);
+  },
   // ---- end #46
 };
+Object.setPrototypeOf(SPRITES, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
 /* Creatures (#37): the body shape's drawing from Render2D.kit.FIGS, drawn on the 64-unit grid T like every sprite, so it is correct at 64 and 128 px.
    The drawing is squeezed across by a = height / width of the billboard (see sprite3d.w), so that stretching the square texture to the billboard gives it back its true
    proportions; a figure must stay within +-32 / a units of the centre line. A flyer hovers, so it skips the ground contact. */
@@ -420,7 +886,7 @@ const spritePainter = (c: Ctx, paper?: boolean): Painter => ({
   dot: (x, y, r, k) => orb(c, x, y, r, k),
 });
 /** The creature drawings as a paper standee takes them: without the marks that would sit on its fold line. */
-const PAPER_SPRITES: Record<string, TexFn> = {};
+const PAPER_SPRITES: Record<string, TexFn> = Object.create(null);
 for (const e of CATALOG) if (e.creature) {
   const draw = (paper: boolean): TexFn => (c) => {
     const a = e.sprite3d.height * WALL_H / e.sprite3d.w!; // a creature's sprite3d always has w
@@ -431,4 +897,7 @@ for (const e of CATALOG) if (e.creature) {
   SPRITES[e.typeId] = draw(false); PAPER_SPRITES[e.typeId] = draw(true);
 }
 
-export { SPRITES, PAPER_SPRITES, pg };
+/** An object's drawing in the colours of its choice (src/core/variants.ts). */
+const paintSprite = (draw: TexFn, v: Variant | null): TexFn => (v ? (c, h) => repaint(K, v, (hex) => hex, () => draw(c, h)) : draw);
+
+export { SPRITES, PAPER_SPRITES, paintSprite, pg };

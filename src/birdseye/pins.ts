@@ -2,7 +2,7 @@
 // Part of the Bird's-eye page (src/birdseye/).
 import * as THREE from "three";
 import { S } from "./context.js";
-import { LAYER, WALL_H } from "./data.js";
+import { HEDGE_EDGE, LAYER, LOW_TOP, WALL_H } from "./data.js";
 import { GEO } from "./geometry.js";
 import { mat } from "./materials.js";
 import { camera } from "./renderer.js";
@@ -12,7 +12,7 @@ import { effSize } from "./worldstate.js";
    goes down to the marker. A marker in plain view normally gets none, so a pin means "look behind this". The test is a rough one: it takes every tall prop but the THIN ones for a block, so beside a pillar, a tree or some
    stairs a pin can stand over a marker of which more than half still shows, and a prop one square off on the diagonal can hide most of a marker that gets none.
    Secrets: loadMap adds the pins to the DM's world, and buildLevel does not know them. The player photo (photo.ts) builds its own world with buildLevel alone, so a photo can never hold a pin, not even for the
-   npc and objective markers that a Player copy keeps. Walking, the lift and the fly-through show none either (pinFrame's "off").
+   party's start, the one marker that a Player copy keeps. Walking, the lift and the fly-through show none either (pinFrame's "off").
    Cost: two draw calls while any pin shows and none otherwise, and the sight test runs only when the camera has moved. */
 /* What has to be in sight, as points [toward the camera, across the view, up] from the middle of the marker's square. A figure in a ring on the floor counts as hidden when half of its six points are: a head that only
    just clears a wall is a few pixels and easy to miss. A gem floats, and its middle decides. */
@@ -55,7 +55,7 @@ export function buildPins(lv?: Loose) {
   heads.setColorAt(0, at[0].col); // makes the colour buffer now, so the first frame that shows a pin does not change the shader
   return { at, heads, stems, shown: [] as Loose[] };
 }
-/** True when a wall, a window, a closed door or a tall prop of the level stands between the point (x, z) at height y and the camera at (cx, cy, cz), all in the level's own cells. Allocates nothing. */
+/** True when a wall, a window, a closed door, a hedge or a tall prop of the level stands between the point (x, z) at height y and the camera at (cx, cy, cz), all in the level's own cells. Allocates nothing. */
 function hidden(nav?: Loose, x?: Loose, y?: Loose, z?: Loose, cx?: Loose, cy?: Loose, cz?: Loose) {
   const w = nav.w, h = nav.h, len = Math.hypot(cx - x, cz - z), rise = cy - y;
   if (len < 1e-6 || rise <= 0) return false; // straight overhead
@@ -66,7 +66,8 @@ function hidden(nav?: Loose, x?: Loose, y?: Loose, z?: Loose, cx?: Loose, cy?: L
   for (let i = 0; i < 400; i++) {
     const vert = tx < tz, t = vert ? tx : tz;
     if (t >= reach || ix < 0 || iz < 0 || ix >= w || iz >= h) return false;
-    if (vert ? nav.bw[iz * (w + 1) + (sx > 0 ? ix + 1 : ix)] : nav.bn[(sz > 0 ? iz + 1 : iz) * w + ix]) return true;
+    const edge = vert ? nav.bw[iz * (w + 1) + (sx > 0 ? ix + 1 : ix)] : nav.bn[(sz > 0 ? iz + 1 : iz) * w + ix];
+    if (edge === 1 || (edge === HEDGE_EDGE && y + t * slope < LOW_TOP[edge])) return true; // the line of sight passes over a hedge higher than its top, and through a fence or a railing anywhere
     if (vert) { ix += sx; tx += tdx; } else { iz += sz; tz += tdz; }
     if (ix < 0 || iz < 0 || ix >= w || iz >= h) return false;
     const top = nav.hides[iz * w + ix];

@@ -1,5 +1,7 @@
-# Publishes the GitHub Pages site assembled by `npm run build:site`:
+# Publishes the GitHub Pages site. Everything but /labs/ is built with `npm run build:site` from the latest GitHub release, whatever main holds,
+# so the site always shows a released version. /labs/ is copied from site/ on the `labs` branch, whose README says how to add an entry.
 #   /                        phase 1 editor (the Vite build, dist/)
+#   /labs/                   earlier versions, prototypes and work in progress, each with browser storage of its own
 #   /birdseye/               the Bird's-eye view (the Vite build, dist/birdseye/)
 #   /next/                   a page that sends visitors to the editor (the phase 2 app is not published)
 #   /prototypes/style-lab/   Style Lab
@@ -29,7 +31,18 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Find the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          test -n "$tag"
+          echo "The site root is built from $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -37,6 +50,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:site
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/labs
+          path: labs-branch
+      - name: Add Labs
+        run: |
+          test -f labs-branch/site/index.html
+          cp -r labs-branch/site _site/labs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -1,6 +1,8 @@
-import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, Terrain } from "../core/types";
+import type { Cell, CatalogEntry, CreatureLook, Edge, EdgeSide, Level, MapObject, ObjectProps, Terrain } from "../core/types";
 import type { CreatureFigure, Dirty, IconFn, MapStyle, Painter, Palette, Render2DApi, RenderMap, RenderOptions, Scene, ShadingKit, ThumbEntry } from "./types";
-import { CATALOG, CATALOG_BY_ID, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
+import { isFence, isGate, isLow } from "../core/fences";
+import { repaint, variantOf } from "../core/variants";
+import { CATALOG, CATALOG_BY_ID, GROUND_PIECES, SETTINGS, TERRAINS, TERRAIN_BY_ID, castRay, clamp, effSize, findObject, getCell, getEdge, getSetting, isConnector, measureFeet, measureSquares, objectLayer, radiusCells } from "../core/model";
 
 /* ======================================================================
    SECTION: RENDER2D
@@ -47,8 +49,10 @@ type PatternFn = (c: Ctx, x: number, y: number, k: string, k2: string) => void;
 type CreatureEntry = CatalogEntry & { creature: CreatureLook };
 type EdgeAt = Pick<Edge, "x" | "y" | "side">;
 // What an object is drawn from: a placed object, or the ghost the Object tool shows (no id or props).
-type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & Partial<Pick<MapObject, "props">>;
+type ObjectBox = Pick<MapObject, "typeId" | "x" | "y" | "w" | "h" | "rotation"> & { props?: Partial<ObjectProps> };
 interface LabelBox { x: number; y: number; w: number; h: number }
+/** What a label is weighed against: the box of one piece, or of n pieces that share it, and whether a creature stands in it. */
+interface LabelSpot extends LabelBox { cr: boolean; n: number }
 // What the level cache last drew: the whole level (with the order its floor types were filled in), or only the view.
 type CacheInfo = { mode: "level"; base: string; z: number; order: string } | { mode: "view"; key: string; base: string; z: number };
 interface Clip { x: number; y: number; w: number; h: number; pad?: number }
@@ -68,23 +72,26 @@ interface KitSelf extends ShadingKit {
 // The Print look's clip to the level's edge opens by them, so an outer wall keeps its thickness.
 // whole: every object's label is placed as if the whole level were on screen, so two pages that share a strip place the same labels in it, and a label stays inside the level and its band, because paper ends there.
 // wholeTokens: a picture file that ends where the level does (RenderOptions).
-interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean; wholeTokens?: boolean }
+// bleed: whether the canvas has room past the level's edge for the ticks of a drop there (Print, open edges). Left out: yes, unless the scene names a band.
+interface TileScene extends Scene { bandX?: number; bandY?: number; whole?: boolean; wholeTokens?: boolean; bleed?: boolean }
 // The members only render2d.ts and the tests read, beside the shared Render2DApi.
 interface Render2DSelf extends Render2DApi {
   drawBackground(c: Ctx, W: number, H: number, scene: Scene): void;
   renderLevel(c: Ctx, scene: Scene, clip: Clip): void;
   drawTile(c: Ctx, scene: TileScene, clip: Clip, labels: boolean): void;
   measureLabel(map: RenderMap, m: { x0: number; y0: number; x1: number; y1: number; radius?: boolean }): string;
+  labelLooks(): number;
   terrainColor(id: string): string;
   hash(x: number, y: number, s: number): number;
   kit: KitSelf;
 }
 
 const Render2D: Render2DSelf = (() => {
+  const SKETCH_FACE = "Georgia, serif"; // the lettering of Parchment's names and measuring label, upright
   const TAU = Math.PI * 2, WALL_T = 0.16, SIGNAL = "#43d9e8", ERASE = "#ff6b57", LIGHT_REACH = 13;
   const DARK_INK = "#15161a";
   // Pen state for the shape helpers below. Set by usePen() before any drawing.
-  let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PRINT = false, PAPER = [233, 223, 198], SEED = 0;
+  let INK = DARK_INK, DETAIL = true, SKETCH = false, PAINT = false, PRINT = false, PAPER = [233, 223, 198], SEED = 0, TINT = 0.85; // TINT: how far Print fades a fill toward white
 
   /* ---- colour helpers ---- */
   const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -96,8 +103,9 @@ const Render2D: Render2DSelf = (() => {
   function printFill(v: string): string {
     if (v === INK || v === "#ffffff") return v;
     if (typeof v !== "string" || !/^#[0-9a-f]{6}$/i.test(v)) return "#f3f3f3";
-    if (!printFills.has(v)) printFills.set(v, mix(v, "#ffffff", 0.85));
-    return printFills.get(v)!;
+    const key = v + TINT;
+    if (!printFills.has(key)) printFills.set(key, mix(v, "#ffffff", TINT));
+    return printFills.get(key)!;
   }
   const muted = new Map<string, string>();
   /** In parchment mode every solid colour is pulled toward grey and toward the paper. */
@@ -363,6 +371,20 @@ const Render2D: Render2DSelf = (() => {
     const ax = w / 2, colr = PRINT ? INK : up ? "#167a3c" : "#b3371f", y0 = up ? h * 0.76 : h * 0.24, y1 = up ? h * 0.3 : h * 0.7, s = up ? 1 : -1, lw = c.lineWidth;
     c.lineWidth = 0.09; line(c, [ax, y0, ax, y1], colr); c.lineWidth = lw;
     poly(c, [ax - 0.17, y1 + 0.06 * s, ax, y1 - 0.14 * s, ax + 0.17, y1 + 0.06 * s], colr);
+  }
+
+  /* #46 winter pack. Snow is white with a clear blue side, so that it shows on a white floor. */
+  const SNOW = "#f8fbff", SNOW_BLUE = "#7195c8";
+  /** A shape with its dark side away from the lamp, whichever way the piece is turned. Print draws the outline alone. */
+  function lee(c: Ctx, p: number[], dark: string, lit: string, d: number) {
+    if (PRINT) { poly(c, p, lit, INK); return; }
+    poly(c, p, dark); c.save(); c.clip(); c.translate(-LX * d, -LY * d); poly(c, p, lit); c.restore();
+    poly(c, p, null, INK);
+  }
+  /** One rope or runner: a single line wd wide with ink round it, so that no ink crosses it at its bends. */
+  function cord(c: Ctx, pts: number[], wd: number, k: string) {
+    const lw = c.lineWidth;
+    c.lineCap = c.lineJoin = "round"; c.lineWidth = wd + lw * 1.6; line(c, pts, INK); c.lineWidth = wd; pathPts(c, pts, false, 0); c.strokeStyle = col(k); c.stroke(); c.lineWidth = lw;
   }
 
   /* ---- vector icons: fn(ctx, w, h) draws inside a w x h footprint. One grammar: one outline
@@ -992,6 +1014,552 @@ const Render2D: Render2DSelf = (() => {
       }
       c.restore();
     },
+    burial_niches(c, w, h) { // four openings in a wall, three of them filled
+      kBlock(c, 0.04, 0.07, w - 0.08, h - 0.14, MAT.stone, 0.03);
+      for (const [x, y, full] of [[0.13, 0.15, 1], [1.05, 0.15, 1], [0.13, 0.53, 0], [1.05, 0.53, 1]]) {
+        rect(c, x, y, 0.82, 0.31, "#1f1c20", INK, 0.05);
+        if (!full) continue;
+        thin(c, 0.7, () => { kPoly(c, [x + 0.25, y + 0.07, x + 0.45, y + 0.05, x + 0.75, y + 0.11, x + 0.75, y + 0.22, x + 0.45, y + 0.27, x + 0.25, y + 0.25], MAT.cloth, 2); kDisc(c, x + 0.16, y + 0.16, 0.1, MAT.bone); line(c, [x + 0.48, y + 0.06, x + 0.48, y + 0.26], "#a8936a"); });
+      }
+    },
+    ossuary_wall(c, w, h) { // skulls over a course of long bones, seen end on
+      kBlock(c, 0.04, 0.08, w - 0.08, h - 0.16, MAT.stone, 0.03);
+      rect(c, 0.11, 0.15, w - 0.22, h - 0.3, "#3a2f27", INK);
+      thin(c, 0.7, () => {
+        for (let i = 0; i < 8; i++) kDisc(c, 0.21 + i * 0.226, 0.74, 0.085, MAT.bone);
+        for (let i = 0; i < 5; i++) { const x = 0.29 + i * 0.355; kDisc(c, x, 0.39, 0.175, MAT.bone); for (const s of [-1, 1]) circ(c, x + s * 0.07, 0.42, 0.047, "#241c18"); }
+      });
+    },
+    open_sarcophagus(c, w, h) {
+      kBlock(c, 0.1, 0.05, w - 0.2, h - 0.1, MAT.stone); rect(c, 0.21, 0.16, w - 0.42, h - 0.32, "#1c191d", INK, 0.05);
+      thin(c, 0.7, () => { kDisc(c, 0.45, 0.38, 0.16, MAT.bone); for (const s of [-1, 1]) circ(c, 0.45 + s * 0.065, 0.41, 0.045, "#241c18"); });
+      const lw = c.lineWidth; c.lineWidth = 0.055; line(c, [0.45, 0.54, 0.43, 1.1], MAT.bone[1]); for (const y of [0.65, 0.78]) line(c, [0.29, y, 0.6, y], MAT.bone[1]); c.lineWidth = lw;
+      const turn = (p: number[]) => p.map((v, i) => i % 2 ? 1.38 + p[i - 1] * 0.47 + v * 0.883 : 0.54 + v * 0.883 - p[i + 1] * 0.47); // the lid, pushed round and half off
+      kPoly(c, turn([-0.28, -0.5, 0.28, -0.5, 0.28, 0.5, -0.28, 0.5]), MAT.sand, 2 | 8);
+      thin(c, 0.7, () => { line(c, turn([0, -0.36, 0, 0.36]), MAT.sand[2]); line(c, turn([-0.15, -0.18, 0.15, -0.18]), MAT.sand[2]); });
+    },
+    bier(c, w, h) { // a shrouded body on a pall, with the carrying poles showing at both ends
+      for (const x of [0.2, w - 0.2]) kBar(c, x, 0.06, x, h - 0.06, 0.075, MAT.wood);
+      kBlock(c, 0.12, 0.25, w - 0.24, h - 0.5, [0, "#7a3d62"], 0.03);
+      kPoly(c, [0.36, 0.5, 0.64, 0.5, 0.74, 0.74, 0.67, 1.2, 0.6, 1.6, 0.4, 1.6, 0.33, 1.2, 0.26, 0.74], MAT.cloth, 2 | 8);
+      kDisc(c, 0.5, 0.47, 0.145, MAT.cloth, 1);
+      thin(c, 0.6, () => { for (const [y, r] of [[0.84, 0.23], [1.12, 0.19], [1.4, 0.15]]) kBlock(c, 0.5 - r, y, r * 2, 0.07, MAT.gold, 0, 16); });
+    },
+    censer(c) { // a gold bowl on three chains, smoking
+      const smoke = (p: number[], k: string, wd: number) => { c.beginPath(); c.moveTo(p[0], p[1]); c.bezierCurveTo(p[2], p[3], p[4], p[5], p[6], p[7]); c.strokeStyle = k; c.lineWidth = wd; c.stroke(); };
+      const lw = c.lineWidth; c.lineCap = "round";
+      for (const [p, wd] of [[[0.66, 0.5, 1.02, 0.42, 0.62, 0.24, 0.92, 0.08], 0.11], [[0.7, 0.36, 0.72, 0.26, 0.6, 0.2, 0.7, 0.06], 0.06]] as [number[], number][]) { if (SKETCH || PRINT) smoke(p, INK, wd + lw); smoke(p, col("#eceef2"), wd); }
+      for (const x of [0.22, 0.68]) kBar(c, 0.45, 0.13, x, 0.6, 0.03, MAT.gold);
+      kPoly(c, [0.37, 0.82, 0.53, 0.82, 0.64, 0.95, 0.26, 0.95], MAT.gold);
+      kDisc(c, 0.45, 0.65, 0.25, MAT.gold); thin(c, 0.7, () => kBlock(c, 0.2, 0.66, 0.5, 0.075, [0, "#a97a16"], 0.02, 16));
+      c.lineWidth = 0.045; for (const x of [0.33, 0.45, 0.57]) line(c, [x, 0.5, x, 0.59], "#5a2a08"); c.lineWidth = lw;
+      kDisc(c, 0.45, 0.12, 0.075, MAT.gold);
+    },
+    sealed_slab(c) { // a stone door in its frame, chained across and closed with red wax
+      kBlock(c, 0.03, 0.06, 0.94, 0.88, [0, "#5d616c"], 0.03); kPoly(c, [0.15, 0.93, 0.15, 0.3, 0.3, 0.16, 0.7, 0.16, 0.85, 0.3, 0.85, 0.93], [0, "#b4b3ad"]);
+      for (const s of [-1, 1]) kBar(c, 0.5 - 0.4 * s, 0.26, 0.5 + 0.4 * s, 0.86, 0.07, MAT.iron);
+      kDisc(c, 0.5, 0.55, 0.19, [0, "#c8323a"], 8); { const lw = c.lineWidth; c.lineWidth = 0.05; line(c, [0.5, 0.46, 0.5, 0.65], "#7d1820"); line(c, [0.42, 0.52, 0.58, 0.52], "#7d1820"); c.lineWidth = lw; }
+    },
+    grave_goods(c) { // a clay jar, a gold bowl and a blade
+      kBar(c, 0.5, 0.17, 0.92, 0.38, 0.075, MAT.metal); kBar(c, 0.65, 0.12, 0.56, 0.31, 0.06, MAT.gold);
+      kDisc(c, 0.7, 0.7, 0.22, MAT.gold, 0); kDisc(c, 0.7, 0.7, 0.14, [0, "#c08a1c"], 1 | 4);
+      kDisc(c, 0.31, 0.64, 0.23, MAT.clay); kBlock(c, 0.22, 0.31, 0.18, 0.16, MAT.clay, 0.02); kBlock(c, 0.17, 0.26, 0.28, 0.08, MAT.clay, 0.02);
+      if (DETAIL) thin(c, 0.8, () => line(c, [0.1, 0.62, 0.2, 0.67, 0.31, 0.62, 0.42, 0.67, 0.52, 0.62], MAT.clay[2]));
+    },
+    battlement(c) { // a parapet along the north side, with two merlons; the spacing carries on from piece to piece
+      kBlock(c, 0, 0.14, 1, 0.34, [0, "#7b808a"], 0);
+      for (const x of [0.07, 0.59]) { kBlock(c, x, 0.05, 0.34, 0.54, MAT.stone, 0.03, 8); rect(c, x + 0.14, 0.2, 0.06, 0.28, "#2a2c33"); }
+    },
+    battlement_corner(c) { // the same parapet turned round a corner, on the north and west sides
+      kPoly(c, [0.14, 0.14, 1, 0.14, 1, 0.48, 0.48, 0.48, 0.48, 1, 0.14, 1], [0, "#7b808a"]);
+      kBlock(c, 0.67, 0.05, 0.26, 0.54, MAT.stone, 0.03, 8); kBlock(c, 0.05, 0.67, 0.54, 0.26, MAT.stone, 0.03, 8);
+      kBlock(c, 0.04, 0.04, 0.55, 0.55, MAT.stone, 0.05, 8); rect(c, 0.2, 0.2, 0.23, 0.23, "#7b808a", INK, 0.03);
+    },
+    banquet_table(c, w) { // a long board laid for a feast: a red runner, trenchers, a roast and two candlesticks
+      kBlock(c, 0.05, 0.1, w - 0.1, 0.8, MAT.wood, 0.05);
+      kBlock(c, 0.1, 0.36, w - 0.2, 0.28, MAT.red, 0.01, 16);
+      for (let i = 0; i < 5; i++) { const x = 0.45 + i * (w - 0.9) / 4; for (const y of [0.23, 0.77]) { circ(c, x, y, 0.1, "#dfe3e8", INK); circ(c, x, y, 0.045, i % 2 ? "#d9a55a" : "#9a4a22"); } }
+      kDisc(c, w / 2, 0.5, 0.24, MAT.metal, 0); kDisc(c, w / 2, 0.5, 0.16, [0, "#a9522a"]);
+      for (const x of [0.62, w - 0.62]) { kDisc(c, x, 0.5, 0.11, MAT.gold, 0); fireDisc(c, x, 0.5, 0.07); }
+      for (const x of [1.25, w - 1.25]) { kDisc(c, x, 0.46, 0.09, MAT.clay); kDisc(c, x + 0.19, 0.55, 0.055, MAT.gold, 0); }
+    },
+    gate_winch(c, w) { // a windlass wound with chain between two timber frames, a spoked handle at each end
+      kBlock(c, 0.3, 0.29, w - 0.6, 0.42, MAT.wood, 0.08, 2);
+      for (let x = 0.62; x < w - 0.62; x += 0.15) kBar(c, x, 0.29, x + 0.07, 0.71, 0.065, MAT.iron);
+      for (const y of [0.2, 0.08]) kRing(c, w / 2, y, 0.055, 0.035, MAT.metal);
+      for (const x of [0.22, w - 0.22]) {
+        kBlock(c, x - 0.1, 0.13, 0.2, 0.74, MAT.woodDk, 0.03);
+        for (const a of [0.55, -0.55]) kBar(c, x - Math.sin(a) * 0.34, 0.5 - Math.cos(a) * 0.4, x + Math.sin(a) * 0.34, 0.5 + Math.cos(a) * 0.4, 0.06, MAT.wood);
+        kDisc(c, x, 0.5, 0.09, MAT.iron);
+      }
+    },
+    murder_hole(c) { // a flagstone with a round drop through it and its wooden lid pushed aside
+      rect(c, 0.09, 0.09, 0.82, 0.82, "#777c86", INK, 0.06); rect(c, 0.16, 0.16, 0.68, 0.68, "#a9adb4", INK, 0.04);
+      circ(c, 0.47, 0.47, 0.27, "#5c606a", INK); circ(c, 0.47, 0.47, 0.21, "#08080b");
+      if (PRINT) circ(c, 0.51, 0.51, 0.14, null, INK); // print pales the dark, so a second rim shows the depth
+      for (const [x, y] of [[0.24, 0.24], [0.76, 0.24], [0.24, 0.76]]) circ(c, x, y, 0.035, "#3a3d45");
+      circ(c, 0.72, 0.72, 0.19, "#8f6233", INK); if (DETAIL) thin(c, 0.7, () => { line(c, [0.59, 0.85, 0.85, 0.59], "#4f3416"); line(c, [0.65, 0.65, 0.79, 0.79], "#4f3416"); });
+    },
+    arrow_barrel(c) { // an open barrel of arrows seen from above: the fletchings are what shows
+      kDisc(c, 0.5, 0.5, 0.41, MAT.wood, 0); kRing(c, 0.5, 0.5, 0.38, 0.04, MAT.iron); kDisc(c, 0.5, 0.5, 0.3, [0, "#4a3420"], 1 | 4);
+      const lw = c.lineWidth; c.lineCap = "round";
+      for (const [x, y, red] of [[0.38, 0.33, 1], [0.62, 0.36, 0], [0.49, 0.53, 1], [0.29, 0.56, 0], [0.7, 0.57, 1], [0.44, 0.73, 0], [0.63, 0.74, 1]]) {
+        // print strokes everything in ink, so it gets one thin cross in place of an outlined coloured one
+        for (const [col2, wd] of (PRINT ? [[INK, lw]] : [[INK, 0.1], [red ? "#d8404a" : "#f4efe2", 0.062]]) as [string, number][]) { c.lineWidth = wd; line(c, [x - 0.065, y - 0.065, x + 0.065, y + 0.065], col2); line(c, [x - 0.065, y + 0.065, x + 0.065, y - 0.065], col2); }
+        circ(c, x, y, 0.028, "#6b4622");
+      }
+      c.lineWidth = lw;
+    },
+    catapult(c, w, h) { // four wheels, two beams, a twisted rope skein and an arm laid back with a stone in its cup
+      for (const x of [0.18, w - 0.18]) for (const y of [0.45, h - 0.45]) { kBlock(c, x - 0.11, y - 0.27, 0.22, 0.54, MAT.woodDk, 0.08); circ(c, x, y, 0.055, "#868d97", INK); }
+      for (const x of [0.34, w - 0.6]) kBlock(c, x, 0.1, 0.26, h - 0.2, MAT.wood, 0.04);
+      for (const y of [0.17, h - 0.36]) kBlock(c, 0.34, y, w - 0.68, 0.19, MAT.wood, 0.03);
+      kBar(c, 0.4, 0.92, w - 0.4, 0.92, 0.2, MAT.hay);
+      if (DETAIL) thin(c, 0.7, () => { for (let x = 0.66; x < w - 0.6; x += 0.12) line(c, [x, 0.83, x + 0.06, 1.01], "#7d621c"); });
+      kBlock(c, 0.3, 0.52, w - 0.6, 0.17, MAT.woodDk, 0.03); kBlock(c, 0.72, 0.5, 0.56, 0.21, MAT.red, 0.04);
+      kBar(c, w / 2, 0.9, w / 2, 1.45, 0.19, MAT.woodDk);
+      kDisc(c, w / 2, 1.5, 0.27, MAT.wood, 4 | 1); kDisc(c, w / 2, 1.49, 0.18, MAT.stone);
+      for (const x of [0.47, w - 0.47]) kDisc(c, x, 0.92, 0.09, MAT.iron);
+    },
+    signal_fire(c) { // a square stone stand with an iron fire basket, heaped high
+      kBlock(c, 0.07, 0.07, 0.86, 0.86, MAT.stone, 0.06); rect(c, 0.16, 0.16, 0.68, 0.68, "#6d727a", INK, 0.04);
+      for (const [x, y] of [[0.22, 0.22], [0.78, 0.22]]) { kBar(c, x, y, 1 - x, 1 - y, 0.07, MAT.iron); }
+      kRing(c, 0.5, 0.5, 0.27, 0.07, MAT.iron);
+      fireDisc(c, 0.5, 0.5, 0.21); flame(c, 0.5, 0.53, 0.15);
+    },
+    orrery(c, w, h) {
+      const cx = w / 2, cy = h / 2;
+      kDisc(c, cx, cy, 0.34, MAT.woodDk, 0);
+      kRing(c, cx, cy, 0.86, 0.06, MAT.gold); kRing(c, cx, cy, 0.55, 0.045, MAT.gold);
+      for (const [a, r, s, k] of [[-0.6, 0.86, 0.17, "#3f6fa8"], [2.5, 0.86, 0.13, "#a8424a"], [1.15, 0.55, 0.12, "#e8dfc8"], [3.9, 0.55, 0.1, "#3f8f4d"]] as [number, number, number, string][]) { const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; kBar(c, cx, cy, x, y, 0.05, MAT.gold); kDisc(c, x, y, s, [0, k], 9); }
+      kDisc(c, cx, cy, 0.2, [0, "#ffd75e"], 9);
+    },
+    star_map(c, w, h) {
+      c.save(); c.scale(w / 4, h / 4);
+      const oct = (r: number) => Array.from({ length: 16 }, (_, i) => { const a = Math.PI / 8 + (i >> 1) * Math.PI / 4; return 2 + (i % 2 ? Math.sin(a) : Math.cos(a)) * r; });
+      poly(c, oct(2.1), "#1d2a52", INK); thin(c, 1.6, () => { poly(c, oct(1.95), null, MAT.gold[1]); });
+      thin(c, 1, () => { for (const l of STAR_LINES) line(c, l, "#b9a24f"); });
+      for (const l of STAR_LINES) for (let i = 0; i < l.length; i += 2) circ(c, l[i], l[i + 1], i % 4 ? 0.055 : 0.085, "#fff6d8");
+      c.restore();
+    },
+    crystal_ball(c) {
+      kBlock(c, 0.08, 0.08, 0.84, 0.84, [0, "#7b45b5"], 0.03);
+      for (const x of [0.17, 0.83]) for (const y of [0.17, 0.83]) circ(c, x, y, 0.055, MAT.gold[1], INK);
+      kDisc(c, 0.5, 0.5, 0.25, [0, "#d5e4ff"], 9); circ(c, 0.42, 0.42, 0.06, "#ffffff");
+    },
+    magic_mirror(c) {
+      kBar(c, 0.24, 0.9, 0.76, 0.9, 0.09, MAT.woodDk);
+      c.save(); c.translate(0.5, 0.46); c.scale(0.68, 1); kDisc(c, 0, 0, 0.43, MAT.gold, 0); kDisc(c, 0, 0, 0.32, [0, "#a9c9dd"], 0); c.restore();
+      line(c, [0.4, 0.5, 0.56, 0.28], "#ffffff"); line(c, [0.45, 0.62, 0.62, 0.4], "#ffffff");
+    },
+    scroll_rack(c, w) { // rolls on gold rods, tied in red and blue
+      kBlock(c, 0.05, 0.14, w - 0.1, 0.72, MAT.wood, 0.03);
+      const s = (w - 0.2) / 3;
+      for (const y of [0.19, 0.52]) {
+        rect(c, 0.1, y, w - 0.2, 0.29, "#2a1a0c");
+        for (let i = 0; i < 3; i++) { const x = 0.1 + i * s, m = y + 0.15; kBar(c, x + 0.05, m, x + s - 0.05, m, 0.07, MAT.gold); kBlock(c, x + 0.08, m - 0.105, s - 0.16, 0.21, MAT.cloth, 0.04, 2); rect(c, x + s / 2 - 0.05, m - 0.1, 0.1, 0.2, i % 2 ? "#3f6fa8" : "#a8424a"); }
+      }
+    },
+    specimen_tank(c) {
+      kBlock(c, 0.1, 0.1, 0.8, 0.8, MAT.gold, 0.12); kDisc(c, 0.5, 0.5, 0.33, [0, "#3fc4ab"], 5 | 32);
+      const lw = c.lineWidth; c.lineCap = "round"; c.lineWidth = 0.075; for (const a of [0.5, 1.4, 2.3]) line(c, [0.5, 0.48, 0.5 + Math.cos(a) * 0.24, 0.48 + Math.sin(a) * 0.24], "#5a2347"); c.lineWidth = lw;
+      circ(c, 0.5, 0.4, 0.13, "#5a2347"); circ(c, 0.38, 0.33, 0.045, "#e9fff8");
+    },
+    book_stacks(c) {
+      for (const [x, y, a, k] of [[0.3, 0.32, 0.3, "#3f6fa8"], [0.68, 0.38, -0.25, "#a8424a"], [0.42, 0.72, -0.5, "#2f7a3d"]] as [number, number, number, string][]) {
+        c.save(); c.translate(x, y); c.rotate(a); kBlock(c, -0.2, -0.16, 0.42, 0.34, MAT.cloth, 0, 8); kBlock(c, -0.23, -0.19, 0.42, 0.33, [0, k], 0.02); if (DETAIL) rect(c, -0.13, -0.1, 0.22, 0.05, MAT.gold[1]); c.restore();
+      }
+    },
+    unfinished_golem(c, w) {
+      const k: KitMat = [0, "#b08a68"];
+      kBlock(c, 0.1, 0.1, w - 0.2, 1.8, MAT.wood, 0.04);
+      if (DETAIL) thin(c, 0.5, () => { for (const x of [0.55, 1, 1.45]) line(c, [x, 0.12, x, 1.88], MAT.wood[2]); });
+      kBlock(c, 0.67, 1.05, 0.28, 0.76, k, 0.12, 9); kBlock(c, 1.05, 1.05, 0.28, 0.76, k, 0.12, 9);
+      kBlock(c, 0.3, 0.52, 0.25, 0.72, k, 0.12, 9); kBlock(c, 0.52, 0.46, 0.96, 0.72, k, 0.2, 9); kDisc(c, 1, 0.33, 0.2, k, 9);
+      c.save(); c.translate(1.66, 1.35); c.rotate(0.25); kBlock(c, -0.13, -0.36, 0.26, 0.72, k, 0.12, 9); c.restore();
+      circ(c, 1.44, 0.62, 0.08, "#4a3420", INK); circ(c, 0.93, 0.32, 0.035, "#7df0d8"); circ(c, 1.07, 0.32, 0.035, "#7df0d8");
+      poly(c, [1, 0.62, 1.12, 0.8, 1, 0.98, 0.88, 0.8], "#7df0d8", INK);
+    },
+    rubble_scatter(c) { // the open corner at the top right makes each quarter turn look like another heap
+      for (const [p, m] of [[[0.09, 0.66, 0.16, 0.43, 0.35, 0.36, 0.45, 0.55, 0.32, 0.72], MAT.stone], [[0.5, 0.78, 0.58, 0.6, 0.75, 0.62, 0.8, 0.79, 0.63, 0.88], MAT.sand], [[0.36, 0.26, 0.47, 0.14, 0.59, 0.24, 0.5, 0.35], MAT.sand], [[0.53, 0.5, 0.62, 0.41, 0.71, 0.48, 0.63, 0.55], MAT.stone], [[0.24, 0.87, 0.33, 0.79, 0.41, 0.88, 0.32, 0.94], MAT.stone]] as [number[], Mat][]) kPoly(c, p, m, 8);
+      if (DETAIL) for (const [x, y, r] of [[0.21, 0.27, 0.035], [0.87, 0.61, 0.03], [0.47, 0.67, 0.03], [0.76, 0.33, 0.025]]) circ(c, x, y, r, MAT.stone[2]);
+    },
+    leaf_scatter(c) {
+      for (const [x, y, a, s, k] of [[0.27, 0.3, 0.5, 0.15, "#c8641f"], [0.64, 0.2, 2.5, 0.12, "#dca436"], [0.52, 0.5, -0.4, 0.16, "#96401f"], [0.2, 0.67, 1.9, 0.13, "#dca436"], [0.79, 0.57, 1.1, 0.13, "#c8641f"], [0.47, 0.83, -0.2, 0.13, "#c8641f"]] as [number, number, number, number, string][]) {
+        c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(-s, 0); c.quadraticCurveTo(-s * 0.1, -s, s, 0); c.quadraticCurveTo(-s * 0.1, s, -s, 0); c.fillStyle = col(k); c.fill();
+        thin(c, 0.7, () => { c.strokeStyle = INK; c.stroke(); if (DETAIL) line(c, [-s * 1.4, 0, s * 0.6, 0], INK); }); c.restore();
+      }
+    },
+    floor_grate(c) { // a stone frame, the black drop, and iron bars across it
+      rect(c, 0.08, 0.08, 0.84, 0.84, "#b9bcc2", INK, 0.05); rect(c, 0.19, 0.19, 0.62, 0.62, "#08080b", INK);
+      thin(c, 0.4, () => { for (const x of [0.265, 0.405, 0.545, 0.685]) rect(c, x, 0.17, 0.05, 0.66, "#8f969f", INK); rect(c, 0.17, 0.47, 0.66, 0.06, "#8f969f", INK); }); // a full outline is wider than a bar and would hide it
+      for (const [x, y] of [[0.135, 0.135], [0.865, 0.135], [0.135, 0.865], [0.865, 0.865]]) circ(c, x, y, 0.03, "#474c55");
+    },
+    pipe_manifold(c, w) { // a header pipe along the back and three rusty pipes out of it, each with two iron collars and an open end
+      const rust: KitMat = [0, "#b0602e"];
+      for (const x of [0.4, 1, 1.6]) {
+        kBlock(c, x - 0.14, 0.2, 0.28, 0.68, rust, 0.03, 2);
+        for (const y of [0.36, 0.78]) kBlock(c, x - 0.21, y, 0.42, 0.09, MAT.iron, 0.02, 8);
+        circ(c, x, 0.9, 0.13, "#b0602e", INK); circ(c, x, 0.9, 0.07, "#140c09");
+      }
+      kBlock(c, 0.05, 0.08, w - 0.1, 0.24, rust, 0.11, 2);
+      thin(c, 0.8, () => { for (const x of [0.05, w - 0.17]) kBlock(c, x, 0.05, 0.12, 0.3, MAT.iron, 0.02); });
+      if (DETAIL) { for (const [x, y, r] of [[0.35, 0.57, 0.04], [0.45, 0.66, 0.03], [1.64, 0.54, 0.045], [1.57, 0.69, 0.025], [0.7, 0.19, 0.04], [1.32, 0.2, 0.05]]) circ(c, x, y, r, "#e8a04c"); }
+      kRing(c, 1, 0.59, 0.14, 0.06, ["#ff9476", "#dc503d"]); thin(c, 0.7, () => { line(c, [0.9, 0.59, 1.1, 0.59], "#dc503d"); line(c, [1, 0.49, 1, 0.69], "#dc503d"); }); kDisc(c, 1, 0.59, 0.045, MAT.gold);
+    },
+    refuse_heap(c) { // a mound of rags with a broken plate, a cracked pot and loose shards on it
+      kPoly(c, [0.04, 0.66, 0.1, 0.34, 0.28, 0.12, 0.52, 0.14, 0.82, 0.06, 0.95, 0.38, 0.92, 0.74, 0.66, 0.95, 0.3, 0.92], [0, "#857052"]);
+      thin(c, 0.7, () => { kPoly(c, [0.08, 0.5, 0.3, 0.34, 0.5, 0.5, 0.4, 0.66, 0.3, 0.58, 0.16, 0.74], [0, "#c2434c"], 8); kPoly(c, [0.5, 0.58, 0.76, 0.48, 0.92, 0.66, 0.78, 0.68, 0.72, 0.88, 0.56, 0.78], [0, "#56925c"], 8); });
+      // a cracked pot behind, and in front of it half a large plate, broken along a jagged edge, with its blue ring: the one shape that reads at a small size
+      kDisc(c, 0.76, 0.34, 0.15, MAT.clay, 9); circ(c, 0.76, 0.34, 0.08, "#24150e", INK);
+      poly(c, [0.1, 0.5, 0.11, 0.33, 0.2, 0.18, 0.35, 0.09, 0.52, 0.09, 0.67, 0.19, 0.74, 0.34, 0.75, 0.5, 0.61, 0.46, 0.53, 0.63, 0.42, 0.49, 0.31, 0.61, 0.25, 0.47], "#fbf7ea", INK);
+      thin(c, 1.3, () => line(c, [0.19, 0.46, 0.21, 0.33, 0.29, 0.23, 0.4, 0.18, 0.5, 0.18, 0.6, 0.25, 0.65, 0.36, 0.66, 0.44], "#2f62a8"));
+      poly(c, [0.14, 0.8, 0.32, 0.7, 0.3, 0.88], "#fbf7ea", INK); poly(c, [0.62, 0.8, 0.72, 0.68, 0.82, 0.84], "#fbf7ea", INK);
+    },
+    drain_mouth(c) { // a brick tunnel seen from a little in front: the vault, a ring of stone round the mouth, and the bars across it
+      const brick: KitMat = [0, "#8c4635"];
+      kBlock(c, 0.08, 0.06, 0.84, 0.66, brick, 0.16, 2);
+      if (DETAIL) thin(c, 0.5, () => { for (const [y, o] of [[0.19, 0], [0.33, 1], [0.47, 0]]) { line(c, [0.11, y, 0.89, y], "#d8b39a"); for (let x = 0.24 + o * 0.11; x < 0.85; x += 0.22) line(c, [x, y - 0.13, x, y], "#d8b39a"); } });
+      const arch = (r: number, base: number) => { const p = [0.5 - r, base]; for (let i = 0; i <= 10; i++) { const a = Math.PI + i * Math.PI / 10; p.push(0.5 + Math.cos(a) * r, 0.62 + Math.sin(a) * r); } p.push(0.5 + r, base); return p; };
+      kPoly(c, arch(0.39, 0.88), MAT.stone);
+      if (DETAIL) thin(c, 0.6, () => { for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; line(c, [0.5 + Math.cos(a) * 0.29, 0.62 + Math.sin(a) * 0.29, 0.5 + Math.cos(a) * 0.39, 0.62 + Math.sin(a) * 0.39], INK); } });
+      poly(c, arch(0.29, 0.88), "#0b0807", INK);
+      thin(c, 0.4, () => { // a full outline is wider than a bar and would hide it
+        for (const x of [0.32, 0.44, 0.56, 0.68]) rect(c, x - 0.026, x === 0.32 || x === 0.68 ? 0.47 : 0.36, 0.052, x === 0.32 || x === 0.68 ? 0.41 : 0.52, "#b3b9c2", INK);
+        rect(c, 0.21, 0.59, 0.58, 0.05, "#b3b9c2", INK);
+      });
+      // water running out between the bars and spreading in front of the mouth
+      poly(c, [0.36, 0.74, 0.64, 0.74, 0.68, 0.86, 0.86, 0.95, 0.66, 0.94, 0.54, 0.99, 0.4, 0.94, 0.14, 0.96, 0.32, 0.86], "#63b0a0", "#24524a");
+      thin(c, 0.7, () => { line(c, [0.46, 0.77, 0.42, 0.93], "#d5f3e8"); line(c, [0.56, 0.8, 0.6, 0.91], "#d5f3e8"); });
+    },
+    channel_weir(c, w) { // a lip of stone blocks across the channel, smooth water behind it and white water rolling below
+      thin(c, 0.8, () => { for (const [x, y] of [[0.2, 0.14], [0.85, 0.2], [1.45, 0.13]]) line(c, [x, y, x + 0.16, y - 0.04, x + 0.34, y], "#d8f0ff"); });
+      const foam = [0.03, 0.44, w - 0.03, 0.44];
+      for (let i = 48; i >= 0; i--) foam.push(0.03 + i * (w - 0.06) / 48, 0.67 + 0.15 * Math.abs(Math.sin(i * Math.PI / 8)));
+      poly(c, foam, "#f2f9fd", "#4f86a6");
+      thin(c, 0.7, () => { for (const x of [0.22, 0.52, 0.85, 1.16, 1.47, 1.78]) line(c, [x, 0.6, x + 0.03, 0.73], "#6fa8c8"); });
+      for (let i = 0; i < 5; i++) rect(c, 0.02 + i * (w - 0.04) / 5, 0.28 + (i % 2) * 0.03, (w - 0.04) / 5, 0.3, i % 2 ? "#868b94" : "#b9bdc5", INK, 0.09);
+      for (const [x, y, r] of [[0.14, 0.9, 0.05], [0.42, 0.93, 0.035], [0.74, 0.88, 0.03], [1.14, 0.93, 0.055], [1.5, 0.89, 0.03], [1.82, 0.92, 0.045]]) circ(c, x, y, r, "#f2f9fd", "#4f86a6");
+    },
+    scum_patch(c) { // a skin of muck with a ragged edge, and bubbles standing out of it
+      const skin = (k: number, cx: number, cy: number) => { const p: number[] = []; for (let i = 0; i < 22; i++) { const a = i * Math.PI / 11, r = k * (0.4 + 0.07 * hash(i, 3, 41) - (i % 3 ? 0 : 0.06)); p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; };
+      poly(c, skin(1, 0.5, 0.5), "#6f7a26", "#2f2c0e");
+      if (!PRINT) { poly(c, skin(0.62, 0.45, 0.54), "#8a8f2e"); poly(c, skin(0.3, 0.66, 0.34), "#6b5524"); } // print inks every shape, and a patch inside a patch is only noise there
+      for (const [x, y, r] of [[0.36, 0.38, 0.11], [0.63, 0.6, 0.085], [0.42, 0.7, 0.06], [0.7, 0.36, 0.05], [0.27, 0.56, 0.035]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); } // the light dot stays on the lamp's side when the object turns
+    },
+    flotsam(c) { // ripples, two planks and a broken one, and a wet rag
+      thin(c, 0.9, () => { line(c, [0.04, 0.16, 0.18, 0.09, 0.34, 0.14], "#d8f0ff"); line(c, [0.6, 0.9, 0.76, 0.96, 0.95, 0.88], "#d8f0ff"); line(c, [0.02, 0.68, 0.1, 0.78, 0.2, 0.76], "#d8f0ff"); line(c, [0.78, 0.07, 0.9, 0.12, 0.98, 0.24], "#d8f0ff"); });
+      const plank = (x: number, y: number, a: number, len: number, k: string) => { c.save(); c.translate(x, y); c.rotate(a); poly(c, [-len / 2, -0.095, len / 2 - 0.05, -0.095, len / 2, -0.03, len / 2 - 0.09, 0.01, len / 2, 0.095, -len / 2, 0.095], k, INK); if (DETAIL) thin(c, 0.6, () => line(c, [-len / 2 + 0.08, 0, len / 2 - 0.2, 0.012], "#5a3a1c")); circ(c, -len / 2 + 0.07, -0.035, 0.022, "#2a2a30"); c.restore(); };
+      plank(0.47, 0.29, 0.34, 0.82, "#c08c50"); plank(0.53, 0.72, -0.24, 0.76, "#9a6c3c");
+      poly(c, [0.05, 0.46, 0.27, 0.36, 0.42, 0.5, 0.34, 0.58, 0.4, 0.72, 0.21, 0.66, 0.08, 0.72], "#c2434c", INK);
+      thin(c, 0.6, () => line(c, [0.14, 0.52, 0.24, 0.55, 0.3, 0.64], "#7a242c"));
+      plank(0.72, 0.48, 1.2, 0.46, "#d6a868");
+    },
+    sludge_vat(c, w, h) { // a square tank of brick with a stone coping, full of bubbling muck, with a paddle left in it
+      const brick: KitMat = [0, "#8c4635"];
+      kBlock(c, 0.07, 0.07, w - 0.14, h - 0.14, brick, 0.04);
+      if (DETAIL) thin(c, 0.55, () => { for (let i = 1; i < 6; i++) { const x = 0.07 + i * (w - 0.14) / 6; line(c, [x, 0.08, x, 0.25], "#d8b39a"); line(c, [x, h - 0.25, x, h - 0.08], "#d8b39a"); line(c, [0.08, x, 0.25, x], "#d8b39a"); line(c, [w - 0.25, x, w - 0.08, x], "#d8b39a"); } });
+      kBlock(c, 0.25, 0.25, w - 0.5, h - 0.5, MAT.stone, 0.03);
+      rect(c, 0.36, 0.36, w - 0.72, h - 0.72, "#5d6b22", INK);
+      if (!PRINT) { poly(c, [0.45, 0.55, 0.8, 0.44, 1.02, 0.72, 0.84, 1.0, 0.5, 0.92], "#77802a"); poly(c, [1.02, 1.2, 1.4, 1.05, 1.56, 1.36, 1.3, 1.54, 1.0, 1.46], "#6b5524"); poly(c, [0.46, 1.3, 0.7, 1.18, 0.86, 1.42, 0.6, 1.56], "#77802a"); }
+      for (const [x, y, r] of [[0.66, 0.72, 0.13], [1.34, 1.3, 0.11], [0.64, 1.36, 0.075], [1.02, 1.06, 0.06], [1.42, 0.62, 0.05], [0.92, 1.46, 0.045]]) { circ(c, x, y, r, "#c3cc62", "#2f2c0e"); if (!PRINT) circ(c, x - r * 0.42 * LX, y - r * 0.42 * LY, r * 0.3, "#f6fbd0"); }
+      kBar(c, 1.14, 0.98, 1.86, 0.2, 0.1, MAT.wood); c.save(); c.translate(1.12, 1.0); c.rotate(-0.82); kBlock(c, -0.2, -0.11, 0.3, 0.22, MAT.woodDk, 0.04, 8); c.restore();
+    },
+    half_buried_wall(c) { // a ruined wall seen a little from in front: a top broken into big steps, two courses of blocks, a painted frieze, a fallen block, and a bank of sand over its far end
+      const top: KitMat = [0, "#c89458"], face: KitMat = [0, "#99683a"];
+      kBlock(c, 0.08, 0.44, 1.84, 0.4, face, 0.01);
+      kPoly(c, [0.08, 0.3, 0.26, 0.3, 0.26, 0.2, 0.46, 0.2, 0.46, 0.04, 1.02, 0.04, 1.02, 0.18, 1.46, 0.18, 1.46, 0.3, 1.92, 0.3, 1.92, 0.46, 0.08, 0.46], top);
+      thin(c, 0.8, () => { for (const [x, y] of [[0.46, 0.2], [0.74, 0.05], [1.02, 0.18], [1.46, 0.3]]) line(c, [x, y, x, 0.45], INK); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.5, 1.6, 0.16, "#2a9d94", INK));
+      thin(c, 0.9, () => line(c, [0.14, 0.63, 0.27, 0.54, 0.4, 0.63, 0.53, 0.54, 0.66, 0.63, 0.79, 0.54, 0.92, 0.63, 1.05, 0.54, 1.18, 0.63], "#eafff6"));
+      thin(c, 0.8, () => { for (const x of [0.36, 0.72, 1.08]) line(c, [x, 0.67, x, 0.83], INK); });
+      kPoly(c, [0.98, 0.94, 1.14, 0.84, 1.3, 0.68, 1.44, 0.5, 1.58, 0.38, 1.72, 0.34, 1.84, 0.38, 1.93, 0.5, 1.97, 0.68, 1.94, 0.85, 1.8, 0.95, 1.5, 0.97, 1.2, 0.96], [0, "#eed99c"]);
+      if (DETAIL) thin(c, 0.7, () => { line(c, [1.26, 0.84, 1.38, 0.8, 1.5, 0.84, 1.62, 0.8, 1.74, 0.84, 1.86, 0.8], "#a97f3c"); line(c, [1.46, 0.62, 1.56, 0.58, 1.66, 0.62, 1.76, 0.58, 1.86, 0.62], "#a97f3c"); });
+      kPoly(c, [0.1, 0.83, 0.3, 0.8, 0.34, 0.96, 0.13, 0.98], top, 8);
+    },
+    broken_column(c) { // a slim fluted shaft snapped off on a slant, a lapis band low on it, and its fallen drum lying beside it
+      const ivory: KitMat = [0, "#eee6ce"], core = "#8c795a";
+      kBlock(c, 0.04, 0.76, 0.52, 0.2, [0, "#b08d5c"], 0.03);
+      kPoly(c, [0.1, 0.84, 0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.5, 0.84], ivory);
+      poly(c, [0.1, 0.04, 0.2, 0.13, 0.27, 0.1, 0.34, 0.22, 0.42, 0.2, 0.5, 0.34, 0.4, 0.4, 0.28, 0.34, 0.18, 0.25, 0.1, 0.17], core, INK); // the broken face
+      thin(c, 0.8, () => { line(c, [0.23, 0.36, 0.23, 0.68], core); line(c, [0.37, 0.44, 0.37, 0.68], core); });
+      thin(c, 0.5, () => rect(c, 0.1, 0.69, 0.4, 0.11, "#2f5fb0", INK));
+      c.save(); c.translate(0.66, 0.72); c.rotate(-0.3);
+      kBlock(c, -0.24, -0.17, 0.42, 0.34, ivory, 0.06, 2);
+      thin(c, 0.8, () => { line(c, [-0.21, -0.05, 0.11, -0.05], core); line(c, [-0.21, 0.07, 0.11, 0.07], core); });
+      kDisc(c, 0.18, 0, 0.17, ivory, 0); if (!PRINT) circ(c, 0.18, 0, 0.065, core, INK); // in print a circle in a circle reads as an eye
+      c.restore();
+    },
+    buried_head(c) { // a giant stone face lying back in the sand: a banded cap with a violet jewel, closed eyes, a long nose, and the chin under a drift
+      const stone: KitMat = [0, "#a39c8c"], dark: KitMat = [0, "#6f6a62"], sand: KitMat = [0, "#ecd596"];
+      kPoly(c, [0.04, 1.42, 0.26, 1.14, 0.46, 1.06, 1.0, 1.2, 1.56, 1.04, 1.8, 1.12, 1.96, 1.46, 1.8, 1.84, 1.2, 1.96, 0.52, 1.94, 0.12, 1.78], [0, "#bf9a58"]);
+      for (const x of [0.38, 1.62]) kDisc(c, x, 0.96, 0.15, stone);
+      kPoly(c, [0.42, 0.72, 0.52, 0.34, 0.8, 0.14, 1.2, 0.14, 1.48, 0.34, 1.58, 0.72, 1.54, 1.22, 1.34, 1.6, 1.12, 1.8, 0.88, 1.8, 0.66, 1.6, 0.46, 1.22], stone);
+      kPoly(c, [0.42, 0.7, 0.52, 0.34, 0.8, 0.13, 1.2, 0.13, 1.48, 0.34, 1.58, 0.7, 1.3, 0.56, 0.7, 0.56], dark);
+      thin(c, 0.6, () => { for (const x of [0.72, 0.9, 1.1, 1.28]) line(c, [x, 0.2, 1 + (x - 1) * 1.35, 0.52], INK); });
+      poly(c, [1, 0.33, 1.12, 0.47, 1, 0.61, 0.88, 0.47], "#9458c8", INK);
+      for (const s of [-1, 1]) { // the brows, and the closed eyes under them
+        thin(c, 0.9, () => line(c, [1 + s * 0.09, 0.84, 1 + s * 0.27, 0.76, 1 + s * 0.47, 0.84], INK));
+        poly(c, [1 + s * 0.14, 0.96, 1 + s * 0.28, 0.89, 1 + s * 0.44, 0.96, 1 + s * 0.28, 1.04], "#7c766a", INK);
+      }
+      kPoly(c, [0.94, 0.82, 1.06, 0.82, 1.17, 1.3, 1, 1.38, 0.83, 1.3], [0, "#c1bbaa"], 8);
+      poly(c, [0.76, 1.53, 0.9, 1.46, 1, 1.5, 1.1, 1.46, 1.24, 1.53, 1.1, 1.65, 0.9, 1.65], "#857468", INK);
+      thin(c, 0.7, () => line(c, [0.79, 1.53, 1, 1.56, 1.21, 1.53], INK));
+      kPoly(c, [0.18, 1.86, 0.3, 1.6, 0.56, 1.5, 0.76, 1.74, 1.06, 1.72, 1.34, 1.64, 1.46, 1.34, 1.72, 1.24, 1.9, 1.5, 1.82, 1.9, 1.1, 1.97, 0.44, 1.95], sand);
+      if (DETAIL) thin(c, 0.6, () => { line(c, [0.4, 1.8, 0.62, 1.68, 0.8, 1.86], "#a5803f"); line(c, [1.5, 1.64, 1.66, 1.46, 1.8, 1.54], "#a5803f"); line(c, [1.04, 1.86, 1.34, 1.8], "#a5803f"); });
+    },
+    sand_drift(c) { // a tongue of sand, broad at one end and thin at the other, with a dark lee edge and wavy wind ripples
+      const top: number[] = [], low: number[] = [], N = 28;
+      for (let i = 0; i <= N; i++) { // round at both ends, narrower toward the far one, with a slightly uneven edge
+        const t = i / N, x = 0.04 + 1.92 * t, mid = 0.51 + 0.05 * Math.sin(t * Math.PI * 1.5), half = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.96)))) * (0.43 - 0.27 * t);
+        top.push(x, mid - half * (1 + 0.09 * Math.sin(t * 17))); low.unshift(x, mid + half * (1 + 0.09 * Math.sin(t * 13 + 2)));
+      }
+      const p = top.concat(low);
+      if (PRINT) poly(c, p, "#e9d49a", INK);
+      else { // the dark side is the one away from the lamp, whichever way the drift is turned
+        poly(c, p, "#a2722f"); c.save(); c.clip(); c.translate(-LX * 0.12, -LY * 0.12); poly(c, p, "#f3e1a8"); c.restore();
+        thin(c, 0.8, () => poly(c, p, null, SKETCH ? INK : "#6e4a1e")); // Parchment mutes a colour, so its ink draws the outline there
+      }
+      for (const [x0, x1, y] of [[0.34, 1.02, 0.33], [0.17, 1.62, 0.52], [0.3, 1.14, 0.7]]) {
+        const q: number[] = []; for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; q.push(x, y + 0.045 * Math.sin((x - x0) * 11)); }
+        if (!PRINT) thin(c, 1.2, () => line(c, q.map((v, i) => v - (i % 2 ? LY : LX) * 0.055), "#fffcec")); // the lit edge of each ripple, on the lamp's side
+        thin(c, 1, () => line(c, q, "#94682c"));
+      }
+    },
+    jackal_statue(c) { // a black jackal sitting on a pale plinth, seen a little from in front: tall narrow ears, a long muzzle, a gold collar and its tail curled beside it
+      const coat: KitMat = [0, "#3a3742"];
+      kBlock(c, 0.1, 0.76, 0.8, 0.2, [0, "#c4ac7a"], 0.03);
+      const tail = [0.68, 0.58, 0.8, 0.57, 0.9, 0.63, 0.92, 0.73, 0.85, 0.81, 0.72, 0.82], lw = c.lineWidth; // one line, so that no ink crosses it
+      c.lineCap = c.lineJoin = "round"; c.lineWidth = 0.08 + lw * 1.6; line(c, tail, INK); c.lineWidth = 0.08; pathPts(c, tail, false, 0); c.strokeStyle = col("#3a3742"); c.stroke(); c.lineWidth = lw;
+      kPoly(c, [0.36, 0.46, 0.64, 0.46, 0.78, 0.82, 0.66, 0.86, 0.34, 0.86, 0.22, 0.82], coat);
+      for (const x of [0.33, 0.57]) kBlock(c, x, 0.64, 0.1, 0.24, coat, 0.04);
+      kPoly(c, [0.34, 0.34, 0.23, 0.02, 0.47, 0.22], coat); kPoly(c, [0.66, 0.34, 0.77, 0.02, 0.53, 0.22], coat);
+      if (!PRINT) { poly(c, [0.34, 0.25, 0.28, 0.1, 0.4, 0.21], "#f2c044"); poly(c, [0.66, 0.25, 0.72, 0.1, 0.6, 0.21], "#f2c044"); }
+      thin(c, 0.5, () => poly(c, [0.34, 0.47, 0.66, 0.47, 0.7, 0.55, 0.5, 0.74, 0.3, 0.55], "#f2c044", INK));
+      kPoly(c, [0.32, 0.28, 0.42, 0.19, 0.58, 0.19, 0.68, 0.28, 0.6, 0.38, 0.56, 0.42, 0.44, 0.42, 0.4, 0.38], coat, 8);
+      kPoly(c, [0.42, 0.34, 0.58, 0.34, 0.555, 0.64, 0.5, 0.69, 0.445, 0.64], [0, "#67616f"], 8);
+      circ(c, 0.405, 0.3, 0.032, "#f2c044"); circ(c, 0.595, 0.3, 0.032, "#f2c044"); circ(c, 0.5, 0.645, 0.042, "#0c0a10");
+    },
+    stone_stele(c) { // a slab of rose granite with a rounded head, seen a little from in front, cut with marks that belong to no script
+      const rose: KitMat = [0, "#b4634f"];
+      kBlock(c, 0.12, 0.68, 0.76, 0.24, [0, "#8c6a4a"], 0.03);
+      const arch = (x0: number, x1: number, y: number, low: number) => { const p = [x0, low], r = (x1 - x0) / 2; for (let i = 0; i <= 10; i++) { const a = Math.PI + i * Math.PI / 10; p.push(x0 + r + Math.cos(a) * r, y + Math.sin(a) * r); } p.push(x1, low); return p; };
+      kPoly(c, arch(0.22, 0.78, 0.34, 0.8), rose);
+      const cream = "#fbeccb";
+      thin(c, 0.9, () => {
+        circ(c, 0.5, 0.25, 0.085, null, cream); line(c, [0.415, 0.25, 0.32, 0.31], cream); line(c, [0.585, 0.25, 0.68, 0.31], cream);
+        line(c, [0.31, 0.46, 0.4, 0.4, 0.49, 0.46, 0.58, 0.4, 0.68, 0.46], cream);
+        line(c, [0.33, 0.55, 0.45, 0.55, 0.45, 0.65, 0.38, 0.65], cream);
+        line(c, [0.68, 0.53, 0.56, 0.53, 0.56, 0.68, 0.68, 0.68], cream);
+        line(c, [0.33, 0.72, 0.67, 0.72], cream);
+      });
+      circ(c, 0.5, 0.25, 0.03, cream); for (const x of [0.62, 0.34]) circ(c, x, x > 0.5 ? 0.6 : 0.63, 0.025, cream);
+    },
+    dig_hoist(c) { // a tripod over a square-cut pit: a pulley at its head, a rope down to a bucket, and the spoil heaped beside it
+      kPoly(c, [1.34, 0.16, 1.62, 0.06, 1.88, 0.28, 1.94, 0.62, 1.74, 0.78, 1.42, 0.66, 1.3, 0.42], [0, "#c39a55"]);
+      if (DETAIL) { thin(c, 0.7, () => { line(c, [1.42, 0.38, 1.56, 0.2, 1.66, 0.3], "#7d5a24"); line(c, [1.52, 0.6, 1.72, 0.42, 1.84, 0.52], "#7d5a24"); }); poly(c, [1.4, 0.52, 1.47, 0.46, 1.52, 0.55], "#8f6c36", INK); poly(c, [1.74, 0.64, 1.8, 0.58, 1.86, 0.66, 1.79, 0.7], "#8f6c36", INK); }
+      kBlock(c, 0.4, 0.52, 1.2, 1.12, MAT.wood, 0.05);
+      rect(c, 0.53, 0.65, 0.94, 0.86, "#140d08", INK);
+      for (const [x, y] of [[1, 0.1], [0.14, 1.8], [1.86, 1.8]]) kBar(c, x, y, 1, 0.86, 0.13, MAT.woodDk);
+      thin(c, 0.9, () => line(c, [1.07, 0.86, 1.07, 1.28], "#f3e2ac"));
+      kDisc(c, 1.07, 1.31, 0.23, MAT.wood, 9); circ(c, 1.07, 1.31, 0.15, "#e3c57c", INK);
+      thin(c, 0.7, () => line(c, [0.86, 1.31, 1.07, 1.1, 1.28, 1.31], "#f3e2ac"));
+      kDisc(c, 1, 0.86, 0.14, MAT.gold, 0); circ(c, 1, 0.86, 0.045, "#2a1a0c");
+      for (const [x, y] of [[1, 0.1], [0.14, 1.8], [1.86, 1.8]]) kDisc(c, x, y, 0.08, MAT.woodDk, 8);
+    },
+    pot_shards(c) { // the broken foot of a big red pot and the pieces of its wall, painted with a black zigzag
+      const red = "#c4502c", edge = SKETCH ? INK : "#3a140c"; // Parchment mutes a colour, so its ink draws the outline there
+      poly(c, [0.1, 0.46, 0.14, 0.24, 0.28, 0.1, 0.47, 0.07, 0.62, 0.14, 0.55, 0.25, 0.63, 0.33, 0.48, 0.4, 0.5, 0.53, 0.32, 0.47, 0.22, 0.56], red, edge);
+      if (!PRINT) poly(c, [0.22, 0.38, 0.27, 0.23, 0.42, 0.17, 0.5, 0.21, 0.45, 0.31, 0.36, 0.34, 0.34, 0.39], "#7d2a18"); // the inside of the pot
+      poly(c, [0.52, 0.62, 0.66, 0.42, 0.92, 0.46, 0.94, 0.68, 0.8, 0.84, 0.6, 0.8], red, edge);
+      poly(c, [0.08, 0.7, 0.34, 0.62, 0.42, 0.82, 0.22, 0.94], red, edge);
+      poly(c, [0.68, 0.1, 0.9, 0.18, 0.76, 0.34], red, edge); poly(c, [0.46, 0.86, 0.58, 0.88, 0.5, 0.96], red, edge);
+      thin(c, 1, () => { line(c, [0.55, 0.66, 0.62, 0.56, 0.68, 0.68, 0.75, 0.57, 0.82, 0.69, 0.9, 0.59], "#140a08"); line(c, [0.13, 0.76, 0.19, 0.7, 0.24, 0.82, 0.31, 0.72, 0.36, 0.8], "#140a08"); line(c, [0.15, 0.36, 0.2, 0.22, 0.31, 0.14, 0.44, 0.11], "#140a08"); });
+    },
+    shelf_fungus(c) { // three rounded half discs, ringed like bracket fungus, that stick out west, east and south from under a knob of dark rock
+      // a half disc grows from (cx, cy): `wide` to each side, `out` from there, turned by `a` from due south; k shrinks it toward that point
+      const half = (cx: number, cy: number, wide: number, out: number, a: number, k: number) => { const p: number[] = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i <= 24; i++) { const t = i * Math.PI / 24, m = k * (1 - 0.09 * (i % 24 ? 1 - Math.abs(Math.sin(t * 3)) : 0)), u = Math.cos(t) * wide * m, v = Math.sin(t) * out * m; p.push(cx + u * ca - v * sa, cy + u * sa + v * ca); } return p; };
+      for (const [cx, cy, wide, out, a] of [[0.36, 0.31, 0.3, 0.36, 1.75], [0.65, 0.29, 0.27, 0.33, -1.7], [0.52, 0.47, 0.37, 0.49, -0.05]]) {
+        kPoly(c, half(cx, cy, wide, out, a, 1), [0, "#e6f2a6"], 8);
+        if (!PRINT) { poly(c, half(cx, cy, wide, out, a, 0.7), "#a9cb3c"); poly(c, half(cx, cy, wide, out, a, 0.38), "#6f8a22"); }
+        thin(c, 0.6, () => { for (const k of [0.7, 0.38]) line(c, half(cx, cy, wide, out, a, k), PRINT || SKETCH ? INK : "#4f6414"); });
+      }
+      kPoly(c, [0.32, 0.26, 0.36, 0.11, 0.48, 0.04, 0.62, 0.08, 0.7, 0.22, 0.66, 0.39, 0.57, 0.5, 0.41, 0.49, 0.33, 0.4], [0, "#6b6259"]);
+      thin(c, 0.7, () => line(c, [0.54, 0.08, 0.47, 0.19, 0.55, 0.29, 0.49, 0.4], PRINT || SKETCH ? INK : "#332e29"));
+    },
+    glow_lichen(c) { // rosettes of blue-green crust with round lobes, pale at their hearts, spread over two squares each way
+      const rosette = (cx: number, cy: number, r: number, n: number, a0: number) => { const p: number[] = []; for (let i = 0; i < n * 6; i++) { const a = a0 + i * TAU / (n * 6), k = r * (0.74 + 0.26 * Math.sin((i % 6 + 0.5) * Math.PI / 6)); p.push(cx + Math.cos(a) * k, cy + Math.sin(a) * k); } return p; };
+      for (const [cx, cy, r, n, a0] of [[0.55, 0.52, 0.48, 9, 0.2], [1.5, 0.42, 0.34, 7, 1.1], [1.36, 1.38, 0.49, 10, 0.5], [0.46, 1.5, 0.36, 7, 0.1], [1.0, 0.9, 0.1, 5, 0.6], [0.16, 1.02, 0.1, 5, 0], [1.82, 0.92, 0.11, 5, 0.4]]) {
+        poly(c, rosette(cx, cy, r, n, a0), "#17a48c", SKETCH || PRINT ? INK : "#0b3f37");
+        if (!PRINT && r > 0.2) poly(c, rosette(cx, cy, r * 0.56, n - 2, a0 + 0.3), "#55e6cb");
+        if (r > 0.2) thin(c, 0.6, () => spokes(c, cx, cy, n, r * (PRINT ? 0.14 : 0.56), r * 0.72, PRINT || SKETCH ? INK : "#0b5c4f", a0 + 0.2));
+      }
+      if (!PRINT) for (const [x, y, r] of [[0.55, 0.52, 0.07], [0.33, 0.4, 0.035], [0.76, 0.66, 0.035], [1.5, 0.42, 0.055], [1.36, 1.38, 0.08], [1.12, 1.22, 0.04], [1.58, 1.58, 0.04], [0.46, 1.5, 0.06], [1.0, 0.99, 0.045], [0.9, 0.2, 0.03], [1.86, 1.72, 0.035], [0.14, 1.84, 0.035]]) circ(c, x, y, r, "#d4fff4");
+    },
+    puffballs(c) { // fat round globes, each torn open at its crown in a ragged dark mouth, and a cloud of brown dust from the biggest
+      for (const [x, y, r] of [[0.77, 0.27, 0.15], [0.33, 0.45, 0.28], [0.69, 0.63, 0.25], [0.31, 0.8, 0.17]]) {
+        kDisc(c, x, y, r, [0, "#cfccc4"]);
+        poly(c, starPts(x + r * 0.04, y - r * 0.38, 5, r * 0.34, r * 0.13, 0.5 + x * 3), "#5a3d22", PRINT || SKETCH ? INK : "#3a2614");
+        if (DETAIL && !PRINT) for (const [dx, dy] of [[-0.42, 0.18], [0.3, 0.36], [0.5, -0.04], [-0.1, 0.55]]) circ(c, x + dx * r, y + dy * r, 0.014, "#8f8a82");
+      }
+      thin(c, 0.45, () => { for (const [x, y, r] of [[0.3, 0.17, 0.085], [0.42, 0.11, 0.07], [0.2, 0.11, 0.055], [0.5, 0.2, 0.045], [0.33, 0.05, 0.04]]) circ(c, x, y, r, "#b0702c", INK); for (const [x, y, r] of [[0.56, 0.08, 0.026], [0.09, 0.2, 0.028], [0.62, 0.13, 0.018]]) circ(c, x, y, r, "#b0702c", INK); });
+    },
+    cave_column(c) { // rock from floor to roof, seen from above: a thick uneven stump of cream-grey stone, its foot spreading past the broken top, which cracks run out across
+      const WOB = [1, 0.86, 0.96, 0.82, 1.02, 0.93, 0.84, 0.98, 0.83, 1, 0.91, 0.81, 0.97, 0.87, 1.01, 0.85, 0.95, 0.8];
+      const stump = (cx: number, cy: number, r: number, turn: number) => { const p: number[] = []; for (let i = 0; i < 18; i++) { const a = i * TAU / 18, k = r * WOB[(i + turn) % 18]; p.push(cx + Math.cos(a) * k, cy + Math.sin(a) * k); } return p; };
+      const tx = 0.5 - LX * 0.045, ty = 0.5 - LY * 0.045; // the top sits toward the lamp, so the foot shows as the dark side
+      kPoly(c, stump(0.5, 0.5, 0.48, 0), [0, "#857966"]);
+      kPoly(c, stump(tx, ty, 0.34, 5), [0, "#d3c8ae"], 8);
+      const dark = PRINT || SKETCH ? INK : "#3d362c";
+      thin(c, 0.8, () => {
+        for (const p of [[0.03, -0.02, 0.09, -0.13, 0.2, -0.17, 0.3, -0.27], [-0.02, 0.01, -0.16, -0.02, -0.21, -0.12, -0.33, -0.14], [-0.01, 0.03, -0.07, 0.16, -0.02, 0.22, -0.11, 0.33], [0.03, 0.02, 0.17, 0.07, 0.31, 0.04]]) line(c, p.map((v, i) => (i % 2 ? ty : tx) + v), dark);
+      });
+      if (!PRINT) circ(c, tx, ty, 0.04, "#3d362c");
+    },
+    flowstone(c) { // a curtain of cream rock against a wall: a flat back to the north, and round folds of unlike lengths that hang toward the front, each with an amber stripe
+      const folds: [number, number, number][] = [[0.05, 0.42, 0.62], [0.42, 0.68, 0.5], [0.68, 1.14, 0.74], [1.14, 1.38, 0.54], [1.38, 1.74, 0.68], [1.74, 1.95, 0.46]];
+      const p = [0.05, 0.14, 1.95, 0.14];
+      for (let f = folds.length - 1; f >= 0; f--) { const [x0, x1, y] = folds[f]; for (let i = 0; i <= 10; i++) p.push(x1 - (x1 - x0) * i / 10, y + 0.21 * Math.sqrt(Math.max(0, Math.sin(Math.PI * i / 10)))); }
+      kPoly(c, p, [0, "#ecdab0"]);
+      for (const [x0, x1, y] of folds) {
+        const m = (x0 + x1) / 2, wd = x1 - x0;
+        thin(c, 2.2, () => line(c, [m - wd * 0.04, 0.2, m + wd * 0.06, y * 0.6, m, y + 0.1], "#c4822c"));
+        if (!PRINT) thin(c, 0.9, () => line(c, [m - wd * 0.3 * Math.sign(LX), 0.2, m - wd * 0.31 * Math.sign(LX), y + 0.05], "#fff8e2")); // on the lamp's side at every turn
+      }
+      thin(c, 0.8, () => { for (let f = 1; f < folds.length; f++) { const y = Math.min(folds[f][2], folds[f - 1][2]) + 0.01; line(c, [folds[f][0] - 0.03, 0.22, folds[f][0] + 0.02, y * 0.55, folds[f][0], y], PRINT || SKETCH ? INK : "#7a5a30"); } });
+      kPoly(c, [0.03, 0.04, 0.3, 0.015, 0.52, 0.06, 0.84, 0.02, 1.1, 0.07, 1.42, 0.02, 1.7, 0.05, 1.97, 0.03, 1.97, 0.18, 1.62, 0.2, 1.3, 0.16, 0.96, 0.21, 0.66, 0.17, 0.34, 0.2, 0.03, 0.17], [0, "#8e7656"], 8);
+    },
+    rimstone_pool(c) { // four shallow basins, each inside its own crinkled rim of cream rock, the water paler from one step to the next, and a trickle over each lip
+      const basin = (cx: number, cy: number, rx: number, ry: number, s: number) => { const p: number[] = []; for (let i = 0; i < 40; i++) { const a = i * TAU / 40, k = 0.93 + 0.045 * Math.sin(a * 7 + s) + 0.025 * Math.sin(a * 3 + s * 2); p.push(cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k); } return p; };
+      for (const [cx, cy, rx, ry, s, water] of [[0.56, 0.53, 0.5, 0.49, 1, "#2b7488"], [1.54, 0.48, 0.42, 0.43, 2.5, "#3d93a5"], [1.45, 1.45, 0.51, 0.5, 4, "#5cafbd"], [0.47, 1.5, 0.43, 0.45, 5.5, "#85c9d0"]] as [number, number, number, number, number, string][]) {
+        kPoly(c, basin(cx, cy, rx, ry, s), [0, "#ead8ac"]);
+        if (!PRINT) thin(c, 0.6, () => poly(c, basin(cx + LX * 0.011, cy + LY * 0.011, rx - 0.065, ry - 0.065, s + 1), null, "#a98c58")); // the inner step of the rim
+        poly(c, basin(cx + LX * 0.026, cy + LY * 0.026, rx - 0.14, ry - 0.14, s + 2), water, INK); // the water lies off centre, so the rim on the lamp's side shows its shadowed face
+        if (!PRINT) thin(c, 0.8, () => line(c, [cx - rx * 0.42, cy - 0.02, cx - rx * 0.24, cy - 0.07, cx - rx * 0.06, cy - 0.02, cx + rx * 0.12, cy - 0.07], "#dff6f6"));
+      }
+      for (const [x0, y0, x1, y1] of [[0.96, 0.52, 1.22, 0.47], [0.86, 0.84, 1.14, 1.12], [1.04, 1.47, 0.78, 1.5]]) thin(c, 1.6, () => line(c, [x0, y0, (x0 + x1) / 2 + 0.02, (y0 + y1) / 2 + 0.03, x1, y1], PRINT || SKETCH ? INK : "#bfeef2"));
+    },
+    egg_sacs(c) { // three pointed white sacs, speckled violet, held by silk that runs out to the edges of the square
+      const silk = PRINT || SKETCH ? INK : "#f4f2f8";
+      thin(c, 0.55, () => {
+        for (const p of [[0.3, 0.36, 0.03, 0.04], [0.3, 0.36, 0.52, 0.01], [0.7, 0.42, 0.97, 0.08], [0.7, 0.42, 0.99, 0.68], [0.46, 0.74, 0.03, 0.97], [0.46, 0.74, 0.92, 0.97], [0.3, 0.36, 0.01, 0.58]]) line(c, p, silk);
+        line(c, [0.14, 0.17, 0.24, 0.04], silk); line(c, [0.85, 0.24, 0.99, 0.4], silk); line(c, [0.2, 0.87, 0.17, 0.99], silk);
+      });
+      const sac = (cx: number, cy: number, rx: number, ry: number, a: number) => { const p: number[] = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i < 24; i++) { const t = i * TAU / 24, up = Math.max(0, -Math.sin(t)), x = Math.cos(t) * rx * (1 - 0.18 * up ** 3), y = Math.sin(t) * ry * (1 + 0.16 * up ** 5); p.push(cx + x * ca - y * sa, cy + x * sa + y * ca); } return p; };
+      for (const [cx, cy, rx, ry, a] of [[0.3, 0.38, 0.2, 0.27, -0.45], [0.7, 0.43, 0.21, 0.29, 0.4], [0.48, 0.7, 0.2, 0.25, -0.05]]) {
+        kPoly(c, sac(cx, cy, rx, ry, a), [0, "#ebe6f4"], 8);
+        for (const [dx, dy, r] of [[-0.3, 0.05, 0.045], [0.36, 0.3, 0.036], [0.1, -0.3, 0.03], [-0.05, 0.52, 0.028]]) circ(c, cx + dx * rx, cy + dy * ry, PRINT ? r * 0.55 : r, PRINT ? INK : "#6d3f94"); // small solid specks in print: a ringed patch or a line reads as a face
+      }
+    },
+    cocoon(c) { // a long bundle wound in silk, round at the top and drawn to a point below, with bands that cross it and a few strands that hold it
+      const silk = PRINT || SKETCH ? INK : "#f4f2f8", body = [0.5, 0.02, 0.62, 0.04, 0.69, 0.11, 0.7, 0.2, 0.68, 0.29, 0.74, 0.37, 0.77, 0.48, 0.73, 0.64, 0.63, 0.81, 0.54, 0.93, 0.5, 0.99, 0.46, 0.93, 0.37, 0.81, 0.27, 0.64, 0.23, 0.48, 0.26, 0.37, 0.32, 0.29, 0.3, 0.2, 0.31, 0.11, 0.38, 0.04];
+      thin(c, 0.55, () => { for (const p of [[0.33, 0.1, 0.01, 0.01], [0.67, 0.1, 0.99, 0.03], [0.34, 0.76, 0.04, 0.98], [0.45, 0.92, 0.26, 0.99], [0.66, 0.76, 0.96, 0.97], [0.55, 0.92, 0.76, 0.99]]) line(c, p, silk); });
+      kPoly(c, body, [0, "#d9ccaa"]);
+      c.save(); pathPts(c, body, true, 0); c.clip();
+      for (const [y0, y1] of [[0.08, 0.2], [0.28, 0.16], [0.27, 0.45], [0.56, 0.37], [0.52, 0.72], [0.78, 0.63], [0.77, 0.92]]) {
+        if (!PRINT) thin(c, 2.2, () => line(c, [0.15, y0 - 0.035 * Math.sign(LY), 0.85, y1 - 0.035 * Math.sign(LY)], "#fbf6e4")); // on the lamp's side at every turn
+        thin(c, 1.1, () => line(c, [0.15, y0, 0.85, y1], PRINT || SKETCH ? INK : "#7a6c50"));
+      }
+      c.restore();
+      poly(c, body, null, INK);
+    },
+    snow_house(c) { // a dome of cut blocks, seen a little from in front, with a low tunnel to its door, which a rolled hide hangs over
+      const dome = [0.05, 1.3, 0.09, 0.93, 0.22, 0.6, 0.44, 0.33, 0.7, 0.16, 1, 0.09, 1.3, 0.16, 1.56, 0.33, 1.78, 0.6, 1.91, 0.93, 1.95, 1.3, 1.82, 1.52, 1.5, 1.66, 1, 1.72, 0.5, 1.66, 0.18, 1.52];
+      lee(c, dome, SNOW_BLUE, SNOW, 0.2);
+      const seam = PRINT || SKETCH ? INK : "#5b7ba8";
+      thin(c, 0.85, () => {
+        for (const p of [[0.11, 1.2, 0.5, 1.33, 1, 1.38, 1.5, 1.33, 1.89, 1.2], [0.19, 0.74, 0.55, 0.85, 1, 0.89, 1.45, 0.85, 1.81, 0.74], [0.46, 0.34, 0.72, 0.41, 1, 0.43, 1.28, 0.41, 1.54, 0.34]]) line(c, p, seam);
+        for (const [x0, y0, x1, y1] of [[1, 0.1, 1, 0.43], [0.62, 0.4, 0.55, 0.85], [1.38, 0.4, 1.45, 0.85], [0.34, 0.8, 0.3, 1.28], [1, 0.89, 1, 1.2], [1.66, 0.8, 1.7, 1.28], [0.52, 1.34, 0.5, 1.65], [1.48, 1.34, 1.5, 1.65]]) line(c, [x0, y0, x1, y1], seam);
+      });
+      lee(c, [0.6, 1.95, 0.6, 1.42, 0.68, 1.24, 0.84, 1.14, 1, 1.12, 1.16, 1.14, 1.32, 1.24, 1.4, 1.42, 1.4, 1.95], SNOW_BLUE, SNOW, 0.12);
+      poly(c, [0.74, 1.95, 0.74, 1.6, 0.8, 1.48, 0.9, 1.41, 1, 1.39, 1.1, 1.41, 1.2, 1.48, 1.26, 1.6, 1.26, 1.95], "#10182a", INK);
+      kBar(c, 0.72, 1.43, 1.28, 1.43, 0.15, barMat("#8a4a26")); // the hide, rolled up over the door
+      thin(c, 0.6, () => { for (const x of [0.86, 1.14]) line(c, [x, 1.35, x, 1.52], PRINT || SKETCH ? INK : "#e8cf9a"); });
+    },
+    snow_wall(c) { // a curved windbreak seen a little from above: the tops of big cut blocks of snow, two courses on its blue face, and a wooden snow shovel in its shelter
+      const at = (r: number, deg: number, down: number) => [1 + Math.cos(deg * Math.PI / 180) * r, 1.6 + Math.sin(deg * Math.PI / 180) * r + down];
+      const arc = (r: number, a0: number, a1: number, down: number) => [0, 1, 2, 3].flatMap((i) => at(r, a0 + (a1 - a0) * i / 3, down));
+      const back = (r: number, a0: number, a1: number, down: number) => arc(r, a1, a0, down);
+      // the face first, in two courses whose joints do not line up, then the tops over it
+      poly(c, arc(1.14, 232, 308, 0).concat(back(1.14, 232, 308, 0.34)), SNOW_BLUE, INK);
+      thin(c, 0.8, () => {
+        line(c, arc(1.14, 232, 308, 0.17), INK);
+        for (const a of [251, 270, 289]) line(c, [...at(1.14, a, 0), ...at(1.14, a, 0.17)], INK);
+        for (const a of [241, 260.5, 279.5, 299]) line(c, [...at(1.14, a, 0.17), ...at(1.14, a, 0.34)], INK);
+      });
+      for (let i = 0; i < 4; i++) { const a = 232 + i * 19; kPoly(c, arc(1.52, a, a + 19, 0).concat(back(1.14, a, a + 19, 0)), [0, SNOW]); }
+      kBar(c, 0.82, 0.93, 1.44, 0.89, 0.07, MAT.wood);
+      kBlock(c, 0.6, 0.8, 0.26, 0.18, MAT.wood, 0.03);
+      kBar(c, 1.44, 0.82, 1.44, 0.96, 0.06, MAT.wood);
+    },
+    snow_drift(c) { // a crescent of blown snow: a soft, lumpy windward side, a sharp crest, a blue lee side that curves in below it, two horns, and a dry twig that sticks out of it
+      const top = [0.05, 0.92, 0.09, 0.66, 0.2, 0.55, 0.22, 0.4, 0.4, 0.33, 0.48, 0.19, 0.7, 0.18, 0.82, 0.08, 1.04, 0.11, 1.22, 0.06, 1.38, 0.17, 1.6, 0.2, 1.68, 0.36, 1.84, 0.44, 1.85, 0.62, 1.93, 0.72, 1.95, 0.92];
+      const hollow = [1.68, 0.82, 1.42, 0.72, 1.14, 0.68, 0.86, 0.68, 0.58, 0.72, 0.32, 0.82];
+      const crest = [0.05, 0.92, 0.26, 0.66, 0.52, 0.5, 0.82, 0.4, 1.14, 0.39, 1.44, 0.48, 1.72, 0.66, 1.95, 0.92];
+      const edge = PRINT || SKETCH ? INK : "#34507f";
+      poly(c, top.concat(hollow), SNOW, edge);
+      poly(c, crest.concat(hollow), PRINT ? SNOW : "#6f94cc", edge);
+      thin(c, 0.8, () => { line(c, [0.34, 0.5, 0.56, 0.36, 0.84, 0.28], PRINT || SKETCH ? INK : "#8fabd4"); line(c, [1.06, 0.26, 1.34, 0.3, 1.6, 0.46], PRINT || SKETCH ? INK : "#8fabd4"); });
+      const twig = PRINT || SKETCH ? INK : "#6b4622";
+      thin(c, 1.3, () => { line(c, [0.56, 0.36, 0.4, 0.07], twig); line(c, [0.56, 0.36, 0.56, 0.02], twig); line(c, [0.56, 0.36, 0.71, 0.1], twig); }); // a tuft of dry twigs from one root
+    },
+    ice_hole(c) { // a hole cut in the ice, dark water inside a rim of chipped ice, a fishing rod laid over it and a fish beside it
+      const water = [0.19, 0.52, 0.26, 0.34, 0.45, 0.25, 0.66, 0.3, 0.76, 0.48, 0.73, 0.66, 0.58, 0.8, 0.37, 0.83, 0.22, 0.71];
+      kPoly(c, [0.05, 0.56, 0.14, 0.3, 0.32, 0.2, 0.44, 0.08, 0.62, 0.17, 0.82, 0.22, 0.87, 0.44, 0.93, 0.62, 0.8, 0.7, 0.66, 0.8, 0.6, 0.94, 0.47, 0.9, 0.24, 0.93, 0.13, 0.76], [0, SNOW]); // in print this is its outline alone
+      poly(c, water, "#17385c", INK);
+      thin(c, 0.8, () => { line(c, [0.3, 0.64, 0.4, 0.6, 0.5, 0.65], PRINT || SKETCH ? INK : "#7fb4dc"); line(c, [0.5, 0.72, 0.58, 0.69, 0.66, 0.72], PRINT || SKETCH ? INK : "#7fb4dc"); });
+      thin(c, 0.55, () => line(c, [0.45, 0.42, 0.42, 0.56], PRINT || SKETCH ? INK : "#f4fbff"));
+      thin(c, 0.6, () => { kBar(c, 0.68, 0.13, 0.84, 0.31, 0.07, MAT.woodDk); kBar(c, 0.93, 0.08, 0.45, 0.42, 0.075, MAT.wood); });
+      poly(c, [0.66, 0.91, 0.74, 0.84, 0.85, 0.82, 0.91, 0.77, 0.97, 0.75, 0.96, 0.96, 0.9, 0.91, 0.8, 0.97, 0.71, 0.96], "#41689a", INK); // the catch
+    },
+    sled(c) { // a wooden sled seen from above: two runners that stand clear of the load and curl to a point at the front, a rolled blanket, and a load roped down
+      const wood = "#7a4a22";
+      for (const s of [-1, 1]) cord(c, [0.5 + s * 0.36, 0.07, 0.5 + s * 0.37, 1.45, 0.5 + s * 0.33, 1.68, 0.5 + s * 0.22, 1.83, 0.5 + s * 0.05, 1.93], 0.1, wood);
+      for (const y of [0.16, 0.52, 0.9, 1.28]) kBlock(c, 0.13, y, 0.74, 0.11, MAT.wood, 0.02);
+      kBlock(c, 0.22, 1.58, 0.56, 0.1, MAT.wood, 0.02);
+      kPoly(c, [0.36, 0.55, 0.43, 0.5, 0.57, 0.5, 0.64, 0.55, 0.69, 0.74, 0.67, 1.2, 0.6, 1.36, 0.5, 1.4, 0.4, 1.36, 0.33, 1.2, 0.31, 0.74], [0, "#c09455"]);
+      kBlock(c, 0.27, 0.19, 0.46, 0.25, [0, "#8d3b30"], 0.11, 2);
+      for (const y of [0.74, 1.12]) cord(c, [0.24, y, 0.5, y + 0.05, 0.76, y], 0.055, "#efdcae");
+    },
+    hide_rack(c) { // a pelt, four legs wide, laced into a frame of poles
+      for (const x of [0.06, 1.8]) kBlock(c, x, 0.04, 0.14, 0.93, MAT.woodDk, 0.04);
+      kBlock(c, 0.03, 0.07, 1.94, 0.1, MAT.wood, 0.04);
+      kBlock(c, 0.06, 0.81, 1.88, 0.1, MAT.wood, 0.04);
+      const lace = PRINT || SKETCH ? INK : "#5f3d1d";
+      thin(c, 0.8, () => { for (const p of [[0.32, 0.23, 0.2, 0.14], [1.68, 0.23, 1.8, 0.14], [0.38, 0.75, 0.2, 0.85], [1.62, 0.75, 1.8, 0.85], [1, 0.22, 1, 0.14], [0.44, 0.46, 0.2, 0.47], [1.56, 0.46, 1.8, 0.47], [1, 0.8, 1, 0.84]]) line(c, p, lace); });
+      kPoly(c, [0.3, 0.22, 0.5, 0.31, 0.68, 0.27, 0.87, 0.3, 0.93, 0.21, 1.07, 0.21, 1.13, 0.3, 1.32, 0.27, 1.5, 0.31, 1.7, 0.22, 1.62, 0.39, 1.5, 0.46, 1.54, 0.56, 1.66, 0.77, 1.46, 0.69, 1.24, 0.68, 1.06, 0.73, 1, 0.82, 0.94, 0.73, 0.76, 0.68, 0.54, 0.69, 0.34, 0.77, 0.46, 0.56, 0.5, 0.46, 0.38, 0.39], [0, "#a65f33"]);
+      if (!PRINT) poly(c, [0.66, 0.46, 0.86, 0.41, 1.14, 0.42, 1.36, 0.47, 1.14, 0.55, 0.86, 0.55], "#70401f");
+    },
+    frozen_figure(c) { // a traveller sunk on their heels, the hood bowed over so that no face shows, the arms wrapped round, frost on hood and shoulders, a staff at their side
+      kBar(c, 0.88, 0.07, 0.86, 0.96, 0.08, MAT.wood);
+      lee(c, [0.36, 0.34, 0.23, 0.4, 0.13, 0.52, 0.2, 0.66, 0.17, 0.74, 0.07, 0.84, 0.09, 0.95, 0.46, 0.93, 0.84, 0.95, 0.86, 0.84, 0.74, 0.74, 0.72, 0.66, 0.81, 0.52, 0.71, 0.4, 0.58, 0.34], "#2c3b58", "#5872a0", 0.11);
+      const fold = PRINT || SKETCH ? INK : "#1b2740";
+      thin(c, 0.8, () => { line(c, [0.47, 0.72, 0.46, 0.92], fold); line(c, [0.2, 0.83, 0.28, 0.79, 0.37, 0.84], fold); line(c, [0.56, 0.84, 0.65, 0.79, 0.74, 0.83], fold); });
+      cord(c, [0.22, 0.56, 0.38, 0.69, 0.66, 0.67], 0.1, "#6783b0"); // the arms, wrapped round, the hands tucked away
+      lee(c, [0.29, 0.43, 0.28, 0.24, 0.37, 0.1, 0.5, 0.03, 0.62, 0.1, 0.69, 0.24, 0.68, 0.43, 0.59, 0.54, 0.48, 0.61, 0.38, 0.54], "#33456a", "#6783b0", 0.1);
+      thin(c, 1.4, () => line(c, [0.37, 0.45, 0.48, 0.53, 0.6, 0.45], fold)); // under the low brim of the hood
+      if (PRINT) return; // in print every shape is outlined, and a patch of rime inside the cloak reads as noise
+      const rime = "#f7fbff";
+      poly(c, [0.3, 0.24, 0.37, 0.11, 0.5, 0.04, 0.61, 0.1, 0.67, 0.23, 0.6, 0.2, 0.55, 0.28, 0.48, 0.18, 0.41, 0.29, 0.37, 0.21], rime, INK);
+      poly(c, [0.13, 0.52, 0.2, 0.42, 0.29, 0.38, 0.29, 0.47, 0.23, 0.48, 0.2, 0.6], rime, INK);
+      poly(c, [0.81, 0.52, 0.75, 0.43, 0.68, 0.4, 0.7, 0.48, 0.74, 0.49, 0.75, 0.6], rime, INK);
+      poly(c, [0.08, 0.93, 0.14, 0.84, 0.23, 0.89, 0.3, 0.94], rime, INK);
+      poly(c, [0.66, 0.94, 0.75, 0.83, 0.85, 0.93], rime, INK);
+    },
+    woodpile(c) { // split logs stacked with their pale ends to the front, under a lumpy cap of snow
+      const bark = "#4c2f16", grain = PRINT || SKETCH ? INK : "#7a4c20";
+      /** One log end: a ring of bark round pale wood, and the splits from its heart. A half log has its flat side down, where the axe went. */
+      const end = (x: number, y: number, r: number, turn: number, half: boolean) => {
+        const shape = (k: number) => { const p: number[] = []; for (let i = 0; i <= 14; i++) { const a = Math.PI + i * (half ? Math.PI : TAU) / 14; p.push(x + Math.cos(a) * r * k, y + (half ? r * 0.42 : 0) + Math.sin(a) * r * k); } return p; };
+        poly(c, shape(1), bark, INK);
+        if (!PRINT) kPoly(c, shape(0.74), [0, "#e8bd77"], 16);
+        thin(c, 0.7, () => { const hy = half ? y + r * 0.3 : y; for (const a of half ? [-1.2, -2.2] : [turn, turn + 2.2, turn + 4.1]) line(c, [x, hy, x + Math.cos(a) * r * 0.6, hy + Math.sin(a) * r * 0.6], grain); });
+      };
+      kBlock(c, 0.08, 0.3, 1.84, 0.64, [0, bark], 0.14);
+      for (const [x, turn, half] of [[0.43, 1.9, 1], [0.81, -0.4, 0], [1.19, 2.7, 1], [1.57, 0.6, 0]]) end(x, 0.5, 0.2, turn, !!half);
+      for (const [x, turn, half] of [[0.24, 0.2, 0], [0.62, 2.3, 1], [1, -1.1, 0], [1.38, 1.4, 1], [1.76, 2.9, 0]]) end(x, 0.77, 0.2, turn, !!half);
+      lee(c, [0.03, 0.34, 0.09, 0.16, 0.28, 0.05, 0.6, 0.1, 0.94, 0.03, 1.3, 0.09, 1.62, 0.04, 1.9, 0.15, 1.97, 0.34, 1.84, 0.42, 1.72, 0.33, 1.54, 0.42, 1.3, 0.33, 1.06, 0.41, 0.82, 0.33, 0.58, 0.42, 0.34, 0.33, 0.18, 0.44], SNOW_BLUE, SNOW, 0.09);
+    },
     // ---- end #46
   };
 
@@ -1107,6 +1675,16 @@ const Render2D: Render2DSelf = (() => {
         for (const x of [-d.bl / 2 + d.lw, d.bl / 2 - d.lw * 1.6]) for (const o of [0, 2]) P.box(x + o - 0.4, 60.5, d.lw + 0.8, 3.5, "#2a2018", 0);
         const hx = d.hx, hy = d.hy, r = d.hr, bx = -d.bl / 2 + d.bh * 0.85;
         P.pg([hx + r * 0.1, hy - r * 1.0, hx + r * 0.95, hy - r * 0.55, bx + 3, d.by + 2, bx - 3, d.by - 5], d.m, 2);
+      }
+    },
+    barded(P, d, front) { // a warhorse (#177): a horse in a long cloth with a pale hem and a cross on the chest, and a high saddle. The marks sit at the front half, the part a map token shows
+      const x = -d.bl / 2, y = d.by, pale = "#f3e6c4";
+      if (front) FEATS.beast.hooves(P, d, front);
+      else {
+        P.pg([d.hx + d.hr * 0.45, d.hy + d.hr * 0.95, d.hx + d.hr * 1.05, d.hy - d.hr * 0.2, x + d.bh, y - 1, -x + 2, y - 1, -x + 3, 50, x + 13, 50, x - 3, 50, x - 4, y + 8], d.g, 2);
+        P.box(x - 3, 46, d.bl + 6, 4.5, pale, 0);
+        P.box(x + 7, y + 6, 3.6, 16, pale, 0); P.box(x + 2, y + 11, 13.6, 3.6, pale, 0);
+        P.pg([-8, y - 9, -3, y - 3, 6, y - 3, 11, y - 9, 13, y + 8, -8, y + 8], "#4a2f1c", 2);
       }
     },
     beak(P, d, front) { // an owl's head on a bear: a ruff of feathers, a pale face, big round eyes, a hooked beak
@@ -1547,10 +2125,26 @@ const Render2D: Render2DSelf = (() => {
     c.save(); c.translate(w / 2, h / 2); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
     try { thin(c, own && cr.size === "T" ? 0.25 : 0.45, () => fig(mapPainter(c, R * k / 64, cx, cy), cr)); } finally { c.restore(); }
   }
-  let figFails = 0; const figLogged = new Set<string>();
-  /** The same, in a guard: a figure that throws would stop the whole map repaint, not one token, so it draws nothing, is counted, and is logged once. */
+  /** Runs a drawing that may throw: one that does would stop the whole map repaint. A canvas cannot say how deep its save() stack is, so the state saved here carries a mark
+      (a line dash offset no drawing uses), and after an error restore() pops until the mark shows: the drawing's own save() calls go too. False, and logged once per key, when it threw. */
+  const logged = new Set<string>(), MARK = -7919;
+  function guarded(c: Ctx, key: string, draw: () => void): boolean {
+    const dash = c.lineDashOffset;
+    c.lineDashOffset = MARK; c.save(); c.lineDashOffset = dash;
+    let ok = true;
+    try { draw(); c.restore(); }
+    catch (err) {
+      ok = false;
+      for (let i = 0; i < 1e5 && c.lineDashOffset !== MARK; i++) c.restore(); // the limit only ends the loop for a context whose restore() never brings the mark back, as in a test
+      if (!logged.has(key)) { logged.add(key); console.error(key, err); }
+    }
+    c.lineDashOffset = dash;
+    return ok;
+  }
+  let figFails = 0, objFails = 0;
+  /** A creature's figure in that guard: one that throws draws nothing, so the token keeps its disc and ring, and is counted. */
   function guardedFigure(c: Ctx, e: CreatureEntry, w: number, h: number) {
-    try { figure(c, e.creature, w, h); } catch (err) { figFails++; if (!figLogged.has(e.typeId)) { figLogged.add(e.typeId); console.error("creature figure failed: " + e.typeId, err); } }
+    if (!guarded(c, "creature figure failed: " + e.typeId, () => figure(c, e.creature, w, h))) figFails++;
   }
   /** The token's disc, with its shadow. (0, 0) is the box's centre. */
   function tokenDisc(c: Ctx, R: number, k: string) {
@@ -1609,10 +2203,28 @@ const Render2D: Render2DSelf = (() => {
     c.translate(ew / 2, eh / 2); tokenRing(c, R, side, o.props && o.props.label);
     c.restore();
   }
+  // #46 star map: the constellations, x and y by turns, in cells of the 4 by 4 icon. src/birdseye/geometry.ts has the same list, because Bird's-eye imports nothing from the editor; tests/pack-wizards-tower.test.ts holds the two equal.
+  const STAR_LINES = [[0.75, 1.5, 1.15, 0.95, 1.75, 1.1, 2.2, 0.7], [2.75, 0.85, 3.2, 1.35, 3.0, 1.95], [0.65, 2.2, 1.2, 2.7, 0.95, 3.2, 1.7, 3.3], [2.4, 3.35, 2.75, 2.8, 3.35, 2.6]];
   // Cast-shadow footprints for standing objects: [insetX, insetY] box, [insetX, -thickness] centred band, or a number = disc inset.
   const SHADOWS: Record<string, number | [number, number]> = { table: [0.07, 0.09], chair: [0.2, 0.14], bench: [0.05, -0.34], bed: [0.09, 0.05], chest: [0.13, 0.2], barrel: 0.14, crate: [0.13, 0.13], bookshelf: [0.05, 0.19],
     altar: [0.07, 0.13], throne: [0.1, 0.09], counter: [0.04, -0.48], market_stall: [0.08, 0.08], anvil: [0.2, 0.33], forge: [0.07, 0.07], tree: 0.04, rocks: [0.15, 0.25],
     brazier: 0.19, lantern: [0.34, 0.32], mast: 0.2, wheel: 0.16, cannon: [0.2, 0.1], stairs_up: [0.1, 0.06] };
+  // #46 lane B: square stonework needs a square shadow, not the round one a standing piece gets by default
+  // These are drawn for their usual size alone. One that is made smaller is pressed together, so that it stays inside its squares and hides nothing beside them (#46).
+  for (const id of ["pipe_manifold", "channel_weir", "sludge_vat", "half_buried_wall", "buried_head", "sand_drift", "dig_hoist", "flowstone", "snow_house", "snow_wall", "sled", "hide_rack", "woodpile"]) {
+    const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
+    ICONS[id] = (c, w, h) => { if (w < fw || h < fh) c.scale(Math.min(1, w / fw), Math.min(1, h / fh)); icon(c, Math.max(w, fw), Math.max(h, fh)); };
+  }
+  // The glowing lichen, the rimstone pools, the snow drift and the ice hole lie flat and fill whatever size they are given, as their models in Bird's-eye do (#46)
+  for (const id of GROUND_PIECES) {
+    const icon = ICONS[id], [fw, fh] = CATALOG_BY_ID[id].footprint;
+    ICONS[id] = (c, w, h) => { c.scale(w / fw, h / fh); icon(c, fw, fh); };
+  }
+  Object.assign(SHADOWS, { battlement: [0.02, 0.2], battlement_corner: [0.06, 0.06], signal_fire: [0.09, 0.09], scroll_rack: [0.05, 0.16], unfinished_golem: [0.1, 0.1], specimen_tank: [0.1, 0.1], orrery: 0.14, crystal_ball: [0.08, 0.08], pipe_manifold: [0.07, 0.09], drain_mouth: [0.08, 0.08], sludge_vat: [0.07, 0.07], half_buried_wall: [0.08, 0.2], broken_column: [0.14, 0.14], buried_head: 0.22, jackal_statue: [0.11, 0.11], stone_stele: [0.18, 0.2], dig_hoist: 0.55 });
+  // #46 cave pack. The column reaches the roof, so its shadow is the widest
+  Object.assign(SHADOWS, { shelf_fungus: [0.1, 0.12], cave_column: 0.04, flowstone: [0.05, 0.08], cocoon: 0.2 });
+  // #46 winter pack
+  Object.assign(SHADOWS, { snow_house: 0.1, snow_wall: [0.1, 0.24], sled: [0.18, 0.14], hide_rack: [0.08, 0.3], frozen_figure: 0.17, woodpile: [0.06, 0.2] });
 
   /** Shadow footprint for an object: the table above, or a sensible default for anything that stands up and blocks the way. */
   function shadowOf(o: ObjectBox): number | [number, number] | null {
@@ -1654,7 +2266,7 @@ const Render2D: Render2DSelf = (() => {
   };
   // Paper keeps the hue of the floor under a thin white wash. Each reused terrain
   // pattern gets a different symbol here, so similar tints have a second cue.
-  const printFloor = Object.fromEntries(TERRAINS.map(t => [t.terrainId, mix(t.color, "#ffffff", 0.90)]));
+  const printFloor: Record<string, string> = Object.assign(Object.create(null), Object.fromEntries(TERRAINS.map(t => [t.terrainId, mix(t.color, "#ffffff", 0.90)])));
   const printMarks: Record<string, number[][]> = {
     sand: [[.18,.61, .45,.43, .78,.62]], snow: [[.34,.50,.66,.50],[.50,.34,.50,.66]],
     basalt: [[.25,.63,.50,.34],[.48,.68,.73,.39]], ash: [[.22,.40,.43,.40],[.58,.65,.80,.65]],
@@ -1680,12 +2292,13 @@ const Render2D: Render2DSelf = (() => {
     } else if (PATTERNS[terrain.pattern]) PATTERNS[terrain.pattern](c, x, y, ink, ink);
   }
   const terrainColor = (id: string) => (TERRAIN_BY_ID[id] ? TERRAIN_BY_ID[id].color : "#b04fb0");
-  const WASH: Record<string, number> = { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }; // how strongly a terrain tints the paper in parchment
+  const WASH: Record<string, number> = Object.assign(Object.create(null), { stone: 0.08, cobblestone: 0.2, wood_planks: 0.4, marble: 0.06, tile: 0.3, snow: 0.05, ice: 0.3, cave: 0.25, gravel: 0.2 }); // how strongly a terrain tints the paper in parchment
   /** Apply fn inside the frame of one side of a cell edge: local x runs along the edge, local +y points into the cell. */
   function sideFrame(c: Ctx, x: number, y: number, side: EdgeSide, flip: boolean, fn: () => void) { c.save(); c.translate(x, y); if (side === "w") c.rotate(Math.PI / 2); if (flip) c.scale(1, -1); fn(); c.restore(); }
 
   /* ---- edges ---- */
   const isArch = (e: Edge) => e.type === "door" && e.variant === "archway"; // no door and no wall: nothing is inked across it
+  const isWalled = (e: Edge) => !isArch(e) && !isLow(e); // a wall stands on this edge, also around a door or a window
   function edgeFrame(c: Ctx, e: EdgeAt) { c.translate(e.x, e.y); if (e.side === "w") c.rotate(Math.PI / 2); }
   /* Print walls are 0.20 of a square thick between two floor cells and PRINT_WALL_OUT thick on the outside, where floor meets empty space,
      so a cave's outline does not drown the map in black. Where a thin wall meets a thick one, each reaches past the corner by the other's
@@ -1695,11 +2308,11 @@ const Render2D: Render2DSelf = (() => {
   const printCell = (lv: Level, x: number, y: number) => x >= 0 && y >= 0 && x < lv.width && y < lv.height && !!lv.cells[y][x];
   /** How thick the wall on one cell edge is in Print: thick between two floor cells, thin when either side is empty space. */
   const printThick = (lv: Level, x: number, y: number, side: EdgeSide) => (printCell(lv, x, y) && (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL : PRINT_WALL_OUT);
-  /** The thickness inked on one cell edge in Print, or 0 where nothing is: open floor, or an archway. */
+  /** The thickness of the wall inked on one cell edge in Print, or 0 where none is: open floor, an archway, a fence, or a drop. */
   function printInk(lv: Level, x: number, y: number, side: EdgeSide) {
     const e = getEdge(lv, x, y, side);
-    if (e) return isArch(e) ? 0 : printThick(lv, x, y, side);
-    return printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0;
+    if (e) return !isWalled(e) ? 0 : printThick(lv, x, y, side);
+    return lv.lighting.openEdges !== true && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) ? PRINT_WALL_OUT : 0; // with open drops no wall stands where nothing was drawn
   }
   /** How far the wall on cell edge (x, y, side) reaches past its end at vertex (vx, vy), in squares. Past the corner it covers
       the thickest wall that meets it there; with only a wall continuing in line it overlaps a hair; at a dead end it caps its own width. */
@@ -1709,7 +2322,135 @@ const Render2D: Render2DSelf = (() => {
     const along = side === "n" ? printInk(lv, atEnd ? vx : vx - 1, vy, "n") : printInk(lv, vx, atEnd ? vy : vy - 1, "w");
     return along ? 0.02 : own / 2;
   }
+  /* ---- drops (#63): on a level with open edges, where the floor ends and nobody drew anything ---- */
+  /** out: the side with no floor, -1 above or left of the line, 1 below or right. */
+  type Drop = EdgeAt & { out: -1 | 1 };
+  const isDrop = (lv: Level, x: number, y: number, side: EdgeSide) => lv.lighting.openEdges === true && printCell(lv, x, y) !== (side === "n" ? printCell(lv, x, y - 1) : printCell(lv, x - 1, y)) && !getEdge(lv, x, y, side);
+  /** The drops of the floor squares in a rectangle, and of one square round it, whose marks can reach into it. */
+  function dropsIn(lv: Level, x0: number, y0: number, x1: number, y1: number): Drop[] {
+    const out: Drop[] = [], add = (x: number, y: number, side: EdgeSide, way: -1 | 1) => { if (isDrop(lv, x, y, side)) out.push({ x, y, side, out: way }); };
+    for (let y = Math.max(0, y0 - 1); y < Math.min(lv.height, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x < Math.min(lv.width, x1 + 1); x++) {
+      if (!lv.cells[y][x]) continue;
+      add(x, y, "n", -1); add(x, y + 1, "n", 1); add(x, y, "w", -1); add(x + 1, y, "w", 1);
+    }
+    return out;
+  }
+  /* A drop in Print is the usual sign of a plan: a thin line where the floor ends, with short ticks that point to the empty side. In squares; a tick is measured from the grid line. */
+  const DROP_LINE = 0.045, DROP_TICK = 0.15, DROP_TICK_W = 0.035;
+  /** Print's drops, on whole device pixels as its walls are. bandX and bandY: the squares past the level's edge that the picture can use. Where that is less than a tick, a drop on the
+      level's edge stands that much further in, or its ticks would be cut off. */
+  function printDrops(c: Ctx, lv: Level, drops: Drop[], z: number, ox: number, oy: number, bandX: number, bandY: number) {
+    const inX = Math.max(0, DROP_TICK - bandX), inY = Math.max(0, DROP_TICK - bandY);
+    const lw = Math.max(1, Math.round(DROP_LINE * z)), tw = Math.max(1, Math.round(DROP_TICK_W * z)), reach = Math.max(3, Math.round(DROP_TICK * z)), ticks = z >= 16 ? 3 : 2;
+    /** How far the line of an edge stands from its grid line, down or right. */
+    const shift = (x: number, y: number, side: EdgeSide) => (side === "n" ? (y === 0 ? inY : y === lv.height ? -inY : 0) : x === 0 ? inX : x === lv.width ? -inX : 0);
+    /** A black bar from along a to along b of the line at across, both in squares: level for side "n", upright for "w". w: its thickness in device pixels. */
+    const bar = (side: EdgeSide, across: number, a: number, b: number, w: number) => {
+      const north = side === "n", at = Math.round((north ? oy : ox) + across * z - w / 2), from = Math.round((north ? ox : oy) + a * z - lw / 2), to = Math.round((north ? ox : oy) + b * z + lw / 2);
+      if (north) c.fillRect(from, at, to - from, w); else c.fillRect(at, from, w, to - from);
+    };
+    for (const e of drops) {
+      const north = e.side === "n", across = (north ? e.y : e.x) + shift(e.x, e.y, e.side), cross: EdgeSide = north ? "w" : "n";
+      // Each end of the line: at its corner of the squares, or where a drop that turns there stands.
+      const [a, b] = [0, 1].map((end) => {
+        const vx = north ? e.x + end : e.x, vy = north ? e.y : e.y + end, turns = isDrop(lv, vx, vy, cross) || isDrop(lv, north ? vx : vx - 1, north ? vy - 1 : vy, cross);
+        // A drop that stands in steps out again to a wall that goes on in line.
+        const beside = north ? e.x + (end ? 1 : -1) : e.x, below = north ? e.y : e.y + (end ? 1 : -1), off = shift(e.x, e.y, e.side);
+        if (off && !turns && printInk(lv, beside, below, e.side)) bar(cross, north ? vx : vy, (north ? vy : vx) + Math.min(0, off), (north ? vy : vx) + Math.max(0, off), lw);
+        return (north ? vx : vy) + (turns ? shift(vx, vy, cross) : 0);
+      });
+      bar(e.side, across, a, b, lw);
+      for (let i = 0; i < ticks; i++) {
+        // At a corner where both edges tick into one square, the two nearest ticks would close a little box, so the upright edge gives up its one.
+        if (!north && (i === 0 || i === ticks - 1) && isDrop(lv, e.out > 0 ? e.x : e.x - 1, i ? e.y + 1 : e.y, "n")) continue;
+        const u = (north ? e.x : e.y) + (i + 0.5) / ticks;
+        if (u < a + 0.08 || u > b - 0.08) continue;
+        const line = Math.round((north ? oy : ox) + across * z - lw / 2), at = Math.round((north ? ox : oy) + u * z - tw / 2), long = reach - Math.round(lw / 2), from = e.out > 0 ? line + lw : line - long;
+        if (north) c.fillRect(at, from, tw, long); else c.fillRect(from, at, long, tw);
+      }
+    }
+  }
+  /** Parchment's drops, as a hand draws a cliff: the line where the floor ends, and strokes that run from it into the empty side, broad at the land and fine at the tip, long and
+      short by turns and no two alike. strokes: false at small sizes, where only the line reads. */
+  function hachureDrops(c: Ctx, lv: Level, drops: Drop[], ink: string, px1: number, strokes: boolean) {
+    c.strokeStyle = ink; inkWalls(c, drops, Math.max(0.05, 1.2 * px1), 1); // the jitter of the drawn walls, so a wall and a drop meet
+    if (!strokes) return;
+    c.strokeStyle = rgba(ink, 0.82); c.lineCap = "round";
+    // Each stroke in two parts, the one at the land broader, so that it tapers.
+    for (const [width, from, to] of [[0.034, 0, 0.55], [0.018, 0.45, 1]]) {
+      c.lineWidth = Math.max(width, 0.8 * px1); c.beginPath();
+      for (const e of drops) {
+        const dx = e.side === "n" ? 1 : 0, dy = 1 - dx, nx = dy * e.out, ny = dx * e.out, edgeOfMap = dx ? e.y === 0 || e.y === lv.height : e.x === 0 || e.x === lv.width;
+        for (let i = 0; i < 6; i++) {
+          const h = (k: number) => hash(e.x * 11 + i, e.y * 13 + dx * 5, 300 + k), t = (i + 0.3 + h(1) * 0.4) / 6, x = e.x + dx * t, y = e.y + dy * t;
+          const len = Math.min(edgeOfMap ? 0.16 : 1, i % 2 ? 0.12 + h(2) * 0.06 : 0.23 + h(2) * 0.09), lean = (h(3) - 0.5) * 0.09;
+          c.moveTo(x + nx * len * from + dx * lean * from, y + ny * len * from + dy * lean * from); c.lineTo(x + nx * len * to + dx * lean * to, y + ny * len * to + dy * lean * to);
+        }
+      }
+      c.stroke();
+    }
+    c.lineCap = "butt";
+  }
+  /** Whether an empty square of a level with open edges is sky and not rock: a side of it that meets floor is a drop or has only a fence, a railing, a hedge or a gate, or it touches
+      floor only at its corners and nothing taller than those is drawn there. Walk shows open sky beyond them all. */
+  function skySquare(lv: Level, x: number, y: number): boolean {
+    if (lv.lighting.openEdges !== true) return false;
+    const tall = (ex: number, ey: number, side: EdgeSide) => { const e = getEdge(lv, ex, ey, side); return !!e && !isLow(e); };
+    let walled = false;
+    for (const [ex, ey, side, fx, fy] of [[x, y, "n", x, y - 1], [x, y + 1, "n", x, y + 1], [x, y, "w", x - 1, y], [x + 1, y, "w", x + 1, y]] as [number, number, EdgeSide, number, number][]) {
+      if (!printCell(lv, fx, fy)) continue;
+      if (!tall(ex, ey, side)) return true;
+      walled = true;
+    }
+    return !walled && ![[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].some(([vx, vy]) => tall(vx - 1, vy, "n") || tall(vx, vy, "n") || tall(vx, vy - 1, "w") || tall(vx, vy, "w"));
+  }
+  /** How wide a fence's shadow is on the floor. */
+  const fenceWide = (e: Edge) => (e.variant === "hedge" ? 0.26 : 0.09);
+  /** Fences, railings and hedges (#55), all of the picture's at once, because what meets at a corner must join: first every dark line, then what lies on it, then the posts.
+      None is as thick as a wall. A fence is a brown rail with square posts, a railing a thin pale one with round knobs, and a hedge a row of leaves.
+      With lv, the level the list is from, a fence that runs into a wall or a door has no post there, because the post would show on the other side of the wall. */
+  function drawFences(c: Ctx, list: Edge[], lv?: Level) {
+    if (!list.length) return;
+    const ink = INK, of = (kind: string) => list.filter((e) => e.variant === kind);
+    if (PRINT) INK = PRINT_BOLD; // the grey ink of Print's objects is too pale for a line across the floor
+    c.save(); SEED = 0; c.lineJoin = "round";
+    const walled = (x: number, y: number) => !!lv && ([[x - 1, y, "n"], [x, y, "n"], [x, y - 1, "w"], [x, y, "w"]] as [number, number, EdgeSide][]).some(([ex, ey, side]) => { const o = getEdge(lv, ex, ey, side); return !!o && isWalled(o); });
+    /** Calls fn with the place on the map a share a of the way along each edge of the list, but for an end at a wall. */
+    const along = (kind: string, places: number[], fn: (x: number, y: number, i: number) => void) => { for (const e of of(kind)) places.forEach((a, i) => { const x = e.side === "n" ? e.x + a : e.x, y = e.side === "n" ? e.y : e.y + a; if (a % 1 || !walled(x, y)) fn(x, y, i); }); };
+    const rail = (kind: string, width: number, color: string, shift = 0) => {
+      c.lineWidth = width; c.lineCap = "round"; c.strokeStyle = color; c.beginPath();
+      for (const e of of(kind)) { c.moveTo(e.x + shift, e.y + shift); c.lineTo(e.x + shift + (e.side === "n" ? 1 : 0), e.y + shift + (e.side === "w" ? 1 : 0)); }
+      c.stroke(); c.lineCap = "butt";
+    };
+    const leaves = (more: number, color: string, shift = 0) => {
+      c.fillStyle = color; c.beginPath();
+      along("hedge", [0, 0.2, 0.4, 0.6, 0.8, 1], (x, y) => { const r = 0.115 + hash(Math.round(x * 10), Math.round(y * 10), 5) * 0.04 + more; c.moveTo(x + shift + r, y + shift); c.arc(x + shift, y + shift, r, 0, TAU); });
+      c.fill();
+    };
+    leaves(0.03, INK); leaves(0, col(MAT.greenDk[1]));
+    if (DETAIL) leaves(-0.055, col(MAT.greenLt[1]), PRINT ? 0 : -0.02);
+    rail("fence", SKETCH ? 0.1 : 0.14, INK); rail("fence", SKETCH ? 0.05 : 0.08, col(MAT.wood[1]));
+    if (DETAIL && !SKETCH && !PRINT) rail("fence", 0.025, MAT.wood[0], -0.015);
+    rail("railing", 0.1, INK); rail("railing", 0.04, col(MAT.metal[0]));
+    c.lineWidth = DETAIL ? 0.03 : 0.045;
+    along("fence", [0.5, 0, 1], (x, y, i) => { const h = i ? 0.1 : 0.075; block(c, x - h, y - h, h * 2, h * 2, MAT.wood, 0.015); });
+    along("railing", [0.25, 0.5, 0.75, 0, 1], (x, y, i) => circ(c, x, y, i > 2 ? 0.075 : 0.05, MAT.metal[0], INK));
+    // Gates, each between two posts stouter than a fence's, so that it is told from the fence beside it. Open, the leaf stands across the line at its first end, with the dashed swing of every door.
+    for (const e of list) if (isGate(e)) {
+      const iron = e.variant === "iron_gate", m = iron ? MAT.metal : MAT.wood, open = e.state === "open";
+      c.save(); edgeFrame(c, e); c.lineWidth = DETAIL ? 0.03 : 0.045;
+      if (open) { c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = PRINT || SKETCH ? INK : "rgba(255,255,255,.55)"; c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); c.restore(); c.translate(0.12, 0); c.rotate(Math.PI / 2); c.translate(-0.12, 0); }
+      const h = iron ? 0.065 : 0.085; block(c, 0.12, -h, 0.76, h * 2, iron ? MAT.iron : m, 0.015);
+      if (DETAIL) for (const x of iron ? [0.25, 0.375, 0.5, 0.625, 0.75] : [0.31, 0.5, 0.69]) line(c, [x, -h, x, h], iron && !PRINT && !SKETCH ? m[0] : INK);
+      if (e.state === "locked") { circ(c, 0.5, 0, 0.1, MAT.gold[1], INK); rect(c, 0.48, -0.02, 0.04, 0.07, INK); }
+      c.restore();
+      c.lineWidth = DETAIL ? 0.03 : 0.045;
+      for (const a of [0, 1]) { const x = e.x + (e.side === "n" ? a : 0), y = e.y + (e.side === "n" ? 0 : a); if (walled(x, y)) continue; if (iron) circ(c, x, y, 0.12, m[0], INK); else block(c, x - 0.13, y - 0.13, 0.26, 0.26, m, 0.02); }
+    }
+    c.restore(); INK = ink;
+  }
   function drawEdge(c: Ctx, e: Edge, pal: Palette) {
+    if (isLow(e)) { drawFences(c, [e]); return; }
     c.save(); edgeFrame(c, e);
     SEED = e.x * 31 + e.y * 17 + (e.side === "w" ? 7 : 0);
     const lv = PRINT ? PRINT_LV : null, T = lv ? printThick(lv, e.x, e.y, e.side) : PRINT ? PRINT_WALL : WALL_T, lw0 = DETAIL ? 0.03 : 0.05;
@@ -1779,9 +2520,13 @@ const Render2D: Render2DSelf = (() => {
         c.save(); c.lineWidth = 0.02; line(c, [0.12, 0, 0.88, 0], INK); c.restore();
         if (open) fold(0.14, 0.32, 3, 0.07 * Y, 0.11 * Y); else fold(0.14, 0.86, 6, 0.06 * Y, 0.09 * Y);
         circ(c, 0.12, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK); circ(c, 0.88, 0, 0.035, SKETCH ? pal.door : MAT.gold[1], INK);
+      } else if (v === "portcullis" && SKETCH) { // Parchment (#191): a gap in the wall's ink with pointed bars across it. Closed, five bars on a crossbar; open, the points of the raised bars between the two at the sides
+        c.fillStyle = pal.door; c.fillRect(0.1, -0.11, 0.8, 0.22);
+        if (!open) rect(c, 0.1, -0.025, 0.8, 0.05, INK);
+        for (const x of [0.14, 0.32, 0.5, 0.68, 0.86]) if (open && x > 0.2 && x < 0.8) circ(c, x, 0, 0.035, INK); else poly(c, [x - 0.045, -0.13, x, -0.19, x + 0.045, -0.13, x + 0.045, 0.13, x, 0.19, x - 0.045, 0.13], INK);
       } else if (v === "portcullis") {
-        thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], SKETCH ? INK : "#f6f2e8"); c.setLineDash([]); });
-        for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, SKETCH ? INK : "#3d4148", SKETCH ? null : "#f6f2e8");
+        thin(c, 0.7, () => { c.setLineDash([0.04, 0.04]); line(c, [0.12, 0, 0.88, 0], "#f6f2e8"); c.setLineDash([]); });
+        for (const x of open ? [0.16, 0.84] : [0.2, 0.35, 0.5, 0.65, 0.8]) rect(c, x - 0.05, -0.05, 0.1, 0.1, "#3d4148", "#f6f2e8");
       } else if (open) {
         c.save(); c.lineWidth = 0.02; c.setLineDash([0.05, 0.05]); c.strokeStyle = PRINT || SKETCH ? INK : "rgba(255,255,255,.55)";
         if (v === "double") { c.beginPath(); c.arc(0.12, 0, 0.38, 0, Math.PI / 2); c.stroke(); c.beginPath(); c.arc(0.88, 0, 0.38, Math.PI / 2, Math.PI); c.stroke(); } else { c.beginPath(); c.arc(0.12, 0, 0.76, 0, Math.PI / 2); c.stroke(); }
@@ -1841,7 +2586,11 @@ const Render2D: Render2DSelf = (() => {
   // #96 lane C (nine new settings)
   ["dragon_eggs", "great_skull", "portrait", "dust_sheet", "grand_stair", "tall_clock", "harpsichord", "candelabra", "beached_hull", "contraband", "figurehead", "wind_bent_tree", "floating_rock", "mooring_post", "giant_table", "giant_chair", "giant_bed", "giant_tankard", "giant_hearth", "moonbloom", "wisp_light", "living_arch", "briar_throne", "plank_cot", "bucket", "key_rack", "stocks", "great_lamp", "signal_bell", "lobster_pots", "telescope", "coral", "kelp", "giant_clam", "fallen_column"].forEach((id) => KIT_ICONS.add(id));
   // #46 lane B (objects for existing settings)
-  ["sluice_wheel", "pump_cylinder", "outfall_pipe"].forEach((id) => KIT_ICONS.add(id));
+  ["sluice_wheel", "pump_cylinder", "outfall_pipe", "burial_niches", "ossuary_wall", "open_sarcophagus", "bier", "censer", "sealed_slab", "grave_goods", "battlement", "battlement_corner", "banquet_table", "gate_winch", "arrow_barrel", "catapult", "signal_fire", "orrery", "crystal_ball", "magic_mirror", "scroll_rack", "specimen_tank", "book_stacks", "unfinished_golem", "rubble_scatter", "pipe_manifold", "refuse_heap", "drain_mouth", "sludge_vat", "half_buried_wall", "broken_column", "buried_head", "jackal_statue", "stone_stele", "dig_hoist"].forEach((id) => KIT_ICONS.add(id));
+  // #46 cave pack. The lichen and the pools lie flat, so they stay out
+  ["shelf_fungus", "puffballs", "cave_column", "flowstone", "egg_sacs", "cocoon"].forEach((id) => KIT_ICONS.add(id));
+  // #46 winter pack. The drift and the ice hole lie flat, so they stay out
+  ["snow_house", "snow_wall", "sled", "hide_rack", "frozen_figure", "woodpile"].forEach((id) => KIT_ICONS.add(id));
   let kitCache = new Map<string, KitEntry>(), kitPx = 0, kitPass = 0, kitKeep = 0, kitSig = "", kitFull = -1, kitBuilt = 0, kitOff = false, kitDirect = false, kitSharp = false, kitProbe = false, kitEdge = 0;
   const KIT_PAD = 0.2; // cells of margin (and 2 more pixels) around the object's box in its copy. Measured for every kit icon, style, quarter turn and Parchment pen setting at 5 to 320 px a cell, at its own size and at 3x3: none draws more than 0.05 cell plus 2 pixels past its box (17 px at 320 px a cell; up to 18 px a cell, at most 2 px)
   const KIT_CAP = 12e6, KIT_MAX = 600, KIT_BIG = 160000; // pixels of copies kept (at most about 48 MB), looks kept, and the largest copy (so at least 75 of the largest fit). Measured with 88 kit objects (before the reeds, ladder and stairs_up left the set, which can only lower it), a 2880 x 1800 screen at 256 device px a cell over the forest sample in Parchment holds 8.4 million pixels of looks; at 128 px a cell and below, under 4 million
@@ -1904,7 +2653,7 @@ const Render2D: Render2DSelf = (() => {
     const key = [sharp ? name + "!" : name, PRINT ? 3 : SKETCH ? 1 : PAINT ? 2 : 0, INK, PAPER[0], PAPER[1], PAPER[2], DETAIL ? 1 : 0, w, h, o.rotation || 0, Math.round(a * 1e3), Math.round(b * 1e3), Math.round(cc * 1e3), Math.round(d * 1e3), SKETCH ? SEED : 0].join("|");
     let ent: KitEntry | undefined = kitOff ? undefined : kitCache.get(key);
     if (!ent) {
-      const fails = figFails; // a copy whose painter threw is blank or half drawn: it serves this one draw and is not kept
+      const fails = figFails; // a copy whose figure threw is blank or half drawn: it serves this one draw and is not kept (an object's icon that throws leaves no copy at all)
       ent = kitCopy(icon, w, h, a, b, cc, d, c.lineWidth, o.disc, cap) || { cv: null };
       ent.n = ent.cv ? ent.cv.width * ent.cv.height : 0;
       if (!kitOff && figFails === fails && kitRoom(ent.n)) { kitCache.set(key, ent); kitPx += ent.n; }
@@ -1926,8 +2675,16 @@ const Render2D: Render2DSelf = (() => {
     if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
-    const icon = ICONS[name] || ICONS.unknown;
-    if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, name, o); else icon(c, o.w, o.h);
+    const icon = ICONS[name] || ICONS.unknown, seed = SEED, v = variantOf(o);
+    if (v) TINT = 0.55; // a colour the DM chose has to show on white paper too
+    const drawn = guarded(c, "object drawing failed: " + o.typeId, () => repaint(MAT, v, tones, () => {
+      if (KIT_ICONS.has(name) && ICONS[name] && (alpha == null || alpha === 1) && (c as Partial<Ctx>).getTransform) drawKitIcon(c, icon, v ? name + "~" + v.id : name, o); else icon(c, o.w, o.h); // each choice is a look of its own in the kit cache
+    }, { woodD: "woodDk" }));
+    TINT = 0.85;
+    if (!drawn) { // the placeholder is drawn straight, so no copy of it is kept under this object's name
+      objFails++; SEED = seed;
+      guarded(c, "placeholder failed: " + o.typeId, () => ICONS.unknown(c, o.w, o.h));
+    }
     c.restore();
   }
   // Soft shadows (tactical): the same shape drawn in a few growing, faint layers, so the edge fades out instead of stopping.
@@ -1942,7 +2699,7 @@ const Render2D: Render2DSelf = (() => {
     const ht = (entry.sprite3d && entry.sprite3d.height) || 0.4, off = 0.05 + 0.11 * ht, spread = 0.05 + 0.1 * ht;
     c.save(); c.translate(off * 0.85, off); objectFrame(c, o);
     featherFill(c, 0.05, spread, (e) => {
-      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.min(o.w, o.h) / 2 - sh + e, 0, TAU);
+      if (typeof sh === "number") c.arc(o.w / 2, o.h / 2, Math.max(0, Math.min(o.w, o.h) / 2 - sh + e), 0, TAU); // made small enough, a piece has no shadow left
       else if (sh[1] < 0) c.rect(sh[0] - e, o.h / 2 + sh[1] / 2 - e, o.w - sh[0] * 2 + e * 2, -sh[1] + e * 2);
       else c.rect(sh[0] - e, sh[1] - e, o.w - sh[0] * 2 + e * 2, o.h - sh[1] * 2 + e * 2);
     });
@@ -1995,8 +2752,8 @@ const Render2D: Render2DSelf = (() => {
   /* ---- generated textures for the Painted style: a 256 px tile covers 4 cells and wraps seamlessly ---- */
   function vnoise(x: number, y: number, per: number, s: number) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a: number, b: number) => hash(((a % per) + per) % per, ((b % per) + per) % per, s); return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
   function fbm(u: number, v: number, s: number, sx?: number, sy?: number) { let a = 0, amp = 0.5, f = 4; for (let k = 0; k < 4; k++) { a += vnoise(u * f * (sx || 1), v * f * (sy || 1), f * Math.max(sx || 1, sy || 1), s + k) * amp; amp *= 0.5; f *= 2; } return a / 0.9375; }
-  const TEXNAME: Record<string, string> = { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
-    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }, paintTex: Record<string, HTMLCanvasElement> = {};
+  const TEXNAME: Record<string, string> = Object.assign(Object.create(null), { stone: "stone", cobblestone: "cobble", dirt: "dirt", grass: "grass", wood_planks: "wood", water: "water", mud: "mud", rubble: "rubble", shallows: "shallows", swamp: "swamp",
+    sand: "sand", snow: "snow", ice: "ice", marble: "marble", tile: "tile", carpet: "carpet", brick: "brick", gravel: "gravel", moss: "moss", basalt: "basalt", ash: "ash", farmland: "farmland", cave: "cave", leaves: "leaves", straw: "straw" }), paintTex: Record<string, HTMLCanvasElement> = {};
   // Simple painted floors: [base colour, noise strength, kind of marks]
   const PSPEC: Record<string, [string, number, string]> = { sand: ["#d6c08a", 0.22, "dots"], snow: ["#e6edf3", 0.12, "dots"], ice: ["#b5d9ea", 0.2, "cracks"], marble: ["#d6d2ca", 0.14, "veins"], tile: ["#b7a288", 0.2, "check"], carpet: ["#96383d", 0.26, "weave"],
     brick: ["#a06450", 0.26, "brick"], gravel: ["#a39d92", 0.3, "pebbles"], moss: ["#6c8c4e", 0.5, "blades"], basalt: ["#4d4a50", 0.4, "cracks"], ash: ["#8b8682", 0.3, "dots"], farmland: ["#86603c", 0.3, "furrow"],
@@ -2074,8 +2831,12 @@ const Render2D: Render2DSelf = (() => {
     const cellAt = (x: number, y: number): Cell | null => (x >= 0 && y >= 0 && x < level.width && y < level.height ? level.cells[y][x] : null);
     const px1 = dpr / z;
     device(); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
+    // Print: the squares past the level's edge that the picture can use, left and right and top and bottom. With open edges a drop on the level's edge ticks outward: the editor and TV mode
+    // name no band and have the room, a picture file (bleed false) is the level's own size and has none, and a page of a print says for itself.
+    const bleed = PRINT && level.lighting.openEdges === true && (scene.bleed ?? scene.bandX === undefined) ? DROP_TICK : 0;
+    const bandX = Math.max(scene.bandX || 0, bleed), bandY = Math.max(scene.bandY || 0, bleed);
     if (PRINT) {
-      const bx = Math.round((scene.bandX || 0) * z), by = Math.round((scene.bandY || 0) * z);
+      const bx = Math.round(bandX * z), by = Math.round(bandY * z);
       c.save(); c.beginPath(); c.rect(sx(0) - bx, sy(0) - by, sx(level.width) - sx(0) + 2 * bx, sy(level.height) - sy(0) + 2 * by); c.clip();
     }
     if (pt) { world(); c.fillStyle = paintPattern(c, "rock"); c.fillRect(0, 0, level.width, level.height); device(); }
@@ -2097,7 +2858,7 @@ const Render2D: Render2DSelf = (() => {
 
     // 1. floor fills in device pixels (no seams)
     if (pt) { // one textured fill per terrain
-      world(); const byT: Record<string, number[]> = {};
+      world(); const byT: Record<string, number[]> = Object.create(null);
       if (x0 > 0 || y0 > 0 || x1 < level.width || y1 < level.height) { // a repaint: fill the terrains in the order a whole-level draw does (their edges overlap by a hair, so the order shows)
         for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) { const cl = level.cells[y][x]; if (cl && !byT[cl.terrainId]) byT[cl.terrainId] = []; }
       }
@@ -2165,7 +2926,7 @@ const Render2D: Render2DSelf = (() => {
       const g = c.createLinearGradient(0, 0, 0, 0.3); g.addColorStop(0, "rgba(0,0,0," + (pt ? 0.5 : 0.3) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
       const strip = (x: number, y: number, side: EdgeSide, flip: boolean) => sideFrame(c, x, y, side, flip, () => { c.fillStyle = g; c.fillRect(0, 0, 1, 0.3); });
       for (const e of edgesNear) {
-        if (e.type === "door" && e.state === "open") continue;
+        if ((e.type === "door" && e.state === "open") || (isLow(e) && cellAt(e.x, e.y) && (e.side === "n" ? cellAt(e.x, e.y - 1) : cellAt(e.x - 1, e.y)))) continue; // a fence is no wall base, but it can stand at a drop
         if (e.side === "n") { if (cellAt(e.x, e.y)) strip(e.x, e.y, "n", false); if (cellAt(e.x, e.y - 1)) strip(e.x, e.y, "n", true); } else { if (cellAt(e.x - 1, e.y)) strip(e.x, e.y, "w", false); if (cellAt(e.x, e.y)) strip(e.x, e.y, "w", true); }
       }
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
@@ -2201,11 +2962,11 @@ const Render2D: Render2DSelf = (() => {
         world();
       }
     }
-    // 6. parchment: cross-hatching in the empty cells that touch floor
+    // 6. parchment: cross-hatching in the empty cells that touch floor, but not where the floor ends in a drop
     if (sk && z >= 7 * dpr) {
       const cellsH = [];
       for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {
-        if (cellAt(x, y)) continue;
+        if (cellAt(x, y) || skySquare(level, x, y)) continue;
         let touch = false;
         for (let dy = -1; dy <= 1 && !touch; dy++) for (let dx = -1; dx <= 1; dx++) if (cellAt(x + dx, y + dy)) { touch = true; break; }
         if (touch) cellsH.push(x, y);
@@ -2230,7 +2991,7 @@ const Render2D: Render2DSelf = (() => {
     // 7. wall shadows on the floor (tactical)
     if (pt) { // soft, blurred wall shadows
       c.save(); c.shadowColor = "rgba(0,0,0,.7)"; c.shadowBlur = z * 0.34; c.shadowOffsetX = z * 0.09; c.shadowOffsetY = z * 0.12; c.fillStyle = "#111"; c.beginPath();
-      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; if (e.side === "n") c.rect(e.x - WT / 2, e.y - WT / 2, 1 + WT, WT); else c.rect(e.x - WT / 2, e.y - WT / 2, WT, 1 + WT); }
+      for (const e of edgesNear) { if (e.type === "door" && e.state === "open") continue; const t = isLow(e) ? fenceWide(e) : WT; if (e.side === "n") c.rect(e.x - t / 2, e.y - t / 2, 1 + t, t); else c.rect(e.x - t / 2, e.y - t / 2, t, 1 + t); }
       c.fill(); c.restore();
     } else if (!sk && !PRINT) {
       // Each rectangle edge snaps to a whole device pixel, so no edge is part-covered: part-covered edges came out one level
@@ -2240,8 +3001,8 @@ const Render2D: Render2DSelf = (() => {
       featherFill(c, 0.06, 0.07, (g) => {
         for (const e of edgesNear) {
           if (e.type === "door" && e.state === "open") continue;
-          const l = e.x - WALL_T / 2 + 0.07 - g, t = e.y - WALL_T / 2 + 0.08 - g;
-          if (e.side === "n") box(l, t, 1 + WALL_T + g * 2, WALL_T + g * 2); else box(l, t, WALL_T + g * 2, 1 + WALL_T + g * 2);
+          const wd = isLow(e) ? fenceWide(e) : WALL_T, l = e.x - wd / 2 + 0.07 - g, t = e.y - wd / 2 + 0.08 - g;
+          if (e.side === "n") box(l, t, 1 + wd + g * 2, wd + g * 2); else box(l, t, wd + g * 2, 1 + wd + g * 2);
         }
       });
     }
@@ -2249,6 +3010,13 @@ const Render2D: Render2DSelf = (() => {
     const ov = scene.overlay || {}, byLayer: MapObject[][] = [[], [], []];
     for (const o of level.objects) { const [ew, eh] = effSize(o); if (near(o.x, o.y, o.x + ew, o.y + eh, 1)) byLayer[objectLayer(o)].push(o); }
     for (const o of byLayer[0]) drawObject(c, o, 1);
+    // With open edges a light's rays cross the empty squares (castRay), but there is no floor there to light, so both light passes below are cut to the floor.
+    // Only the floor squares within the light's reach go into the cut: a large map with many lights would be slow to draw with all of them in each.
+    const floorOnly = level.lighting.openEdges === true ? (g: Ctx, lx: number, ly: number, r: number) => {
+      g.beginPath();
+      for (let y = Math.max(y0, Math.floor(ly - r)); y < Math.min(y1, Math.ceil(ly + r)); y++) for (let x = Math.max(x0, Math.floor(lx - r)); x < Math.min(x1, Math.ceil(lx + r)); x++) if (level.cells[y][x]) g.rect(x, y, 1, 1);
+      g.clip();
+    } : null;
     if (!PRINT && scene.showLight !== false) {
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, dark = sk || pt ? 0 : clamp((0.75 - amb) * 0.45, 0, 0.22);
       if (dark > 0.01) { c.fillStyle = "rgba(4,6,14," + dark + ")"; c.beginPath(); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (level.cells[y][x]) c.rect(x, y, 1, 1); c.fill(); }
@@ -2259,7 +3027,7 @@ const Render2D: Render2DSelf = (() => {
         if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
         const pts = lightPolygon(level, lx, ly, li.radius);
         if (!pts) continue;
-        c.save(); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
+        c.save(); floorOnly?.(c, lx, ly, li.radius); c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.clip();
         const g = c.createRadialGradient(lx, ly, 0, lx, ly, li.radius), k = sk ? 0.3 : pt ? 0.2 : 0.34;
         g.addColorStop(0, rgba(li.color, k)); g.addColorStop(0.5, rgba(li.color, k * 0.42)); g.addColorStop(1, rgba(li.color, 0));
         if (!sk) c.globalCompositeOperation = "lighter";
@@ -2269,7 +3037,11 @@ const Render2D: Render2DSelf = (() => {
     if (pt) { for (const o of byLayer[1]) { if (shadowOf(o) == null) continue; const [ew, eh] = effSize(o); c.save(); c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = z * 0.2; c.shadowOffsetX = z * 0.06; c.shadowOffsetY = z * 0.09; c.fillStyle = "rgba(0,0,0,.4)"; roundPath(c, o.x + 0.16, o.y + 0.16, ew - 0.32, eh - 0.32, 0.1); c.fill(); c.restore(); } }
     else if (!sk && !PRINT) for (const o of byLayer[1]) drawShadow(c, o);
     for (const o of byLayer[1]) drawObject(c, o, 1);
-    // 9. walls and doors
+    // 9. the drops of a level with open edges, so that the post of a fence covers the end of one, then fences, so that a wall covers the end of one that runs into it, then walls and doors
+    const open = level.lighting.openEdges === true;
+    if (open && PRINT) { device(); c.fillStyle = "#000000"; printDrops(c, level, dropsIn(level, x0, y0, x1, y1), z, ox, oy, bandX, bandY); world(); }
+    else if (open && sk) hachureDrops(c, level, dropsIn(level, x0, y0, x1, y1), pal.ink, px1, z >= 7 * dpr);
+    drawFences(c, edgesNear.filter(isLow), level);
     if (PRINT) {
       // Snap both edges of the ink to device pixels, including where two walls meet. A wall is never less than one pixel thick.
       device(); c.fillStyle = "#000000";
@@ -2280,7 +3052,7 @@ const Render2D: Render2DSelf = (() => {
         else { const l = sx(x - a), t = sy(y - hw); c.fillRect(l, t, sx(x + 1 + b) - l, Math.max(1, sy(y + hw) - t)); }
       };
       for (const e of edgesNear) if (e.type === "wall") wall(e.x, e.y, e.side === "w");
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (!open) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!cellAt(x, y)) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) wall(x, y, false);
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) wall(x, y + 1, false);
@@ -2289,8 +3061,8 @@ const Render2D: Render2DSelf = (() => {
       }
       world();
     } else if (sk) {
-      const segs = edgesNear.filter((e) => !isArch(e)), thinSegs: EdgeAt[] = [];
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const segs = edgesNear.filter(isWalled), thinSegs: EdgeAt[] = [];
+      if (!open) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (!level.cells[y][x]) continue;
         if (!cellAt(x, y - 1) && !getEdge(level, x, y, "n")) thinSegs.push({ x, y, side: "n" });
         if (!cellAt(x, y + 1) && !getEdge(level, x, y + 1, "n")) thinSegs.push({ x, y: y + 1, side: "n" });
@@ -2308,11 +3080,11 @@ const Render2D: Render2DSelf = (() => {
     } else {
       const hpx = 1.5 * px1, hw = WALL_T + hpx * 2, hl = 1 + WALL_T + hpx * 2, ho = WALL_T / 2 + hpx;
       c.fillStyle = pal.wallHalo!; c.beginPath();
-      for (const e of edgesNear) { if (isArch(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
+      for (const e of edgesNear) { if (!isWalled(e)) continue; if (e.side === "n") c.rect(e.x - ho, e.y - ho, hl, hw); else c.rect(e.x - ho, e.y - ho, hw, hl); }
       c.fill();
       for (const e of edgesNear) if (e.type === "wall") drawEdge(c, e, pal);
     }
-    for (const e of edgesNear) if (e.type !== "wall") drawEdge(c, e, pal);
+    for (const e of edgesNear) if (e.type !== "wall" && !isLow(e)) drawEdge(c, e, pal);
     if (pt && scene.showLight !== false) { // darkness over everything but the markers; each light cuts a hole as far as walls let it
       const amb = level.lighting.ambient != null ? level.lighting.ambient : setting.lighting.ambient, pdark = clamp((0.8 - amb) * 1.25, 0, 0.62); // kept short of black so the DM can still read unlit rooms
       if (pdark > 0.05) {
@@ -2323,7 +3095,7 @@ const Render2D: Render2DSelf = (() => {
           const li = (CATALOG_BY_ID[o.typeId] || {}).light; if (!li) continue;
           const [lx, ly] = lightCentre(o); if (!near(lx - li.radius, ly - li.radius, lx + li.radius, ly + li.radius, 0)) continue;
           const pts = lightPolygon(level, lx, ly, li.radius); if (!pts) continue;
-          mc.save(); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
+          mc.save(); floorOnly?.(mc, lx, ly, li.radius); mc.beginPath(); mc.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) mc.lineTo(pts[i], pts[i + 1]); mc.closePath(); mc.clip();
           const g = mc.createRadialGradient(lx, ly, 0, lx, ly, li.radius); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(0.55, "rgba(0,0,0,.72)"); g.addColorStop(1, "rgba(0,0,0,0)");
           mc.fillStyle = g; mc.fillRect(lx - li.radius, ly - li.radius, li.radius * 2, li.radius * 2); mc.restore();
         }
@@ -2345,6 +3117,9 @@ const Render2D: Render2DSelf = (() => {
     const sq = measureSquares(m.x0, m.y0, m.x1, m.y1), ft = measureFeet(sq, map.gridFeetPerCell);
     return (m.radius ? "Radius " : "") + ft + " ft · " + sq + (sq === 1 ? " square" : " squares");
   }
+  let labelLooks = 0; // how many boxes the last drawing's label placing weighed a label against (tests/label-placing.test.ts)
+  // Above this many labels the pieces are grouped and sorted first. With fewer, that work costs more than it saves.
+  const GROUP_ABOVE = 40;
   function drawOverlay(c: Ctx, W: number, H: number, scene: TileScene) {
     const { map, level, pxPerCell: z, originX: ox, originY: oy } = scene, dpr = scene.dpr || 1, ov = scene.overlay || {};
     const setting = getSetting(map.settingId), style = styleOf(scene.styleId), pal = style.palette(setting), sk = !!style.sketch;
@@ -2361,8 +3136,9 @@ const Render2D: Render2DSelf = (() => {
       const m = ov.marquee; c.globalAlpha = 0.12; c.fillStyle = sig; c.fillRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.globalAlpha = 1;
       c.lineWidth = px1; c.setLineDash([4 * px1, 3 * px1]); c.strokeStyle = sig; c.strokeRect(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0); c.setLineDash([]);
     }
+    if (ov.squares) { c.globalAlpha = 0.16; c.fillStyle = ov.squares.erase ? eraseInk : sig; for (const q of ov.squares.cells) c.fillRect(q.x, q.y, 1, 1); c.globalAlpha = 1; }
     if (ov.brush) { const b = ov.brush; c.lineWidth = 2 * px1; c.strokeStyle = b.erase ? eraseInk : sig; c.strokeRect(b.x, b.y, b.n, b.n); }
-    if (ov.edgeGhosts) { c.globalAlpha = 0.85; for (const e of ov.edgeGhosts) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts, 0.11, 1); } c.globalAlpha = 1; }
+    if (ov.edgeGhosts) { c.globalAlpha = 0.85; drawFences(c, ov.edgeGhosts.filter(isLow)); for (const e of ov.edgeGhosts) if (!isLow(e)) drawEdge(c, e, pal); if (sk) { c.strokeStyle = pal.ink; inkWalls(c, ov.edgeGhosts.filter((e) => !isLow(e)), 0.11, 1); } c.globalAlpha = 1; }
     if (ov.edges && ov.edges.length) strokeEdges(c, ov.edges, ov.erase ? eraseInk : sig, ov.edgeGhosts ? Math.max(0.03, 1.5 * px1) : Math.max(0.1, 4 * px1));
     if (ov.eraseObject) { const o = findObject(level, ov.eraseObject); if (o) { const [ew, eh] = effSize(o); c.globalAlpha = 0.3; c.fillStyle = eraseInk; c.fillRect(o.x, o.y, ew, eh); c.globalAlpha = 1; } }
     if (ov.eraseTargets) { // the Erase tool: what will go is tinted red; the dragged rectangle is only outlined, because in some modes most of it stays
@@ -2398,6 +3174,12 @@ const Render2D: Render2DSelf = (() => {
         for (const id of sel.ids) { const o = findObject(level, id); if (!o) continue; const [ew, eh] = effSize(o), m = 3 * px1; c.setLineDash([6 * px1, 4 * px1]); c.strokeRect(o.x - m, o.y - m, ew + m * 2, eh + m * 2); c.setLineDash([]); }
       } else if (sel.kind === "edge") strokeEdges(c, [sel], sig, Math.max(0.12, 5 * px1));
       else if (sel.kind === "cell") c.strokeRect(sel.x + px1, sel.y + px1, 1 - 2 * px1, 1 - 2 * px1);
+      else { // an area: a light tint, and a dashed line with an edge of the paper's or the night's colour, so it reads on any floor
+        const w = sel.x1 - sel.x0 + 1, h = sel.y1 - sel.y0 + 1;
+        c.globalAlpha = 0.14; c.fillStyle = sig; c.fillRect(sel.x0, sel.y0, w, h); c.globalAlpha = 1;
+        c.lineWidth = 5 * px1; c.strokeStyle = sk || PRINT ? rgba(pal.paper, 0.75) : "rgba(10,13,16,.6)"; c.strokeRect(sel.x0, sel.y0, w, h);
+        c.lineWidth = 2.5 * px1; c.setLineDash([9 * px1, 5 * px1]); c.strokeStyle = sig; c.strokeRect(sel.x0, sel.y0, w, h); c.setLineDash([]);
+      }
     }
     if (ov.measure) { // the Measure tool: a dashed line from cell centre to cell centre, and for a radius the squares it covers
       const m = ov.measure, ex = m.x1 + 0.5, ey = m.y1 + 0.5;
@@ -2433,7 +3215,7 @@ const Render2D: Render2DSelf = (() => {
     if (ov.measure) { // the distance label, sized in screen pixels so it reads at every zoom
       const m = ov.measure, text = measureLabel(map, m);
       const fs = 13 * dpr, padX = 8 * dpr, th = fs + 10 * dpr, ex = ox + (m.x1 + 0.5) * z, ey = oy + (m.y1 + 0.5) * z, off = 12 * dpr;
-      c.font = (sk ? "italic 700 " : "700 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.font = "700 " + fs + "px " + (sk ? SKETCH_FACE : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       const tw = c.measureText(text).width + padX * 2;
       // up and to the right of the end dot; flip to stay on screen, and below the editor's bar on the map (scene.safeTop)
@@ -2451,34 +3233,48 @@ const Render2D: Render2DSelf = (() => {
       c.fillStyle = sk ? pal.ink : "#fff8e6"; c.fillText(text, bx + tw / 2, by + th / 2 + dpr * 0.5);
     }
     // labels: try the spots in the order of cands and take the first with nothing in it. When none is free, take the one that harms least: a name must not lie on another creature, because it would then name the wrong one.
+    labelLooks = 0;
     if (z >= 16 * dpr) {
       const fs = clamp(z * 0.26, 10 * dpr, 15 * dpr), pad = 3 * dpr, th = fs + pad * 1.4, g = 2 * dpr, placed: LabelBox[] = [];
-      c.font = (sk ? "italic 600 " : "600 ") + fs + "px " + (sk ? "'Iowan Old Style', Palatino, Georgia, serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif");
+      c.font = "600 " + fs + "px " + (sk ? SKETCH_FACE : "system-ui, -apple-system, 'Segoe UI', sans-serif");
       c.textAlign = "center"; c.textBaseline = "middle";
       // Every label is placed, also one off the screen, and in pixels from the level's corner. So a label keeps its place while the map is panned.
-      const boxes = level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature) }; });
+      const named = level.objects.some((o) => o.props && o.props.label); // without a label there is nothing to place, so no piece is measured
+      const boxes = !named ? [] : level.objects.map((o) => { const [ew, eh] = effSize(o), e = CATALOG_BY_ID[o.typeId]; return { o, x: o.x * z, y: o.y * z, w: ew * z, h: eh * z, cr: !!(e && e.creature), n: 1 }; });
       const meet = (b: LabelBox, q: LabelBox) => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y;
       const air = sk || PRINT ? fs * 0.3 : 0; // Parchment and Print draw a label with no box behind it, so two labels side by side need a clear space between them
       const bx = (scene.bandX || 0) * z, by = (scene.bandY || 0) * z, area = scene.whole ? { x0: -bx, y0: -by, x1: level.width * z + bx, y1: level.height * z + by } : null;
       const labelled = boxes.filter((q) => q.o.props && q.o.props.label).sort((a, b) => a.o.y - b.o.y || a.o.x - b.o.x);
       const file = scene.wholeTokens ? { x0: -ox, y0: -oy, x1: W - ox, y1: H - oy } : null; // a picture file: a label on an outer square stays inside it
+      // A label weighs a piece only by its box and by whether a creature stands in it. So with many labels, pieces that share both, such as a pile of rugs, are one spot that
+      // counts for their number, and the spots are sorted by their top edge, so a label looks only at the rows within its reach. With few labels, each label looks at every piece.
+      // All of this is made anew for each drawing: a drag moves pieces in place.
+      const grouped = labelled.length > GROUP_ABOVE, spots = new Map<string, LabelSpot>();
+      const keyOf = (q: (typeof boxes)[number]) => q.o.x + "," + q.o.y + "," + q.w + "," + q.h + "," + q.cr;
+      if (grouped) for (const q of boxes) { const key = keyOf(q), s = spots.get(key); if (s) s.n++; else spots.set(key, { x: q.x, y: q.y, w: q.w, h: q.h, cr: q.cr, n: 1 }); }
+      const rows: LabelSpot[] = grouped ? [...spots.values()].sort((a, b) => a.y - b.y) : boxes, tall = grouped ? rows.reduce((t, q) => Math.max(t, q.h), 0) : 0;
       for (const me of labelled) {
         const o = me.o, inFile = file && onOuterSquares(level, o) ? file : null, within = area || inFile;
         const tw = c.measureText(o.props.label).width + pad * 2, mx = me.x + me.w / 2 - tw / 2, my = me.y + me.h / 2 - th / 2, up = me.y - th - g, dn = me.y + me.h + g;
         // below, above, one line further below and above, right, left, and last on the creature or object itself
         const cands = [{ x: mx, y: dn }, { x: mx, y: up }, { x: mx, y: dn + th + g }, { x: mx, y: up - th - g }, { x: me.x + me.w + g, y: my }, { x: me.x - tw - g, y: my }, { x: mx, y: me.y + me.h - th }, { x: mx, y: me.y }];
         if (within) for (const cd of cands) if (cd.x === mx) cd.x = clamp(cd.x, within.x0, Math.max(within.x0, within.x1 - tw)); else cd.y = clamp(cd.y, within.y0, Math.max(within.y0, within.y1 - th)); // a label slides along the edge
-        const reach = { x: me.x - tw - g - air, y: me.y - 2 * (th + g), w: me.w + 2 * (tw + g + air), h: me.h + 4 * (th + g) }, things = boxes.filter((q) => q !== me && meet(reach, q)), names = placed.filter((q) => meet(reach, q));
+        const reach = { x: me.x - tw - g - air, y: me.y - 2 * (th + g), w: me.w + 2 * (tw + g + air), h: me.h + 4 * (th + g) }, things: LabelSpot[] = [], names = placed.filter((q) => meet(reach, q));
+        const mine: LabelSpot = grouped ? spots.get(keyOf(me))! : me;
+        let lo = 0, hi = rows.length; // the first spot low enough to reach up to this label (one pixel to spare: meet decides)
+        while (grouped && lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].y < reach.y - tall - 1) lo = mid + 1; else hi = mid; }
+        for (let i = lo; i < rows.length && (!grouped || rows[i].y < reach.y + reach.h); i++) { labelLooks++; const q = rows[i]; if ((q !== mine || q.n > 1) && meet(reach, q)) things.push(q); }
         let best: LabelBox = null!, bestScore = 1e9;
         cands.forEach((cd, i) => {
           if (!bestScore) return;
           const b = { x: cd.x, y: cd.y, w: tw, h: th }, wide = { x: b.x - air, y: b.y, w: b.w + air * 2, h: b.h }, px = b.x + tw / 2, py = b.y + th / 2;
           const far = i === 2 || i === 3, span = far ? { x: b.x, y: i === 2 ? dn : b.y, w: tw, h: th * 2 + g } : b; // a line further away, nothing may stand between the name and its creature
           let score = i > 5 ? 3 : 0; // on the creature itself the name hides part of it
-          for (const q of names) if (meet(wide, q)) score += 10;
-          for (const q of things) if (meet(span, q)) score += !q.cr ? (far ? 10 : 1) : px > q.x && px < q.x + q.w && (far || (py > q.y && py < q.y + q.h)) ? 100 : 10;
           if (within && (b.x < within.x0 || b.y < within.y0 || b.x + b.w > within.x1 || b.y + b.h > within.y1)) score += 1000;
           else if (far && file && (b.y < file.y0 || b.y + b.h > file.y1)) score += 1000; // a picture file ends there, also for a creature one square in
+          // every part of the score adds to it, so a spot that is already no better than the best is left at once
+          for (const q of names) { if (score >= bestScore) return; labelLooks++; if (meet(wide, q)) score += 10; }
+          for (const q of things) { if (score >= bestScore) return; labelLooks++; if (meet(span, q)) score += (q === mine ? q.n - 1 : q.n) * (!q.cr ? (far ? 10 : 1) : px > q.x && px < q.x + q.w && (far || (py > q.y && py < q.y + q.h)) ? 100 : 10); }
           if (score < bestScore) { best = b; bestScore = score; }
         });
         if (inFile) best = { x: clamp(best.x, inFile.x0, Math.max(inFile.x0, inFile.x1 - tw)), y: clamp(best.y, inFile.y0, Math.max(inFile.y0, inFile.y1 - th)), w: tw, h: th }; // for a level so small that no spot fits
@@ -2526,13 +3322,13 @@ const Render2D: Render2DSelf = (() => {
 
   /** Offscreen cache of the static level. Level-sized while it fits; otherwise viewport-sized.
       dirty: null, "all", or a cell rectangle {x0,y0,x1,y1} to repaint.
-      A creature's figure that threw (guardedFigure) leaves a hole in the kept picture, which no later frame would repaint. So the next two frames that happen anyway draw the whole
-      level again, never only a rectangle, whose edge could leave half a figure. A painter that always throws then costs two draws, not one for every frame. */
+      A creature's figure that threw leaves a hole in the kept picture, and an object's icon that threw leaves a placeholder, which no later frame would repaint. So the next two frames
+      that happen anyway draw the whole level again, never only a rectangle, whose edge could leave half a drawing. One that always throws then costs two draws, not one for every frame. */
   function createCache() {
     const MAX = 3072, M = 1, RETRIES = 2;
-    let holed = false, retries = 0; // whether the kept picture misses a figure, and the whole draws made for that since the last picture with none missing
-    /** Runs one draw of the kept picture and notes whether a figure threw in it. A repaint that went well does not clear the note: the hole may lie outside its rectangle. */
-    const keep = (whole: boolean, paint: () => void) => { const fails = figFails; paint(); if (figFails !== fails) holed = true; else if (whole) { holed = false; retries = 0; } };
+    let holed = false, retries = 0; // whether the kept picture misses a drawing, and the whole draws made for that since the last picture with none missing
+    /** Runs one draw of the kept picture and notes whether a drawing threw in it. A repaint that went well does not clear the note: the hole may lie outside its rectangle. */
+    const keep = (whole: boolean, paint: () => void) => { const fails = figFails + objFails; paint(); if (figFails + objFails !== fails) holed = true; else if (whole) { holed = false; retries = 0; } };
     let cv: HTMLCanvasElement = null!, cc: CanvasRenderingContext2D = null!, info: CacheInfo | null = null;
     const ensure = (w: number, h: number) => { if (!cv) { cv = document.createElement("canvas"); cc = cv.getContext("2d")!; } if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; return true; } return false; };
     function present(c: Ctx, W: number, H: number, scene: Scene, dirty: Dirty, zooming: boolean) {
@@ -2577,7 +3373,7 @@ const Render2D: Render2DSelf = (() => {
     opts = opts || {};
     const style = styleOf(opts.styleId), m = style.sketch ? 1 : 0, cv = document.createElement("canvas");
     cv.width = Math.round((level.width + m * 2) * pxPerCell); cv.height = Math.round((level.height + m * 2) * pxPerCell);
-    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {}, wholeTokens: !!opts.wholeTokens };
+    const scene = { map, level, pxPerCell, originX: m * pxPerCell, originY: m * pxPerCell, dpr: opts.dpr || 1, styleId: opts.styleId || "tactical", showGrid: opts.showGrid !== false, showLight: opts.showLight !== false, overlay: {}, wholeTokens: !!opts.wholeTokens, bleed: false };
     const c = cv.getContext("2d")!, was = kitSharp; kitSharp = true;
     FILE_LEVEL = opts.wholeTokens && !m ? level : null; // Parchment has a square of margin, so its rings are whole as they are
     try {
@@ -2588,7 +3384,7 @@ const Render2D: Render2DSelf = (() => {
   }
 
   /** Draw one catalog entry into a small canvas for the palette (always tactical). */
-  function thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string) {
+  function thumb(canvas: HTMLCanvasElement, entry: ThumbEntry, settingId: string, props?: Partial<ObjectProps>) {
     const size = canvas.width, c = canvas.getContext("2d");
     if (!c) return;
     const pal = STYLES.tactical.palette(getSetting(settingId));
@@ -2602,14 +3398,14 @@ const Render2D: Render2DSelf = (() => {
     }
     const [w, h] = entry.footprint, s = size / (Math.max(w, h) + 0.25);
     c.setTransform(s, 0, 0, s, (size - w * s) / 2, (size - h * s) / 2);
-    const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0 };
+    const o = { typeId: entry.typeId, x: 0, y: 0, w, h, rotation: 0, props };
     kitDirect = true; // palette thumbnails are drawn once at their own sizes, so they must not fill the map's cache
     try { drawShadow(c, o); drawObject(c, o, 1); } finally { kitDirect = false; }
   }
   /** Draw an object top-down into any context (the raycaster uses it for floor decals). */
   function stamp(c: Ctx, o: MapObject) { usePen(STYLES.tactical, STYLES.tactical.palette(SETTINGS[0])); DETAIL = true; drawObject(c, o, 1); }
 
-  return { draw, drawBackground, renderLevel, drawTile, drawOverlay, measureLabel, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
+  return { draw, drawBackground, renderLevel, drawTile, drawOverlay, measureLabel, labelLooks: () => labelLooks, createCache, renderToCanvas, thumb, stamp, STYLES, ICONS, terrainColor, hash, mix, rgbOf,
     kit: { ramp, band, bands, bbox, body, ground, roundPath, cache: kitCacheTools, FIGS, FEATS, figure, mapPainter, figFails: () => figFails } };
 })();
 

@@ -53,7 +53,7 @@ A record of what was built in the original Claude chat (late November 2026) and 
 
 ## Things deliberately not done
 
-- **Fences and railings as a wall type.** They are objects today. Doing it properly needs a new edge type, schema v3 and a migration.
+- **Fences and railings as a wall type.** They are objects today. Doing it properly needs a new edge type, schema v3 and a migration. (Built later without either, as a kind of window edge: [SCHEMA.md](SCHEMA.md), rule 7.)
 - **Object colour or material variants.** Needs a new field and a lot of art.
 - **Saving your own prebuilts.** Needs a region-select tool first.
 - **Tokens and fog of war.** That is a different product (a virtual tabletop); the owner decided on 2026-12-08 that it stays a map maker; see the decisions in `TRANSITION.md`.
@@ -62,6 +62,6 @@ A record of what was built in the original Claude chat (late November 2026) and 
 ## Known weak spots
 
 - At 20 by 20 cells the village and city generators could return fewer levels than asked, because no building fit. Fixed since: the generators now repair such a map ([#38 (small-map generator bugs the map sweep found)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/38)), and `tests/small-maps.test.ts` covers it.
-- Bird's-eye (built as the 3D Spike) had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and the newest objects show as plain blocks until their models are drawn.
+- Bird's-eye (built as the 3D Spike) had models for the original 43 object types only; newer ones were plain blocks. Mostly fixed since: it now has models for most object types. Creatures show as standees (#37 part 4), and since the wizard's tower pack ([#46](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/46), v0.9.0, 2026-12-26) no object is left that shows as a plain block.
 - Painted is slower than Tactical (about 26 ms against 11 ms for a full repaint in the last measurement, on software rendering). Hover is unaffected.
 - Inside a Claude artifact frame, file downloads go through a special route that was never exercised on the published page.

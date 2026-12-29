@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type GridMap, type Level } from "../src/core";
+import { CATALOG, CATALOG_BY_ID, Generators, SETTINGS, getEdge, creatureLabel, loneSecrets, makeCell, makeLevel, makeMap, makeObject, migrate, playerView, publicNumbers, roundTripOk, serialize, setEdge, type EdgeType, type GridMap, type Level } from "../src/core";
+import { dropOldMarkers } from "../src/birdseye/old-copy";
 
 const json = (m: GridMap) => JSON.stringify(serialize(m));
 const withLevel = (m: GridMap, i: number, L: Level): GridMap => ({ ...m, levels: m.levels.map((x, j) => (j === i ? L : x)) });
@@ -13,7 +14,7 @@ function maps(): { name: string; map: GridMap }[] {
 }
 
 describe("dmOnly catalog flags", () => {
-  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin"];
+  const hidden = ["pit", "spike_trap", "pressure_plate", "collapsing_floor", "bear_trap", "arrow_trap", "glyph", "poison_gas", "falling_rocks", "quicksand", "monster_spawn", "boss", "note_pin", "npc", "objective", "treasure"];
   const visible = ["lava", "deep_water", "chasm", "fire", "web", "brambles", "acid_pool", "geyser", "thin_ice"];
   it("marks exactly the concealed traps and DM markers", () => {
     expect(CATALOG.filter((e) => e.dmOnly).map((e) => e.typeId).sort()).toEqual([...hidden].sort());
@@ -24,6 +25,16 @@ describe("dmOnly catalog flags", () => {
   it("classifies every hazard in the catalog as hidden or visible", () => {
     const known = new Set([...hidden, ...visible]);
     for (const e of CATALOG.filter((x) => x.category === "hazard")) expect(known.has(e.typeId), e.typeId).toBe(true);
+  });
+  it("hides every marker but the party's start", () => {
+    const markers = CATALOG.filter((e) => e.category === "marker");
+    expect(markers.filter((e) => !e.dmOnly).map((e) => e.typeId)).toEqual(["player_start"]);
+    const L = makeLevel({ width: 8, height: 2 });
+    markers.forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    expect(playerView(L).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(playerView(L, { creatures: true }).objects.map((o) => o.typeId)).toEqual(["player_start", "chest", "treasure_pile"]);
+    expect(L.objects).toHaveLength(markers.length + 2); // the DM's level keeps them all
   });
   it("is catalog vocabulary only: a saved map never carries it", () => {
     for (const { map } of maps()) expect(json(map)).not.toContain("dmOnly");
@@ -120,6 +131,38 @@ describe("playerView", () => {
       setEdge(L, 1, 0, "n", { type: "secret" }); setEdge(L, 3, 1, "w", { type: "secret" });
       expect(playerView(L).edges).toEqual([]);
     });
+    it("counts a door that stands alone in the copy, also when a secret door beside it is left out", () => {
+      // The last review's map (2026-12-24): a corridor, a hidden alcove at its left and another alcove at its right, floor painted with the Brush. Rock between the alcoves.
+      const L = makeMap({ width: 8, height: 5 }).levels[0], paint = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
+      paint(1, 3, 6, 3); paint(2, 1, 2, 2); paint(4, 1, 5, 2);
+      setEdge(L, 2, 3, "n", { type: "secret" }); setEdge(L, 4, 3, "n", { type: "wall" }); setEdge(L, 5, 3, "n", { type: "wall" });
+      expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "secret" }); // under the rock: left out of the copy, so it joins nothing to the wall behind it
+      expect(getEdge(playerView(L), 3, 3, "n")).toBeNull(); expect(loneSecrets(L)).toBe(1);
+      setEdge(L, 3, 3, "n", { type: "wall" }); expect(loneSecrets(L)).toBe(0);
+    });
+    it("counts every door between two squares of floor that the copy shows with nothing at either end", () => {
+      let s = 7, alone = 0; const r = () => (s = (s * 48271) % 2147483647) / 2147483647, types = ["wall", "secret", "secret", "door", "window"] as const;
+      for (let n = 0; n < 4000; n++) {
+        const w = 3 + Math.floor(r() * 4), h = 3 + Math.floor(r() * 4), L = makeMap({ width: w, height: h }).levels[0];
+        for (const row of L.cells) for (let x = 0; x < w; x++) if (r() < 0.7) row[x] = makeCell("stone");
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (const side of ["n", "w"] as const) if (r() < 0.25) setEdge(L, x, y, side, { type: types[Math.floor(r() * 5)] });
+        const P = playerView(L), touches = (px: number, py: number, x: number, y: number, side: "n" | "w") => ([[px - 1, py, "n"], [px, py, "n"], [px, py - 1, "w"], [px, py, "w"]] as const).some(([a, b, c]) => !(a === x && b === y && c === side) && !!getEdge(P, a, b, c));
+        const seen = L.edges.filter((e) => e.type === "secret" && L.cells[e.y]?.[e.x] && (e.side === "n" ? L.cells[e.y - 1]?.[e.x] : L.cells[e.y][e.x - 1]) && !touches(e.x, e.y, e.x, e.y, e.side) && !touches(e.x + (e.side === "n" ? 1 : 0), e.y + (e.side === "n" ? 0 : 1), e.x, e.y, e.side)).length;
+        alone += seen; expect(loneSecrets(L), "level " + n).toBeGreaterThanOrEqual(seen);
+      }
+      expect(alone).toBeGreaterThan(500);
+    });
+    it("follows a row of secret doors longer than any map without running out of stack", () => {
+      /** A row of squares with a door between each two, secret doors all along its top and a window at its near end. Only the first secret door is followed along the row. */
+      const first = (farWindow: boolean) => {
+        const n = 20000, L = makeLevel({ width: n + 2, height: 3 });
+        for (let x = 1; x <= n; x++) { L.cells[1][x] = makeCell("stone"); setEdge(L, x, 1, "n", { type: "secret" }); setEdge(L, x, 1, "w", { type: x > 1 ? "door" : "window" }); }
+        setEdge(L, 1, 2, "n", { type: "door" }); if (farWindow) setEdge(L, n + 1, 1, "w", { type: "window" });
+        return getEdge(playerView(L), 1, 1, "n")?.type || "none";
+      };
+      expect(first(false)).toBe("none"); expect(first(true)).toBe("wall");
+    });
     describe("beside walls that belong to other floor", () => {
       type E = [number, number, "n" | "w"];
       const paint = (L: Level, x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) L.cells[y][x] = makeCell("stone"); };
@@ -156,6 +199,14 @@ describe("playerView", () => {
         for (const at of [[5, 5, "n"], [5, 5, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("none");
         for (const at of [[4, 5, "n"], [5, 4, "w"]] as E[]) expect(shows(touch, at), at.join()).toBe("wall");
       });
+      it("is a wall where one wall of a partly drawn outline touches it", () => {
+        // A corridor square under a window across the floor. The way along its outline ends with no answer: above where the corridor meets the wider floor, below at a door.
+        const stub = (L: Level) => {
+          paint(L, 3, 2, 4, 2); paint(L, 4, 3, 4, 4); setEdge(L, 4, 2, "w", { type: "window" }); setEdge(L, 4, 4, "n", { type: "door" });
+          setEdge(L, 4, 4, "w", { type: "wall" }); setEdge(L, 5, 3, "w", { type: "wall" });
+        };
+        expect(shows(stub, [4, 3, "w"])).toBe("wall");
+      });
       it("is left out beside one drawn wall on a brushed floor", () => {
         expect(shows((L) => { paint(L, 2, 2, 8, 8); setEdge(L, 4, 2, "n", { type: "wall" }); }, [5, 2, "n"])).toBe("none");
       });
@@ -174,6 +225,74 @@ describe("playerView", () => {
         expect(shows((L) => { setEdge(L, 4, 5, "n", { type: "wall" }); }, [5, 5, "n"])).toBe("none");
         const line = (L: Level) => { for (let x = 2; x < 9; x++) setEdge(L, x, 5, "n", { type: "wall" }); };
         expect(shows(line, [5, 5, "n"])).toBe("wall"); expect(shows(line, [5, 5, "n"], [6, 5, "n"])).toBe("wall,wall");
+      });
+      /** Every edge with floor on one side, drawn as the Room tool draws it. */
+      const outlined = (L: Level) => { for (let y = 0; y <= L.height; y++) for (let x = 0; x <= L.width; x++) for (const side of ["n", "w"] as const) if (!!L.cells[y]?.[x] !== !!(side === "n" ? L.cells[y - 1]?.[x] : L.cells[y]?.[x - 1])) setEdge(L, x, y, side, { type: "wall" }); };
+      /** Five squares in a row with walls between them and a door each to a corridor below them: no way along the outline gets past those walls. */
+      const cells = (L: Level) => { paint(L, 3, 5, 7, 6); for (let x = 4; x <= 7; x++) setEdge(L, x, 5, "w", { type: "wall" }); for (let x = 3; x <= 7; x++) setEdge(L, x, 6, "n", { type: "door" }); };
+      it("is left out when only an edge across the floor is drawn, and no wall of the outline", () => {
+        expect(shows(cells, [5, 5, "n"])).toBe("none");
+        expect(shows((L) => { paint(L, 1, 1, 9, 9); L.cells[5][5] = null; setEdge(L, 5, 9, "n", { type: "door" }); }, [5, 6, "n"])).toBe("none"); // a hole in a brushed floor, a door further on
+      });
+      it("is a wall on the same squares once the outline is drawn", () => {
+        expect(shows((L) => { cells(L); outlined(L); }, [5, 5, "n"])).toBe("wall");
+      });
+      describe("where a door, a window or another secret door stands round the corner at each end", () => {
+        type Kind = "wall" | "door" | "window" | "secret";
+        /** A building with two wings and an alley of one square between them. The secret door is at the end of the alley, a and b are the sides of the wings beside it. */
+        const wings = (a: Kind, b: Kind, walls = true) => (L: Level) => { paint(L, 1, 1, 9, 8); for (let y = 1; y <= 4; y++) L.cells[y][5] = null; if (walls) outlined(L); setEdge(L, 5, 4, "w", { type: a }); setEdge(L, 6, 4, "w", { type: b }); };
+        /** A floor with a hole of one square: a shaft, or a closet that was never painted. */
+        const shaft = (a: Kind, b: Kind, walls = true) => (L: Level) => { paint(L, 1, 1, 9, 9); L.cells[4][5] = null; if (walls) outlined(L); setEdge(L, 5, 4, "w", { type: a }); setEdge(L, 6, 4, "w", { type: b }); };
+        const pairs: [Kind, Kind][] = [["wall", "wall"], ["window", "wall"], ["window", "window"], ["door", "door"], ["door", "window"], ["secret", "window"], ["secret", "secret"]];
+        it("is a wall when the outline is drawn, or it would be the one gap in it", () => {
+          for (const [a, b] of pairs) { expect(shows(wings(a, b), [5, 5, "n"]), "wings " + a + " " + b).toBe("wall"); expect(shows(shaft(a, b), [5, 5, "n"]), "shaft " + a + " " + b).toBe("wall"); }
+          expect(shows((L) => { paint(L, 3, 3, 6, 5); outlined(L); for (const e of [...L.edges]) setEdge(L, e.x, e.y, e.side, { type: "window" }); }, [4, 3, "n"])).toBe("wall"); // windows all round
+          expect(shows((L) => { cells(L); for (let x = 3; x <= 7; x++) setEdge(L, x, 5, "n", { type: "window" }); }, [5, 5, "n"])).toBe("wall"); // a row of windows, and nothing else of the outline
+        });
+        it("is a wall in a ring of secret doors only, which stays whole", () => {
+          expect(shows(shaft("secret", "secret"), [5, 5, "n"], [5, 4, "n"], [5, 4, "w"], [6, 4, "w"])).toBe("wall,wall,wall,wall");
+        });
+        it("is left out when only another secret door is there, and nothing is drawn past it", () => {
+          for (const [a, b] of pairs.slice(5)) { expect(shows(wings(a, b, false), [5, 5, "n"]), "wings " + a + " " + b).toBe("none"); expect(shows((L) => { shaft(a, b, false)(L); setEdge(L, 5, 9, "n", { type: "door" }); }, [5, 5, "n"]), "shaft " + a + " " + b).toBe("none"); }
+          expect(shows(cells, [4, 5, "n"], [5, 5, "n"], [6, 5, "n"])).toBe("none,none,none");
+        });
+      });
+      it("is a wall in a drawn line across a brushed floor, where it passes a hole and leaving it out would show a gap", () => {
+        const hall = (L: Level) => { paint(L, 1, 1, 7, 7); L.cells[3][4] = null; for (let x = 1; x <= 7; x++) setEdge(L, x, 8, "n", { type: "door" }); };
+        const line = (to: number) => (L: Level) => { hall(L); for (let x = 1; x <= to; x++) setEdge(L, x, 4, "n", { type: "wall" }); };
+        expect(shows(line(7), [4, 4, "n"])).toBe("wall");
+        expect(shows((L) => { line(3)(L); setEdge(L, 5, 4, "w", { type: "wall" }); }, [4, 4, "n"])).toBe("wall"); // the line ends on a wall that crosses it
+      });
+    });
+    describe("on random floors", () => {
+      type E = [number, number, "n" | "w"];
+      /** Rooms of floor on 7 by 7 squares, walls and doors across the floor, and one secret door on the outline. drawn: every other edge of the outline is a wall, or a door or a window for about three in ten, else none is drawn. */
+      function* levels(count: number, drawn: boolean) {
+        let seed = 7; const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647, upTo = (n: number) => Math.floor(r() * n);
+        for (let k = 0; k < count; k++) {
+          const L = makeLevel({ width: 7, height: 7 }), outline: E[] = [];
+          for (let i = upTo(4); i >= 0; i--) { const x = 1 + upTo(5), y = 1 + upTo(5), w = 1 + upTo(3), h = 1 + upTo(2); for (let a = y; a < Math.min(6, y + h); a++) for (let b = x; b < Math.min(6, x + w); b++) L.cells[a][b] = makeCell("stone"); }
+          for (let y = 0; y <= 7; y++) for (let x = 0; x <= 7; x++) for (const side of ["n", "w"] as const) {
+            const a = !!L.cells[y]?.[x], b = !!(side === "n" ? L.cells[y - 1]?.[x] : L.cells[y]?.[x - 1]);
+            if (a !== b) { outline.push([x, y, side]); if (drawn) setEdge(L, x, y, side, { type: (["door", "window"] as const)[upTo(6.7)] || "wall" }); } else if (a && r() < 0.35) setEdge(L, x, y, side, { type: r() < 0.7 ? "wall" : "door" });
+          }
+          const at = outline[upTo(outline.length)]; setEdge(L, ...at, { type: "secret" });
+          yield { L, at };
+        }
+      }
+      /** Whether the next wall or gap along the door's own line, past doors, is a wall. */
+      const runsOn = (L: Level, [x, y, side]: E, step: 1 | -1) => {
+        for (let i = step; ; i += step) { const t = getEdge(L, side === "n" ? x + i : x, side === "n" ? y : y + i, side)?.type; if (t !== "door") return t === "wall"; }
+      };
+      it("never is a wall where no wall of the outline is drawn and no drawn wall runs on from it", () => {
+        const bad: string[] = [];
+        for (const { L, at } of levels(4000, false)) if (getEdge(playerView(L), ...at) && !runsOn(L, at, 1) && !runsOn(L, at, -1)) bad.push(JSON.stringify([at, L.edges]));
+        expect(bad.length, bad[0]).toBe(0);
+      });
+      it("is always a wall where the outline is drawn", () => {
+        const bad: string[] = [];
+        for (const { L, at } of levels(2000, true)) if (getEdge(playerView(L), ...at)?.type !== "wall") bad.push(JSON.stringify([at, L.edges]));
+        expect(bad.length, bad[0]).toBe(0);
       });
     });
     it("stays a wall between two floors, where taking it out would open the way", () => {
@@ -338,5 +457,103 @@ describe("an object type this build does not know", () => {
     // a type that only happens to share the name of something every object has is not in the catalog either
     const odd = makeLevel({ width: 3, height: 1 }); odd.objects = ["constructor", "toString"].map((typeId) => ({ ...makeObject("chest", 0, 0), typeId }));
     expect(playerView(odd, { creatures: true }).objects).toEqual([]);
+  });
+});
+
+// Version 0.7.1 and earlier kept the NPC, Objective and Treasure markers in a Player copy, and left that copy in the browser for Bird's-eye.
+describe("a Player copy that an older editor stored for Bird's-eye", () => {
+  const stored = (m: GridMap, levels: Level[]) => JSON.parse(json({ ...m, levels }));
+
+  it("loses the markers that the older editor kept", () => {
+    const m = makeMap({ settingId: "dungeon", width: 8, height: 2 }), L = m.levels[0];
+    CATALOG.filter((e) => e.category === "marker").forEach((e, x) => L.objects.push(makeObject(e.typeId, x, 0)));
+    L.objects.push(makeObject("chest", 0, 1), makeObject("treasure_pile", 2, 1));
+    // What 0.7.1 stored: today's copy, and with it the three markers that it did not hide yet.
+    const old = playerView(L);
+    old.objects = L.objects.filter((o) => !["boss", "note_pin", "monster_spawn"].includes(o.typeId));
+    const copy = stored(m, [old]);
+    dropOldMarkers(copy);
+    expect(copy).toEqual(stored(m, [playerView(L)]));
+  });
+
+  it("leaves a copy that today's editor wrote as it was", () => {
+    for (const { name, map } of maps()) {
+      const copy = stored(map, map.levels.map((L) => playerView(L)));
+      const before = JSON.stringify(copy);
+      dropOldMarkers(copy);
+      expect(JSON.stringify(copy), name).toBe(before);
+    }
+  });
+});
+
+// Open edges (issue #63): the copy carries the level's switch. The switch changes one thing that the copy takes or leaves: a secret door with the outline drawn at both its ends stays, as a wall.
+describe("a Player copy of a level with open edges", () => {
+  const opened = (L: Level): Level => ({ ...L, lighting: { ...L.lighting, openEdges: true } });
+  const parts = (L: Level) => JSON.stringify([L.cells, L.edges, L.objects]);
+  /** A brushed floor with one secret door on its outline that stands alone, and another that stands in a piece of drawn wall. */
+  const doors = () => {
+    const m = makeMap({ settingId: "sky_island", width: 8, height: 6 }), L = m.levels[0];
+    for (let y = 1; y <= 4; y++) for (let x = 1; x <= 5; x++) L.cells[y][x] = makeCell("stone");
+    setEdge(L, 2, 1, "n", { type: "secret" });
+    setEdge(L, 6, 1, "w", { type: "wall" }); setEdge(L, 6, 2, "w", { type: "secret" }); setEdge(L, 6, 3, "w", { type: "wall" });
+    return { m, L };
+  };
+
+  /** A room of 6 by 3 with walls drawn on its west side and along half of its north, then one edge, a secret door and one more edge at the north-east corner. Nothing is drawn south and east. */
+  const pieces = (before: EdgeType | null, after: EdgeType | null) => {
+    const L = makeLevel({ width: 8, height: 5 }); for (let y = 1; y < 4; y++) for (let x = 1; x < 7; x++) L.cells[y][x] = makeCell("stone");
+    for (let x = 1; x < 4; x++) setEdge(L, x, 1, "n", { type: "wall" }); for (let y = 1; y < 4; y++) setEdge(L, 1, y, "w", { type: "wall" });
+    if (before) setEdge(L, 4, 1, "n", { type: before }); if (after) setEdge(L, 6, 1, "n", { type: after });
+    setEdge(L, 5, 1, "n", { type: "secret" });
+    return L;
+  };
+
+  it("draws a wall for a secret door with the outline drawn at both its ends, so that no gap of one square shows where it is", () => {
+    for (const before of ["wall", "window", "door"] as const) for (const after of ["wall", "window", "door"] as const) {
+      expect(getEdge(playerView(opened(pieces(before, after))), 5, 1, "n")?.type, before + " " + after).toBe("wall");
+    }
+    // With nothing drawn at one end the drop goes on through the door, as it does beside it.
+    expect(getEdge(playerView(opened(pieces("wall", null))), 5, 1, "n")).toBeNull();
+    expect(getEdge(playerView(opened(pieces(null, "window"))), 5, 1, "n")).toBeNull();
+  });
+
+  it("never leaves a secret door out between two drawn edges of the outline, over random outlines", () => {
+    let seed = 11; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const shapes = [["..........", ".######...", ".######...", ".######...", ".###......", ".###......", ".........."], ["######", "######", "######"], [".......", ".#####.", ".##.##.", ".#####.", "......."], ["..........", ".###......", ".######...", ".###..#...", "......#...", ".........."]];
+    const kinds = [{ type: "wall" }, { type: "wall" }, { type: "door" }, { type: "window" }, { type: "window", variant: "fence" }, { type: "door", variant: "gate" }, { type: "secret" }] as const;
+    let kept = 0, left = 0;
+    for (let n = 0; n < 3000; n++) {
+      const rows = shapes[n % shapes.length], L = makeLevel({ width: rows[0].length, height: rows.length });
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === "#") L.cells[y][x] = makeCell("stone"); }));
+      const floor = (x: number, y: number) => !!L.cells[y]?.[x], outline: [number, number, "n" | "w"][] = [];
+      for (let y = 0; y <= L.height; y++) for (let x = 0; x <= L.width; x++) for (const s of ["n", "w"] as const) if (floor(x, y) !== (s === "n" ? floor(x, y - 1) : floor(x - 1, y))) outline.push([x, y, s]);
+      let on = rnd() < 0.5;
+      for (const [x, y, s] of outline) { if (rnd() < 0.25) on = !on; if (on) setEdge(L, x, y, s, kinds[Math.floor(rnd() * kinds.length)]); }
+      const [x, y, s] = outline[Math.floor(rnd() * outline.length)]; setEdge(L, x, y, s, { type: "secret" });
+      const P = playerView(opened(L));
+      if (getEdge(P, x, y, s)) { kept++; continue; }
+      left++;
+      /** Whether the copy draws an edge of the outline at this corner of the squares, other than the door's own place. */
+      const drawnAt = (vx: number, vy: number) => ([[vx - 1, vy, "n"], [vx, vy, "n"], [vx, vy - 1, "w"], [vx, vy, "w"]] as [number, number, "n" | "w"][])
+        .some(([a, b, c]) => !(a === x && b === y && c === s) && !!getEdge(P, a, b, c) && outline.some(([p, q, r]) => p === a && q === b && r === c));
+      expect(drawnAt(x, y) && drawnAt(x + (s === "n" ? 1 : 0), y + (s === "n" ? 0 : 1)), JSON.stringify([n, x, y, s, L.edges])).toBe(false);
+    }
+    expect(kept).toBeGreaterThan(300); expect(left).toBeGreaterThan(300);
+  });
+
+  it("has the same cells, edges and objects as with walls, in every sample and generated map, and keeps the switch", () => {
+    for (const { name, map } of [...maps(), { name: "secret doors on the outline", map: doors().m }]) for (const L of map.levels) {
+      const P = playerView(opened(L), { creatures: true });
+      expect(parts(P), name).toBe(parts(playerView(L, { creatures: true })));
+      expect(P.lighting.openEdges, name).toBe(true);
+    }
+  });
+
+  it("leaves no edge where a secret door stands alone on the outline, so the drop is open there as beside it, and draws a wall where drawn wall runs on", () => {
+    const { m, L } = doors(), P = playerView(opened(L));
+    expect(getEdge(P, 2, 1, "n")).toBeNull(); expect(getEdge(P, 3, 1, "n")).toBeNull();
+    expect(getEdge(P, 6, 2, "w")?.type).toBe("wall");
+    const saved = migrate(JSON.parse(json(withLevel(m, 0, P)))).levels[0]; // what a link or Bird's-eye reads
+    expect(saved.lighting.openEdges).toBe(true); expect(saved.edges.filter((e) => e.type === "secret")).toEqual([]);
   });
 });

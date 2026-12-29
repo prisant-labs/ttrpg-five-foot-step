@@ -59,6 +59,22 @@ const only = process.argv[2] || 'all';
   log('rotated', (await objs())[0]);
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
   log('after-2-undo', (await objs())[0]);
+  // a large map shown whole: a creature is a few pixels wide there, and its resize handle lies over its middle. A press on the creature moves it, and the handle outside its corner still resizes
+  const small = await G(() => { const { Editor, Model } = Gridwalk, st = Editor.state, was = { ...st.view }, id = Editor.addObject(Model.makeObject('goblin', 14, 8)); Object.assign(st.view, { ox: 40, oy: 40, zoom: 7.2 }); Editor.select({ kind: 'object', ids: [id] }); return { id, was }; });
+  const goblin = () => G((id) => { const o = Gridwalk.Model.findObject(Gridwalk.Editor.level(), id); return [o.x, o.y, o.w, o.h].join(); }, small.id), sizes = [];
+  for (const x of [14.5, 18.5]) { await drag([x, 8.5], [x + 4, 8.5]); sizes.push(await goblin()); }
+  { const p = await cell(23, 9), q = await cell(24.5, 10.5); await page.mouse.move(p.x + 6, p.y + 6); await page.mouse.down(); await page.mouse.move(q.x, q.y, { steps: 6 }); await page.mouse.up(); sizes.push(await goblin()); }
+  verdict('small-creature', sizes.join(' | '), sizes.join(' | ') === '18,8,1,1 | 22,8,1,1 | 22,8,3,3');
+  // the same for a creature beside the selected one, where the handles of the selected one lie over it: past its corner, and above it
+  const beside = [];
+  for (const [x, y] of [[25, 11], [23, 5]]) {
+    const other = await G(([id, x, y]) => { const E = Gridwalk.Editor, b = E.addObject(Gridwalk.Model.makeObject('goblin', x, y)); E.select({ kind: 'object', ids: [id] }); return b; }, [small.id, x, y]);
+    await drag([x + 0.5, y + 0.5], [x + 3.5, y + 0.5]);
+    beside.push(await goblin(), await G((id) => { const o = Gridwalk.Model.findObject(Gridwalk.Editor.level(), id); return [o.x, o.y, o.w, o.h].join(); }, other));
+  }
+  verdict('small-creature-beside', beside.join(' | '), beside.join(' | ') === '22,8,3,3 | 28,11,1,1 | 22,8,3,3 | 26,5,1,1');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Control+z');
+  await G((v) => { Object.assign(Gridwalk.Editor.state.view, v); Gridwalk.Editor.dirtyAll(); }, small.was); await click(3.5, 3.5);
   await page.keyboard.press('Escape');
   await page.mouse.move((await cell(9.03, 4.5)).x - 30, (await cell(9.03, 4.5)).y);
   await page.keyboard.press('d'); await page.mouse.move((await cell(11.5, 5.02)).x, (await cell(11.5, 5.02)).y); await page.waitForTimeout(100);
@@ -122,8 +138,8 @@ const only = process.argv[2] || 'all';
   const checks = await G(() => Gridwalk.IO.selfCheck());
   log('selfcheck', checks.map((r) => (r.ok ? 'ok ' : 'FAIL ') + r.name + (r.detail ? ' -> ' + r.detail : '')));
   for (const r of checks) if (!r.ok) { console.error('SELF-CHECK FAILED: ' + r.name + ' -> ' + (r.detail || '(no detail)')); process.exitCode = 1; }
-  // 13 entries was the count recorded at the start line of the modernization run on 2026-12-18. A new self-check entry must update this number, so that an entry that silently disappears is noticed.
-  verdict('selfcheck-count', checks.length, checks.length === 13);
+  // 13 entries at the start line of the modernization run on 2026-12-18, and 14 since "Every object draws" (#347). A new self-check entry must update this number, so that an entry that silently disappears is noticed.
+  verdict('selfcheck-count', checks.length, checks.length === 14);
 
   // ---------- samples: screenshots in both styles, JSON files out
   for (const id of ['dungeon', 'ship', 'village']) {
@@ -235,6 +251,45 @@ const only = process.argv[2] || 'all';
     verdict('unknown-setting-replaced-and-undone ' + id, swap, swap[0] === id && swap[1] === 'dungeon' && swap[2] === id);
     await G(() => document.querySelectorAll('.toast').forEach((t) => t.click()));
   }
+
+  // ---------- Undo and Redo show the level their step belongs to, and say so when the view moves
+  // go() runs one action and gives the level on screen, its zoom and place, the selection, and what the status line said ("-" when it said nothing).
+  await G(() => {
+    const { Editor, UI } = Gridwalk;
+    window.go = (act) => {
+      UI.toast('quiet'); const v0 = JSON.stringify(Editor.state.view);
+      if (typeof act === 'string') document.getElementById(act).click(); else act();
+      const s = Editor.state, said = document.getElementById('status').innerText;
+      return [Editor.level().name, s.map.levels[s.levelIndex].id === s.levelId, said.includes('quiet') ? '-' : (/(Undo|Redo) took you to .*?\./.exec(said) || ['?'])[0], JSON.stringify(s.view) === v0, s.selection];
+    };
+    window.fresh = () => { // First (12 by 12), Second (20 by 15), Third (12 by 12), each with floor; First is on screen
+      const M = Gridwalk.Model, L = (name, w, h) => { const l = M.makeLevel({ name, width: w, height: h }); for (const r of l.cells) r.fill(null).forEach((_, x) => { r[x] = M.makeCell('stone_floor'); }); return l; };
+      const m = M.makeMap({}); m.levels = [L('First', 12, 12), L('Second', 20, 15), L('Third', 12, 12)]; Editor.setMap(m); Editor.setLevel(0);
+    };
+  });
+  const undoCase = async (name, fn, want) => { const got = await G(fn); verdict('undo-level ' + name, got, JSON.stringify(got) === JSON.stringify(want)); };
+  await undoCase('edit on the level on screen', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, '-', true, null], ['First', true, '-', true, null]]);
+  await undoCase('edit on another level', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); E.setLevel(2); E.select({ kind: 'cell', x: 5, y: 5 }); const u = go('btnUndo'); E.setLevel(2); return [u, go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['First', true, 'Redo took you to First.', true, null]]);
+  await undoCase('a level of another size is fitted, as from the list', () => { fresh(); const E = Gridwalk.Editor; E.updateCell(2, 2, (c) => { c.note = 'a'; }); E.setLevel(1); const u = go('btnUndo'), v = JSON.stringify(E.state.view); E.setLevel(1); E.setLevel(0); return [u.slice(0, 4), v === JSON.stringify(E.state.view)]; },
+    [['First', true, 'Undo took you to First.', false], true]);
+  await undoCase('Delete', () => { fresh(); const E = Gridwalk.Editor; E.setLevel(1); E.deleteLevel(); E.setLevel(1); return [go('btnUndo').slice(0, 3), go('btnRedo').slice(0, 3)]; },
+    [['Second', true, 'Undo took you to Second.'], ['First', true, 'Redo took you to First.']]);
+  await undoCase('Delete of the first level', () => { fresh(); Gridwalk.Editor.deleteLevel(); return go('btnUndo').slice(0, 3); }, ['First', true, 'Undo took you to First.']);
+  await undoCase('Add level', () => { fresh(); Gridwalk.Editor.addLevel(); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['Level 4', true, 'Redo took you to Level 4.', true, null]]);
+  await undoCase('Duplicate', () => { fresh(); Gridwalk.Editor.duplicateLevel(); return [go('btnUndo'), go('btnRedo')]; },
+    [['First', true, 'Undo took you to First.', true, null], ['First copy', true, 'Redo took you to First copy.', true, null]]);
+  await undoCase('rename', () => { fresh(); const E = Gridwalk.Editor; E.setProp(E.state.levelId, 'name', 'Crypt'); const a = [go('btnUndo'), go('btnRedo')]; E.setLevel(2); return [...a, go('btnUndo')]; },
+    [['First', true, '-', true, null], ['Crypt', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null]]);
+  await undoCase('reorder', () => { fresh(); const E = Gridwalk.Editor; E.moveLevel(1); const a = [go('btnUndo'), go('btnRedo')]; E.setLevel(2); return [...a, go('btnUndo')]; },
+    [['First', true, '-', true, null], ['First', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null]]);
+  await undoCase('linked stairs touch two levels', () => { fresh(); const E = Gridwalk.Editor, ids = E.state.map.levels.map((l) => l.id), o = Gridwalk.Model.makeObject('stairs_down', 3, 3, 0); E.addObject(o); E.createCounterpart(o.id, ids[2]); const a = go('btnUndo'); go('btnRedo'); E.setLevel(2); return [a, go('btnUndo'), E.state.map.levels[2].objects.length]; },
+    [['First', true, '-', true, null], ['First', true, 'Undo took you to First.', true, null], 0]);
+  await undoCase('Generate starter layout, from the second level', () => { fresh(); const E = Gridwalk.Editor; E.setLevel(1); E.generate('u', { levels: 2 }); const u = go('btnUndo').slice(0, 3), r = go('btnRedo'); return [u, r[1], E.state.levelIndex]; },
+    [['Second', true, 'Undo took you to Second.'], true, 0]);
+  await undoCase('a map-wide change moves nothing', () => { fresh(); const E = Gridwalk.Editor; E.setProp(null, 'name', 'New name'); E.setLevel(2); return go('btnUndo'); }, ['Third', true, '-', true, null]);
 
   // ---------- perf of the cached 2D layer
   log('perf2d', await G(() => {

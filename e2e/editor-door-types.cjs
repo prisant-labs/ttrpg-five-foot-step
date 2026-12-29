@@ -39,17 +39,41 @@ const path = require('path'), fs = require('fs');
     }, [style, ROW1, ROW2]));
   }
 
+  // 1b. Parchment draws a portcullis as a gate and not as a wall (#191): closed, bars stand out on both sides of the wall's line; open, the line has a gap. `bars` is the share of
+  // dark pixels beside the line, `line` the share on it, both between the two ends of the square, on the north side and on the west side.
+  for (const px of [27, 64]) {
+    const ink = await G((px) => {
+      const { Model, Render2D } = Gridwalk, W = 7, SPECS = { wall: ['wall'], window: ['window'], fence: ['window', 'fence'], closed: ['door', 'portcullis', 'closed'], open: ['door', 'portcullis', 'open'] }, out = {};
+      for (const side of ['n', 'w']) for (const k in SPECS) {
+        const map = Model.makeMap({ settingId: 'dungeon', width: W, height: W }), L = map.levels[0], [type, variant, state] = SPECS[k];
+        for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) L.cells[y][x] = Model.makeCell('stone');
+        for (let i = 0; i < W; i++) Model.setEdge(L, side === 'n' ? i : 3, side === 'n' ? 3 : i, side, { type: 'wall' });
+        Model.setEdge(L, 3, 3, side, { type, variant: variant || null, state: state || null });
+        const cv = Render2D.renderToCanvas(map, L, px, { styleId: 'parchment', showLight: false }), c = cv.getContext('2d'), m = (cv.width - W * px) / 2;
+        const share = (from, to) => { let n = 0, dark = 0; for (let v = Math.round(from * px); v <= Math.round(to * px); v++) for (let u = Math.round(0.12 * px); u < 0.88 * px; u++) { const at = m + 3 * px, p = side === 'n' ? c.getImageData(at + u, at + v, 1, 1).data : c.getImageData(at + v, at + u, 1, 1).data; n++; if (p[0] + p[1] + p[2] < 300) dark++; } return +(dark / n).toFixed(2); };
+        out[side + ' ' + k] = { bars: Math.min(share(-0.15, -0.12), share(0.12, 0.15)), line: share(-0.02, 0.02) };
+      }
+      return out;
+    }, px);
+    for (const side of ['n', 'w']) {
+      const o = (k) => ink[side + ' ' + k];
+      check('Parchment at ' + px + ' pixels, side ' + side + ': a closed portcullis has bars across the line, and a wall, a window and a fence have none', o('closed').bars > 0.2 && ['wall', 'window', 'fence', 'open'].every((k) => o(k).bars < o('closed').bars / 2), ink);
+      check('Parchment at ' + px + ' pixels, side ' + side + ': an open portcullis leaves a gap in the wall', o('wall').line > 0.6 && o('open').line < 0.4, ink);
+    }
+  }
+
   // 2. first person: a corridor, one edge in the middle, a torch on each side. Stand 1.5 cells from the edge, facing it.
-  const corridor = (spec) => G((spec) => {
+  const corridor = (spec, thing) => G(([spec, thing]) => {
     const { Model, Editor } = Gridwalk, map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 3 }), L = map.levels[0];
     for (let x = 0; x < 8; x++) L.cells[1][x] = Model.makeCell('stone');
     for (let x = 0; x < 8; x++) { Model.setEdge(L, x, 1, 'n', { type: 'wall' }); Model.setEdge(L, x, 2, 'n', { type: 'wall' }); }
     Model.setEdge(L, 0, 1, 'w', { type: 'wall' }); Model.setEdge(L, 8, 1, 'w', { type: 'wall' });
     Model.setEdge(L, 4, 1, 'w', spec);
     L.objects.push(Model.makeObject('torch', 2, 1, 0), Model.makeObject('torch', 6, 1, 0));
+    if (thing) L.objects.push(Model.makeObject(thing, 5, 1, 0));
     L.lighting.ambient = 0.45;
     Editor.setMap(map); return null;
-  }, spec);
+  }, [spec, thing || null]);
   const enter = async () => { await page.keyboard.press('Tab'); await page.waitForFunction(() => Gridwalk.Raycaster.isActive() && Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 }); };
   const leave = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); };
   const SPECS = [['wood door', { type: 'door', variant: 'wood', state: 'closed' }], ['iron door', { type: 'door', variant: 'iron', state: 'closed' }], ['double door', { type: 'door', variant: 'double', state: 'closed' }], ['portcullis', { type: 'door', variant: 'portcullis', state: 'closed' }],
@@ -75,6 +99,37 @@ const path = require('path'), fs = require('fs');
       return cv.toDataURL();
     }, shots[lvl]));
   }
+
+  // 2b. A thing behind a closed door (issue #185): the grille of a barred door shows it, and a wooden door hides it. Both frames of a pair are drawn
+  // from one place, one without the thing and one with it, so there is no reference picture. The statue stands 1.5 cells behind the door.
+  const behind = async (variant) => {
+    const urls = [];
+    for (const thing of [null, 'statue']) {
+      await corridor({ type: 'door', variant, state: 'closed' }, thing); await enter();
+      await G(() => { const R = Gridwalk.Raycaster; R.setDetail('normal', { adapt: false, rows: 380 }); R.pinClock(0); R.poke({ x: 2.5, y: 1.5, a: 0, pitch: 0, vx: 0, vy: 0 }); });
+      await page.waitForFunction(() => Gridwalk.Raycaster.debug().fade === 0, null, { timeout: 15000 });
+      urls.push(await G(() => { Gridwalk.Raycaster.renderOnce(); return document.getElementById('fp').toDataURL(); }));
+      await G(() => Gridwalk.Raycaster.pinClock(-1));
+      await leave();
+    }
+    return G(async (urls) => {
+      const [a, b] = await Promise.all(urls.map((u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; })));
+      const data = (im) => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+      const x = data(a), y = data(b);
+      let differ = 0;
+      for (let i = 0; i < x.length; i += 4) if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2]) differ++;
+      return { differ, sameSize: a.width === b.width && a.height === b.height, urls };
+    }, urls);
+  };
+  const seen = await behind('barred'), hidden = await behind('wood');
+  check('a barred door shows a statue behind it through its grille (' + seen.differ + ' pixels change when the statue is there)', seen.sameSize && seen.differ > 500, seen.differ);
+  check('a wooden door hides the same statue (not one pixel changes)', hidden.sameSize && hidden.differ === 0, hidden.differ);
+  save('x-doors-sight.png', await G(async (urls) => { // barred door without and with the statue, then the wooden door
+    const imgs = await Promise.all(urls.map((u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = u; })));
+    const cv = document.createElement('canvas'); cv.width = imgs[0].width * 2; cv.height = imgs[0].height * 2;
+    imgs.forEach((im, i) => cv.getContext('2d').drawImage(im, (i % 2) * imgs[0].width, Math.floor(i / 2) * imgs[0].height));
+    return cv.toDataURL();
+  }, seen.urls.concat(hidden.urls)));
 
   // 3. sight and walking. Walk east along the corridor with W held and see how far you get; cast a ray from the near end.
   const probe = async (spec, through) => {

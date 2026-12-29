@@ -2,13 +2,14 @@
 //
 // Usage, from the repository root:
 //   npm run fp-ab                                  build the baseline named in scripts/fp-ab.baseline ("main", or a commit id), build this checkout's with Vite (npm run build, fresh every run), compare them
+//                                                  "main" means origin/main, or the local main in a repository that has no origin/main (scripts/lib/baseline-ref.cjs)
 //   node scripts/fp-ab.cjs --ref <git ref>         the same, with another branch, tag or commit as the baseline (wins over the file)
 //   node scripts/fp-ab.cjs <baseline> <candidate>  compare two built editors as they are (wins over the file); each is a built .html file or a build folder with an index.html
 //   node scripts/fp-ab.cjs --candidate <path>      the baseline as usual, and the candidate is a built .html file or a build folder you name, built or not by you (nothing is rebuilt)
 //   The candidate is the Vite build of this checkout (dist/) unless --candidate names another. R1.3 F3: the one-file build is no longer built here.
 //   A baseline commit that has scripts/build-legacy.sh is built the old way (the one-file editor, in a temporary folder). A newer commit, which has no such script, is built with
 //   Vite (npm run build of that commit) in a temporary git worktree, and its dist/ is compared. A frozen commit in scripts/fp-ab.baseline that still has the script is built that way. While the file holds main, the baseline is built with Vite.
-//   add --detail high to any of them to pin High detail where Normal is pinned (Normal stays the default, and is the gate; High is recorded, not a gate)
+//   add --detail high to any of them to check High detail instead of Normal (npm run fp-ab -- --detail high). It exits 1 on a difference, like Normal. CI runs Normal only.
 // Each build is copied to a temporary folder and served over HTTP with e2e/serve.cjs (start({ root })), never opened from file:, because a Vite build has
 // separate JavaScript files. The test hooks are looked for in every .html and .js file of the build, and after load the page must have a function
 // Gridwalk.Raycaster.__abPrep, or the run stops with an error.
@@ -16,7 +17,7 @@
 // It prints both commit ids it compared, and for each built file whether the test hook was built in or injected.
 // It prints one DIFF block per mismatch and ends with "fp-ab: N identical, M different". It exits 1 on any difference or page error.
 //
-// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460; with --detail high: High's 300, 460, 640, 720), it draws the start position at three
+// What it proves. For every sample map, at each of Normal's four row counts (220, 300, 380, 460; with --detail high: four of High's, 300, 460, 640, 720), it draws the start position at three
 // view angles with the view level, and the candidate's first-person canvas matches the baseline's byte for byte (compared by a 32-bit
 // FNV-1a hash of the pixels and the canvas size). The usual result is "60 identical, 0 different": 15 samples x 4 row counts, 4 frames each.
 // The fourth frame looks up (pitch 30 rows) at another Normal row count, steps to the row count under test, and draws without resetting
@@ -24,7 +25,8 @@
 // A change that keeps this at 0 different has not changed how Normal draws walls, floors, ceilings, sprites, light or fog at those views.
 //
 // What it does not prove. Other positions, other pitches, walking, door animation, torch flicker (reduce motion holds it steady),
-// the entry fade (frozen at 0, see below), High detail, the HUD and minimap (only the 3D canvas is compared), other view sizes (the view is
+// the entry fade (frozen at 0, see below), the other detail level (High when run plain, Normal with --detail high), High's other rows, smooth scaling,
+// the HUD and minimap (only the 3D canvas is compared), other view sizes (the view is
 // pinned to 1100 x 780 px, see below), other browsers, or which row count the adaptive stepper picks. A 32-bit hash can in principle call two different frames equal,
 // about once in four billion.
 //
@@ -43,6 +45,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const { chromium } = require(require.resolve('playwright', { paths: [ROOT] }));
+const { resolveBaseline } = require('./lib/baseline-ref.cjs');
 let ROWS = [220, 300, 380, 460]; // Normal's four row counts
 const ROWS_HIGH = [300, 460, 640, 720]; // four steps of High's ladder at the 780 px view this script pins
 let DETAIL = 'normal';
@@ -55,15 +58,13 @@ const temps = [], worktrees = [];
  *  A commit with scripts/build-legacy.sh is built from legacy/ with that script. A commit without it is built with Vite in a temporary git worktree. */
 function buildAt(ref) {
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, maxBuffer: 64 << 20 });
-  let sha;
-  try { sha = git('rev-parse', '--verify', ref + '^{commit}').toString().trim(); }
-  catch (e) { if (ref !== 'main') throw e; sha = git('rev-parse', '--verify', 'origin/main^{commit}').toString().trim(); } // a pull request checkout has no local main
+  const { name, sha } = resolveBaseline((a) => git(...a).toString(), ref);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpab-base-')); temps.push(dir);
   const files = git('ls-tree', '-r', '--name-only', sha, '--', 'legacy', 'scripts/build-legacy.sh').toString().split('\n').filter(Boolean);
-  if (!files.includes('scripts/build-legacy.sh')) { fs.rmSync(dir, { recursive: true, force: true }); temps.pop(); return buildViteAt(ref, sha); }
+  if (!files.includes('scripts/build-legacy.sh')) { fs.rmSync(dir, { recursive: true, force: true }); temps.pop(); return buildViteAt(name, sha); }
   for (const f of files) { const out = path.join(dir, f); fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, git('show', sha + ':' + f)); }
   execFileSync('sh', ['scripts/build-legacy.sh'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
-  console.log('baseline: ' + ref + ' (' + sha + ')');
+  console.log('baseline: ' + name + ' (' + sha + ')');
   return path.join(dir, 'dist-legacy', 'gridwalk.html');
 }
 /** Builds a commit that has no scripts/build-legacy.sh with Vite: a detached git worktree in a temporary folder, this checkout's node_modules linked in, npm run build there. */

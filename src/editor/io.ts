@@ -1,8 +1,11 @@
+import { FENCES, isFence, isGate } from "../core/fences";
 import { CATALOG, CATALOG_BY_ID, COUNTERPART, DOOR_VARIANTS, SCHEMA_VERSION, SETTINGS, TERRAIN_BY_ID, WINDOW_VARIANTS, effSize, getEdge, isConnector, locateObject, makeCell, makeEdge, makeLevel, makeMap, makeObject, migrate, playerView, roundTripOk, publicNumbers, serialize, setEdge } from "../core/model";
 import type { NamedCreatures } from "../core/model";
 import { Library } from "../core/library";
+import { isLibraryText } from "../core/personal";
 import { History, createHistory } from "../core/history";
 import { Generators } from "../core/generators";
+import { decodeMapLink, isMapLink, withoutCovered, type MapLinkDecoded } from "../core/map-link";
 import { Render2D } from "./render2d";
 import { UI } from "./ui";
 import { Bus, Editor } from "./editor";
@@ -15,14 +18,14 @@ import type { CatalogEntry, Cell, Edge, EdgeSide, GridMap, Level, LinkDecoded, L
 import type { ExportPngOptions, IOApi, MatLayout, MatPage, PaperSheet, PlacedStandee, SavedState, SelfCheckResult, StandeeItem, StandeeSize } from "./types";
 
 /** What a mat sheet shows for one thing: a symbol or key row. Fields vary by kind (a tint swatch, a hatch, a shape with a mark), so all but the name are optional. */
-interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null }
+interface MatSymbol { name: string; mark?: string; shape?: string; tint?: string; hatch?: boolean; dest?: string | null; /** An edge drawn as a thin broken line, because it is no wall: a fence. */ low?: boolean; /** An edge drawn as a thin line with ticks: where the floor of a level with open edges ends. */ drop?: boolean }
 /** A row of a section's map key that is not a symbol: a numbered note. dest is the level a connector leads to. */
 interface MatLine { name: string; dest?: string | null }
 /** The key of one object type on a mat sheet. */
 interface MatKey { name: string; shape: string; mark: string }
 interface MatBounds { x: number; y: number; w: number; h: number }
-/** An edge on a sheet, in cells from the section's top left. */
-interface MatEdgeMark { x: number; y: number; side: EdgeSide; symbol: MatSymbol }
+/** An edge on a sheet, in cells from the section's top left. out: for a drop, the side with no floor. */
+interface MatEdgeMark { x: number; y: number; side: EdgeSide; symbol: MatSymbol; out?: -1 | 1 }
 interface MatOccupant { x: number; y: number; keys: MatKey[] }
 /** One printed region of a level: its bounds, what is drawn in it and its key. */
 interface MatSection extends MatBounds {
@@ -38,7 +41,7 @@ interface IOSelf extends IOApi {
   init(): void;
   /** Start watching for map files dropped on the map (and files that arrive some other way). start() calls it after it has chosen the first map. */
   watchFiles(): void;
-  /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read. */
+  /** Open a file the platform gave: a picked, dropped or held file. False (after a toast) when it cannot be read, or holds prebuilts and no map. */
   openFile(file: OpenedFile): boolean;
   /** True from an autosave that failed until one works again. */
   autosaveFailing(): boolean;
@@ -63,8 +66,13 @@ const IO: IOSelf = (() => {
   let dirty = false, timer: ReturnType<typeof setTimeout> | null = null;
   /** An edit is saved this long after the last one, and at the latest this long after the first one that is not saved yet. */
   const REST_MS = 900, LATEST_MS = 2000;
+  /** The first edit after a pause (REST_MS) is saved at once, unless a save takes longer than this. People close a tab right after one last edit, and
+      Firefox may give the closing page no time to save. */
+  const QUICK_MS = 10;
   /** When the first unsaved edit was made (null: none waits), and how long the last save by the timer took. */
   let unsavedSince: number | null = null, saveCost = 0;
+  /** When the map last changed or was opened, whether the drag that is under way began after a pause, and whether the save that waits now is one at once. */
+  let lastChange = 0, dragRested = false, atOnce = false;
   /** Where the open map came from or was last saved, as the platform names it (OpenedFile.handle, SaveOutcome.handle). The web gives none, so this stays null there.
       The handle belongs to one map: it is dropped when New map, a link, a sample, an autosave or a file replaces the map (the "map" event, below), and save() uses it only while the map it was kept for is still open. A PNG never carries it. */
   let mapHandle: { map: GridMap; handle: string } | null = null;
@@ -98,16 +106,22 @@ const IO: IOSelf = (() => {
   }
   /** Write any edit still waiting on the autosave timer now, so the next map to arrive cannot take its place. Writes nothing when there are no unsaved edits, unless force is true: a clean map (just created, loaded or opened) was never written, so a caller about to replace it forces the write to keep it. False when a write was tried and failed. */
   function flushAutosave(force?: boolean): boolean { stopTimer(); return dirty || force || halfTyped() ? autosave() : true; }
-  function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; }
+  function stopTimer() { clearTimeout(timer!); timer = null; unsavedSince = null; atOnce = false; }
   /** Save soon. More edits put it off, but not for ever. */
   function saveSoon() {
-    const t = performance.now();
+    const t = performance.now(), drag = !!Editor.state.drag, rested = dragRested || t - lastChange > REST_MS;
+    lastChange = t; dragRested = drag && rested; // a drag is one edit, and its end is the time to save it
     if (unsavedSince === null) unsavedSince = t;
-    clearTimeout(timer!); timer = setTimeout(timedSave, Math.min(REST_MS, Math.max(0, unsavedSince + LATEST_MS - t)));
+    if (atOnce) return; // that save takes this edit as well
+    // Not on a hidden page: in a tab that closes, Chromium still lets the field report that was being typed in, also when it was only emptied for a new text.
+    atOnce = rested && !drag && saveCost < QUICK_MS && !document.hidden;
+    clearTimeout(timer!); timer = setTimeout(timedSave, atOnce ? 0 : Math.min(REST_MS, Math.max(0, unsavedSince + LATEST_MS - t)));
   }
   /** On a map so large that a save would show as a stutter, wait for the end of a brush stroke or a drag, for at most as long again. */
   function timedSave() {
-    const t = performance.now();
+    const t = performance.now(), quick = atOnce;
+    atOnce = false;
+    if (quick && (Editor.state.drag || UI.typing())) { saveSoon(); return; } // something new has begun, and its end will be saved
     if (saveCost > 25 && Editor.state.drag && unsavedSince !== null && t - unsavedSince < 2 * LATEST_MS) { timer = setTimeout(timedSave, 100); return; }
     autosave(); saveCost = performance.now() - t;
   }
@@ -167,7 +181,11 @@ const IO: IOSelf = (() => {
       False when the DM would lose unsaved changes by replacing the map now: the slot was refused, or the earlier maps cannot take it. The DM hears of
       a refusal only while the map has unsaved changes, because a map just saved to a file is safe. */
   function autosave(): boolean {
-    const text = textNow(); stopTimer();
+    const ok = keepText(textNow());
+    stopTimer(); // last: a browser may stop a closing page in the middle of the save, and the next event of the closing (init) then still knows that something waits
+    return ok;
+  }
+  function keepText(text: ReturnType<typeof textOf>): boolean {
     if (!Keeper.worthKeeping()) return true; // a blank canvas, a sample or a file nobody has edited, or an older text of a map (Keeper, settle)
     lastText = text.doc;
     Keeper.keep(text);
@@ -178,9 +196,9 @@ const IO: IOSelf = (() => {
       return now === "kept" || (now === "pending" && !dirty); // on its way is not kept: until it lands, these changes are only on screen (whenSafe waits for it)
     }
     let failure: unknown = null;
-    try { platform.autosave.write(text.doc); } catch (e) { failure = e || true; }
+    try { Keeper.writeSlot(text.doc); } catch (e) { failure = e || true; }
     if (!failure) {
-      Keeper.slotTaken(text.doc); worksAgain();
+      worksAgain();
       return !dirty || Keeper.standing(text.doc) !== "refused";
     }
     if (dirty && (!autosaveFailing || heldUp)) {
@@ -272,8 +290,9 @@ const IO: IOSelf = (() => {
       mapHandle = out.handle === undefined ? null : { map, handle: out.handle };
       done();
     } else if (out.status === "cancelled") UI.toast("Save cancelled.");
-    else dump(out.reason === "no-route" ? "File downloads are not available in this view." : out.reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
+    else dump(whyNoFile(out.reason));
   }
+  const whyNoFile = (reason: Parameters<IOApi["whyNoFile"]>[0]) => (reason === "no-route" ? "File downloads are not available in this view." : reason === "host-failed" ? "The download did not go through." : "This browser blocked the download.");
 
   /** how: "pasted" and "continued" (the autosave) are kept from the start; a file is kept from its first edit. A kept map passes its record. */
   function loadText(text: string, source?: string, how: "file" | "pasted" | "continued" | KeptMap = "file"): boolean {
@@ -303,9 +322,11 @@ const IO: IOSelf = (() => {
     const go = () => { UI.closeModal(); loadText(from.doc, name, from); };
     if (replaceAnyway) go(); else whenSafe(go, () => UI.askToReplace("The map " + name, "Open anyway", go), false, wanted);
   }
-  /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. */
+  /** Open a file the platform gave: a picked, dropped or held file. A file that cannot be read gets the notice the editor always showed. A prebuilts file is
+      recognised by what is in it, whatever its name: its prebuilts join the DM's own, and the map stays. */
   function openFile(file: OpenedFile): boolean {
     if ("failed" in file) { UI.toast("Could not read " + file.name + ".", "error"); return false; }
+    if (isLibraryText(file.text)) { UI.addPrebuilts([file]); return false; }
     if (!loadText(file.text, file.name)) return false;
     mapHandle = file.handle === undefined ? null : { map: Editor.state.map, handle: file.handle };
     return true;
@@ -313,11 +334,16 @@ const IO: IOSelf = (() => {
   /** Whether text is a map loadText can open. */
   function isMap(text: string): boolean { try { migrate(JSON.parse(text)); return true; } catch (e) { return false; } }
   /** Open a picked or dropped file. It replaces the open map, so ask first when the browser refused to keep the unsaved changes (replaceAnyway: already asked).
-      A file that will not open never asks: openFile says what is wrong with it, and the map stays. */
+      A file that will not open never asks: openFile says what is wrong with it, and the map stays. A prebuilts file never replaces the map, and it can be long, so it is known before isMap reads it all. */
   function openChosen(file: OpenedFile, replaceAnyway?: boolean) {
     const go = () => { openFile(file); };
-    if (replaceAnyway || "failed" in file || !isMap(file.text)) go();
+    if (replaceAnyway || "failed" in file || isLibraryText(file.text) || !isMap(file.text)) go();
     else whenSafe(go, () => UI.askToReplace("The file " + file.name, "Open anyway", go));
+  }
+  /** Open what was dropped. Of several files, all that hold prebuilts are added together, with one message, and then no map is opened. Without any prebuilts, the first one is opened: only one map can be. */
+  function openDropped(file: OpenedFile, others: OpenedFile[] = []) {
+    const all = [file, ...others], sets = others.length ? all.filter((f) => !("failed" in f) && isLibraryText(f.text)) as { name: string; text: string }[] : [];
+    if (sets.length) UI.addPrebuilts(sets, all.filter((f) => !sets.some((s) => s === f)).map((f) => f.name)); else openChosen(file);
   }
   // The picker starts inside the call (no await before it), so it starts inside the click or the key press. open() never rejects.
   function pickFile(replaceAnyway?: boolean) { platform.files.open().then((file) => { if (file) openChosen(file, replaceAnyway); }); }
@@ -357,6 +383,16 @@ const IO: IOSelf = (() => {
       for (const e of CATALOG) if (e.placement !== "edge" && !(e.sprite3d.kind === "floor" || e.sprite3d.kind === "none" || (e.sprite3d.kind === "billboard" && Raycaster.hasSprite(e.typeId)))) missing.push(e.typeId + " (no first-person form)");
       return missing.length ? "missing: " + missing.join(", ") : true;
     });
+    check("Every object draws", () => {
+      const bad: string[] = [];
+      for (const e of CATALOG) {
+        if (e.placement === "edge" || e.creature) continue; // doors are drawn with the walls; creatures have the next check
+        const [w, h] = e.footprint, z = 96 / Math.max(w, h), cv = document.createElement("canvas"); cv.width = cv.height = 96;
+        const c = cv.getContext("2d")!; c.scale(z, z);
+        try { Render2D.ICONS[e.icon2d](c, w, h); } catch (x) { bad.push(e.typeId + ": " + (x as Error).message); }
+      }
+      return bad.length ? bad.slice(0, 4).join("; ") : true;
+    });
     check("Every creature names a real shape and feature, and draws", () => {
       // A bad row must fail here, not draw as a blank token: figure is the unguarded drawing, and the guard's own count is read too.
       const K = Render2D.kit, bad = [], before = K.figFails();
@@ -395,19 +431,20 @@ const IO: IOSelf = (() => {
       const m = migrate(old);
       return (m.schemaVersion === SCHEMA_VERSION && m.levels.length === 1 && m.levels[0].edges[0].state === "open" && m.levels[0].cells[0][0]!.passable === true) || "unexpected migration result";
     });
-    check("A player copy hides every secret door, hazard, marker and note", () => {
+    check("A player copy hides secret doors, hidden traps, DM markers and notes", () => {
       const L = makeLevel({ width: 6, height: 4 });
       for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = makeCell("stone", x === 0 && y === 0 ? "DM note" : "");
       setEdge(L, 2, 2, "n", { type: "secret" }); setEdge(L, 2, 0, "n", { type: "secret" }); // one between two floors, one on the outline, where no wall is drawn
       const lbl = makeObject("chest", 1, 1); lbl.props.label = "Hoard";
       L.objects.push(lbl, makeObject("pit", 2, 1), makeObject("monster_spawn", 3, 1), makeObject("note_pin", 4, 1), makeObject("lava", 5, 1), makeObject("boss", 4, 2));
+      L.objects.push(makeObject("npc", 1, 2), makeObject("objective", 2, 2), makeObject("treasure", 3, 2), makeObject("player_start", 5, 2));
       const before = JSON.stringify(L), P = playerView(L), types = P.objects.map((o) => o.typeId).sort().join(",");
       if (JSON.stringify(L) !== before) return "playerView changed the level it was given";
       if (P.edges.some((e) => e.type === "secret") || getEdge(P, 2, 2, "n")?.type !== "wall") return "the secret door was not turned into a wall";
       if (getEdge(P, 2, 0, "n")) return "a secret door on the outline shows as the only wall drawn there";
-      if (types !== "chest,lava") return "expected chest and lava to remain, got " + types;
+      if (types !== "chest,lava,player_start") return "expected the chest, the lava and the player start to remain, got " + types;
       if (P.objects.some((o) => o.props.label)) return "a label survived";
-      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a cell note survived";
+      if (P.cells.some((row) => row.some((c) => c && c.note))) return "a note on a square survived";
         return true;
       });
     check("A share link reproduces its map", () => {
@@ -446,7 +483,7 @@ const IO: IOSelf = (() => {
       if (shown === Editor.state.map) return;
       shown = Editor.state.map; Keeper.replaced();
       // What was waiting belonged to the map before this one, which Keeper still has.
-      stopTimer(); clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
+      stopTimer(); lastChange = performance.now(); dragRested = false; clearTimeout(slotTimer!); slotTimer = null; waitingForSlot = false; lastText = null; took = null;
       if (heldUp) autosaveFailing = heldUp = false;
       setTimeout(tellRefusals, PATIENCE_MS + 200); // a save of the map before this one may be taking too long
     });
@@ -459,7 +496,9 @@ const IO: IOSelf = (() => {
   }
   function watchFiles() {
     const stage = document.getElementById("stage") as HTMLElement;
-    platform.files.watchArrivals({ dropZone: "stage", hover: (over) => stage.classList.toggle("dropping", over), arrive: (file) => { openChosen(file); } });
+    // The whole window, so that a file dropped on the list of prebuilts, on an open menu or on a message arrives too. While a dialog is open nothing is taken, so a map dropped on it does not replace the one behind it.
+    const dialogs = document.getElementById("modalRoot") as HTMLElement;
+    platform.files.watchArrivals({ dropZone: "window", closed: () => !dialogs.hidden, hover: (over) => stage.classList.toggle("dropping", over), arrive: openDropped });
   }
 
   /* ---- Printing (#37): a print helper any page of true-size paper can go through, and the creature standee sheet built on it. ----
@@ -626,7 +665,11 @@ const IO: IOSelf = (() => {
     return name;
   }
   function matLevel(level: Level, player: boolean): Level {
-    if (player) return playerView(level);
+    if (player) {
+      const view = withoutCovered(playerView(level)); // its objects and their props are copies
+      for (const o of view.objects) o.props.trapDC = null; // a trapped chest or web stays in sight; its DC must not
+      return view;
+    }
     const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
     return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
   }
@@ -635,15 +678,16 @@ const IO: IOSelf = (() => {
   const MAT_TINTS = ["#d0d0d0", "#d8d8d8", "#e0e0e0", "#e8e8e8", "#f0f0f0", "#f7f7f7"];
   const MAT_FAMILIES: Record<string, string> = { hazard: "triangle", light: "diamond", marker: "square", connector: "square" };
   const MAT_EDGES: Record<string, [string, string]> = { wall: ["", "Wall"], wood: ["D", "Wood door"], iron: ["I", "Iron door"], double: ["DD", "Double door"],
-    portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"],
+    portcullis: ["#", "Portcullis"], barred: ["=", "Barred door"], curtain: ["~", "Curtain"], archway: ["∩", "Archway"], gate: ["G", "Wooden gate"], iron_gate: ["IG", "Iron gate"],
     window: ["W", "Window"], slit: ["WS", "Arrow slit"], stained: ["WG", "Stained glass"], secret: ["S", "Secret door"] };
   function matEdge(e: Edge) {
+    if (isFence(e)) return { mark: e.variant![0].toUpperCase(), name: FENCES[e.variant!], low: true }; // F, R and H
     const door = e.type === "door", key = door ? (DOOR_VARIANTS.includes(e.variant!) ? e.variant! : "wood")
       : e.type === "window" && WINDOW_VARIANTS.includes(e.variant!) ? e.variant! : e.type;
-    const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall;
-    if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase() };
-    if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase() };
-    return { mark, name };
+    const [mark, name] = MAT_EDGES[key] || MAT_EDGES.wall, low = isGate(e);
+    if (door && e.state === "locked") return { mark: mark + "L", name: "Locked " + name.toLowerCase(), low };
+    if (door && e.state === "open" && key !== "archway") return { mark: mark + "′", name: "Open " + name.toLowerCase(), low };
+    return { mark, name, low };
   }
   function matTint(id: string) {
     const terrain = TERRAIN_BY_ID[id], rgb = parseInt((terrain?.color || "#999999").slice(1), 16);
@@ -678,7 +722,9 @@ const IO: IOSelf = (() => {
     const edge = (cx: number, cy: number, side: EdgeSide, floor: Cell | null | undefined, neighbour: Cell | null | undefined) => {
       const explicit = edgeIndex.get((cy * (level.width + 1) + cx) * 2 + (side === "w" ? 1 : 0));
       if (!explicit && !!floor === !!neighbour) return;
-      const symbol = explicit || MAT_WALL, item = { x: cx - x, y: cy - y, side, symbol };
+      // On a level with open edges, where nobody drew anything the floor ends in a drop. out: the side with no floor, -1 above or left of the line.
+      const symbol = explicit || (level.lighting.openEdges === true ? MAT_DROP : MAT_WALL), item: MatEdgeMark = { x: cx - x, y: cy - y, side, symbol };
+      if (symbol === MAT_DROP) item.out = level.cells[cy]?.[cx] ? -1 : 1;
       (symbol.mark ? marks : walls).push(item);
       symbols.set(symbol.name, symbol);
     };
@@ -715,9 +761,11 @@ const IO: IOSelf = (() => {
       if (!occupants.has(pos)) occupants.set(pos, { x: cx - x, y: cy - y, keys: [] });
       occupants.get(pos)!.keys.push(key);
       if (o.props?.label) note(cx, cy, o.props.label);
-      if (CATALOG_BY_ID[o.typeId]?.dmOnly && o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
+      if (o.props?.trapDC != null) note(cx, cy, key.name + " DC " + o.props.trapDC);
       if (isConnector(o) && o.props?.linkedLevelId) note(cx, cy, key.name, o.props.linkedLevelId);
     }
+    const hedge = symbols.get(FENCES.hedge); // the library has a Hedge too, which fills squares: with both on one sheet the key says which is which
+    if (hedge && symbols.has("object-hedge")) symbols.set(FENCES.hedge, { ...hedge, name: "Hedge between squares" });
     for (const p of occupants.values()) if (p.keys.length > 2) note(x + p.x, y + p.y, p.keys.map((k) => k.name).join(", "));
     const legend: MatSymbol[] = [];
     for (const [tint, names] of swatches) {
@@ -731,7 +779,7 @@ const IO: IOSelf = (() => {
     legend.push(...symbols.values());
     return Object.assign({}, bounds, { walls, marks, notes, legend, badges, occupants, footprints, tintById });
   }
-  const MAT_WALL = { mark: "", name: "Wall" };
+  const MAT_WALL = { mark: "", name: "Wall" }, MAT_DROP: MatSymbol = { mark: "", name: "Drop", drop: true };
   function matLayout(level: Level, paper: string): MatLayoutSelf {
     const sheet = PAPERS[paper] || PAPERS.letter, width = sheet.w - MAT_MARGIN - MAT_LEFT - 12;
     const bottom = sheet.h - MAT_MARGIN - 66, room = bottom - MAT_TOP - 102;
@@ -786,6 +834,9 @@ const IO: IOSelf = (() => {
     if (key.tint) { c.fillStyle = key.tint; c.rect(-0.53, -0.4, 1.06, 0.8); }
     else if (key.hatch) {
       c.moveTo(-0.48, 0.23); c.lineTo(-0.12, -0.23); c.moveTo(-0.18, 0.23); c.lineTo(0.18, -0.23);
+    } else if (key.drop) { // a thin line with ticks, as on the sheet
+      c.moveTo(-0.59, -0.2); c.lineTo(0.59, -0.2);
+      for (const t of [-0.39, 0, 0.39]) { c.moveTo(t, -0.2); c.lineTo(t, 0.3); }
     } else if (key.shape === "triangle") {
       c.moveTo(0, -0.64); c.lineTo(0.65, 0.48); c.lineTo(-0.65, 0.48); c.closePath();
     } else if (key.shape === "diamond") {
@@ -809,8 +860,10 @@ const IO: IOSelf = (() => {
     c.font = "bold 32px sans-serif"; c.fillStyle = "#333"; c.textAlign = "center";
     for (let x = 0; x < s.w; x++) c.fillText(colName(s.x + x), (x + 0.5) * cell, -25);
     c.textAlign = "right"; c.textBaseline = "middle";
+    // With open edges a drop on the left edge ticks toward the row numbers, so they stand a tick further out.
+    const tick = Math.min(18, cell * 0.16), numbers = level.lighting.openEdges === true ? -24 - tick : -24;
     // @ts-expect-error fillText takes text, and the canvas turns the row number into its digits.
-    for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, -24, (y + 0.5) * cell);
+    for (let y = 0; y < s.h; y++) c.fillText(s.y + y + 1, numbers, (y + 0.5) * cell);
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       const tile = level.cells[s.y + y][s.x + x];
       if (!tile) continue;
@@ -834,12 +887,28 @@ const IO: IOSelf = (() => {
     for (let x = 0; x <= s.w; x++) { c.moveTo(x * cell, 0); c.lineTo(x * cell, s.h * cell); }
     for (let y = 0; y <= s.h; y++) { c.moveTo(0, y * cell); c.lineTo(s.w * cell, y * cell); }
     c.stroke();
-    c.strokeStyle = "#161616"; c.lineWidth = 8; c.lineCap = "square"; c.beginPath();
-    for (const list of [s.walls, s.marks]) for (const e of list) {
-      // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
-      c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
+    c.strokeStyle = "#161616";
+    // A drop is a thin line with short ticks into the empty side, under the walls, so that a wall covers the end of a drop that meets it.
+    c.lineWidth = 3; c.lineCap = "square"; c.beginPath();
+    const across = new Set(s.walls.filter((e) => e.symbol.drop && e.side === "n").map((e) => e.x + "," + e.y));
+    for (const e of s.walls) if (e.symbol.drop) {
+      const north = e.side === "n", x = e.x * cell, y = e.y * cell, out = e.out! * tick;
+      c.moveTo(x, y); c.lineTo(north ? x + cell : x, north ? y : y + cell);
+      for (const t of [1 / 6, 1 / 2, 5 / 6]) {
+        // At a corner where both edges tick into one square, the two nearest ticks would close a little box, so the upright edge gives up its one.
+        if (!north && t !== 1 / 2 && across.has((e.x + (e.out! > 0 ? 0 : -1)) + "," + (e.y + (t > 1 / 2 ? 1 : 0)))) continue;
+        const tx = north ? x + t * cell : x, ty = north ? y : y + t * cell; c.moveTo(tx, ty); c.lineTo(north ? tx : tx + out, north ? ty + out : ty);
+      }
     }
     c.stroke();
+    for (const low of [true, false]) {
+      c.lineWidth = low ? 4 : 8; c.lineCap = low ? "butt" : "square"; c.setLineDash(low ? [cell / 10, cell / 10] : []); c.beginPath();
+      for (const list of [s.walls, s.marks]) for (const e of list) if (!!e.symbol.low === low && !e.symbol.drop) {
+        // @ts-expect-error a boolean added to a number is 1 or 0: the edge runs one cell along its side.
+        c.moveTo(e.x * cell, e.y * cell); c.lineTo((e.x + (e.side === "n")) * cell, (e.y + (e.side === "w")) * cell);
+      }
+      c.stroke();
+    }
     for (const e of s.marks) matMark(c, e.symbol, (e.x + (e.side === "n" ? 0.5 : 0)) * cell, (e.y + (e.side === "w" ? 0.5 : 0)) * cell, Math.min(55, cell * 0.39));
     for (const { x, y, keys } of s.occupants.values()) {
       keys.slice(0, 2).forEach((key, i) => matMark(c, key, (x + (keys.length === 1 ? 0.5 : 0.28 + i * 0.44)) * cell,
@@ -886,7 +955,7 @@ const IO: IOSelf = (() => {
     return { count: layout.count, layout, draw: (i: number) => drawMatPage(level, layout, i, titles, levelIndex, player) };
   }
 
-  return { init, save, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, whenSafe, autosaveFailing: () => autosaveFailing, mapArrived, openEarlier, openMapFate, letGo: () => Keeper.letGo(), peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
+  return { init, save, whyNoFile, exportPng, noteChange: () => markDirty(), pickFile, loadText, openFile, watchFiles, markClean, flushAutosave, whenSafe, autosaveFailing: () => autosaveFailing, mapArrived, openEarlier, openMapFate, letGo: () => Keeper.letGo(), peekAutosave, restoreAutosave, selfCheck, toJSON, fileName, isDirty: () => dirty,
     clearPrintPages, printPages, savePages, standeeItems, standeeLayout, standeePages, standeeSize,
     colName, matLevel, matLayout, matPages, drawMatPage, matPageFrame };
 })();
@@ -894,60 +963,97 @@ const IO: IOSelf = (() => {
 /* ======================================================================
    BOOT
    ====================================================================== */
-/** The parts of the app that open start-up links, and the keys each owns. Only the editor's generated-map links exist today; an optional part (the accounts plan, proposed) adds its own entry. */
-const LINK_CLAIMANTS: readonly LinkClaimant[] = [{ name: "map", keys: ["v", "s", "seed", "w", "h", "l", "d", "z"] }];
+/** The parts of the app that open start-up links, and the keys each owns. The editor owns the generated-map links and the map links (key map); an optional part (the accounts plan, proposed) adds its own entry. */
+const LINK_CLAIMANTS: readonly LinkClaimant[] = [{ name: "map", keys: ["v", "s", "seed", "w", "h", "l", "d", "z", "map"] }];
 /** What a start-up link says, as the editor reads it today: a link of the map's keys, or one nobody owns, goes to decodeLink, which names what is wrong with it. */
 function decodeStartupLink(raw: string): LinkDecoded {
   const route = routeStartupLink(raw, LINK_CLAIMANTS);
   return Generators.decodeLink(route.kind === "none" ? raw : route.raw);
 }
+/** A link that has been read: a seed link names the map to generate, and a map link carries the map itself. */
+type LinkRead = LinkDecoded | MapLinkDecoded;
+type LinkOpened = Extract<LinkRead, { ok: true }>;
 /** Open the map a decoded share link stands for. The link text came from a stranger, so nothing from it is ever read as HTML: names and seeds only reach textContent. */
-function openSharedLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean, openAnyway?: boolean) {
-  if (!openAnyway) { IO.whenSafe(() => showSharedMap(res, true, keepOpenMap), () => askToOpenLink(res, keepOpenMap), keepOpenMap); return; } // when the browser cannot keep the open map, ask again, and say so
+function openSharedLink(res: LinkOpened, keepOpenMap?: boolean, openAnyway?: boolean) {
+  // When the browser cannot keep the open map, ask again, and say so. This link was chosen, so during the wait only a later link that reads well overtakes it.
+  const mine = goodArrivals;
+  if (!openAnyway) { IO.whenSafe(() => showSharedMap(res, true, keepOpenMap), () => askToOpenLink(res, keepOpenMap), keepOpenMap, () => mine === goodArrivals); return; }
   const kept = IO.flushAutosave(keepOpenMap); // try once more; the DM's answer still stands
   IO.letGo();
   showSharedMap(res, kept, keepOpenMap);
 }
 /** kept: the browser has a copy of the map this one replaces. */
-function showSharedMap(res: Extract<LinkDecoded, { ok: true }>, kept: boolean, keepOpenMap?: boolean) {
+function showSharedMap(res: LinkOpened, kept: boolean, keepOpenMap?: boolean) {
   // At start no map is open yet, so the previous map is the one in the autosave. Home lists that one too, whether the store has it or not, and
   // Continue stops leading to it at the first edit of the shared map.
   const auto = kept ? IO.peekAutosave() : null, fate = keepOpenMap && kept ? IO.openMapFate() : null;
   const back = fate === "kept" || (auto && keepOpenMap === undefined) ? "Home" : auto && fate === "lost" && auto.raw === IO.toJSON(Editor.state.map) ? "Pick a setting, then Continue" : null;
-  Editor.setMap(Generators.mapFromLink(res.params));
+  Editor.setMap("map" in res ? res.map : Generators.mapFromLink(res.params));
   IO.mapArrived("link");
-  UI.rememberGen(res.params);
+  if (!("map" in res)) UI.rememberGen(res.params);
   IO.markClean("Opened from a shared link");
-  UI.toast("Opened the shared map “" + Editor.state.map.name + "”. Press Tab on the map to walk it." + (back ? " Your previous map is still available: choose File, then " + back + "." : ""));
-  if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
+  const name = Editor.state.map.name; // a players' link gives every map the name "Shared map", which the sentence says already
+  UI.toast("Opened the shared map" + (name === "Shared map" ? "" : " “" + name + "”") + ". Press Tab on the map to walk it." + (back ? " Your previous map is still available: choose File, then " + back + "." : ""));
+  if ("map" in res) { if (res.warnings.length) UI.toast(res.warnings.slice(0, 3).join(" "), "warn"); }
+  else if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
 /** Ask before a link replaces a map the browser could not keep. */
-function askToOpenLink(res: Extract<LinkDecoded, { ok: true }>, keepOpenMap?: boolean) {
-  UI.askToReplace("The shared map", "Open anyway", () => openSharedLink(res, keepOpenMap, true));
+function askToOpenLink(res: LinkOpened, keepOpenMap?: boolean) {
+  closeLinkQuestion = UI.askToReplace("The shared map", "Open anyway", () => openSharedLink(res, keepOpenMap, true));
 }
-/** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. */
+/** How many links have arrived in the open tab, and how many of them read well. Only the last link counts, but a damaged one takes back no "Open it". */
+let arrivals = 0, goodArrivals = 0;
+/** For what a link does after a wait: true while no later link has arrived. */
+function stillLast() { const mine = arrivals; return () => mine === arrivals; }
+/** Closes the question that a link asked last, when it is still on screen, and nothing else. */
+let closeLinkQuestion: (() => void) | null = null;
+/** A link pasted into a tab that is already open arrives through the platform's onArrive (the web: a hash change), not a page load. The map can be
+    edited while a map link is read, so what to keep of it is decided only afterwards. The question of an earlier link closes at once, whatever the
+    new one turns out to be, and an earlier link that is still being read, or waits for the browser to keep the map before its question, asks nothing
+    afterwards. */
 function onLinkArrive(raw: string) {
-  const res = decodeStartupLink(raw);
+  arrivals++;
+  if (closeLinkQuestion) closeLinkQuestion();
   platform.startupLink.clear();
+  if (!isMapLink(raw)) { openArrived(decodeStartupLink(raw)); return; }
+  const last = stillLast();
+  void decodeMapLink(raw).then((res) => { if (last()) openArrived(res); });
+}
+function openArrived(res: LinkRead) {
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
+  goodArrivals++;
+  if (closeLinkQuestion) closeLinkQuestion(); // an earlier link that was answered can have asked again while this one was being read
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
-  IO.whenSafe(() => { const fate = IO.openMapFate(); UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep));
+  IO.whenSafe(() => { const fate = IO.openMapFate(); closeLinkQuestion = UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep), false, stillLast());
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
+/** Read the map link the page was opened with. Nothing of the editor is set up yet, so meanwhile nothing can be edited, replaced or saved, and no window
+    comes up. The platform holds a link that arrives during the wait, and only the last one counts. */
+async function readStartLink(raw: string): Promise<LinkRead> {
+  for (;;) {
+    const res = isMapLink(raw) ? await decodeMapLink(raw) : decodeStartupLink(raw);
+    const later = platform.startupLink.take();
+    if (later === null) return res;
+    raw = later;
+  }
+}
 function start(saved?: SavedState): void {
+  const startLink = platform.startupLink.pending();
+  // No optional part exists to claim a link the editor cannot open, so the editor takes it, boot() shows the reason, and the address is cleared.
+  if (startLink) platform.startupLink.take();
+  // A seed link is read at once. A map link is read first, because the browser takes a moment to unpack it.
+  if (startLink && isMapLink(startLink)) void readStartLink(startLink).then((res) => boot(saved, res));
+  else boot(saved, startLink ? decodeStartupLink(startLink) : null);
+}
+/** Set the editor up and choose its first map. link: what the start-up link said, or null when there was none. */
+function boot(saved: SavedState | undefined, link: LinkRead | null): void {
   UI.init();
   Editor.init(document.getElementById("cv") as HTMLCanvasElement);
   IO.init();
   let opened = false, badLink: string | null = null;
-  const startLink = platform.startupLink.pending();
-  if (startLink) {
-    const res = decodeStartupLink(startLink);
-    // No optional part exists to claim a link the editor cannot open, so the editor takes it, shows the reason below, and the address is cleared.
-    platform.startupLink.take();
-    if (res.ok) { openSharedLink(res); opened = true; } else badLink = res.reason;
-  }
+  if (link) { if (link.ok) { openSharedLink(link); opened = true; } else badLink = link.reason; }
   // A file the app was opened with ("Open with" on a desktop, never on the web) waits in the platform until start() takes it, right after the link: a map start() chooses here
   // can then never be replaced by a file that arrives later. The link wins when both arrive, and the file says so instead of vanishing.
   const held = platform.files.takeHeld();
@@ -965,7 +1071,7 @@ function start(saved?: SavedState): void {
     IO.markClean("New map");
     UI.openNewMap(true);
   }
-  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map instead.", "error");
+  if (badLink) UI.toast("Could not open that link: " + badLink + ". Starting a new map\u00a0instead.", "error");
   IO.watchFiles(); // after the map above is chosen: a file dropped from now on opens like a File, Open
   UI.focusMap(); // does nothing while the new-map dialog is open; closing it hands the keyboard to the map
   platform.startupLink.take(); // the start-up link was handled above; taking it before onArrive means a held link reaches the handler only if it arrived after

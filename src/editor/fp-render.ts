@@ -1,6 +1,6 @@
 import { clamp, flicker } from "../core/model";
 import { Render2D } from "./render2d";
-import { DOOR_MS, EYE, E_ARCH, E_DOUBLE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix } from "./fp-shared";
+import { DOOR_MS, DROP, EYE, E_ARCH, E_DOUBLE, E_FENCE, E_GATE, E_OPEN, E_PORT, E_WALL, FADE, FOV, OPAQUE, PULL, RIPPLE_MS, RIPPLE_N, SWING, T, WALL_H, crackAt, farMix } from "./fp-shared";
 import type { Anim, Ctx, LeafSeg, Prepared, Tex } from "./fp-shared";
 
 let reduceMotion = false, tNow = 0; // tNow: the time of the current frame in ms (the rAF timestamp); flicker and door animation both read it
@@ -51,7 +51,7 @@ function prepareAnims() {
 /** What a ray meets on an animating door at fraction s along the edge: the door's edge code if the panel is there, 0 if the ray passes. Sets aU (texture column) and aV (texture rows to shift down). */
 function animHit(a: Anim, s: number) {
   const o = a.o; aU = s; aV = 0;
-  if (SWING[a.code]) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
+  if (SWING[a.code] || a.code === E_GATE) return 0; // a swinging door is not on the edge while it turns: drawLeaves draws its leaves
   if (a.code === E_PORT) { aV = o * lv!.ts; return o >= 1 ? 0 : a.code; } // the panel rises: its texture and its lower edge move up together
   if (s < o) return 0; // a curtain slides toward the far end; the texture moves with it
   aU = s - o; return a.code;
@@ -74,7 +74,7 @@ const ROWS = [1, 9, 5, 13, 3, 11, 7, 15]; // where two copies meet on a floor, e
     other than an archway stops at half size, where its bars still fall on whole texels. An archway is mostly wall and must look like the wall beside it. */
 const wallMix = (TS: number, t: number, code: number) => Math.min(farMix(TS * t / focal / WALL_H), OPAQUE[code] || code === E_ARCH ? 32 : 16);
 function render() {
-  const { w, h, floor, tex, light, eN, eW } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR;
+  const { w, h, floor, tex, light, eN, eW } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR, open = lv!.rim >= 0;
   applyLight(lv!); const nAnim = prepareAnims();
   const dirX = Math.cos(P.a), dirY = Math.sin(P.a), rgtX = -dirY, rgtY = dirX;
   const horizon = Math.round(H / 2 + P.pitch), amb = lv!.amb * 0.85, dens = lv!.dens * 0.75;
@@ -85,6 +85,7 @@ function render() {
   const small = lv!.small, far = small && [ftex, small[1], small[2]]; // High only: the smaller copies a far floor row, ceiling row or wall column draws from (farMix)
   if (far && ftex !== tex) for (let q = 1; q < 3; q++) { far[q] = far[q].slice(); lv!.rip!.forEach((r, n) => { far[q][r.idx] = lv!.ripSmall![q][n][rippleNow()]; }); }
   const sky = lv!.sky ? [Render2D.rgbOf(lv!.sky[0]), Render2D.rgbOf(lv!.sky[1])] : null;
+  const below = sky ? sky[1] : lv!.fog, dropPix = 0xff000000 | (below[2] << 16) | (below[1] << 8) | below[0]; // what a drop is lost in: under an open sky the colour of the sky at the horizon, and under a ceiling the fog
   // floor and ceiling, one screen row at a time
   for (let y = 0; y < H; y++) {
     const isFloor = y > horizon, p = isFloor ? y - horizon : horizon - y, row = y * W;
@@ -92,13 +93,14 @@ function render() {
     if (p < 1) { pix.fill(0xff000000 | (fb << 16) | (fg << 8) | fr, row, row + W); continue; }
     const dist = (isFloor ? EYE : WALL_H - EYE) * focal / p, fogK = 1 - Math.exp(-dens * dist), inv = 1 - fogK, torch = 0.75 / (1 + dist * dist * 0.22);
     const ar = fr * fogK, ag = fg * fogK, ab = fb * fogK, q = far ? (farMix(TS * dist / focal) + ROWS[p & 7]) >> 4 : 0, S = TS >> q, rtex = far ? far[q] : ftex, ceil = rtex[lv!.set.ceil];
+    const none = open ? dropPix : 0xff000000 | (ab << 16) | (ag << 8) | ar; // a square without floor: a drop looks the same however near it is
     let fx = P.x + dist * (dirX + rgtX * (0.5 - W / 2) / focal), fy = P.y + dist * (dirY + rgtY * (0.5 - W / 2) / focal);
     const sxp = dist * rgtX / focal, syp = dist * rgtY / focal;
     for (let x = 0; x < W; x++, fx += sxp, fy += syp) {
       const cx = fx | 0, cy = fy | 0;
       let ti = -1;
       if (fx >= 0 && fy >= 0 && cx < w && cy < h) ti = floor[cy * w + cx];
-      if (ti < 0) { pix[row + x] = 0xff000000 | (ab << 16) | (ag << 8) | ar; continue; }
+      if (ti < 0) { pix[row + x] = none; continue; }
       const t = isFloor ? rtex[ti] : ceil, c = t[(((fy - cy) * S) | 0) * S + (((fx - cx) * S) | 0)];
       let m = amb + torch + light[((fy * LR) | 0) * lw + ((fx * LR) | 0)]; if (m > 1.15) m = 1.15;
       m = m * inv * 256; let mr = (m * tr) | 0, mg = (m * tg) | 0, mb = (m * tb) | 0;
@@ -108,19 +110,24 @@ function render() {
       pix[row + x] = 0xff000000 | (b << 16) | (g << 8) | r;
     }
   }
-  // walls: one ray per column; see-through edges are remembered and drawn back to front
-  const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0], hitE = [0, 0, 0, 0, 0], cracks = lv!.set.cracks;
+  // walls: one ray per column; see-through edges are remembered and drawn back to front. With open edges the ray goes on over empty squares, and where it comes to land again it draws the rock below that edge at once (drawRim)
+  const hitT = [0, 0, 0, 0, 0], hitU = [0, 0, 0, 0, 0], hitC = [0, 0, 0, 0, 0], hitS = [0, 0, 0, 0, 0], hitV = [0, 0, 0, 0, 0], hitE = [0, 0, 0, 0, 0], cracks = lv!.set.cracks, most = open ? w + h + 1 : 96; // most: with no walls round the land a ray may cross the whole level
   for (let x = 0; x < W; x++) {
     const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX, rdy = dirY + rgtY * camX;
     let cx = Math.floor(P.x), cy = Math.floor(P.y), n = 0;
     const stX = rdx > 0 ? 1 : -1, stY = rdy > 0 ? 1 : -1, dX = rdx !== 0 ? Math.abs(1 / rdx) : 1e30, dY = rdy !== 0 ? Math.abs(1 / rdy) : 1e30;
     let tX = rdx !== 0 ? (rdx > 0 ? cx + 1 - P.x : P.x - cx) * dX : 1e30, tY = rdy !== 0 ? (rdy > 0 ? cy + 1 - P.y : P.y - cy) * dY : 1e30;
-    for (let i = 0; i < 96; i++) {
+    let land = open && cx >= 0 && cy >= 0 && cx < w && cy < h && floor[cy * w + cx] >= 0, brink = H; // brink: the row where the land last passed ends. All below it is that land, so rock farther off shows only above it
+    for (let i = 0; i < most; i++) {
       let code, t, u, side, ei, av = 0;
       if (tX < tY) { t = tX; side = 0; ei = cy * (w + 1) + (stX > 0 ? cx + 1 : cx); code = eW[ei]; u = P.y + t * rdy; cx += stX; tX += dX; } else { t = tY; side = 1; ei = (stY > 0 ? cy + 1 : cy) * w + cx; code = eN[ei]; u = P.x + t * rdx; cy += stY; tY += dY; }
       let hu = u - Math.floor(u);
+      if (open) { // before the edge itself is looked at: a wall that stands on the far edge has rock below it too
+        const on = cx >= 0 && cy >= 0 && cx < w && cy < h && floor[cy * w + cx] >= 0;
+        if (on !== land) { land = on; if (on) drawRim(x, t, hu, side, P.x + rdx * (t - 0.04), P.y + rdy * (t - 0.04), brink, horizon, amb, dens, below); else brink = horizon + EYE * focal / t; }
+      }
       if (nAnim) { const a = (side ? animN : animW).get(ei); if (a) { code = animHit(a, hu); hu = aU; av = aV; } } // an animating door overrides what the edge says
-      if (code && code !== E_OPEN && code !== 9) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
+      if (code && code !== E_OPEN && code !== E_FENCE && code !== E_GATE) { if (n < 5) { hitT[n] = t; hitU[n] = hu; hitV[n] = av; hitC[n] = code; hitS[n] = side; hitE[n] = ei; n++; } if (OPAQUE[code] || n >= 5) break; }
       if (cx < 0 || cy < 0 || cx >= w || cy >= h) break;
     }
     for (let k = n - 1; k >= 0; k--) {
@@ -145,6 +152,7 @@ function render() {
     }
   }
   if (nAnim) drawLeaves(dirX, dirY, rgtX, rgtY, horizon, amb, dens); // swinging door leaves, which write the depth the billboards test
+  if (lv!.fences.length) drawFences(dirX, dirY, rgtX, rgtY, horizon, amb, dens); // fences, which write the depth too
   // billboards, far to near, tested against the wall depth per pixel (which a swinging leaf also writes)
   const det = 1 / (rgtX * dirY - dirX * rgtY);
   for (const s of lv!.sprites) { const dx = s.x - P.x, dy = s.y - P.y; s.d = det * (-rgtY * dx + rgtX * dy); s.sx = det * (dirY * dx - dirX * dy); }
@@ -170,6 +178,25 @@ function render() {
   }
   if (fade > 0) { const k = (256 * (1 - fade)) | 0; for (let i = 0; i < pix.length; i++) { const c = pix[i]; pix[i] = 0xff000000 | ((((c >> 16) & 255) * k >> 8) << 16) | ((((c >> 8) & 255) * k >> 8) << 8) | ((c & 255) * k >> 8); } }
   ctx.putImageData(img, 0, 0);
+}
+/** One column of the rock under the land that a ray comes to at distance t, on a level with open edges: from the floor's edge DROP squares down, in the light and fog of the wall pass, and more and more
+    of the colour of the drop (below) until nothing is left. The part from row brink on lies behind nearer land. It is drawn before the walls of its column and writes no depth. Nothing farther off can overlap it: all that
+    stands there stands on the floor or above it, and so ends above the row where this rock begins. Whatever overlaps it is nearer, and is drawn later. */
+function drawRim(x: number, t: number, hu: number, side: number, lx: number, ly: number, brink: number, horizon: number, amb: number, dens: number, below: number[]) {
+  t = Math.max(0.02, t);
+  const top = horizon + EYE * focal / t, len = DROP * focal / t, y0 = Math.max(0, Math.ceil(top)), y1 = Math.min(H - 1, Math.floor(top + len), Math.ceil(brink) - 1);
+  if (y0 > y1) return;
+  const { w, h, light, small, fog, tint, rim } = lv!, TS = lv!.ts, LR = lv!.lr, mix = small ? farMix(TS * t / focal / DROP) : 0, q = mix >> 4, f = mix & 15, S = TS >> q;
+  const whole = (small ? small[q] : lv!.tex)[rim], glow = whole.glow, tx = f ? mixCol(whole, small![q + 1][rim], S, (hu * S) | 0, f) : whole, u = f ? 0 : (hu * S) | 0, sv = f ? 1 : S;
+  let m = amb + 0.75 / (1 + t * t * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * w * LR + ((lx * LR) | 0)] : 0);
+  if (m > 1.15) m = 1.15; if (side) m *= 0.84;
+  const near = Math.exp(-dens * t) * 256, mr = m * tint[0], mg = m * tint[1], mb = m * tint[2], far = 256 - near, ar = fog[0] * far, ag = fog[1] * far, ab = fog[2] * far; // the rock takes the fog by its distance, as walls and floors do
+  for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
+    const v = (y - top) / len, k = 1 - v * v, lost = v * v, c = tx[Math.min(S - 1, (v * S) | 0) * sv + u], gl = glow && c >>> 24 === 200;
+    let r = (((c & 255) * (gl ? near : near * mr) + ar) * k + below[0] * 256 * lost) >> 8, g = ((((c >> 8) & 255) * (gl ? near : near * mg) + ag) * k + below[1] * 256 * lost) >> 8, b = ((((c >> 16) & 255) * (gl ? near : near * mb) + ab) * k + below[2] * 256 * lost) >> 8;
+    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r;
+  }
 }
 /** The frame time picks the ripple frame; Reduce motion holds frame 0, which is the plain texture. */
 const rippleNow = () => (reduceMotion ? 0 : ripplePin >= 0 ? ripplePin : Math.floor((clockPin >= 0 ? clockPin : tNow) / RIPPLE_MS) % RIPPLE_N);
@@ -229,6 +256,48 @@ function drawLeaves(dirX: number, dirY: number, rgtX: number, rgtY: number, hori
         pix[idx] = 0xff000000 | (b << 16) | (g << 8) | r; depth[idx] = t; drew++;
       }
       if (drew) { leafPx += drew; if (t < leafNear) leafNear = t; }
+    }
+  }
+}
+/** Draw the fences, railings and hedges (#55) after the walls and before the billboards. They are lower than the eye, so a ray cannot stop at them: each is a few solid boxes, and per screen
+    column the ray is cut with the box. Its front shows from the near cut down, and its top between the near cut and the far one. Light and fog are the wall pass's, and as there a face that runs
+    east to west is darker. A pixel is drawn only where nothing nearer stands, and writes its depth, so walls, doors and billboards sort against a fence as they do against each other. */
+function drawFences(dirX: number, dirY: number, rgtX: number, rgtY: number, horizon: number, amb: number, dens: number) {
+  const { w, h, fences, light, tex, small } = lv!, TS = lv!.ts, LR = lv!.lr, lw = w * LR, NEAR = 0.02;
+  const fr = lv!.fog[0], fg = lv!.fog[1], fb = lv!.fog[2], tr = lv!.tint[0], tg = lv!.tint[1], tb = lv!.tint[2];
+  const vx = P.x, vy = P.y, fwX = dirX, fwY = dirY, sdX = rgtX, sdY = rgtY;
+  for (const b of fences) {
+    // A gate that swings now: its leaf keeps the place it will end at, and the view turns round its hinge by what is left of the swing. All below reads the turned view, but for the light, which is looked up on the map.
+    const a = b.gate && (b.gate.n ? animN : animW).get(b.gate.ei), turn = a ? (a.o - Number(b.gate!.open)) * Math.PI / 2 : 0, c = Math.cos(turn), s = Math.sin(turn), PX = turn ? b.gate!.x + (vx - b.gate!.x) * c + (vy - b.gate!.y) * s : vx, PY = turn ? b.gate!.y + (vy - b.gate!.y) * c - (vx - b.gate!.x) * s : vy;
+    dirX = turn ? fwX * c + fwY * s : fwX; dirY = turn ? fwY * c - fwX * s : fwY; rgtX = turn ? sdX * c + sdY * s : sdX; rgtY = turn ? sdY * c - sdX * s : sdY;
+    let xa = Infinity, xb = -Infinity, behind = 0;
+    for (let i = 0; i < 4; i++) {
+      const px = (i & 1 ? b.x1 : b.x0) - PX, py = (i & 2 ? b.y1 : b.y0) - PY, d = px * dirX + py * dirY;
+      if (d < NEAR) { behind++; continue; }
+      const sx = W / 2 + (px * rgtX + py * rgtY) / d * focal; if (sx < xa) xa = sx; if (sx > xb) xb = sx;
+    }
+    if (behind === 4) continue; // behind the viewer
+    const x0 = behind ? 0 : Math.max(0, Math.floor(xa) - 1), x1 = behind ? W - 1 : Math.min(W - 1, Math.ceil(xb) + 1);
+    for (let x = x0; x <= x1; x++) {
+      const camX = (x + 0.5 - W / 2) / focal, rdx = dirX + rgtX * camX || 1e-9, rdy = dirY + rgtY * camX || 1e-9;
+      const ax = (b.x0 - PX) / rdx, bx = (b.x1 - PX) / rdx, ay = (b.y0 - PY) / rdy, by = (b.y1 - PY) / rdy;
+      const nx = Math.min(ax, bx), ny = Math.min(ay, by), t1 = Math.max(NEAR, nx, ny), t2 = Math.min(Math.max(ax, bx), Math.max(ay, by));
+      if (t1 >= t2) continue;
+      const rise = (EYE - b.z1) * focal, near = horizon + rise / t1, y0 = Math.max(0, Math.ceil(horizon + rise / t2)), y1 = Math.min(H - 1, Math.floor(horizon + (EYE - b.z0) * focal / t1));
+      if (y0 > y1) continue;
+      const lx = vx + (turn ? fwX + sdX * camX : rdx) * (t1 - 0.04), ly = vy + (turn ? fwY + sdY * camX : rdy) * (t1 - 0.04), m0 = amb + 0.75 / (1 + t1 * t1 * 0.22) + (lx >= 0 && ly >= 0 && lx < w && ly < h ? light[((ly * LR) | 0) * lw + ((lx * LR) | 0)] : 0);
+      const inv = Math.exp(-dens * t1), ar = fr * (1 - inv), ag = fg * (1 - inv), ab = fb * (1 - inv), mt = Math.min(1.15, m0) * inv * 256, ms = mt * (ny > nx ? 0.7 + 0.14 * s * s : 0.84 - 0.14 * s * s); // in the swing a face goes over from one shade to the other
+      const along = ny > nx ? PX + rdx * t1 : PY + rdy * t1, far = small ? farMix(TS * t1 / focal) : 0;
+      for (let y = y0, idx = y0 * W + x; y <= y1; y++, idx += W) {
+        const top = y < near, t = top ? rise / (y - horizon) : t1;
+        if (depth[idx] < t) continue;
+        const q = (far + ROWS[y & 7]) >> 4, S = TS >> q; let u = top ? PX + rdx * t : along, v = top ? PY + rdy * t : (y - horizon) * t1 / focal - EYE; // v: down from the floor, below 0
+        if (b.up) { const s = u; u = v; v = s; }
+        const c = (small ? small[q] : tex)[top ? b.top : b.side][(((v - Math.floor(v)) * S) | 0) * S + (((u - Math.floor(u)) * S) | 0)], m = top ? mt : ms;
+        let r = ((c & 255) * m * tr >> 8) + ar, g = (((c >> 8) & 255) * m * tg >> 8) + ag, bl = (((c >> 16) & 255) * m * tb >> 8) + ab;
+        if (r > 255) r = 255; if (g > 255) g = 255; if (bl > 255) bl = 255;
+        pix[idx] = 0xff000000 | (bl << 16) | (g << 8) | r; depth[idx] = t;
+      }
     }
   }
 }

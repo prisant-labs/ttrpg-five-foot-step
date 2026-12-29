@@ -165,11 +165,15 @@ async function act(page, spec) {
       const { page } = await fresh();
       await dungeonMap(page, 'Copy link');
       await page.click('#btnShare');
-      await page.waitForSelector('#share-copy');
-      const link = await ev(page, () => document.getElementById('share-link').value);
-      const r = await act(page, { sel: '#share-copy' });
-      report('5. Criterion 8: Share, Copy link starts the clipboard write before the click handler returns, with the link',
-        !!link && r.sync.clip.length === 1 && r.sync.clip[0] === link, { link: link.slice(0, 60), clip: r.sync.clip.map((c) => c.slice(0, 60)) });
+      // Both ways: the players' link, chosen at the start, and the game master's. Each is made before the click, so the write can start inside it.
+      for (const way of ['players', 'link']) {
+        await page.click('.share-way[data-way="' + way + '"] b');
+        await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value));
+        const link = await ev(page, () => document.getElementById('share-link').value);
+        const r = await act(page, { sel: '#share-copy' });
+        report('5. Criterion 8: Share, Copy link starts the clipboard write before the click handler returns, with the link (way ' + way + ')',
+          !!link && r.sync.clip.length === 1 && r.sync.clip[0] === link, { link: link.slice(0, 60), clip: r.sync.clip.map((c) => c.slice(0, 60)) });
+      }
     });
 
     add('6. Copy JSON', async () => {
@@ -300,6 +304,10 @@ async function act(page, spec) {
       await page.waitForFunction(() => !document.getElementById('card').hidden).catch(() => {});
       const card = await ev(page, () => ({ shown: !document.getElementById('card').hidden, title: document.getElementById('cardTitle').textContent }));
       report('9c. A dropped file that is not a map shows the "not a Five Foot Step map" card, as before', card.shown && /not a Five Foot Step map/.test(card.title), card);
+      await page.setInputFiles('#file', { name: 'tavern.prebuilts.json', mimeType: 'application/json', buffer: Buffer.from('{"kind":"five-foot-step-prebuilts","format":1,"prebuilts":[]}') });
+      await page.waitForFunction(() => /prebuilts/.test(document.getElementById('cardTitle').textContent), null, { timeout: 5000 }).catch(() => {});
+      const own = await ev(page, () => [document.getElementById('cardTitle').textContent, document.getElementById('cardText').textContent, document.getElementById('card').hidden].join('|'));
+      report('9c. A prebuilts file opened there says what it is and where to add it, and the map stays', /^That file holds prebuilts, not a map\|To add them to your own, .* choose File, then Open, and pick this\s+file\.\|false$/.test(own) && (await mapName()) === 'Dropped on the window', own);
     });
 
     add('10. Autosave on a full disk', async () => {
@@ -449,7 +457,7 @@ async function act(page, spec) {
       const { page } = await fresh({ path: '/#share=abc123' });
       const start = await ev(page, () => ({ notice: [...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' | '), hash: location.hash, href: location.href }));
       report('13a. A start-up link with a key this build does not know (#share=) gives today\'s notice and leaves the address without it',
-        /Could not open that link: the link is missing “v”\. Starting a new map instead\./.test(start.notice) && start.hash === '' && !/#/.test(start.href), start);
+        /Could not open that link: the link is missing “v”\. Starting a new map\u00a0instead\./.test(start.notice) && start.hash === '' && !/#/.test(start.href), start);
       await page.click('#new-create'); await page.waitForTimeout(200);
       await ev(page, () => { document.getElementById('toasts').replaceChildren(); location.hash = '#share=xyz'; });
       await page.waitForFunction(() => location.hash === '' && /Could not open that link/.test([...document.querySelectorAll('.toast')].map((e) => e.innerText).join(' ')), null, { timeout: 5000 }).catch(() => {});
@@ -464,11 +472,13 @@ async function act(page, spec) {
     add('14. Share address', async () => {
       const here = await fresh();
       await dungeonMap(here.page, 'Here');
-      await here.page.click('#btnShare'); await here.page.waitForSelector('#share-link');
+      // The game master's way: a generated map's own short link.
+      const short = async (page) => { await page.click('#btnShare'); await page.click('.share-way[data-way="link"] b'); await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value)); };
+      await short(here.page);
       const a = await ev(here.page, () => ({ link: document.getElementById('share-link').value, base: location.origin + location.pathname }));
       const hosted = await fresh({ init: () => { window.claude = {}; } });
       await dungeonMap(hosted.page, 'Hosted');
-      await hosted.page.click('#btnShare'); await hosted.page.waitForSelector('#share-link');
+      await short(hosted.page);
       const b = await ev(hosted.page, () => document.getElementById('share-link').value);
       report('14. The share link points at this page when it is served over http, and at the public site inside the hosted viewer (window.claude)',
         a.link.startsWith(a.base + '#v=') && b.startsWith('https://projects.prisantlabs.com/ttrpg-five-foot-step/#v='), { a, b: b.slice(0, 70) });

@@ -35,8 +35,13 @@ const target = require('./serve.cjs').target(); // throws on a value other than 
 const env = Object.assign({}, process.env, { E2E_BROWSER: browser, FFS_E2E_TARGET: target });
 // The one list of browser scripts. `npm run e2e` runs this file too (for Chromium), so CI and a local run use the same list.
 // Add a new script on its own line, above your lane's end marker below, so pull requests built in parallel lanes never add at the same place.
-// With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time: on 2026-12-23
-// two neighbours changed places twice, because shard 1/2 took 1,166 of its 1,200 seconds in Chromium and shard 2/2 took 605.
+// With no lane, add it above `// ---- end lane C`. The order decides the shard, so it also shares out the time. CI runs Chromium
+// in five shards, WebKit in four and Firefox in three (e2e.yml), so moving a script changes the shares in all three browsers. A line added above lane A's
+// or lane B's marker moves every later script to another shard and can undo the balance, so check the shares then. The script times of run
+// 52324006185 (2026-12-28) give, for each shard's scripts in seconds, against a step limit of 1,200:
+//   Chromium 743, 815, 601, 639, 842
+//   Firefox  713, 765, 651
+//   WebKit   742, 776, 552, 764
 const SCRIPTS = [
   'editor-regression.cjs',
   'editor-painted-doors.cjs',
@@ -63,22 +68,38 @@ const SCRIPTS = [
   // ---- end lane B
   // ---- lane C (tooling, #82, the rotate badge, #96 nine new settings): add above the end marker
   'editor-library-rows.cjs',
-  'editor-rotate-badge.cjs',
+  'site-smoke.cjs',
   'editor-print-look.cjs',
-  'editor-settings-new.cjs',
+  'editor-small-repairs.cjs',
+  'editor-print.cjs',
   'editor-mat-sheet.cjs',
   'editor-seams.cjs',
   'editor-file-guard.cjs',
-  'site-smoke.cjs',
+  'editor-rotate-badge.cjs',
   'editor-fingerprints.cjs',
   'editor-birdseye-path.cjs',
-  'editor-platform-contract.cjs',
-  'editor-earlier-maps.cjs',
-  'editor-print.cjs',
-  'editor-small-repairs.cjs',
+  'editor-level-names.cjs',
+  'editor-settings-new.cjs',
   'editor-home.cjs',
-  'editor-keep-edits.cjs',
+  'editor-open-edges.cjs',
   'editor-table-safety.cjs',
+  'editor-drawing-guard.cjs',
+  'editor-area-select.cjs',
+  'editor-dress-room.cjs',
+  'editor-badge-view.cjs',
+  'editor-touch.cjs',
+  'editor-platform-contract.cjs',
+  'editor-fences.cjs',
+  'editor-fence-gates.cjs',
+  'editor-prebuilts-file.cjs',
+  'editor-earlier-maps.cjs',
+  'editor-keep-edits.cjs',
+  'editor-map-link.cjs',
+  'editor-link-share.cjs',
+  'editor-odd-names.cjs',
+  'editor-variants.cjs',
+  'editor-lighter-page.cjs',
+  'editor-shape-maps.cjs',
   'town-editor.cjs',
   // ---- end lane C
 ];

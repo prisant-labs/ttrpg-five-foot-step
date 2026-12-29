@@ -1,3 +1,4 @@
+import { effSize } from "../core/model";
 import { Render2D } from "./render2d";
 import type { Level } from "../core/types";
 import type { RenderMap } from "./types";
@@ -125,6 +126,48 @@ function fewerPagesOrientation(inp: Omit<PrintPlanInput, "orientation">): PrintO
     draw the outer wall's outer half and its halo, which are under a fifth of a square. */
 function printExtra(styleId: string): number { return styleId === "parchment" ? 1 : 0.15; }
 
+/** How far ink reaches past the square it belongs to: a wall's outer half and its halo, or the ring of a creature, which grows with it. */
+const REACH = 0.15, RING = 0.05;
+/** How far an open door swings into the square beside it. */
+const SWING = 0.76;
+/** Everything the level shows, each thing as a rectangle of the map area, in inches. Parchment's hatching beside the walls does not count, and neither does the glow of a light. */
+function thingsOn(level: Level, plan: PrintPlan, labels: PrintRect[]): PrintRect[] {
+  const out = labels.slice(), add = (x0: number, y0: number, x1: number, y1: number, by: number) => { out.push({ x0: x0 + plan.extraX - by, y0: y0 + plan.extraY - by, x1: x1 + plan.extraX + by, y1: y1 + plan.extraY + by }); };
+  for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) if (level.cells[y][x]) add(x, y, x + 1, y + 1, REACH);
+  for (const o of level.objects) { const [w, h] = effSize(o); add(o.x, o.y, o.x + w, o.y + h, Math.max(REACH, RING * Math.min(w, h))); }
+  for (const e of level.edges) {
+    const north = e.side === "n", swing = e.state === "open" ? SWING : 0; // a door on a north edge opens downward, one on a west edge to the left
+    if (north) add(e.x, e.y, e.x + 1, e.y + swing, REACH); else add(e.x - swing, e.y, e.x, e.y + 1, REACH);
+  }
+  return out;
+}
+/** The sheets worth printing. A sheet is left out when it is empty, or when one printed neighbour or another shows as much as it does of each thing on it: then it would only repeat the
+    strips they share. So whatever a sheet shows of a square, a wall or a label, some printed sheet shows at least that much of it. The last sheets are looked at first, so of two that
+    show the same strip the earlier one prints. */
+function pagesToPrint(level: Level, plan: PrintPlan, labels: PrintRect[]): PrintPage[] {
+  const things = thingsOn(level, plan, labels), kept = new Set(plan.pages), hair = 0.5 / DPI; // half a dot is nothing
+  for (const page of plan.pages.slice().reverse()) {
+    const m = page.map, near = [...kept].filter((q) => q !== page && Math.abs(q.col - page.col) <= 1 && Math.abs(q.row - page.row) <= 1).map((q) => q.map); // only neighbours share a strip
+    const needed = things.some((t) => {
+      const x0 = Math.max(t.x0, m.x0), y0 = Math.max(t.y0, m.y0), x1 = Math.min(t.x1, m.x1), y1 = Math.min(t.y1, m.y1);
+      return x1 - x0 > hair && y1 - y0 > hair && !near.some((q) => q.x0 <= x0 + hair && q.y0 <= y0 + hair && q.x1 >= x1 - hair && q.y1 >= y1 - hair);
+    });
+    if (!needed) kept.delete(page);
+  }
+  return plan.pages.filter((page) => kept.has(page));
+}
+
+/** Where each object's label prints, as rectangles of the map area. The look places its own labels (Render2D), so they are asked for, on a canvas of one dot, and not worked out here again. */
+function labelBoxes(map: RenderMap, level: Level, plan: PrintPlan, styleId: string): PrintRect[] {
+  const c = document.createElement("canvas").getContext("2d")!, boxes: PrintRect[] = [];
+  c.fillText = (text, x, y) => { const w = c.measureText(text).width / 2 + LABEL_PAD; boxes.push({ x0: inch(x - w), y0: inch(y - LABEL_HALF), x1: inch(x + w), y1: inch(y + LABEL_HALF) }); };
+  const scene = { map, level, pxPerCell: DPI, originX: dots(plan.extraX), originY: dots(plan.extraY), dpr: DPI / 40, styleId, showGrid: false, overlay: {}, bandX: plan.extraX, bandY: plan.extraY, whole: true };
+  Render2D.drawOverlay(c, dots(plan.mapW), dots(plan.mapH), scene);
+  return boxes;
+}
+/** A label's box in dots, as the looks draw it at 300 dots a square: this much beside its text, and this much above and below the text's middle. */
+const LABEL_PAD = 24, LABEL_HALF = 57;
+
 /** What drawPrintPage needs beyond the plan. level is drawn as given: for a Player copy the caller passes playerView(level), so a hidden trap or secret door never reaches a page. */
 export interface PrintPageOptions {
   map: RenderMap; level: Level; plan: PrintPlan; index: number;
@@ -155,7 +198,12 @@ function drawPrintPage(o: PrintPageOptions): HTMLCanvasElement {
     map: o.map, level: o.level, pxPerCell: DPI, originX: cx + dots(plan.extraX) - dots(page.map.x0), originY: cy + dots(plan.extraY) - dots(page.map.y0),
     dpr: Math.max(1, DPI / 40), styleId: o.styleId, showGrid: o.showGrid, showLight: o.showLight, overlay: {}, bandX: plan.extraX, bandY: plan.extraY,
   };
-  Render2D.drawTile(c, scene, { x: cx, y: cy, w: cw, h: ch }, o.labels);
+  // With open edges a drop on the level's edge ticks outward in Print. Where the planner made the band narrower than the look asks for, the drawing takes the difference from the paper's
+  // margin at the map's own edges. Without it the drop would stand further in than a wall on the same edge.
+  const drops = o.styleId === "print" && o.level.lighting.openEdges === true, short = (band: number) => (drops ? Math.max(0, dots(printExtra(o.styleId)) - dots(band)) : 0);
+  const left = page.col === 0 ? short(plan.extraX) : 0, right = page.col === plan.cols - 1 ? short(plan.extraX) : 0, top = page.row === 0 ? short(plan.extraY) : 0;
+  const bottom = page.row === plan.rows - 1 ? Math.min(short(plan.extraY), FOOT_MARGIN - EDGE - 7 - FOOT_PX) : 0; // no further than the footer's letters begin
+  Render2D.drawTile(c, { ...scene, bleed: drops }, { x: cx - left, y: cy - top, w: cw + left + right, h: ch + top + bottom }, o.labels);
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.setLineDash([]);
   drawMarks(c, o, cx, cy, cw, ch);
   return cv;
@@ -191,4 +239,4 @@ function drawMarks(c: CanvasRenderingContext2D, o: PrintPageOptions, cx: number,
   c.restore();
 }
 
-export { PRINT_MAP_DPI, PRINT_PAPER, PRINT_MIN_MARGIN, PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, planPages, fewerPagesOrientation, printExtra, drawPrintPage };
+export { PRINT_MAP_DPI, PRINT_PAPER, PRINT_MIN_MARGIN, PRINT_MAX_MARGIN, PRINT_MAX_OVERLAP, planPages, fewerPagesOrientation, printExtra, labelBoxes, pagesToPrint, drawPrintPage };

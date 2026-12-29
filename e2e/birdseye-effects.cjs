@@ -67,18 +67,61 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
   // The chandelier's shadow ring (a translucent part, drawn in the overview only) made it 467.
   // The sixteen rug, decal and marker models of batch M5 (2026-12-13) raised it from 467 to 506: the spiral stairs, rope, rugs, banner, ritual circle, bloodstain, bones, cobweb, flowers, lily pads, rail track, tracks and three markers add 2 to 3 single parts each (sample-arena 358 to 398 with 34 pieces, thornwood-hollow 378 to 427, st-orrins-rest 262 to 295).
   // The four Dragon's lair models of #96 (2026-12-14) raised it from 507 to 517: the dragon eggs and great skull add a few single parts each, and the coin scatter and scorch mark add a few discs and one patch (the first version, with plates for those two, measured 515). BATCHED_CALLS stays 507 on purpose, so the limit is not raised.
-  // The limit is that count plus 25 percent. A later batch of models that forgets to batch its parts fails here.
+  // A later batch of models that forgets to batch its parts fails here.
   require('child_process').execFileSync(process.execPath, [path.join(root, 'test', 'make-every-object.cjs')], { stdio: 'ignore' });
   // Moving water and lava, and torch smoke (#98 part 2, 2026-12-13): the smoke is one more draw per level with a fire in it, so the every-object map went from 506 to 507. The water and lava shaders add no calls.
   // R1.8 BE4 (2026-12-20) set the limit again from a measurement on the current three.js (0.187, after the BE2 upgrade and the BE3 seam, commit f997be7): the every-object map draws 627 calls with Tactical and 628 with Parchment
   // (the first run of this script printed "now 627" and "now 628, 627 with Tactical"; Spike.info().calls, software rendering). The numbers above were measured on r128 (517 last), so 627 is 21 percent more:
-  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in this pull request changed the page; the cause of the rise is not examined here.
-  // The limit is floor(measured x 1.25), as BE4 asks: floor(627 x 1.25) = 783. BATCHED_CALLS is the Tactical measurement, as before.
-  const BATCHED_CALLS = 627, LIMIT = Math.floor(BATCHED_CALLS * 1.25);
+  // inside the 25 percent that stage R1.8 BE2 allowed for the upgrade, but the limit now stands 783 against 633 before. Nothing in that pull request changed the page.
+  // The cause of the rise from 517 to 627 is content (#304, measured 2026-12-24): the same maps were drawn by the old and the new pages, one change at a time. The map had grown from 146 objects to 186 in that time, because nine content packs came in on 2026-12-14 and 2026-12-15.
+  // Those 40 objects add 109 calls (515 to 624, both on r128). An archway that lost its door leaf takes 2 away. The three.js upgrade adds 3: current three draws a see-through two-sided material twice, r128 drew it once, and each level's soft shadows are up to three such meshes. With forceSinglePass on, the same map draws 624.
+  // The post-processing seam (off by default) and the new way of counting (sceneCalls) add none: a separate count of the WebGL draws that reach the canvas gives the same number on every page.
+  // On 2026-12-24 (commit 0f34ca8) the map holds 193 objects and draws 667 calls: the sign where the party begins (#179) adds 3 and the seven crypt pieces of #46 add 37.
+  // With forceSinglePass set on the soft shadows (#341, 2026-12-24) the map of 193 objects draws 664 calls with Tactical and 665 with Parchment.
+  // The eight Castle keep models of #46 (2026-12-24) bring it to 716 calls with Tactical and 717 with Parchment.
+  // The eight Wizard's tower models and the four real Sewers models of #46 (2026-12-25) bring the map of 209 objects to 755 calls with Tactical and 756 with Parchment.
+  // Loose rubble and Fallen leaves (#40, 2026-12-25), two parts each, bring the map of 211 objects to 759 calls with Tactical and 760 with Parchment. The gate of a fence (#55) is one door stamp more, and brings it to 760 and 761.
+  // Until 2026-12-26 the limit was 783, floor(627 x 1.25) as BE4 asked. On that day the owner decided that each content pack raises it to the new measured count plus a small margin
+  // (15 so far), because only a map that holds nearly every object comes near it. Raise it only with a pack, and keep the count of each one here.
+  // 2026-12-26, the eight Sewers pieces of #46: the map of 219 objects draws 795 calls with Tactical and 796 with Parchment, 35 more than before.
+  // 2026-12-26, the eight Desert ruins pieces of #46: the map of 227 objects draws 828 calls with Tactical and 829 with Parchment, 33 more than before.
+  // 2026-12-27, the eight Deep cave pieces of #46: the map of 235 objects draws 850 calls with Tactical and 851 with Parchment, 22 more than before.
+  // 2026-12-27, the eight Winter pieces of #46: the map of 243 objects draws 883 calls with Tactical and 884 with Parchment, 33 more than before.
+  const LIMIT = 899;
+  // The signal fire (#46) is a fire: alone on a floor it throws embers and smoke from the top of its basket.
+  { page = await open('/?embed=1'); const m = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'every-object.json'), 'utf8')), at = (m.map || m).levels.flatMap((l) => l.objects).find((o) => o.typeId === 'signal_fire');
+    for (const l of (m.map || m).levels) l.objects = l.objects.filter((o) => o === at);
+    await page.setInputFiles('#file', { name: 'signal-fire.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(m)) }); await page.waitForTimeout(1500);
+    const n = await page.evaluate(() => Spike.world.levels.flatMap((l) => (l.parts ? l.parts.group.children : [])).map((c) => c.geometry.attributes.position.count)); // embers, dust, smoke
+    check('a signal fire throws embers and smoke (particles: ' + JSON.stringify(n) + ')', !!at && n.length === 3 && n[0] > 0 && n[2] > 0); await page.context().close(); }
   page = await open('/?embed=1', { reducedMotion: 'no-preference' });
   await page.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await page.waitForTimeout(2500);
   const calls = await page.evaluate(() => Spike.info().calls);
   check('the every-object map draws in at most ' + LIMIT + ' calls (now ' + calls + ')', calls > 0 && calls <= LIMIT);
+  // Loose rubble and Fallen leaves (#40) have models of their own, not the plain box or plate: the stones reach into the floor and the leaves lie at their layer (LAYER.leaves, 0.055).
+  const ground = await page.evaluate(() => [Spike.lowest('rubble_scatter', 1, 1), Spike.lowest('leaf_scatter', 1, 1)]);
+  check('the rubble and the leaves have models of their own (lowest points ' + JSON.stringify(ground) + ')', ground[0] !== null && ground[0] <= 0.02 && ground[1] !== null && Math.abs(ground[1] - 0.055) < 0.001);
+  { // a soft shadow is see-through and two-sided, which three.js 0.187 draws twice (back faces, then front) unless the material sets forceSinglePass (#341): each shadow mesh must cost one call
+    const n = await page.evaluate(async () => {
+      const drawn = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.info().calls; };
+      const on = await drawn(); Spike.fx.setShadows(false); const off = await drawn(); Spike.fx.setShadows(true); await drawn();
+      return { cost: on - off, meshes: Spike.world.levels.filter((lv) => lv.group.visible).reduce((sum, lv) => sum + lv.ao.children.length, 0) };
+    });
+    check('each soft-shadow mesh costs one draw call (' + n.meshes + ' meshes, ' + n.cost + ' calls)', n.meshes > 0 && n.cost === n.meshes);
+  }
+  { // #184: the clock left running for a few frames. Every frame moves the smoke, the flames flicker and the draw calls stay under the limit meanwhile; Reduce motion stops the smoke and puts each flame at rest
+    const watch = () => page.evaluate(async () => {
+      const lv = Spike.world.levels.find((l) => l.group.visible && l.flames.length), smoke = lv.parts.group.children.find((c) => c.geometry.attributes.puff).geometry.attributes.position;
+      const frame = () => new Promise(requestAnimationFrame), seen = [];
+      await frame(); await frame(); // the switch of Reduce motion is drawn
+      for (let i = 0; i < 5; i++) { await frame(); seen.push({ smoke: smoke.array.join(), flames: lv.flames.map((f) => f.m.scale.toArray().join()).join(';'), rest: lv.flames.every((f) => f.m.scale.equals(f.s0)), calls: Spike.info().calls }); }
+      return { smoke: new Set(seen.map((s) => s.smoke)).size, flames: new Set(seen.map((s) => s.flames)).size, rest: seen.every((s) => s.rest), calls: Math.max(...seen.map((s) => s.calls)) };
+    });
+    const moving = await watch(); await page.evaluate(() => Spike.fx.setReduced(true)); const held = await watch(); await page.evaluate(() => Spike.fx.setReduced(false));
+    check('with the clock running, the smoke moves in every frame and the flames flicker (' + JSON.stringify(moving) + ')', moving.smoke === 5 && moving.flames > 1 && !moving.rest);
+    check('and the draw calls stay within ' + LIMIT + ' while they move', moving.calls > 0 && moving.calls <= LIMIT);
+    check('Reduce motion stops the smoke and puts every flame at rest (' + JSON.stringify(held) + ')', held.smoke === 1 && held.flames === 1 && held.rest);
+  }
   const flick = await page.evaluate(async () => {
     const flames = Spike.world.levels[0].flames;
     if (!flames.length) return null;
@@ -87,11 +130,13 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     for (let i = 0; i < 4 && mesh.scale.y === initial; i++) await new Promise(requestAnimationFrame);
     return { n: flames.length, moved: mesh.scale.y !== initial, attached: !!mesh.parent };
   });
+  // Reduce motion shows with the next frame, and a slow computer can need longer than any fixed wait for one. So this waits for two frames, not for a time.
+  const stopMotion = () => page.evaluate(async () => { Spike.fx.setReduced(true); for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); });
   { // embers drift with motion on and hold one pose under Reduce motion, now that the parts around them are batched
     await load(page, 'taste-showcase');
     const e1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const e2 = await page.evaluate(() => Spike.fx.sample());
     check('embers still drift', JSON.stringify(e1) !== JSON.stringify(e2));
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); const h1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const h2 = await page.evaluate(() => Spike.fx.sample());
+    await stopMotion(); const h1 = await page.evaluate(() => Spike.fx.sample()); await page.waitForTimeout(700); const h2 = await page.evaluate(() => Spike.fx.sample());
     check('embers hold still under Reduce motion', JSON.stringify(h1) === JSON.stringify(h2));
     await page.evaluate(() => Spike.fx.setReduced(false));
   }
@@ -100,7 +145,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const s1 = await page.evaluate(() => Spike.fx.smoke()); await page.waitForTimeout(700); const s2 = await page.evaluate(() => Spike.fx.smoke());
     check('smoke drifts with motion on', JSON.stringify(s1) !== JSON.stringify(s2));
     const c1 = await page.evaluate(() => Spike.fx.clock); await page.waitForTimeout(500); const c2 = await page.evaluate(() => Spike.fx.clock); check('the water and lava clock runs with motion on', c1 !== c2);
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    await stopMotion();
     const k1 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]); await page.waitForTimeout(700); const k2 = await page.evaluate(() => [Spike.fx.clock, Spike.fx.smoke()]);
     check('smoke, water and lava hold still under Reduce motion', JSON.stringify(k1) === JSON.stringify(k2) && k1[0] === 6.5);
     await page.evaluate(() => Spike.fx.setReduced(false));
@@ -208,18 +253,26 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     const lit = (p) => p.evaluate(() => Spike.fx.bake().map((b) => b && b.on));
     page = await open('/?embed=1'); await load(page, 'taste-showcase');
     check('the overview lights the floors of a level with a light source', (await lit(page))[0] === true);
-    await page.keyboard.press('l'); check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
+    // #184: a floor that changes shaders on L holds the page still while the new one is compiled, so neither way of the first press may make a program
+    const programs = (p) => p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return Spike.renderer.info.programs.length; });
+    const onStart = await programs(page);
+    await page.keyboard.press('l'); const firstOff = await programs(page);
+    check('the first press of L, light off, compiles no shader (' + onStart + ' programs, then ' + firstOff + ')', firstOff === onStart);
+    check('key L turns the light off, and the choice is saved', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)) && (await page.evaluate(() => localStorage.getItem('gridwalk.b3d.light'))) === '0');
     await page.keyboard.press('l'); await page.evaluate(() => Spike.setMode('walk')); await page.waitForTimeout(400);
-    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false);
+    check('walking, the floors carry no light map, so the six pooled lights are the only torchlight', (await lit(page))[0] === false && await page.evaluate(() => Spike.world.levels.every((lv) => lv.floorMats.every((m) => !m.lightMap))));
     await page.evaluate(() => Spike.setMode('over')); await page.waitForTimeout(400); check('back in the overview the light returns', (await lit(page))[0] === true);
     check('the help line names L', /L light/.test(await page.textContent('#help')));
-    const hash = () => page.evaluate(() => Spike.world.levels[0].bake.cv.toDataURL().length + ':' + Spike.world.levels[0].bake.cv.toDataURL().slice(-80));
-    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked canvas is the same after a second of frames, so it is static', h1 === await hash());
-    await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300); check('and under Reduce motion', h1 === await hash());
+    const hash = () => page.evaluate(() => Spike.photo.bake(0));
+    const h1 = await hash(); await page.waitForTimeout(1000); check('the baked light is the same after a second of frames, so it is static', h1 === await hash());
+    await stopMotion(); check('and under Reduce motion', h1 === await hash());
     check('the viewer\'s LIGHTS table equals the catalog\'s light fields', await page.evaluate((cat) => { const T = Spike.fx.table(); return cat.every((c) => T[c.typeId] && T[c.typeId][0] === c.radius && T[c.typeId][1] === parseInt(c.color.slice(1), 16)) && Object.keys(T).length === cat.length; }, M.CATALOG.filter((c) => c.light).map((c) => ({ typeId: c.typeId, radius: c.light.radius, color: c.light.color }))));
     await page.context().close();
     page = await open('/?embed=1'); await page.evaluate(() => localStorage.setItem('gridwalk.b3d.light', '1')); await page.goto('http://localhost:' + PORT + '/?embed=1&light=0'); await page.waitForTimeout(1200); await load(page, 'taste-showcase');
     check('?light=0 wins over the saved choice', (await lit(page))[0] === false && !(await page.evaluate(() => Spike.fx.light)));
+    const offStart = await programs(page);
+    await page.keyboard.press('l'); const firstOn = await programs(page);
+    check('the first press of L, light on, compiles no shader either (' + offStart + ' programs, then ' + firstOn + ')', (await lit(page))[0] === true && firstOn === offStart);
     await page.context().close();
     // a hall with a torch, a closed door at x = 4 and lava far to the east: the pool stops at the door, opens with it, and the lava's own cell stays black
     const mk = (objects, edges, w) => ({ schemaVersion: 2, id: 'baked', name: 'baked', settingId: 'dungeon', gridFeetPerCell: 5, seed: 'x', levels: [{ id: 'l', name: 'l', elevation: 0, width: w, height: 3, cells: Array.from({ length: 3 }, () => Array.from({ length: w }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))), edges, objects, lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: null } }] });
@@ -227,7 +280,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     fs.writeFileSync(path.join(root, 'test', 'out', 'baked.json'), JSON.stringify(mk([ob('t1', 'torch', 1, 1), ob('lv', 'lava', 10, 1)], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'wood' }], 12)));
     fs.writeFileSync(path.join(root, 'test', 'out', 'unlit.json'), JSON.stringify(mk([], [], 12)));
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'baked.json')); await page.waitForTimeout(1500);
-    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.cv.getContext('2d').getImageData(x * 8 + 4, y * 8 + 4, 1, 1).data; return d[0] + d[1] + d[2]; }, [cx, cy]);
+    const px = (cx, cy) => page.evaluate(([x, y]) => { const b = Spike.world.levels[0].bake, d = b.tex.image.data, i = ((y * 8 + 4) * b.w + x * 8 + 4) * 4; return d[i] + d[i + 1] + d[i + 2]; }, [cx, cy]);
     const behind = await px(4, 1), near = await px(2, 1); check('a closed door stops the pool (beyond the door ' + behind + ', beside the torch ' + near + ')', near > 40 && behind === 0);
     check('the texels under a lava object are black', (await px(10, 1)) === 0 && (await px(9, 1)) > 0);
     await page.evaluate(() => { const P = Spike.state.P; Spike.setMode('walk'); P.x = 4.55; P.z = 1.5; P.a = Math.PI; Spike.interact(); }); await page.waitForTimeout(300);
@@ -248,7 +301,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return { blocked, leaf: hit / 400 };
       }));
     };
-    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed');
+    const grille = await doorMap('door', 'barred', 'closed'), cloth = await doorMap('door', 'curtain', 'closed'), wood = await doorMap('door', 'wood', 'closed'), hush = await doorMap('secret', 'barred', 'closed'), arch = await doorMap('door', 'archway', 'closed');
+    check('an archway that a hand-edited file marks closed lets the light and the walker through (' + JSON.stringify(arch) + ')', arch.leaf === null && arch.behind > 0 && arch.near > 40 && arch.blocked === 0);
     check('a closed barred door is mostly gaps, lets the light through and stops walking (' + JSON.stringify(grille) + ')', grille.leaf > 0.1 && grille.leaf < 0.5 && grille.behind > 0 && grille.near > 40 && grille.blocked === 1);
     check('a closed curtain covers its opening and stops light and walking (' + JSON.stringify(cloth) + '; a wooden door ' + JSON.stringify(wood) + ')', cloth.leaf === 1 && wood.leaf === 1 && cloth.behind === 0 && wood.behind === 0 && cloth.near > 40 && cloth.blocked === 1);
     check('a secret door is a wall and nothing more: no leaf, and no light past it (' + JSON.stringify(hush) + ')', hush.leaf === null && hush.behind === 0 && hush.near > 40 && hush.blocked === 1);
@@ -269,12 +323,12 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         return out; });
       check('a marker behind a pillar has a pin, and one behind a lamp post or a ladder has none (' + shown.join() + ')', shown.join() === 'byPillar');
     }
-    await doorMap('door', 'curtain', 'open'); await page.evaluate(() => Spike.fx.setReduced(true)); await page.waitForTimeout(300);
+    await doorMap('door', 'curtain', 'open'); await stopMotion();
     const drawn = await page.evaluate(() => { const d = [...Spike.world.levels[0].doors.values()][0]; return { width: d.pivot.scale.x, turn: d.pivot.rotation.y }; }), past = await px(4, 1);
     check('an open curtain is drawn to one side, does not swing and lets the light through (' + JSON.stringify(drawn) + ', ' + past + ')', Math.abs(drawn.width - 0.22) < 1e-6 && drawn.turn === 0 && past > 0);
     { // the player photo builds its own doors; a curtain the DM opened while walking has to stand open there too
       const json = JSON.stringify(mk([], [{ x: 4, y: 1, side: 'w', type: 'door', state: 'closed', variant: 'curtain' }], 12));
-      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
+      await page.evaluate((json) => localStorage.setItem('gridwalk.handoff3d', JSON.stringify({ at: 1, level: 0, json, player: json, playerRule: 2 })), json); await page.goto('http://localhost:' + PORT + '/?from=editor&embed=1'); await page.waitForFunction(() => window.Spike && Spike.world);
       await page.evaluate(() => { Spike.fx.setReduced(true); Spike.setMode('walk'); const P = Spike.state.P; P.x = 4.55; P.z = 1.5; P.a = Math.PI; }); await page.waitForTimeout(300);
       const prompt = await page.textContent('#prompt'); await page.evaluate(() => { Spike.interact(); Spike.setMode('over'); }); await page.waitForTimeout(300);
       const inPhoto = await page.evaluate(() => new Promise((res) => { const r = Spike.renderer, draw = r.render, dm = Spike.world; setTimeout(() => res(null), 15000);
@@ -285,6 +339,36 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'unlit.json')); await page.waitForTimeout(1500);
     check('a level with no light source has no bake, no uv2 and no light map', await page.evaluate(() => { const lv = Spike.world.levels[0]; return lv.bake == null && lv.floorMats.every((m) => !m.lightMap) && lv.group.children.filter((c) => c.userData.terrain).every((c) => !c.geometry.attributes.uv2); }));
     await page.context().close();
+    { // #184: the light of a level with more than 4,000 sources (BAKE_STEP) is painted over several frames, and ends as the same light that is painted in one go.
+      // The page counts its own frames from a fresh painting, all in one evaluate, so the machine's speed does not matter. The page's frame runs before this callback, so 8,401 sources need exactly three.
+      page = await open('/?embed=1'); const many = Array.from({ length: 8400 }, (_, i) => ob('lv' + i, 'lava', i % 200 * 2, Math.floor(i / 200) % 3)); // several on one square, because only their number counts, and every second column free, because the floor under lava stays black
+      fs.writeFileSync(path.join(root, 'test', 'out', 'crowded.json'), JSON.stringify(mk([...many, ob('t1', 'torch', 5, 1)], [], 400)));
+      await page.setInputFiles('#file', path.join(root, 'test', 'out', 'crowded.json'));
+      await page.waitForFunction(() => Spike.world.map.id === 'baked' && !Spike.world.levels[0].bake.pending, null, { timeout: 60000 });
+      const r = await page.evaluate(async () => {
+        const b = Spike.world.levels[0].bake, loaded = Spike.photo.bake(0), px = b.tex.image.data, lit = px.some((v, i) => i % 4 < 3 && v > 0); let frames = 0;
+        px.fill(0); b.draw(); const pending = b.pending; while (b.pending && frames < 20) { await new Promise((q) => requestAnimationFrame(q)); frames++; }
+        const again = Spike.photo.bake(0) === loaded; px.fill(0); b.draw(); b.finish(); return { lit, pending, frames, again, same: Spike.photo.bake(0) === loaded };
+      });
+      check('a crowded level is lit over several frames, with the light that one go gives (' + JSON.stringify(r) + ')', r.lit && r.pending && r.frames === 3 && r.again && r.same);
+      await page.context().close();
+    }
+    { // #184: replacing the map lets go of the old one's own shapes, materials and buffers, and keeps the shared ones: twenty loads of two sample maps hold what two loads of each hold, and the picture stays the same to the byte
+      const ctx = await browser.newContext({ viewport: { width: 800, height: 500 }, reducedMotion: 'reduce' }), pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); await guard(pg);
+      await pg.addInitScript(() => { window.__live = 0; const P = WebGL2RenderingContext.prototype, mk = P.createBuffer, rm = P.deleteBuffer; P.createBuffer = function () { window.__live++; return mk.call(this); }; P.deleteBuffer = function (b) { if (b) window.__live--; return rm.call(this, b); }; });
+      await pg.goto('http://localhost:' + PORT + '/?embed=1'); await pg.waitForFunction(() => !!(window.Spike && Spike.world), null, { timeout: 30000 });
+      const held = await pg.evaluate(async () => {
+        const out = [], sel = document.getElementById('selMap'), next = () => new Promise((r) => requestAnimationFrame(r)); let picture = '';
+        for (let i = 0; i < 20; i++) {
+          const was = Spike.world; sel.value = ['taste-showcase', 'leaning-spire'][i % 2]; sel.onchange({ target: sel }); while (Spike.world === was) await new Promise((r) => setTimeout(r, 5));
+          for (let k = 0; k < 3; k++) await next(); // this callback runs after the page's own frame, so the canvas still holds the picture
+          picture = document.getElementById('gl').toDataURL(); const m = Spike.renderer.info.memory; out.push([m.geometries, m.textures, window.__live, picture]);
+        }
+        return { n: out.map((o) => o.slice(0, 3).join('/')), same: out[2][3] === out[18][3] && out[3][3] === out[19][3], drawn: picture.length };
+      });
+      check('twenty loads of two maps hold no more shapes, textures and buffers than four (' + [held.n[2], held.n[3], held.n[18], held.n[19]].join(', ') + ') and draw the same pictures', held.n[2] === held.n[18] && held.n[3] === held.n[19] && held.same && held.drawn > 20000);
+      await ctx.close();
+    }
     // the port of castRay gives the editor's own ray lengths, on every light of two maps
     for (const [name, file] of [['sunken-keep', path.join(mapsDir, 'sunken-keep.json')], ['every-object', path.join(root, 'test', 'out', 'every-object.json')]]) {
       page = await open('/?embed=1'); await page.setInputFiles('#file', file); await page.waitForTimeout(2000);
@@ -354,7 +438,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     await L.pg.evaluate((v) => Spike.lift.leave({ ox: v[0], oy: v[1], zoom: v[2] }), VIEW); st = await lstate(L.pg);
     check('in Walk, Map hides the page at once with no reverse', !st.on && st.op === '0' && st.cls === 'lift'); await L.ctx.close();
     // g. without &lift=, or with bad values, nothing plays
-    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&lift=322,78,23.9']) {
+    for (const q of ['/?from=editor&embed=1', '/?from=editor&embed=1&lift=NaN,78,23.9', '/?from=editor&embed=1&lift=322,78,0', '/?from=editor&embed=1&lift=322,78,-3', '/?from=editor&embed=1&lift=322,78,1e-307', '/?from=editor&lift=322,78,23.9']) {
       L = await openLift(q); await L.step(2); st = await lstate(L.pg); check('no lift for ' + q.slice(1), !st.on && st.cls === ''); await L.ctx.close();
     }
   }
@@ -415,7 +499,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
         const room = Math.min(tx - 0.06, 29.94 - tx, tz - 0.06, 21.94 - tz, over);
         if (room < worst) { worst = room; at = [p.x, p.z, c]; }
       }
-      check('yaw ' + yaw + ', pitch ' + pitch + ': the top edge of all 30 planes stays inside the walls (worst ' + worst.toFixed(3) + ' cells clear, at ' + JSON.stringify(at) + ')', ps.length === 30 && worst >= -0.02);
+      // the bound is the claim, as in check d: not one point of a top edge behind a wall's face (the lean keeps 0.04 short of it, issue #185)
+      check('yaw ' + yaw + ', pitch ' + pitch + ': the top edge of all 30 planes stays inside the walls (worst ' + worst.toFixed(3) + ' cells clear, at ' + JSON.stringify(at) + ')', ps.length === 30 && worst >= -1e-6);
     }
     // e. the turn follows the camera: from another side every plane's face points that way; walking, the plane stands upright and faces the camera's position
     await pose(H.pg, { t: [14, 6], yaw: 0.4, pitch: 0.9, dist: 30 });
@@ -603,7 +688,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       check('in Walk with Parchment, ink is off and the frame equals the Tactical page\'s, byte for byte', off && x.equals(y));
       check('the offscreen picture is released while ink is off', (await A.pg.evaluate(() => Spike.ink.target)) === null);
       await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); await B.ctx.close(); }
-    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). BATCHED_CALLS is 627 (R1.8 BE4).
+    // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). LIMIT is the one of section 4.
     { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on })); await I.ctx.close(); }
       check('the every-object map with Parchment draws in at most ' + LIMIT + ' calls (now ' + out.parchment.calls + ', ' + out.tactical.calls + ' with Tactical)', out.parchment.on && !out.tactical.on && out.parchment.calls <= LIMIT);
       check('ink adds exactly one draw call (' + out.parchment.calls + ' against ' + out.tactical.calls + ')', out.parchment.calls === out.tactical.calls + 1); }
@@ -628,6 +713,53 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const fa = await probe(A.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), fb = await probe(B.pg, [[12, 0, 9], [14, 0, 10], [10, 0, 8]], [], 3), wash = [242, 235, 216];
       check('at the farthest zoom the floor is still washed: three 7 by 7 means are lighter than Tactical\'s and close to the wash colour (' + JSON.stringify(fa.w) + ' against ' + JSON.stringify(fb.w.map((c) => Math.round(lum(c)))) + ')', fa.w.every((c, i) => lum(c) > lum(fb.w[i]) + 20 && near(c, wash, 60)));
       await A.ctx.close(); await B.ctx.close(); }
+    // 6b. Two repairs of #189 that nothing looked at (issue #185): the wall faces keep their block pattern, and a rug, a glyph's disc and a pit keep
+    // their own colour instead of taking the floor wash. (The third, the Parchment table, is pinned by tests/viewer-parchment.test.ts.)
+    { const flat = JSON.parse(FIX), put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      flat.levels[0].objects.push(put('obj_rug', 'rug', 8, 7, 2, 3), put('obj_glyph', 'glyph', 13, 8, 1, 1), put('obj_pit', 'pit', 15, 8, 1, 1));
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(flat) });
+      // the north wall's face, looked at from the south: the mean of 41 points along each height, so the paper's grain evens out. A mortar course is a
+      // height darker than the ones 0.075 above and below it. A flat wall has none: its light only changes smoothly.
+      await aim(A.pg, Math.PI / 2, 0.6, 14, [12, 2]);
+      const rows = [], heights = Array.from({ length: 57 }, (_, i) => 0.2 + i * 0.025);
+      const wall = await probe(A.pg, heights.flatMap((y) => Array.from({ length: 41 }, (_, i) => [9 + i * 0.15, y, 0.06])), []);
+      for (let r = 0; r < heights.length; r++) rows.push(wall.w.slice(r * 41, (r + 1) * 41).reduce((a, c) => a + lum(c), 0) / 41);
+      const groove = Math.max(...rows.slice(3, -3).map((v, i) => Math.min(rows[i], rows[i + 6]) - v));
+      check('with ink the wall faces keep their block pattern (a mortar course is ' + groove.toFixed(1) + ' levels darker than the blocks above and below it)', groove > 5, rows.map((v) => Math.round(v)));
+      await aim(A.pg, 0, 1.2, 16, [12, 9]);
+      const at = await probe(A.pg, [[8.45, 0.002, 7.7], [13.5, 0.01, 8.74], [15.5, 0.012, 8.5], [11.5, 0, 8.5], [11.5, 0, 10.5]], [], 2), lums = at.w.map(lum), floor = Math.min(lums[3], lums[4]);
+      check('with ink a rug, a glyph\'s disc and a pit keep their own colour: each is far darker than the washed floor (rug ' + lums[0].toFixed(0) + ', disc ' + lums[1].toFixed(0) + ', pit ' + lums[2].toFixed(0) + ', floor ' + floor.toFixed(0) + ')', lums.slice(0, 3).every((v) => v < floor - 30), at.w);
+      if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-flat-pieces.png') }); }
+      await A.ctx.close(); }
+    // 6c. A star map lies closer to the floor than the ink pass can tell apart from the distance where a map of 30 by 30 squares opens, so its material says that it is no floor (noWash in materials.ts). Wherever
+    // Tactical shows its blue field, Parchment has to show blue too, not the floor wash, also under the see-through shadow and embers of the brazier that stands on it. (Drawn in software, some floor shows through
+    // the field in every style. Asking Tactical first leaves those places out.) The marks must not reach the page's own canvas, which stays opaque in both styles.
+    { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      Object.assign(L, { width: 30, height: 30, edges: [], cells: Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
+      L.objects = [put('obj_star_1', 'star_map', 9, 13, 4, 4), put('obj_star_2', 'star_map', 15, 13, 4, 4), put('obj_star_rug', 'rug', 15, 13, 2, 3), put('obj_star_fire', 'brazier', 11, 15, 1, 1)];
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(m) }), pts = []; for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) for (const x of [9, 15]) pts.push([x + 0.05 + i * 0.1, 0.001, 13.05 + j * 0.1]);
+      const alpha = () => A.pg.evaluate(() => { const gl = window.__r.getContext(); Spike.ink.draw(); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); let least = 255; for (let i = 3; i < b.length; i += 4) least = Math.min(least, b[i]); return least; });
+      const dist = await A.pg.evaluate(() => Spike.state.dist), P = await probe(A.pg, pts), aP = await alpha();
+      if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-star-map.png') }); }
+      await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: '"tactical"', storageArea: localStorage })); window.__step(3); });
+      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 45 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
+      check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
+      check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
+      await A.ctx.close(); }
+    // 6d. The same for a rug, washed pale at the distance where a map of 60 by 60 squares opens, and for a round rug, which lies higher and was washed only when zoomed out as far as the view goes (120).
+    // They lie in the middle and in the four corners. Tactical says which points show the red of a rug or the blue of a round rug, and not its gold or the grey floor.
+    { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
+      Object.assign(L, { width: 60, height: 60, edges: [], cells: Array.from({ length: 60 }, () => Array.from({ length: 60 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
+      const spots = [[4, 4], [29, 29], [54, 54], [4, 54], [54, 4]], ds = [0.2, 0.35, 0.65, 0.8]; L.objects = spots.flatMap(([x, y], i) => [put('obj_rug_' + i, 'rug', x, y, 2, 3), put('obj_round_' + i, 'round_rug', x + 3, y, 2, 2)]);
+      const A = await inkOpen({ raw: '"parchment"', manual: true, json: JSON.stringify(m) }), style = async (id) => { await A.pg.evaluate((id) => { const v = JSON.stringify(id); localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: v, storageArea: localStorage })); window.__step(3); }, id); };
+      const pts = spots.flatMap(([x, y]) => [...ds.flatMap((a) => ds.map((b) => [x + 2 * a, 0.002, y + 3 * b])), ...ds.flatMap((a) => ds.map((b) => [x + 3 + 2 * a, 0.006, y + 2 * b]))]), opens = await A.pg.evaluate(() => Spike.state.dist);
+      for (const dist of [opens, 120]) {
+        await style('parchment'); await aim(A.pg, -0.7, 0.9, dist, [30, 30]); const P = await probe(A.pg, pts), floor = Math.min(...(await probe(A.pg, spots.map(([x, y]) => [x + 2.5, 0, y + 4]), [], 1)).w.map(lum));
+        if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-rugs-' + Math.round(dist) + '.png') }); }
+        await style('tactical'); const T = await probe(A.pg, pts), own = [0, 1].map((round) => T.w.map((c, i) => ((i % 32 > 15) === !!round && (round ? c[2] - c[0] > 60 : c[0] - c[1] > 100) ? i : -1)).filter((i) => i >= 0)), washed = own.map((l) => l.filter((i) => lum(P.w[i]) > floor - 25).length);
+        check('with ink a rug and a round rug keep their colours on a map of 60 by 60 squares from ' + dist.toFixed(1) + ' away (washed pale: ' + washed[0] + ' of ' + own[0].length + ' points on the rugs, ' + washed[1] + ' of ' + own[1].length + ' on the round rugs)', Math.abs(opens - 69) < 0.01 && own.every((l, i) => l.length >= 15 && washed[i] < l.length * 0.2));
+      }
+      await A.ctx.close(); }
     // 7. Reduce motion: the pass uses no clock, so two ink frames at different clock times are identical
     { const A = await inkOpen({ raw: '"parchment"', manual: true }); await aim(A.pg, -0.7, 0.9, 26); await step(A.pg, 3, 20000); const x = await shot(A.pg); await step(A.pg, 3, 31000); const y = await shot(A.pg);
       check('under Reduce motion two ink frames at different clock times are identical', x.equals(y)); await A.ctx.close(); }

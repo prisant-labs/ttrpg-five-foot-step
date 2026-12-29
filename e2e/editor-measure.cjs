@@ -143,6 +143,26 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.keyboard.press('Escape');
   }
 
+  // The lettering of the two labels (#181): Parchment writes them upright in Georgia, the other styles keep their own face.
+  const fonts = await G(() => {
+    const M = Gridwalk.Model, R = Gridwalk.Render2D, map = M.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = M.makeCell('stone');
+    const o = M.makeObject('chest', 3, 3); o.props.label = 'Old chest'; L.objects = [o];
+    const P = CanvasRenderingContext2D.prototype, fill = P.fillText, out = {};
+    for (const styleId of ['tactical', 'parchment', 'painted']) {
+      const seen = out[styleId] = {}, cv = document.createElement('canvas'); cv.width = cv.height = 320;
+      P.fillText = function (t, ...r) { if (t === 'Old chest') seen.name = this.font; else if (/ squares$/.test(t)) seen.measure = this.font; return fill.call(this, t, ...r); };
+      try { R.drawOverlay(cv.getContext('2d'), 320, 320, { map, level: L, pxPerCell: 40, originX: 0, originY: 0, dpr: 1, styleId, overlay: { measure: { x0: 1, y0: 1, x1: 5, y1: 1 } } }); } finally { P.fillText = fill; }
+    }
+    return out;
+  });
+  for (const [style, face] of [['parchment', 'Georgia'], ['tactical', 'system-ui'], ['painted', 'system-ui']]) {
+    for (const [which, weight] of [['name', '600'], ['measure', '(700|bold)']]) { // a canvas leaves "normal" out of its font text, so an italic one says so
+      const font = fonts[style][which] || '';
+      check(style + ': the ' + (which === 'name' ? 'object name' : 'measuring label') + ' is upright ' + face, new RegExp('^' + weight + ' [\\d.]+px "?' + face + '\\b').test(font), font);
+    }
+  }
+
   check('no console errors', errors.length === 0, errors);
   await browser.close();
   console.log(failed ? failed + ' check(s) FAILED' : 'all measure checks passed');

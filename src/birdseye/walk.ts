@@ -3,8 +3,9 @@
 import * as THREE from "three";
 import { S } from "./context.js";
 import { platform } from "../platform/index.js";
-import { $ } from "./page.js";
-import { NAMES, RADIUS, WALL_H } from "./data.js";
+import { $, toLevel } from "./page.js";
+import { lowName } from "../core/fences.js";
+import { FENCE_EDGE, NAMES, RADIUS, WALL_H } from "./data.js";
 import { LIGHT_UNITS, POOL, REACH, TUNE, camera, canvas, fill, hand, hemi, rawColor, scene, sun } from "./renderer.js";
 import { HANG_CUE } from "./geometry.js";
 import { FX } from "./materials.js";
@@ -58,6 +59,13 @@ export function updateLights(t?: Loose) {
   hand.intensity = (walk && !lv.open ? 0.55 : 0) * LIGHT_UNITS * TUNE.hand; hand.position.copy(camera.position);
 }
 
+/** Calls off a climb: the walker is back where he took the stairs, on the level that he was leaving. */
+export function stopClimb() {
+  const tr = state.travel;
+  if (!tr) return;
+  state.travel = null; Object.assign(state.P, { x: tr.from.x, z: tr.from.z, y: tr.from.y, vx: 0, vz: 0 }); layout();
+}
+
 /* ---------------- walking: same grid collision as the raycaster ---------------- */
 export function canStand(nav?: Loose, x?: Loose, y?: Loose) {
   const cx = Math.floor(x), cy = Math.floor(y), w = nav.w, ok = (a?: Loose, b?: Loose) => a >= 0 && b >= 0 && a < w && b < nav.h && nav.floor[b * w + a] && !nav.solid[b * w + a];
@@ -84,16 +92,17 @@ export function doorAhead() {
   }
   return null;
 }
-const doorName = (e?: Loose) => (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door");
+const doorName = (e?: Loose) => (lowName(e).toLowerCase() || (e.variant === "portcullis" || e.variant === "curtain" ? e.variant : e.variant + " door"));
 const say = (s?: Loose) => { state.note = s; state.noteUntil = performance.now() + 1800; };
 export function interact() {
   const lv = S.world.levels[state.level], hit = doorAhead();
   if (hit) {
     const d = hit.d;
     if (d.e.state === "locked") { say("Locked " + doorName(d.e) + "."); return; }
-    if (d.target && hit.dist < RADIUS + 0.12) { say("Step clear of the doorway to close it."); return; }
+    // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
+    if (d.target && (hit.dist < RADIUS + 0.12 || Math.abs(d.e.side === "n" ? state.P.z - d.e.y : state.P.x - d.e.x) < RADIUS)) { say("Step clear of the doorway to close it."); return; }
     d.target = d.target ? 0 : 1; d.e.state = d.target ? "open" : "closed";
-    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : 1; if (lv.bake) lv.bake.dirty = true; return;
+    (d.e.side === "n" ? lv.nav.bn : lv.nav.bw)[d.idx] = d.target ? 0 : d.low ? FENCE_EDGE : 1; if (lv.bake) lv.bake.dirty = true; return;
   }
   const o = lv.nav.conn.get(Math.floor(state.P.z) * lv.nav.w + Math.floor(state.P.x));
   if (!o || !o.props.linkedObjectId) return;
@@ -102,7 +111,7 @@ export function interact() {
 }
 export function step(dt?: Loose) {
   const P = state.P, K = state.keys, lv = S.world.levels[state.level];
-  if (state.travel) { const tr = state.travel; tr.t = FX.reduced ? 1 : Math.min(1, tr.t + dt / 0.9); const e = tr.t * tr.t * (3 - 2 * tr.t); P.x = tr.from.x + (tr.to.x - tr.from.x) * e; P.z = tr.from.z + (tr.to.z - tr.from.z) * e; P.y = tr.from.y + (tr.to.y - tr.from.y) * e; if (tr.t >= 1) { state.level = tr.level; state.travel = null; if (!canStand(S.world.levels[state.level].nav, P.x, P.z)) { P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5; } P.vx = P.vz = 0; layout(); } return; }
+  if (state.travel) { const tr = state.travel; tr.t = FX.reduced ? 1 : Math.min(1, tr.t + dt / 0.9); const e = tr.t * tr.t * (3 - 2 * tr.t); P.x = tr.from.x + (tr.to.x - tr.from.x) * e; P.z = tr.from.z + (tr.to.z - tr.from.z) * e; P.y = tr.from.y + (tr.to.y - tr.from.y) * e; if (tr.t >= 1) { state.level = tr.level; state.travel = null; if (!canStand(S.world.levels[state.level].nav, P.x, P.z)) { P.x = Math.floor(P.x) + 0.5; P.z = Math.floor(P.z) + 0.5; } P.vx = P.vz = 0; layout(); toLevel(S.world.levels[state.level].L.id); } return; }
   P.a += ((K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0)) * 2.4 * dt;
   const f = (K.w || K.ArrowUp ? 1 : 0) - (K.s || K.ArrowDown ? 1 : 0), s = (K.d ? 1 : 0) - (K.a ? 1 : 0), sp = K.Shift ? 5.6 : 3.3, ca = Math.cos(P.a), sa = Math.sin(P.a);
   let tx = ca * f - sa * s, tz = sa * f + ca * s; const m = Math.hypot(tx, tz); if (m) { tx = tx / m * sp; tz = tz / m * sp; }

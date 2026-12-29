@@ -23,12 +23,14 @@ export type StorageKey = `gridwalk.${string}`;
 
 /**
  * The browser preferences, one key each. The first fifteen are the editor's (ui.ts, StoreKey); the editor stores JSON text under them.
+ * gridwalk.prebuilts holds the prebuilts the DM saved, as src/core/personal.ts writes them (src/editor/my-prebuilts.ts): work, not a preference, so a failed write is never swallowed.
  * gridwalk.style, gridwalk.reduceMotion and gridwalk.readings are also read by the Bird's-eye page. gridwalk.b3d.<name> are the Bird's-eye page's own
  * switches ("1" or "0"). Adding a preference is a new name here and a line in tests/platform-contract.test.ts (the frozen key list).
  */
 export type PrefKey =
   | "gridwalk.reduceMotion" | "gridwalk.ambienceVolume" | "gridwalk.fpDetail" | "gridwalk.fpMouse" | "gridwalk.levels3d" | "gridwalk.fpSmooth"
   | "gridwalk.ambience" | "gridwalk.style" | "gridwalk.panel" | "gridwalk.collapsed" | "gridwalk.libOpen" | "gridwalk.newMapStarter" | "gridwalk.readings" | "gridwalk.namedCreatures" | "gridwalk.tvScale"
+  | "gridwalk.prebuilts"
   | `gridwalk.b3d.${string}`;
 
 /**
@@ -152,12 +154,14 @@ export type SaveOutcome =
 
 /** Files that arrive without a picker: dropped on the drop zone, or (desktop) opened with the app ("Open with") or dropped on its window. */
 export interface FileArrivals {
-  /** The id of the element a drop must land on (web: "stage"). The desktop adapter takes drops anywhere on the window. */
+  /** The id of the element a drop must land on. An id the page does not have ("window") means the whole window, as the desktop adapter always takes it. */
   dropZone: string;
-  /** Called synchronously when a drag enters the zone (true) and when it leaves or drops (false), for the highlight. */
+  /** True while the page takes no file, as when a dialog of the editor is open. The pointer then shows it, and neither the page nor the browser opens the file. */
+  closed?(): boolean;
+  /** Called synchronously, once for each change: true when a file is over the zone and would be taken, false when it is not or no longer. For the highlight. */
   hover?(over: boolean): void;
-  /** One call per file that arrives. */
-  arrive(file: OpenedFile): void;
+  /** One call per arrival. others: the rest of the .json files, when several files were dropped at once. */
+  arrive(file: OpenedFile, others?: OpenedFile[]): void;
 }
 
 export interface MapFiles {
@@ -297,8 +301,8 @@ export interface ShareAddress {
 }
 
 /**
- * The start-up link: a generated-map link today (#v=2&s=...), and later links of optional parts such as #share=<token> (the accounts plan,
- * proposed). The text is routed by routeStartupLink (src/platform/startup-link.ts), the one parser for both adapters.
+ * The start-up link: a generated-map link (#v=2&s=...) or a map link (#map=1....), and later links of optional parts such as #share=<token>
+ * (the accounts plan, proposed). The text is routed by routeStartupLink (src/platform/startup-link.ts), the one parser for both adapters.
  * Web: location.hash and hashchange. Desktop: a deep link or a command-line argument.
  */
 export interface StartupLinks {
@@ -415,7 +419,7 @@ export interface Platform {
   readonly prefs: SyncStore<PrefKey>;
   /** The autosave slot: gridwalk.autosave.v1, synchronous. */
   readonly autosave: SyncSlot;
-  /** Beside the slot: which kept map the slot's text belongs to (gridwalk.autosave.kept.v1). Synchronous, with the slot's throw rules. */
+  /** Beside the slot: which kept map the slot's text belongs to, and during a save also whose text comes next (gridwalk.autosave.kept.v1). Synchronous, with the slot's throw rules. */
   readonly autosaveMark: SyncSlot;
   /** The maps kept besides the open one. */
   readonly keptMaps: KeptMaps;

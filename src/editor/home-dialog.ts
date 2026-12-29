@@ -1,7 +1,7 @@
 import { SETTING_BY_ID, migrate } from "../core/model";
 import { Generators } from "../core/generators";
 import { Render2D } from "./render2d";
-import { Keeper, changedWords } from "./earlier-maps";
+import { Keeper, PATIENCE_MS, changedWords } from "./earlier-maps";
 import type { GridMap, Level, SampleMap } from "../core/types";
 
 /* ======================================================================
@@ -103,7 +103,7 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   }
   kit.openModal([
     h("div", { class: "home-row" }, h("h1", { text: "Home" }), h("div", { class: "home-acts" }, start,
-      h("button", { class: "btn", type: "button", id: "home-file", text: "Open a file", title: "Open a saved .battlemap.json file", onclick: () => { leave(); kit.pickFile(); } }))),
+      h("button", { class: "btn", type: "button", id: "home-file", text: "Open a file", title: "Open a saved map, a .battlemap.json file, or add the prebuilts from a .prebuilts.json file", onclick: () => { leave(); kit.pickFile(); } }))),
     h("div", { class: "home-body" },
       h("section", { "aria-label": "Your maps" },
         heading("Your maps", count, h("button", { class: "btn small home-jump", type: "button", text: "Sample maps", title: "Go down to the sample maps", onclick: () => { samples.parentElement!.scrollIntoView(); samples.querySelector("button")!.focus({ preventScroll: true }); } })),
@@ -119,7 +119,14 @@ function openHome(kit: HomeKit, styleId: string, o: HomeOptions = {}): void {
   void drawNext();
 
   let opening = false;
+  // A store that never answers would leave "Looking for your maps…" up for good. The answer is still waited for, and a late one takes over the line.
+  const slow = setTimeout(() => {
+    if (!grid.isConnected) return; // closed or drawn again: this line is not on the page
+    about.textContent = tie("This browser is slow to answer, so no maps are listed yet: wait a little, or save your work to a file and reload the page.");
+    about.classList.add("warn");
+  }, PATIENCE_MS);
   void Keeper.list().then((maps) => {
+    clearTimeout(slow);
     if (!grid.isConnected) return;
     tell(maps.length > 0, true);
     count.textContent = maps.length ? maps.length + (maps.length === 1 ? " map" : " maps") : "";

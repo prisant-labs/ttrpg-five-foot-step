@@ -10,7 +10,7 @@ type CreatureSize = NonNullable<CatalogEntry["creature"]>["size"];
      placement?:"edge", edge?:{type,variant,state}, connector?:true,
      dmOnly?:true, creature?:{shape,size,skin,garb,feat} }
    dmOnly marks a concealed trap or a DM marker that a player copy leaves out
-   (see playerView). It is catalog vocabulary only and is never saved.
+   (see playerView). Every marker but player_start is one. It is catalog vocabulary only and is never saved.
    creature is a token's recipe: a body shape (Render2D.kit.FIGS) in one size,
    two colours and one feature. A token's side (foe, ally or neutral) is
    props.side on the object, written only when it is not "foe".
@@ -40,7 +40,7 @@ const cr = (typeId: string, name: string, size: CreatureSize, shape: string, ski
     { kind: "billboard", height, w: height * 1.5 * (wf || SHAPE_W[shape]), lift: shape === "flyer" ? 0.25 : 0 }, ALL,
     { creature: { shape, size, skin, garb, feat } });
 };
-const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway"]; // closed, these still let sight through (edgeBlocksSight)
+const SEE_THROUGH_DOORS: (string | null)[] = ["portcullis", "barred", "archway", "gate"]; // closed, these still let sight through (edgeBlocksSight)
 const door = (typeId: string, name: string, type: EdgeType, variant: string | null, state: DoorState | null): CatalogEntry =>
   entry(typeId, "door", name, 1, 1, state !== "open", type !== "window" && !SEE_THROUGH_DOORS.includes(variant), { kind: "edge", height: 1 }, ALL,
     { placement: "edge", edge: { type, variant, state } });
@@ -206,12 +206,12 @@ const CATALOG: CatalogEntry[] = [
   entry("spiral_stairs", "connector", "Spiral stairs", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   entry("rope", "connector", "Climbing rope", 1, 1, false, false, bb(1.0), ALL, { connector: true }),
   // Markers
-  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3)),
+  entry("npc", "marker", "NPC", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("boss", "marker", "Boss", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3)),
+  entry("objective", "marker", "Objective", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("note_pin", "marker", "Note pin", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("monster_spawn", "marker", "Monster spawn", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
-  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3)),
+  entry("treasure", "marker", "Treasure", 1, 1, false, false, bb(0.3), ALL, { dmOnly: true }),
   entry("player_start", "marker", "Player start", 1, 1, false, false, { kind: "none", height: 0 }),
   // Rows go directly above a lane's own end marker; none above player_start (docs/ROADMAP.md, Adding content).
   // ---- #96 new settings: append above the end marker
@@ -250,7 +250,7 @@ const CATALOG: CatalogEntry[] = [
   entry("great_lamp", "light", "Great lamp", 2, 2, true, false, { ...bb(0.8), w: 2 }, ["lighthouse"], { light: { radius: 6, color: "#ffdc8e" } }),
   entry("signal_bell", "structure", "Signal bell", 1, 1, false, false, bb(0.7), ["lighthouse"]),
   entry("lobster_pots", "decor", "Lobster pots", 1, 1, false, false, bb(0.3), ["lighthouse"]),
-  entry("telescope", "furniture", "Telescope", 1, 1, false, false, bb(0.6), ["lighthouse"]),
+  entry("telescope", "furniture", "Telescope", 1, 1, false, false, bb(0.6), ["lighthouse", "tower"]),
   entry("coral", "terrain", "Coral", 1, 1, false, false, bb(0.4), ["sunken"]),
   entry("kelp", "terrain", "Kelp", 1, 1, false, false, bb(0.9), ["sunken"]),
   entry("giant_clam", "terrain", "Giant clam", 1, 1, true, false, bb(0.35), ["sunken"]),
@@ -261,6 +261,72 @@ const CATALOG: CatalogEntry[] = [
   entry("pump_cylinder", "structure", "Pump cylinder", 1, 2, true, false, bb(0.8), ["sewer"]),
   entry("outfall_pipe", "structure", "Outfall pipe", 2, 1, true, false, bb(0.5), ["sewer"]),
   entry("silt_fan", "decor", "Silt fan", 2, 2, false, false, flat(), ["sewer"]),
+  // Crypts and catacombs. The five big ones stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
+  entry("burial_niches", "structure", "Burial niches", 2, 1, true, false, { ...bb(0.95), w: 1.7 }, ["crypt"]),
+  entry("ossuary_wall", "structure", "Wall of skulls", 2, 1, true, false, { ...bb(0.85), w: 1.7 }, ["crypt"]),
+  entry("open_sarcophagus", "furniture", "Open sarcophagus", 1, 2, true, false, bb(0.5), ["crypt"]),
+  entry("bier", "furniture", "Bier", 1, 2, true, false, bb(0.45), ["crypt"]),
+  entry("censer", "furniture", "Censer", 1, 1, false, false, bb(0.75), ["crypt"]),
+  entry("sealed_slab", "structure", "Sealed slab", 1, 1, true, false, { ...bb(0.95), w: 1.1 }, ["crypt"]),
+  entry("grave_goods", "decor", "Grave goods", 1, 1, false, false, bb(0.35), ["crypt"]),
+  // Castle keep. All but the murder hole stop the party, in Bird's-eye too (BLOCKS in src/birdseye/data.ts)
+  entry("battlement", "structure", "Battlement", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("battlement_corner", "structure", "Battlement corner", 1, 1, true, false, { ...bb(0.6), w: 1 }, ["castle"]),
+  entry("banquet_table", "furniture", "Banquet table", 4, 1, true, false, { ...bb(0.55), w: 3.5 }, ["castle"]),
+  entry("gate_winch", "structure", "Gate winch", 2, 1, true, false, { ...bb(0.6), w: 1.6 }, ["castle"]),
+  entry("murder_hole", "structure", "Murder hole", 1, 1, false, false, flat(), ["castle"]),
+  entry("arrow_barrel", "furniture", "Barrel of arrows", 1, 1, true, false, bb(0.65), ["castle"]),
+  entry("catapult", "structure", "Catapult", 2, 2, true, false, bb(0.8), ["castle"]),
+  entry("signal_fire", "light", "Signal fire", 1, 1, true, false, bb(0.95), ["castle"], { light: { radius: 6, color: "#ff9a3a" } }),
+  // Wizard's tower. The star map and the book stacks can be walked over, the other six stop the party
+  entry("orrery", "furniture", "Orrery", 2, 2, true, false, { ...bb(0.75), w: 1.9 }, ["tower"], { hint: "A brass model of the sun, the moon and the planets." }),
+  entry("star_map", "decor", "Star map", 4, 4, false, false, flat(), ["tower"], { hint: "Constellations laid into the floor." }),
+  entry("crystal_ball", "furniture", "Crystal ball", 1, 1, true, false, bb(0.6), ["tower"], { light: { radius: 2, color: "#b9a5ff" }, hint: "An orb for scrying and fortune telling." }),
+  entry("magic_mirror", "furniture", "Magic mirror", 1, 1, true, false, { ...bb(0.95), w: 0.95 }, ["tower"], { hint: "A tall looking glass on a stand." }),
+  entry("scroll_rack", "furniture", "Scroll rack", 2, 1, true, true, { ...bb(0.95), w: 1.7 }, ["tower"], { hint: "Shelves full of spell scrolls and maps." }),
+  entry("specimen_tank", "furniture", "Specimen tank", 1, 1, true, false, bb(0.85), ["tower"], { light: { radius: 2, color: "#5fe0c0" }, hint: "A glass jar with something odd in it." }),
+  entry("book_stacks", "decor", "Book stacks", 1, 1, false, false, bb(0.35), ["tower"], { hint: "Spellbooks and tomes piled on the floor." }),
+  entry("unfinished_golem", "furniture", "Unfinished golem", 2, 2, true, false, { ...bb(0.55), w: 1.9 }, ["tower"], { hint: "A clay body on a workbench, one arm still to fix." }),
+  // For the ground of any setting (#40)
+  entry("rubble_scatter", "decor", "Loose rubble", 1, 1, false, false, { ...bb(0.15), w: 0.9 }, ALL, { hint: "Small stones to step over. Rocks stop the party, and a Rubble floor slows it." }),
+  entry("leaf_scatter", "decor", "Fallen leaves", 1, 1, false, false, flat(), ALL, { hint: "A few dry leaves, on whatever floor is there. The Leaf litter floor covers whole squares." }),
+  door("door_gate", "Gate", "door", "gate", "closed"),
+  // Sewers. The manifold, the drain mouth and the vat stop the party, the other five can be walked over
+  entry("floor_grate", "structure", "Floor grate", 1, 1, false, false, flat(), ["sewer"], { hint: "Iron bars over a black drop." }),
+  entry("pipe_manifold", "structure", "Pipe manifold", 2, 1, true, false, { ...bb(0.7), w: 1.7 }, ["sewer"], { hint: "Three collared, rusty pipes." }),
+  entry("refuse_heap", "decor", "Refuse heap", 1, 1, false, false, bb(0.3), ["sewer"], { hint: "Rags and broken crockery." }),
+  entry("drain_mouth", "structure", "Drain mouth", 1, 1, true, false, bb(0.7), ["sewer"], { hint: "A barred brick tunnel." }),
+  entry("channel_weir", "structure", "Weir", 2, 1, false, false, flat(), ["sewer"], { hint: "A stone lip with white water." }),
+  entry("scum_patch", "decor", "Scum patch", 1, 1, false, false, flat(), ["sewer"], { hint: "Bubbling green-brown skin." }),
+  entry("flotsam", "decor", "Flotsam", 1, 1, false, false, flat(), ["sewer"], { hint: "Loose planks and rags, afloat." }),
+  entry("sludge_vat", "structure", "Sludge vat", 2, 2, true, false, { ...bb(0.45), w: 1.9 }, ["sewer"], { hint: "A square brick tank of muck." }),
+  // Desert ruins. The six that stand up stop the party, the sand and the shards can be walked over
+  entry("half_buried_wall", "structure", "Half-buried wall", 2, 1, true, false, { ...bb(0.5), w: 1.8 }, ["desert"], { hint: "A half buried, painted wall." }),
+  entry("broken_column", "structure", "Broken column", 1, 1, true, false, bb(0.55), ["desert"], { hint: "A jagged, standing column stump." }),
+  entry("buried_head", "structure", "Buried head", 2, 2, true, false, { ...bb(0.7), w: 1.8 }, ["desert"], { hint: "A giant face in sand." }),
+  entry("sand_drift", "decor", "Sand drift", 2, 1, false, false, flat(), ["desert"], { hint: "A rippled tongue of sand." }),
+  entry("jackal_statue", "structure", "Jackal statue", 1, 1, true, false, bb(0.8), ["desert"], { hint: "A seated jackal on a plinth." }),
+  entry("stone_stele", "structure", "Carved stele", 1, 1, true, false, bb(0.8), ["desert"], { hint: "A slab of strange marks." }),
+  entry("dig_hoist", "structure", "Digging hoist", 2, 2, true, false, { ...bb(0.85), w: 1.8 }, ["desert"], { hint: "Tripod, rope and bucket." }),
+  entry("pot_shards", "decor", "Pot shards", 1, 1, false, false, flat(), ["desert"], { hint: "Broken red pottery." }),
+  // Deep cave. The bracket fungus, the column, the flowstone and the cocoon stop the party, the other four can be walked over
+  entry("shelf_fungus", "terrain", "Shelf fungus", 1, 1, true, false, bb(0.6), ["cavern"], { light: { radius: 2, color: "#cfee68" }, hint: "Pale glowing brackets on rock." }),
+  entry("glow_lichen", "decor", "Glowing lichen", 2, 2, false, false, flat(), ["cavern"], { light: { radius: 2, color: "#38e6c8" }, hint: "A blue-green crust that glows." }),
+  entry("puffballs", "decor", "Puffballs", 1, 1, false, false, bb(0.3), ["cavern"], { hint: "Fat grey globes that puff brown dust." }),
+  entry("cave_column", "terrain", "Cave column", 1, 1, true, true, bb(1.0), ["cavern"], { hint: "Rock, floor to roof." }),
+  entry("flowstone", "terrain", "Flowstone", 2, 1, true, false, { ...bb(0.8), w: 1.8 }, ["cavern"], { hint: "A cream rock curtain." }),
+  entry("rimstone_pool", "terrain", "Rimstone pools", 2, 2, false, false, flat(), ["cavern"], { hint: "Stepped shallow basins." }),
+  entry("egg_sacs", "decor", "Egg sacs", 1, 1, false, false, bb(0.4), ["cavern"], { hint: "White sacs on strands." }),
+  entry("cocoon", "decor", "Cocoon", 1, 1, true, false, bb(0.5), ["cavern"], { hint: "A silk-wrapped body." }),
+  // Winter. The snow house, the windbreak, the sled, the rack, the traveller and the woodpile stop the party, and only the snow house blocks sight. The drift and the ice hole lie flat
+  entry("snow_house", "structure", "Snow house", 2, 2, true, true, bb(0.7), ["tundra"], { hint: "A winter igloo, a dome of snow blocks with a door that cannot be entered." }),
+  entry("snow_wall", "structure", "Snow windbreak", 2, 1, true, false, { ...bb(0.45), w: 1.8 }, ["tundra"], { hint: "A curved snow wall of cut blocks, a wind break for a winter camp." }),
+  entry("snow_drift", "terrain", "Snow drift", 2, 1, false, false, flat(), ["tundra"], { hint: "A ridge of drifted winter snow with a blue shadow." }),
+  entry("ice_hole", "terrain", "Ice hole", 1, 1, false, false, flat(), ["tundra"], { hint: "A winter fishing hole cut in the ice, with a rod and line." }),
+  entry("sled", "structure", "Sled", 1, 2, true, false, { ...bb(0.3), w: 1.5 }, ["tundra"], { hint: "A wooden winter sledge with its load roped down." }),
+  entry("hide_rack", "furniture", "Hide rack", 2, 1, true, false, { ...bb(0.7), w: 1.8 }, ["tundra"], { hint: "An animal pelt stretched on a wooden frame in a winter camp." }),
+  entry("frozen_figure", "structure", "Frozen traveller", 1, 1, true, false, { ...bb(0.8), w: 0.92 }, ["tundra"], { hint: "A hunched, hooded winter traveller, crusted with frost." }),
+  entry("woodpile", "furniture", "Woodpile", 2, 1, true, false, { ...bb(0.4), w: 1.8 }, ["tundra"], { hint: "Split logs of winter firewood stacked under a cap of snow." }),
   // ---- end #46
   // Creatures (#37): new ids at the end, so no index above moves
   cr("goblin", "Goblin", "S", "humanoid", "#86a03c", "#6b4a2c", "ears"),
@@ -302,7 +368,7 @@ const CATALOG: CatalogEntry[] = [
   cr("giant_rat", "Giant rat", "S", "beast", "#7a6a5e", "#a89a8a", "rat"),
   cr("swarm_of_rats", "Swarm of rats", "M", "beast", "#6e6258", "#a89a8a", "swarm"),
   cr("riding_horse", "Riding horse", "L", "beast", "#8a5a34", "#3a2a1c", "hooves", 0.95),
-  cr("warhorse", "Warhorse", "L", "beast", "#5a4a40", "#8a2f3d", "hooves", 0.95),
+  cr("warhorse", "Warhorse", "L", "beast", "#5a4a40", "#8a2f3d", "barded", 0.95),
   cr("lion", "Lion", "L", "beast", "#c8963c", "#8a5a24", "mane"),
   cr("tiger", "Tiger", "L", "beast", "#d0802c", "#3a2a20", "stripes"),
   cr("owlbear", "Owlbear", "L", "beast", "#7a5a3a", "#c8a878", "beak"),

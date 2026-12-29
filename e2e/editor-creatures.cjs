@@ -230,13 +230,20 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
     const state = await G(() => ({ player: document.querySelector('#exp-player').checked, creatures: document.querySelector('#exp-creatures').checked, disabled: document.querySelector('#exp-creatures').disabled, hint: document.querySelector('.modal .hint').textContent }));
     await page.uncheck('#exp-player'); const offState = await G(() => document.querySelector('#exp-creatures').disabled);
     await page.check('#exp-player'); if (creatures) await page.check('#exp-creatures');
+    const hintThen = await G(() => document.querySelector('.modal .hint').textContent.replace(/\s+/g, ' '));
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
     const file = path.resolve('e2e/out/x-creature-export-' + (creatures ? 'with' : 'without') + '.png'); await dl.saveAs(file);
-    return { state, offState, name: dl.suggestedFilename(), bytes: fs.statSync(file).size };
+    return { state, offState, hintThen, name: dl.suggestedFilename(), bytes: fs.statSync(file).size };
   };
   await G(() => { const { Model, Editor } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 12, height: 6 }), L = m.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 12; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = [Model.makeObject('player_start', 0, 0)]; [['goblin', 2, 2], ['ogre', 5, 2]].forEach(([id, x, y], i) => { const o = Model.makeObject(id, x, y); o.props.label = Model.CATALOG_BY_ID[id].name + ' ' + (i + 1); L.objects.push(o); }); m.name = 'Innkeeper is the assassin'; L.name = 'Goblin ambush'; Editor.setMap(m); });
   const without = await dialog(true, false), withC = await dialog(true, true);
   check('in Export PNG the Creatures box starts unticked, is off while Player copy is off, and the hint names creatures', without.state.player === true && without.state.creatures === false && without.state.disabled === false && without.offState === true && /creatures/i.test(without.state.hint), without);
+  // The whole sentence, because other sentences of the hint name creatures too (issue #185).
+  check('with Creatures on, the hint says what a creature you named shows', withC.hintThen.includes('A creature you named shows its kind and a new number, or nothing, as you choose.'), withC.hintThen);
+  await page.click('#btnFile'); await page.click('#btnExportPlayer'); await page.waitForTimeout(150);
+  await page.uncheck('#exp-player');
+  const [dm] = await Promise.all([page.waitForEvent('download'), page.click('.modal .btn.primary')]);
+  check('a DM copy keeps a descriptive file name, with the map, the level and the size', dm.suggestedFilename() === 'innkeeper-is-the-assassin-goblin-ambush-70px.png', dm.suggestedFilename());
   check('the Player copy suggested file name carries neither the map name nor the level name, and keeps the -player-<px>px.png tail', !/innkeeper|assassin|goblin|ambush/i.test(without.name + ' ' + withC.name) && /-player-\d+px\.png$/.test(without.name) && /-player-\d+px\.png$/.test(withC.name), { without: without.name, withCreatures: withC.name });
   check('ticking Player copy then Creatures exports a different, larger image', /-player-/.test(withC.name) && withC.bytes > without.bytes, { without: without.bytes, withCreatures: withC.bytes });
 
@@ -273,9 +280,9 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   // ---- 9b. The pieces of issue 177 tell apart without colour. Walk: the outlines alone (alpha) of each pair differ. Map: the knight's shield shows beside the number badge, and
   // two long labels two squares apart do not touch. Only shapes are measured here. Whether a person can name each piece is a matter for the contact sheets.
   const apart = await G(() => {
-    const { Model, Render2D, Raycaster } = Gridwalk, out = { outline: {}, shield: {}, labels: {} };
+    const { Model, Render2D, Raycaster } = Gridwalk, out = { outline: {}, shield: {}, horse: {}, labels: {} };
     const mask = (id) => { const d = Raycaster.spriteCanvas(id, 128).getContext('2d').getImageData(0, 0, 128, 128).data, m = []; for (let i = 3; i < d.length; i += 4) m.push(d[i] >= 64); return m; };
-    for (const [a, b] of [['winter_wolf', 'polar_bear'], ['ochre_jelly', 'gray_ooze'], ['stirge', 'bat'], ['bat', 'imp'], ['stirge', 'imp'], ['adult_red_dragon', 'adult_black_dragon'], ['adult_red_dragon', 'adult_green_dragon'], ['adult_black_dragon', 'adult_green_dragon'], ['adult_gold_dragon', 'adult_silver_dragon']]) {
+    for (const [a, b] of [['winter_wolf', 'polar_bear'], ['ochre_jelly', 'gray_ooze'], ['stirge', 'bat'], ['bat', 'imp'], ['stirge', 'imp'], ['adult_red_dragon', 'adult_black_dragon'], ['adult_red_dragon', 'adult_green_dragon'], ['adult_black_dragon', 'adult_green_dragon'], ['adult_gold_dragon', 'adult_silver_dragon'], ['riding_horse', 'warhorse']]) {
       const p = mask(a), q = mask(b); let differ = 0, any = 0; for (let i = 0; i < p.length; i++) { if (p[i] !== q[i]) differ++; if (p[i] || q[i]) any++; } out.outline[a + '/' + b] = +(100 * differ / any).toFixed(1);
     }
     const room = (w, objs) => { const map = Model.makeMap({ settingId: 'dungeon', width: w, height: 5 }), L = map.levels[0]; for (let y = 0; y < 5; y++) for (let x = 0; x < w; x++) L.cells[y][x] = Model.makeCell('stone'); L.objects = objs.map(([id, x, label]) => { const o = Model.makeObject(id, x, 2); o.props.label = label; return o; }); return [map, L]; };
@@ -284,6 +291,14 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
       const [map, L] = room(5, [['knight', 2, 'Knight 3']]), shot = () => { Render2D.kit.cache.clear(); const cv = Render2D.renderToCanvas(map, L, z, { styleId, showLight: false, labels: false }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
       const a = shot(); cr.feat = ''; let b; try { b = shot(); } finally { cr.feat = feat; Render2D.kit.cache.clear(); }
       let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++; out.shield[styleId + ' ' + z] = +(100 * n / (Math.PI * (0.43 * z) ** 2)).toFixed(1);
+    }
+    const war = Model.CATALOG_BY_ID.warhorse.creature, own = war.feat;
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const z of [27, 40, 64]) { // the share of the disc that the warhorse's cloth and saddle change against the riding horse's body in the same colours
+      const map = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }), L = map.levels[0]; for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = Model.makeCell('stone');
+      const o = Model.makeObject('warhorse', 2, 2); o.props.label = 'Warhorse 3'; L.objects = [o];
+      const shot = () => { Render2D.kit.cache.clear(); const cv = Render2D.renderToCanvas(map, L, z, { styleId, showLight: false, labels: false }); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; };
+      const a = shot(); war.feat = Model.CATALOG_BY_ID.riding_horse.creature.feat; let b; try { b = shot(); } finally { war.feat = own; Render2D.kit.cache.clear(); }
+      let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++; out.horse[styleId + ' ' + z] = +(100 * n / (Math.PI * (0.93 * z) ** 2)).toFixed(1);
     }
     const P = CanvasRenderingContext2D.prototype, fill = P.fillText;
     for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const name of ['Hobgoblin', 'Giant poisonous snake']) {
@@ -316,6 +331,8 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   console.log('issue 177: percent of the outline that differs in Walk ' + JSON.stringify(apart.outline) + '; percent of the disc that the shield changes ' + JSON.stringify(apart.shield));
   check('in Walk the outlines of each look-alike pair of issue 177 differ (at least 4 percent of the area they cover)', Object.values(apart.outline).every((v) => v >= 4), apart.outline);
   check('the knight\'s shield changes at least 12 percent of its token with a number badge on it, at 27, 40 and 64 px, in four styles', Object.values(apart.shield).every((v) => v >= 12), apart.shield);
+  check('the warhorse\'s cloth and saddle change at least 12 percent of its token against the riding horse in the same colours, at 27, 40 and 64 px, in four styles', Object.values(apart.horse).every((v) => v >= 12), apart.horse);
+  console.log('percent of the disc that the cloth and saddle change ' + JSON.stringify(apart.horse));
   check('two long labels two squares apart at 27 px a square do not touch, in four styles', Object.values(apart.labels).every(Boolean), apart.labels);
 
   check('in groups of 3 to 9 creatures at 16, 27 and 40 px a square, no name lies on another creature or beyond one (' + apart.named + ' names)', apart.named === 468 && apart.wrong.length === 0, [apart.named, apart.wrong]);
@@ -356,7 +373,7 @@ const save = (name, url) => fs.writeFileSync('e2e/out/' + name, Buffer.from(url.
   check('handoff3d adds a creatures field with one entry per creature type on the map (two types, three on two levels)', hand.ok && JSON.stringify(hand.keys) === '["goblin","hill_giant"]' && hand.top.includes('creatures'), hand);
   check('each entry carries a 128 px PNG picture, w, height and lift from the catalog', hand.keys.every((k) => hand.fields[k].png && hand.fields[k].w && hand.fields[k].height && hand.fields[k].lift && dims[k] === '128x128'), { fields: hand.fields, dims });
   const plain = await hp.evaluate(() => { const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ settingId: 'dungeon', width: 6, height: 6 }); m.levels[0].objects.push(Model.makeObject('chest', 1, 1)); Editor.setMap(m); UI.handoff3d(); return Object.keys(JSON.parse(localStorage.getItem('gridwalk.handoff3d'))).sort(); });
-  check('a creature-free map hands over the map and Player copy without a creatures field', JSON.stringify(plain) === '["at","json","level","player"]', plain);
+  check('a creature-free map hands over the map and Player copy without a creatures field', JSON.stringify(plain) === '["at","json","level","player","playerRule"]', plain);
   await hp.close();
 
   // ---- 12. First person: the sprite's width follows the drawing, lift raises it, a giant fits under a ceiling and stands full height under open sky

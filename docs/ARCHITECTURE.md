@@ -95,7 +95,7 @@ No view changes the map directly. A view calls an action. The action builds a sm
 | Decision | Why | What it costs |
 |---|---|---|
 | Walls live on the lines between squares. | A room stays the size you drew, a door needs no square of its own, and line of sight is exact. | The first-person renderer had to handle thin walls, not solid blocks. |
-| Floor next to empty space counts as a wall. | Caves, hulls and cliffs need no drawn walls. | Every view must apply the same rule. |
+| Floor next to empty space counts as a wall, unless the level has open edges. | Caves, hulls and cliffs need no drawn walls. | Every view must apply the same rule. |
 | Every edit is a before-and-after op. | Undo, redo and both renderers use one log. | UI code must never change the map directly. |
 | The save format holds no renderer data. | The same file drives 2D, first person and 3D. | Each view rebuilds its own drawing data from the map. |
 | Content is data. | A floor, object, setting or prebuilt is a table row, and adding one does not change the save format. | Several tables must stay in step. Tests and the self-check enforce that. |
@@ -129,17 +129,17 @@ The reasons come from [HISTORY.md](HISTORY.md).
 
 The editor does not display its version yet.
 
-## Size and scale on 2026-12-23
+## Size and scale on 2026-12-28
 
 | Measure | Value |
 |---|---|
-| Editor and core source | 14,092 lines in 24 files (`src/core/` 3,740 in 10, `src/editor/` 10,352 in 14) |
-| Platform layer | 940 lines in 10 files |
-| Bird's-eye source | 2,982 lines in 23 files |
-| Built editor | `assets/index-*.js` 575,730 bytes, `assets/platform-*.js` 7,195, `index.html` 73,066 (limits in `size-budget.json`) |
-| Whole `dist/` | 3,064,711 bytes raw, 499,323 gzip, against a total limit of 3,244,600 raw |
-| Unit tests | 1,010 tests in 38 files, all passing |
-| Browser scripts | 36 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
+| Editor and core source | 20,346 lines in 37 files (`src/core/` 6,048 in 17, `src/editor/` 14,298 in 20) |
+| Platform layer | 993 lines in 10 files |
+| Bird's-eye source | 4,137 lines in 29 files |
+| Built editor | `assets/index-*.js` 802,564 bytes, `assets/platform-*.js` 11,645, `index.html` 79,756 (limits in `size-budget.json`) |
+| Whole `dist/` | 3,359,736 bytes raw, 606,495 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-28) |
+| Unit tests | 2,208 tests in 75 files, all passing (2026-12-28) |
+| Browser scripts | 50 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
 ## The main weaknesses
@@ -160,9 +160,9 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 |---|---|
 | `index.html` | The editor page's HTML and CSS. It loads `src/editor/main.ts`. |
 | `birdseye/index.html` | The Bird's-eye page. It loads `src/birdseye/main.ts`. |
-| `src/core/` | The four core modules, `index.ts` (their re-exports, with `types.ts` and `nav.ts`), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
-| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
-| `src/birdseye/` | The 23 Bird's-eye modules, TypeScript, with three.js from npm. |
+| `src/core/` | The four core modules, `area.ts` and `personal.ts` (an area of a map, and the DM's own prebuilts), `index.ts` (the re-exports), `types.ts` (the shared types), `nav.ts`, and `tables/` (`terrains.ts`, `settings.ts` and `catalog.ts`, the rows `model.ts` imports). |
+| `src/editor/` | The editor modules (`editor.ts`, `render2d.ts`, `raycaster.ts`, `fp-render.ts`, `fp-shared.ts`, `sprites.ts`, `ui.ts`, `io.ts`, `print-map.ts`, `print-dialog.ts`, `tv-mode.ts`, `earlier-maps.ts`, `home-dialog.ts`, `shape-finder.ts`, `area-tool.ts`, `dress-tool.ts`, `dress-panel.ts`, `my-prebuilts.ts`, `prebuilts-dialog.ts`), their shared types (`types.ts`) and the page entry (`main.ts`). |
+| `src/birdseye/` | The 29 Bird's-eye modules, TypeScript, with three.js from npm. |
 | `public/birdseye/maps/` | The eight Bird's-eye sample maps, copied to `birdseye/maps/` by the build. |
 | `config/` | The rules for dependency-cruiser and oxlint. `size-budget.json` and `knip.json` sit at the repository root. |
 | `src/platform/` | The platform interface (`types.ts`), the start-up link router (`startup-link.ts`), the web adapter (`web-storage.ts`, `web-kept-maps.ts`, `web-files.ts`, `web-links.ts`, `web-misc.ts`), the save rule both adapters share (`kept-rule.ts`), the desktop stub (`desktop.ts`) and `index.ts`, which picks one at build time, stage R1.7. See [The platform layer](#the-platform-layer-stage-r17). |
@@ -179,35 +179,49 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 
 ### The source files
 
-The page shell is `index.html` at the repository root. The sections run in the order below, and every one is a module: four in `src/core/`, and the editor's in `src/editor/`. The old `legacy` folder is gone (deleted in R1.5 S6), and R1.6 converted each file to TypeScript. The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Lines and bytes were counted with `wc -l` and `wc -c` on 2026-12-23, on the tree at `b364a2d`.
+The page shell is `index.html` at the repository root. The sections run in the order below, and every one is a module: four in `src/core/`, and the editor's in `src/editor/`. The old `legacy` folder is gone (deleted in R1.5 S6), and R1.6 converted each file to TypeScript. The page loads `src/editor/main.ts`, which holds the last lines of the old `08-io.js` and runs after every module. The bodies run in the order Render2D, Raycaster, Editor, UI, IO, then `main.ts`. Lines and bytes were counted as `wc -l` and `wc -c` count them, on 2026-12-28.
 
 | File | Lines | Bytes | Public object | Role |
 |---|---|---|---|---|
-| `index.html` | 803 | 72,967 | None | The page's HTML and CSS, and the one script tag. |
-| `src/core/model.ts` (was `01-model.js`) | 623 | 41,908 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
+| `index.html` | 880 | 79,657 | None | The page's HTML and CSS, and the one script tag. |
+| `src/core/model.ts` (was `01-model.js`) | 754 | 56,665 | `Model`, and the names on its export line | Schema, edges, sight, migration, makers and queries. R1.9 X1 and X2 moved the content tables out, so it imports and re-exports them. |
 | `src/core/tables/terrains.ts` (R1.9 X2) | 34 | 3,739 | `TERRAINS` | The floors. Append-only. |
-| `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,005 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
-| `src/core/tables/catalog.ts` (R1.9 X2) | 346 | 27,949 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
-| `src/core/library.ts` (was `01b-library.js`) | 185 | 24,007 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
-| `src/core/history.ts` (was `02-history.js`) | 131 | 6,003 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,831 | 156,570 | `Generators` | Seeded generators, sample maps, share links. |
-| `src/core/types.ts`, `index.ts`, `nav.ts` | 113, 6, 49 | 9,730, 157, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
-| `src/editor/editor.ts` (was `03-editor.js`) | 1,012 | 64,976 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 2,481 | 227,458 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
-| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,390 | 116,028 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
-| `src/editor/sprites.ts` (R1.9 X4) | 434 | 41,242 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
-| `src/editor/fp-render.ts` (R1.9 X7) | 236 | 20,909 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
-| `src/editor/fp-shared.ts` (R1.9 X7) | 59 | 6,912 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
-| `src/editor/ui.ts` (was `07-ui.js`) | 2,164 | 191,248 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
-| `src/editor/io.ts` (was `08-io.js`) | 977 | 72,637 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
-| `src/editor/print-map.ts` (issue #33) | 194 | 13,675 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. |
-| `src/editor/print-dialog.ts` (issue #33) | 304 | 23,182 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
-| `src/editor/tv-mode.ts` (issue #39) | 312 | 24,189 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
-| `src/editor/earlier-maps.ts` | 498 | 32,999 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
-| `src/editor/home-dialog.ts` | 163 | 12,039 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/core/tables/settings.ts` (R1.9 X2) | 422 | 50,069 | `SETTINGS`, `SETTING_GROUPS` | The settings, and the block that adds the newer ones. |
+| `src/core/tables/catalog.ts` (R1.9 X2) | 412 | 36,869 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
+| `src/core/library.ts` (was `01b-library.js`) | 216 | 31,985 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
+| `src/core/history.ts` (was `02-history.js`) | 166 | 8,879 | `createHistory`, `History` | Undo and redo as ops. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,918 | 163,407 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
+| `src/core/personal.ts` | 287 | 23,381 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
+| `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
+| `src/core/fences.ts` | 87 | 7,476 | `FENCES`, `GATES`, `isFence`, `isGate`, `isLow`, `lowName`, `gateFor`, `fenceBoxes`, `gateLeaf`, `GATE_AT` | Fences, railings, hedges and their gates (#55): their names, and the low boxes that Walk and Bird's-eye draw for them. |
+| `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
+| `src/core/map-link.ts` | 593 | 46,963 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `withoutCovered`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
+| `src/core/search-words.ts` | 28 | 2,010 | `SEARCH_WORDS` | Words that a game master may type for a piece or a room whose name, tooltip and setting do not hold them (#46). The two searches of the library read it, and it is shown nowhere. |
+| `src/core/shapes.ts` | 282 | 18,317 | `measureShape`, `fitsShape`, `shapePick`, `openWays`, `layoutOf`, `layoutOverlap` and others | Twelve maps by shape (#405): reads a finished level, says whether it has a shape, and chooses the maps to show. It changes nothing. |
+| `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 13, 49 | 10,480, 342, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
+| `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,412 | 321,198 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,482 | 125,030 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
+| `src/editor/sprites.ts` (R1.9 X4) | 903 | 86,246 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
+| `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
+| `src/editor/fp-shared.ts` (R1.9 X7) | 67 | 8,016 | Types and constants | The types (`Tex`, `TexSet`, `Prepared`, `Anim` and others) and constants (`T`, `WALL_H`, the edge codes, `DOOR_MS`, `RIPPLE_N` and others) that `raycaster.ts` and `fp-render.ts` share. Same import limits as `fp-render.ts`. |
+| `src/editor/ui.ts` (was `07-ui.js`) | 2,781 | 255,684 | `UI` | Panels, dialogs, menus, shortcuts, the Bird's-eye bridge. |
+| `src/editor/io.ts` (was `08-io.js`) | 1,083 | 82,114 | `IO`, `start()` | Save, load, export, autosave, standees, self-check, start-up. |
+| `src/editor/print-map.ts` (issue #33) | 242 | 18,270 | `planPages`, `drawPrintPage` and others | True-scale print: splits a level into Letter or A4 pages at one inch a square and draws one page at 300 dots per inch. `pagesToPrint` leaves out the sheets that are empty or only repeat a neighbour's strip. |
+| `src/editor/print-dialog.ts` (issue #33) | 299 | 23,183 | `openPrintDialog`, `showCopy`, `loneText` | The Print dialog: options, page preview, Print and Save pages as PNG. It imports no module that owns a dialog or a file, so its caller hands it those. |
+| `src/editor/tv-mode.ts` (issue #39) | 318 | 24,912 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
+| `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
+| `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/shape-finder.ts` | 181 | 10,262 | `shapeFinder` | The view in the New map window that searches fresh random seeds in short slices and draws each picture with its mark. It keeps nothing. |
+| `src/editor/area-tool.ts` | 350 | 25,315 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
+| `src/editor/dress-tool.ts` | 182 | 12,871 | `createDressTool` | Dress a room, Another arrangement and Scatter (#40): what a click, a stroke and R do, each in one undo step, and the messages. It touches no page element, so Vitest runs it. |
+| `src/editor/dress-panel.ts` | 85 | 6,955 | `dressPanel`, `objectModes`, `picture`, `DRESS_HOW` | What the Objects panel shows for the two (#40): the row that chooses, the amount, and a card with a drawn picture for each theme and kind. `ui.ts` hands it the panel helpers. |
+| `src/editor/my-prebuilts.ts` | 73 | 4,433 | `MyPrebuilts` | The DM's own prebuilts in the browser's storage (#43), and a level to draw one from. |
+| `src/editor/prebuilts-dialog.ts` | 195 | 17,727 | `openSavePrebuilt`, `openRenamePrebuilt` and others | Save as prebuilt, Rename, Remove, and what the My prebuilts row shows (#43), and prebuilts to and from a file (#44). `ui.ts` hands it the dialog helpers. |
 | `src/editor/main.ts` | 21 | 1,764 | `window.Gridwalk` | The last lines of the old `08-io.js`: the `window.Gridwalk` assignment and the call to `start()`. The `})();` that closed the old wrapper function was dropped. |
-| `src/editor/types.ts` | 421 | 28,104 | Types | One interface per editor object, and the page's globals. |
-| `src/platform/` | 940 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
+| `src/editor/types.ts` | 507 | 33,819 | Types | One interface per editor object, and the page's globals. |
+| `src/platform/` | 993 in 10 files | - | `platform` | See [The platform layer](#the-platform-layer-stage-r17). |
 
 The four **core files** are `src/core/model.ts` (was `01-model.js`), `library.ts` (`01b-library.js`), `history.ts` (`02-history.js`) and `generators.ts` (`06-generators.js`), with the three tables under `src/core/tables/`. They touch no page elements, which is why they can run outside a browser.
 
@@ -227,7 +241,7 @@ Six rules hold everywhere (high confidence, from `SCHEMA.md` and `src/core/model
 
 1. **Walls live on edges.** Edge `n` of square (x, y) is the line above it. Edge `w` is the line to its left. There is no south or east side.
 2. **Doors are edges.** The catalog's door entries are stamps that write an edge. No door is ever stored as an object.
-3. **Floor next to empty space counts as a wall** for sight, movement and 3D.
+3. **Floor next to empty space counts as a wall** for sight, movement and 3D. With `lighting.openEdges`, sight and light pass over it instead, and only movement stays stopped. The flat map draws such an edge as a drop and not as a wall (`isDrop` in `render2d.ts`).
 4. **Connectors link both ways** through `props.linkedLevelId` and `props.linkedObjectId`.
 5. **The saved shape is canonical.** `canonical()` fixes the key order and sorts edges, so save, load, save gives the same bytes.
 6. **Unknown ids are kept.** An unknown setting, floor or object type survives a load and a save. Renderers draw a placeholder for a floor or an object, and Dungeon's look for a setting. Read a setting with `getSetting(id)`, which gives that fallback; `SETTING_BY_ID[id]` is empty for an unknown one.
@@ -260,7 +274,7 @@ Points worth knowing:
 - **`canonical()` defines the one saved shape.** It fills defaults, drops invalid entries, clamps sizes and sorts edges. It keeps `props` keys it does not know.
 - **`migrate()` upgrades one version at a time** through `MIGRATIONS[n]`, then runs `canonical()`. It refuses a file that is not a map, and a save from a newer schema.
 - **The erase and measure functions are pure.** They report what to remove or how far, and never change the level.
-- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls. On an outline where no wall is drawn, it leaves the secret door out, because floor beside empty space is a wall already. `bareSecrets` decides this by following the outline of the door's own floor both ways. `loneSecrets()` counts the secret doors between two floors that no drawn wall touches: these stay as a lone wall, and the picture and print windows say so.
+- **`playerView()` returns a copy.** It drops `dmOnly` objects, creatures unless asked, labels and notes, and turns secret doors into walls. On an outline where no wall is drawn, it leaves the secret door out, because floor beside empty space is a wall already. `bareSecrets` decides this by following the outline of the door's own floor both ways. When neither way gives an answer, the door stays a wall in three cases only: the outline is drawn at both of its ends, by doors or windows too, a drawn wall of an outline touches it, or it would leave a gap in a line of drawn walls. A wall across the floor that only meets the door's end is not enough. `loneSecrets()` counts the secret doors between two floors that no drawn wall touches: these stay as a lone wall, and the picture and print windows say so. Where a fence or a gate is beside the door, `fencedSecrets` decides instead: a piece of that fence, a wall, or nothing. It looks at both ends of the door (`besideSecret`) and, where they do not settle it, at the other side of the same room (`facing`).
 - **`publicNumbers()` and `creatureLabel()` go together.** The first numbers the creatures the DM named, each within its own type, and with them the creatures of that type that have no label. The second skips those numbers, so that a new creature never moves one.
 
 ### `src/core/library.ts` (was `01b-library.js`)
@@ -275,6 +289,63 @@ typeId x y [rot] [words]  an object
 ```
 
 `Library.get(id, rot, ground)` parses and turns a recipe, and caches the result. `Library.validate()` reports an object off the floor, two standing objects in one square, a connector inside a prebuilt, or an edge outside it.
+
+### `src/core/area.ts` and `src/core/personal.ts` (issue #43)
+
+These two modules are the data half of [#43 (select an area, and save it as your own prebuilt)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/43) and of [#44 (share the library as a file)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/44). The editor's half is [described below](#the-editors-half-of-an-area). Both are pure: they call no browser, keep no state and change no map.
+
+`area.ts` works on a **piece**, a rectangle of one level as plain data. It holds whole squares, edges and objects, because the recipe language has no window types, floor notes, resized objects or extra props.
+
+| Function | What it gives |
+|---|---|
+| `cutArea(level, rect)` | `{ piece, ids, leftOut }`: a copy of the area, its right and bottom border too, the ids of its objects, and the stairs and ladders that are not in it. Null off the level. |
+| `stampArea(map, level, piece, at, origin?)` | `{ ops, ids, removed, leftOut, renamed }`: the ops that lay a **copy** of the piece down, the ids of its objects on the level, what stood in the way, what would stick out past the level, and the labels that changed, as old and new. With `origin`, the ids of the piece's objects and of the level's list before a cut, it brings the **same objects** back. |
+| `moveArea(map, level, rect, at, turns)` | The same four, for the area itself: the ops that **move or turn** it, with `at` as its new top-left square and `turns` in quarter turns clockwise. A rectangle that sticks out past the level is clipped first, and `at` is the new place of the clipped area's top-left square. `removed` also lists the stairs that the move takes away, and `leftOut` holds the objects as they are on the level. |
+| `eraseArea(map, level, rect)` | The ops that empty the area. It takes stairs too, and frees the other end of each. |
+| `turnPiece(piece)`, `pieceIsEmpty(piece)` | The piece a quarter turn clockwise, and whether it holds anything. |
+
+- **The ops fit the map as it is when they are made.** Run one list before asking for the next, all in one transaction, so that one Undo takes all of it back.
+- **Which call to use.**
+
+| The DM | Call | Creatures |
+|---|---|---|
+| Moves or turns an area on its level | `moveArea`, once, when the DM lets go | Each keeps its label, its id and its place in the level's list. |
+| Pastes what was cut, on any level | `stampArea` with the `origin`, while none of its objects is on the map | Each comes back with its id and its label. Only a label that another creature on that level has by then changes. On its own level each takes its old place in the list, so players see every number as before the cut. |
+| Stamps, pastes a copy or duplicates | `stampArea` | A copy gets a new number when the level already has its label, or shows players that number for a creature the DM named. |
+| Deletes or cuts | `eraseArea` | They are gone. |
+
+- **Never move an area on its own level with `eraseArea` and then `stampArea`.** That is a cut and a paste of a copy. If "Goblin 1" is in the area and "Grik" stands outside it, players see Grik as Goblin 1 as soon as the area is erased. The stamp then calls the other one "Goblin 2", so the two trade numbers. Labels alone do not prevent this, because the number of a named creature also depends on the order of the level's list (`publicNumbers`). `moveArea` keeps both.
+- **A creature that is gone still frees its number.** When a move deletes a creature that stood in the way, or one that would stick out past the level, a named creature can get another number. The same happens when the DM deletes a creature by hand. `removed` and `leftOut` say which creatures went.
+- **An object belongs to an area when it covers one of its squares**, for all three functions. The Erase tool uses the object's top-left square instead. An object can therefore stick out past its piece.
+- **An object that is larger than its level** counts as inside it when the loader of maps would leave it where it is (`clampObject`), so it survives a move in place.
+- **Only the new floor clears objects.** A stamped object that sticks out past its piece can share a square with an object that is already there, and `removed` does not list it. This is a choice: the DM sees the piece's outline before the stamp, so nothing outside it should disappear.
+- **Stamping follows `stampPrefab`**, with two additions. It clears old edges that the piece does not have, except a wall on its outline with other floor behind it. It also gives a creature of the copy a new number in the case the table above names.
+- **A stamp in the area's own place, without an erase, changes no number.** An object that the stamp would delete and lay again stays, with its id, its label and its place in the list. So does a creature that the piece brings back to another square, unless another creature that stays has the same automatic label. `removed` does not list an object that stays.
+- **Moving an area that holds stairs loses them**, because `cutArea` leaves them out and `moveArea` takes them away, as `eraseArea` does. The editor should look at the `leftOut` of `cutArea` first. An area that is put back where it was, without a turn, keeps them.
+
+`personal.ts` gives a piece a name and a group, and keeps such prebuilts in a library, which is a plain value. `makePersonal` makes one. `addPersonal`, `renamePersonal` and `joinLibraries` give back a new library, or a sentence that says why not. `joinLibraries` adds what fits and counts the rest in `left`; it refuses only when nothing that should come fits. `removePersonal` and `removeUnread` always give back a new library. `listPersonal` gives the groups for the picker, and `findPrebuilt` looks an id up among the built-in prebuilts first and then in the library. `writeLibrary` and `readLibrary` turn a library into text and back. [SCHEMA.md](SCHEMA.md) describes that text.
+
+- **A result of `findPrebuilt` with a `piece` must be stamped with `stampArea`.** Its `cells` hold floor ids for the previews only.
+- **Pasted text becomes a piece through `readPiece` only.** Any text can come back from the clipboard, and `stampArea` and `turnPiece` trust the piece they are given. To copy, make a prebuilt with `makePersonal` and write it with `writeLibrary({ prebuilts: [prebuilt], unread: [] })`. To paste, call `readPiece(text)`, which never throws and gives a checked piece or a reason. This route takes areas of up to 100 by 100 squares; `makePersonal` refuses a larger one with a reason.
+- **When `readLibrary` refuses the whole text, do not write an empty library over it.** The DM would lose prebuilts that a newer version can read.
+- **A problem with `kept: false` is a prebuilt that the next write loses.** Tell the DM before you write.
+- **Prebuilts that cannot be read count toward the limit.** `removeUnread(library, at)` lets go of one, where `at` is its place in `library.unread` from 0. The problems with `kept: true` are in the same order. Their `place` is something else: the place in the text, from 1. Ask the DM first, because a newer version may read it.
+- **Read a file through `readLibraryFile` only.** It is `readLibrary` with a limit on the number of prebuilts, and it refuses a file that has none to give. `isLibraryText` says whether a text is a library, damaged or not, and never parses a text that is longer than a library may be. `IO.openChosen()` and `IO.openFile()` ask it before a text can become a map. Several files dropped at once go through `IO.openDropped()`, which adds all that hold prebuilts in one change.
+- **Import a file through `joinLibraries` only.** It keeps the DM's own prebuilts, holds the library to its limit, and adds nothing when the same file comes twice, or when two DMs send their libraries back and forth. A number after a name, such as "Tavern (2)", does not make it another prebuilt. A prebuilt that the DM moved to another group, or changed, comes again.
+
+### The editor's half of an area
+
+`Editor.area` is the object that `createAreaTool()` in `src/editor/area-tool.ts` returns. `state.selectArea` says whether the Select tool marks an area, and the marked area is a `Selection` of the kind `area`. `Editor.rotate`, `nudge`, `deleteSelection`, `duplicateSelection`, `selectAll` and `paste` hand over to it, so the keys and buttons of an object work on an area too.
+
+`Editor.dress` is the object that `createDressTool()` in `src/editor/dress-tool.ts` returns. `state.objectMode` says what a click of the Object tool does: `one`, `dress` or `scatter`. The tool remembers each dressing by the first op of its undo step, in a `WeakMap`. `History.newest()` gives the step that Undo would take back. Another arrangement is possible exactly when that step is a dressing of the level on screen, so Undo and Redo need no code of their own. Each dressing also carries the pieces, with their themes, of the dressings directly before it. So after several clicks on one room, Another arrangement takes away all of their pieces of that theme that lie in the room. `other()` tries up to 12 seeds, or 3 in the largest halls, and takes the first arrangement in which at least a quarter of the pieces moved, or else the one that differs most. A dressing also keeps `next`, a seed that is known to give another arrangement. Without one, the note does not offer R. The note about R is given to `UI.toast()` with a condition, `holds`. The page drops the note as soon as the condition is false, and a banner of this tool goes away with the next step on the map. The editor draws the seeds, and the core uses no `Math.random`.
+
+- **A drag changes nothing until the button goes up.** Its two drag types, `mark` and `area`, are in the list of `stepHistory` whose drags Undo only calls off, and in `midDrag()` in `ui.ts`, which holds R, Delete, the arrows and Ctrl+D, X and V back.
+- **A marked area floats** (`Run`). `moveArea` deletes what the area lands on, so ten presses of an arrow key would clear a path. Every step therefore starts again from the map before the first one: `follow()` joins the inverse of the earlier ops with the new ones, and drops what cancels out. Each step is still one undo step. Any other edit ends the run, which the count of applied ops shows. A tentative step of the History does not count.
+- **Undo and Redo take the outline and its `Run` along**, so an area floats on after them and still gives back what it stands on. History hands `onApply` the same op object it recorded, so the tool finds the step by its first op. A step makes a new `Run` and never changes the old one. An Undo of some other edit does not bring a run back: that edit settled the area.
+- **Pasted text goes through `readPiece()`** unless it is the text this tab copied itself.
+- **A cut leaves its `Origin` with the clip**, in a `WeakMap` and never in the text. `originOf()` gives it to a paste only while none of the cut objects is on the map, so a second paste, and a paste after Undo brought them back, are copies.
+- **A banner goes away when it is no longer true.** `warn()` gives `UI.toast()` the condition `holds`, as Dress a room does: the banner goes with the next step. One about the place where an area lies (`Run.news`, which `laidBy()` writes: what was left out, what is gone there by `missed()`, and which creatures got another number) stays while the area moves on and the news is the same, or a held arrow key would wipe it out at once. Every step works the news out again, because a pasted creature can need another number only when the area moves on. After an Undo or a Redo it is said again.
+- **`MyPrebuilts.change()` is the only way to write the library.** It reads the stored text again first, because another tab may have written it, and takes the new library into memory only after the write succeeded. It never writes over a text that it could not read. A file import (#44) goes through it with `joinLibraries`, in `addPrebuilts()` of `prebuilts-dialog.ts`. What the last file brought is remembered with `MyPrebuilts.version()`, so **Take them out again** goes away with the next change of the library.
 
 ### `src/core/history.ts` (was `02-history.js`)
 
@@ -296,13 +367,24 @@ There are seven op types. Each carries a before value `a` and an after value `b`
 - **Transactions group ops.** `begin(label)` opens one, `exec` and `record` add to it, and `commit()` pushes it as one undo step. `cancel()` rolls it back.
 - **The listener.** After each op, the history calls `onApply(op)`. The editor uses it to know what to redraw.
 - **The limit** is 400 undo steps. Older steps are dropped.
-- **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
+- **The newest step.** `newest()` gives the first op of the step that Undo would take back, or null. Dress a room uses it to know whether its last click is still the last change.
+- **A step taken back.** `undone(op)` is true when Undo has taken back the step that starts with that op, and Redo has not put it back. Share uses it, so that it never offers a generated layout that was undone.
+- **A step remembers the level on screen.** `onScreen()` gives the level before the step, and the editor's `changed()` reports the level after it with `shown(levelId)`. After an undo or redo, `leadsTo(map, current)` names the level to show, or null to stay. A step without these ids leads to the level it changed. The ids live in memory only and never reach the map.
+- **A step can be tentative.** `tentative(map, change, read)` runs `change`, gives back what `read` says while the change counts, and then takes the change back. The map, Undo and Redo are what they were before, and `onApply` hears nothing of it, so whoever counts ops does not take it for an edit. It gives null when the change makes no step, and in the middle of a transaction. A save in the middle of typing uses it (section 8).
 
 Ops are plain JSON. That is why the same log can drive a second renderer, and could later be sent over a network.
 
 ### `src/core/generators.ts` (was `06-generators.js`)
 
 Section 7 covers it.
+
+### `src/core/dress.ts`
+
+The core of "Dress a room" and of the scatter brush (issue #40). `src/editor/dress-tool.ts` calls it, and `index.ts` re-exports it. `roomAt` flood-fills the floor around a square and stops at every edge, open archways included. A walled hall of up to 1,600 squares is taken whole. Open ground with more than 400 squares, such as a large cave or a street, ends about 10 squares from the click, and `cutOff` says so. What stands in the room already counts toward each theme's share, so dressing a room again soon adds nothing. The amount scales both the share and the most that a rule may place, but never below its minimum. Squares that nobody can walk on count as solid. `dressRoom` and `scatterDecor` take a map and a seed and return the objects to add. On a level with open edges, an edge of the floor where nothing is drawn counts as low, as a fence does, and `scatterDecor` hangs no cobweb on it. They do not change the map, so the caller can add the objects as one history step. The themes and scatter kinds are data in the same file. The temple also has `others`: lists with the same pieces and amounts in other places, from which the seed picks one, because the room alone fixes where an altar and its benches go. A solid piece is placed only where the squares beside it stay joined. That check uses the walls and solid squares of `buildNav`, with every door taken as openable. The seeded stream is a copy of the generators' own, so no generated map can change.
+
+### `src/core/map-link.ts`
+
+The share link that carries a whole map (issue #81). `encodeMapLink` and `decodeMapLink` are asynchronous, because they use the browser's `CompressionStream` and `DecompressionStream` with `deflate`, which is zlib with its checksum. Node has both, so the tests run them as they are, and no dependency is needed. `mapLinksSupported()` says whether this browser can do it. `linkPlayerCopy` builds the map of a players' link from known values only, and `coveredPieces` names the pieces that it leaves out because they lie under others, so that a dialog can say how many there are. The rule is inside `linkPlayerCopy`, so no caller has to apply it. `linkPlayerCopy` throws an `Error` with a plain sentence for a level that is not there, for a map that cannot be read and for a level with more than 500 secret doors, so a caller puts it in a `try`. `decodeMapLink` and `unpackMap` never throw: each refusal of a link from a stranger is a reason in plain words. The reader checks every size, count and number before it builds anything from it, it inflates the link a small piece at a time, so it stops soon after the limit, and it measures the finished map. The form and the limits are in [SCHEMA.md](SCHEMA.md), "Map links".
 
 ## 4. The editor
 
@@ -334,11 +416,12 @@ A module refers to another by an imported name. Where two modules import each ot
 
 `start()` in `src/editor/io.ts` runs once, last, called from `src/editor/main.ts`.
 
-1. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
-2. If the address carries a share link, it decodes the link and generates that map.
-3. Otherwise, if a hosted viewer handed over a working map, it restores that map.
-4. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
-5. It listens for a share link arriving later as a hash change.
+1. If the address carries a map link (`map=`), it first reads it with `decodeMapLink`, which is asynchronous. Nothing of the editor is set up until the answer is there, so meanwhile nothing can be edited, replaced or saved, and no window comes up. A link that arrives during the wait is held by the platform, and only the last one counts. A seed link is read at once.
+2. It calls `UI.init()`, `Editor.init(canvas)` and `IO.init()`.
+3. If the address carried a share link, it opens its map: a seed link generates it, and a map link carries it.
+4. Otherwise, if a hosted viewer handed over a working map, it restores that map.
+5. Otherwise it makes a blank dungeon map and opens the Pick a setting dialog.
+6. It listens for a share link arriving later as a hash change. The question of an earlier link closes at once. A map link is read first, only the last link that arrived counts, and what to keep of the open map is decided after the read, so an edit made meanwhile is not lost. A link that the game master already chose to open is the one exception: while the browser is still keeping the open map, only a later link that reads well overtakes it.
 
 The link text is treated as untrusted. Names and seeds from a link reach the page only as text, never as HTML.
 
@@ -405,6 +488,8 @@ Medium confidence: read by a helper agent from the numbered comments in `renderL
 12. Markers and creatures, on the top layer.
 13. The level's frame.
 
+On a level with `lighting.openEdges`, step 7 hatches no empty square that is beside a drop, beyond a fence, a railing, a hedge or a gate, or stands open to the sky (`skySquare`). The light pass of step 9 and the light holes of step 11 are clipped to the floor squares within each light's reach. At the start of step 10, before the fences, Print draws a thin line with ticks (`printDrops`) and Parchment draws tapered strokes (`hachureDrops`), in place of the outside wall.
+
 ### Styles
 
 A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment`, `painted` and `print`. Print is a beta look with white paper, pale floors and black walls, and with light pools off. The list below describes the first three. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
@@ -437,7 +522,8 @@ A light source casts 180 rays with `castRay` to find the polygon it can see. Its
 1. **Floor and ceiling**, one screen row at a time. Each row has one distance, and the world position is stepped across it.
 2. **Walls**, one ray per screen column. The ray steps from square to square and tests the edge it crosses. It keeps up to five hits, so see-through edges layer correctly.
 3. **Door leaves**, only while a door is swinging.
-4. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
+4. **Fences and gates**, only on a level that has them: the low boxes of `fenceBoxes()`, tested against the wall depth, which they then write.
+5. **Objects** as flat pictures that face the viewer, sorted far to near. Each pixel is tested against the wall depth.
 
 Flat objects such as rugs are not pictures. Their 2D icon is stamped onto the floor texture of their square.
 
@@ -456,7 +542,7 @@ Key constants (high confidence; since R1.9 X7 they are declared in `src/editor/f
 
 Before walking, the renderer flattens the level into typed arrays: north edges, west edges, floor texture indexes and blocked squares. Each edge becomes a small code, such as wall, window, wood door or archway. Lookup tables indexed by that code say whether it blocks sight, blocks movement or swings.
 
-Floor next to empty space gets a wall code where no edge was drawn.
+Floor next to empty space gets a wall code where no edge was drawn, unless the level has open edges. Then `prepareAt` picks the texture of the rock below the floor (`Prepared.rim`).
 
 ### Detail levels
 
@@ -480,7 +566,7 @@ A step controller lowers the row count when frames run slow, and raises it when 
 
 ### Light, fog and motion
 
-- Light is baked into a grid finer than the squares. Each light samples the squares in its radius, and a `castRay` rejects samples behind a wall.
+- Light is baked into a grid finer than the squares. Each light samples the squares in its radius, and a `castRay` rejects samples behind a wall. With open edges the empty squares are sampled too, because the rock and a wall across a gap read their light from the square in front of them.
 - Flickering lights keep their samples apart, and each frame scales them by `flicker()`.
 - Fog blends each pixel toward the fog colour by distance.
 - Water ripples by switching between six prebuilt frames of the texture.
@@ -543,7 +629,7 @@ A shared `builder` wraps one level while it is drawn. It offers `fill`, `put`, `
 
 ### Share links
 
-A link carries the generator's inputs, never the map.
+A seed link carries the generator's inputs, never the map. A map link carries the map itself (see `src/core/map-link.ts` in section 3).
 
 ```
 v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
@@ -554,24 +640,26 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 | `encodeLink(params)` | Returns the text, or `null` when a value is out of range. |
 | `decodeLink(text)` | Returns the params and whether the version matches, or a plain-language reason. |
 | `mapFromLink(params)` | Generates the map. |
-| `recoverLink(map)` | Searches for params that reproduce an existing map. |
+| `recoverLink(map)` | Searches for params that reproduce an existing map. The ids give the level count. It tries the nine density and hazard pairs, and stops after the first map when the floor plan rules all of them out. |
 | `linkReproduces(params, map)` | Checks a regenerated map against the given one. |
 
-`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding.
+`decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link in the editor's own key order that stops short is reported as damaged or incomplete, and so is one with a broken percent code. With the keys in another order, a number that was cut short cannot be told from a whole one.
 
 `GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
+
+A second kind of link, `map=1....`, carries the map itself and not the generator's inputs. It is described under `src/core/map-link.ts` in section 3.
 
 ## 8. Saving, storage and the hosted viewer (`src/editor/io.ts`, `src/editor/ui.ts`)
 
 - **Save** writes `JSON.stringify(serialize(map))` and then checks the round trip. It tries a hosted viewer's download route, then a browser download, then a dialog with the text to copy.
-- **Autosave** writes to `localStorage` under `gridwalk.autosave.v1`, 900 milliseconds after the last change, and at the latest 2 seconds after the first change that is not saved yet. It also runs at once when the page is hidden or closed (`leaving()` in `io.ts`, on `visibilitychange` and `pagehide`), if something is not saved. When the last timed save took more than 25 milliseconds, the next one waits for the end of a brush stroke or a drag, for at most 2 seconds more. It is restored only on request.
+- **Autosave** writes to `localStorage` under `gridwalk.autosave.v1`, 900 milliseconds after the last change, and at the latest 2 seconds after the first change that is not saved yet. The first change after a pause of 900 milliseconds is saved at once, in a task of its own (`saveSoon()` in `io.ts`). A person often makes one last change and closes the tab, and Firefox may give the closing page no time to save. A drag counts as one change, which is saved as the drag ends. A change waits as usual when the last timed save took 10 milliseconds or more, when a new drag has begun, when a field is being typed in, when the page is hidden, and in the first 900 milliseconds after a map opens. So a burst of work costs one save more than before, at most, and steady work costs no more saves. It also runs at once when the page is hidden or closed (`leaving()` in `io.ts`, on `visibilitychange` and `pagehide`), if something is not saved. When the last timed save took more than 25 milliseconds, the next one waits for the end of a brush stroke or a drag, for at most 2 seconds more. It is restored only on request.
 - **A field tells the map when it is left.** A save cannot wait for that, so it reads the field as well. `textNow()` in `io.ts` gives the map's text with the text in the field (`UI.typing()`). It lets the field tell the map (`UI.tell()`), reads the map, and takes the step back before anybody hears of it (`Bus.hush()` and `History.tentative()`). The autosave, Save, a map that is replaced and a page that closes all use it. Only Save takes in a number field. After that, every save takes it in until the next key, or the autosave would put the old number back. Nothing takes in a level's width or height before that field is left. A half-typed level size would cut the level: a 4 on the way to 40 did, and the cut map went into the file. An emptied field says nothing before it is left, because a new text may be on its way: a page closed at that moment keeps the old text.
 - **A save in the middle of typing changes nothing on screen.** The map, Undo, Redo, the panel and the keyboard stay as they are, and the field tells the map its text when the DM leaves it, in one step. After Ctrl+S in a field, the status bar therefore says "Unsaved changes" again once the field is left, although the file has the same text. An earlier version left the step in the map and took it back when the typing went on. That lost numbers that were typed back, and it drew the panel again under the DM's hands.
 - **A press on the map is read first, and then the field.** A level that is typed smaller or larger zooms the view. When the field spoke first, the press landed on another square. In Chromium, a field that goes away with the keyboard in it still tells the map. Firefox and WebKit say nothing, and that is what happens when the press selects something else. The field then tells the map when the press is over (`pressDropped()` in `ui.ts`). It does not do that for a level's width or height, nor for a field that was emptied (`speaksFor()`, the same rule as for a save). A 4 on the way to 40 would cut the level and remove creatures. So in Firefox and WebKit such a press leaves the level and the old text alone, and in Chromium the browser itself reports the field and the map takes it. A field that went away in any other way stays silent there, as before.
 - **Earlier maps** are kept in IndexedDB, one record for each map. See [Earlier maps](#earlier-maps).
 - **Preferences** go through one small `store` helper that prefixes keys with `gridwalk.` and stores JSON. Every storage call is wrapped, so a browser that blocks storage still works.
 - **A hosted viewer.** The code checks for `window.claude` and `window.claude.hot`. When present, they provide downloads and carry the working map across a republish.
-- **The self-check** runs 13 checks inside the page against the real tables and renderers.
+- **The self-check** runs 14 checks inside the page against the real tables and renderers.
 
 [FEATURES.md](FEATURES.md) section 14 lists every storage key.
 
@@ -585,7 +673,7 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 |---|---|---|---|
 | `prefs` | Preferences (`gridwalk.<name>`) | Synchronous, plus `onChangedElsewhere` (a key, or `null` for a clear) | A full disk throws `QuotaExceededError` inside the call |
 | `autosave` | Autosave slot (`gridwalk.autosave.v1`) | Synchronous | The same |
-| `autosaveMark` | The note beside the slot (`gridwalk.autosave.kept.v1`): which kept map the slot's text belongs to, and which writing of the slot it was | Synchronous | The same |
+| `autosaveMark` | The note beside the slot (`gridwalk.autosave.kept.v1`): which kept map the slot's text belongs to, which writing of the slot it was, and, while a save is under way, the same about the text that comes next | Synchronous | The same |
 | `keptMaps` | Earlier maps (IndexedDB `gridwalk-kept-maps` on the web) | `list`, `get`, `put`, `remove`: promises | The promise rejects; a full disk gives `QuotaExceededError` |
 | `birdseye.handoff` | Open Bird's-eye: the hand-over (`gridwalk.handoff3d`) | Synchronous, plus a "changed in another window" subscription | The same |
 | `birdseye.openWindow` | Open Bird's-eye: the separate tab | Starts before it returns; gives a boolean | `false` for a pop-up blocker |
@@ -601,7 +689,7 @@ Stage R1.7 (platform layer) gathers every place where the editor reaches the bro
 
 **The rules the interface keeps.**
 
-- No browser type crosses it. Files cross as a name and text, pictures as PNG bytes in a `Uint8Array`, and the drop zone as an element id. `tests/platform-contract.test.ts` fails if `types.ts` names one.
+- No browser type crosses it. Files cross as a name and text, pictures as PNG bytes in a `Uint8Array`, and the drop zone as an element id (`app`, the whole editor without its windows). `tests/platform-contract.test.ts` fails if `types.ts` names one.
 - Preferences, the autosave slot and the hand-over are synchronous, and an adapter never swallows a failed write. The hand-over depends on it: it writes a padded copy to probe for space, falls back to a smaller copy when that throws, and shows "This map is too large to hand over directly" inside the click when the smaller copy throws too. Where the editor carries on after a failure (autosave, which shows a notice, and preferences, which do not), it keeps its own `try`/`catch`.
 - Opening the Bird's-eye tab and writing to the clipboard begin inside the call, with no `await` first, because Safari refuses both otherwise. The interface holds the file picker and the download to the same rule: browsers refuse a file picker that starts after the click's activation has run out, and today's Save starts its download inside the click.
 - Everything that waits on the person or the disk returns a promise. `files.save` resolves `saved`, `cancelled` or `unavailable` with one of three reasons, because the editor's copy-the-JSON dialog words each one differently.
@@ -621,12 +709,22 @@ The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Befo
 - **One slot for two maps is a trade.** While the store hangs or refuses, only the slot survives a closed page, and it holds one map. The first map stays in it, with its last edit, and a second map is lost when its page closes. Before the page saved as it closed (`leaving()`), an edit that was closed within 0.9 seconds never reached the slot. The second map could then take the slot, and that edit was lost instead, without a message. Only a second slot would keep both.
 - **The store is asked again when a map leaves the screen.** Another tab may have removed the map, or the browser's data may have been cleared. A map the store no longer has is saved again, before the slot is given away.
 - **What gets a record.** Any map does at its first edit. A starter layout, a share-link map and a pasted map get one at once, marked as untouched. A blank canvas, a sample and an opened file do not until they are edited. Only the newest 10 untouched maps stay. Nothing else is removed unless the DM asks.
+- **A file with the text of a kept map is that map.** `knownFile()` looks for a record with the file's text when the file opens, and then does what opening from Home does. It writes nothing. The look compares whole texts, so a file that is older or newer than the record is a map of its own from its first edit. The file's map gets an id and a record of its own, as every file did before, when the store has not answered by the time the first edit is saved (it answered within about 0.1 s in WebKit, and an edit in the first 0.9 s after a file opens is saved 0.9 s after it is made, or at once with Ctrl+S), or when this tab still has something of that map to save. No later look joins the two. Two texts of one tab would then wait for the same record, and Home finds a map by its record: one card would open, and remove, the other text. The first save of a map that was joined names the revision that held the file's text. When another tab has saved since, it becomes a copy, as for every other save. The only text such a save can replace is the file's own. One limit: a tab that opened the file and a tab that already had the map share one record, as two tabs do that opened the same map from Home. With a store that refuses, a card of Home can then open the other tab's version, and Remove on that map takes the text in the slot as well. The one slot can also stay with the other tab's version, so an edit that got the slot before can now be one that is not autosaved. The editor had told the DM so in each such case that was found. A comparison of the old and the new rules with random steps found this only with a store that failed.
+- **A tool that changes nothing is no edit.** `Bus` sends "change" after a tool only when an op was applied (`edit()` in `editor.ts`) or a step was made (`History.commit()` says so). A drag with the Select tool that ends where it began still counts as one, because the map did change on the way.
 - **One record for each open map, with a revision.** A save names the revision it started from. When another tab has saved since, the save becomes a new record, so neither version is lost (`src/platform/kept-rule.ts`).
-- **After a reload.** `autosaveMark` is the note beside the slot. It holds the record's id, its revision, a checksum of the slot's text, and an id for that one writing of the slot. A note whose checksum does not fit the slot's text counts for nothing. At start the slot's text is compared with the store, and a text the store does not have is copied into it. That covers an autosave from 0.7.1, and a page that closed between the two writes. The slot and its note are two writes, so a tab that finds a text without its note looks again after 150 milliseconds before it treats the text as a new map.
+- **After a reload.** `autosaveMark` is the note beside the slot. It holds the record's id, its revision, a checksum of the slot's text, and an id for that one writing of the slot. A note whose checksum does not fit the slot's text counts for nothing. At start the slot's text is compared with the store, and a text the store does not have is copied into it. That covers an autosave from 0.7.1, and a page that closed before the store had its last text. A tab that finds a text without a note looks again after 150 milliseconds before it treats the text as a new map.
+- **A page that is stopped while it closes.** When a tab closes, Firefox may stop the page's script at any function call, so also between two writes. A text with the note of the text before it looked like a second map, and Home then listed two. So one function, `writeSlot()`, gives the slot its text, in three writes:
+  1. The present note once more, with a part named `next` in it. That says whose text the slot gets now, the revision, the id of this writing, and a quick look at the text.
+  2. The text.
+  3. The note for the new text, without `next`.
+
+  Before the text is written, the slot fits the note's own checksum: the old text, and the last edit is lost. After it, the slot fits `next`: the new text, written after that revision (`readMark()`). The quick look (`glance()`) is a checksum of the length and of about 1,200 characters: 17 places spread evenly over the text, and the place where the new text begins to differ from the old one. Two versions of a map often have the same length and differ in one small place in the middle. That last place tells the new text from a text without that edit, such as one from an older tab. Nothing in this order asks for a loop over the whole text before the text is written.
+
+  A slot that refuses the text gets its old note back. When there is room for the text but not for the note, the text goes in without one. When the slot holds that very text already, only the note is written, because one write cannot be cut in two. What the tab itself knows of the slot changes before the slot does. A closing page hears two events, and the second one may come after the first was stopped (`recover()`). Another tab that hears from the store in between leaves `next` in the note (`markSlot()`). One case is not covered: two tabs that save in the same moment, where one writes its whole save between two writes of the other, and the browser then stops the other one before its last note. That leaves one extra copy. A text that never reached the slot is lost. Nothing can prevent that, because the browser gives a closing page no other place to write to.
 - **The slot can be older than the store.** That happens when the storage has no room for the newest text. A record then says so in `texts`: the checksum of its own text, and the checksum of the text the slot still holds with the id of that writing. A save looks at the slot only after `io.ts` has tried to write it, so an ordinary save, which the slot took, makes no such claim. When the note names the same writing, the record holds the newer text. `Keeper.newest()` gives that text to Continue. Continue waits for the store's answer, at most 1.5 seconds. After that it opens the slot's text and says where a newer one would be. When another tab has removed the map that the button names, Continue says so and opens nothing. The button then goes, or names the map that is in the slot now (`namedGone()`, `showEarlier()` in `ui.ts`).
-- **The slot can be newer than the store, with a text the map had before.** Undo, or Escape during a drag, puts an earlier text back. The page may close, or the store may refuse or hang, before the store has it. The text alone looks old, but the writing is new. When the record still has the note's revision, the slot's text becomes its next revision. When the record has moved on, because a save was under way at the Undo, the slot's text becomes a map of its own and Continue opens it. That can leave one extra copy (`findText()` and `check()`).
+- **The slot can be newer than the store, with a text the map had before.** Undo, or Escape during a drag, puts an earlier text back. The page may close, or the store may refuse or hang, before the store has it. The text alone looks old, but the writing is new. When the record still has the note's revision, the slot's text becomes its next revision. When a save was under way at the Undo, or at a further edit, the page may close before it hears that the store has it. The record is then one revision ahead of the note. So the note names the text that was on its way (`sent`, a checksum). When the record holds exactly that text, one revision after the note's, the slot's text is the newer one and becomes its next revision. When the record has moved on in any other way, another tab did that. The slot's text then becomes a map of its own, and Continue opens it. That can leave one extra copy (`findText()` and `check()`).
 - **When the order of two texts is not clear, both are kept.** An extra copy is a small fault, and a lost edit is a large one. Every rule here gives way to that one.
-- **When the note cannot be written.** Every note has the same length, padded with spaces, so a new note always fits in the place of the last one. A note is missing only when the storage was already full before the first one, or when an older version wrote the slot. A slot text without a note is looked up by its checksum before anything is saved. A text that the store has adds nothing. A text that a record names as older may also have been put back by an Undo, and nobody can tell. So Continue opens the record's text, and the slot's text is kept beside it, once. A person who removes that extra copy finds it again at the next visit, for as long as the slot holds the text and has no note. A text that no record knows gets a record of its own. So in a full browser with no room for the note, an edit that is closed at once, before the store has it, adds one more copy of the map each time. Nothing is lost by that, as long as the text itself still fits in the slot (the next rule).
+- **When the note cannot be written.** Every note has the same length, 512 characters, padded with spaces, so a new note always fits in the place of the last one, with `next` or without it. The longest note there can be has 383 characters. The rest is kept for later, because a longer note would find no room in a browser that is already full. A note is missing only when the storage was already full before the first one, or when an older version wrote the slot. A slot text without a note is looked up by its checksum before anything is saved. A text that the store has adds nothing. A text that a record names as older may also have been put back by an Undo, and nobody can tell. So Continue opens the record's text, and the slot's text is kept beside it, once. A person who removes that extra copy finds it again at the next visit, for as long as the slot holds the text and has no note. A text that no record knows gets a record of its own. So in a full browser with no room for the note, an edit that is closed at once, before the store has it, adds one more copy of the map each time. Nothing is lost by that, as long as the text itself still fits in the slot (the next rule).
 - **When the slot has no room for the newest text.** The store is then the only place left, and it answers a moment later. So an edit that makes the text longer is lost when the page is closed or reloaded at once. An Undo that brings back a longer text is lost in the same way, and Continue then opens the text that was undone. The browser offers no other place to write to while a page closes. The banner about the full storage shows after the first write that fails, so it cannot warn before that. When there is no note either, an Undo that is closed at once keeps both texts. Continue may then open the one that was undone, and Home lists the other.
 - **Two tabs with the same map.** A tab that closes writes its text once more when the store has not confirmed it. A first tab with that map open then finds its own text in the slot with a new writing id. Its open map grew from that text, so it keeps the slot and takes over the id (`takenOver()`). Otherwise a store that refuses would stop the first tab's autosave for good. When the note's revision is newer than the first tab's, the second tab had stored an edit and taken it back. The first tab then also saves the text that was put back, as a map in the list. A tab whose open map is another one never takes the slot this way.
 - **A text that was only found in the slot.** A second tab may read a text there that the store refused, and try to save it later. The first tab may have taken that text back with Undo by then. So the second tab looks at the slot again before it saves (`part()`). When the slot was written again and the note names the same map, the text is on no screen, and it is left out. In every other case the text becomes a map of its own. It never goes over the record it was found with.
@@ -639,7 +737,7 @@ The browser keeps every map the DM works on (`src/editor/earlier-maps.ts`). Befo
 
 **Home** (`src/editor/home-dialog.ts`) is where the DM sees these maps, with New map, Open a file and the sample maps. It draws one picture at a time, only for cards in view, and stops when it closes. The kept maps come first in that queue. A sample is generated only when its picture is drawn. `pictureCard()` makes both kinds of card, so another kind can join them. A choice made in Home that has to wait for a save is called off when Home closes: `ui.ts` hands `whenSafe()` and `openEarlier()` a `wanted` test for that.
 
-**Double clicks.** For 0.7 seconds after Home opens or closes, or a question that protects a map (`confirmBox()` with `loses`), `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once, and so does the keyboard. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
+**Double clicks.** For 0.7 seconds after any dialog closes, or after Home or a question that protects a map (`confirmBox()` with `loses`) opens, `ui.ts` ignores a press within 24 pixels of the last one. So the second click of a double click cannot answer the question, close the window or draw on the map that the first one brought up. A press anywhere else works at once and ends the wait, so presses close together on the map all count, and so does the keyboard. A held Enter presses a button in a dialog once: its repeats are dropped. A browser script that clicks the same spot again within that time, with no key in between, has to wait.
 
 Stage R2.1 of the accounts plan (proposed) would take this store over.
 
@@ -674,9 +772,13 @@ Two things stay where they are. The first is the page's view parameters on `loca
 - **A refusal that arrives late (A10, low).** `openWindow()` and `openExternal()` report a refusal at once, as a boolean. A desktop shell opens windows and the system browser through asynchronous messages, so its adapter may not know of a refusal until after the method has returned. The adapter must choose between returning `true` and reporting a late failure some other way, or doing a synchronous check first. The editor's "blocked the new tab" notice depends on the boolean arriving inside the click.
 - **Storage failures (issue #274, silent autosave failure).** Autosave now shows a notice when a write fails. The preference helper still fails without one. A desktop adapter whose storage can also fail (a locked app-data folder) gets the same notice, as long as its write throws. The notice names a full disk only for an error named `QuotaExceededError`, and says "blocking storage" for any other error, so a desktop adapter may need its own wording.
 
+**The Share window** (`openShare()` in `ui.ts`) holds one state for each link row: being made, ready with its address, or refused with a reason. Both links are made after the window is on screen, never on the click, because a browser lets a page write to the clipboard only inside the click. The players' row only ever holds what `linkPlayerCopy` built. A link that is ready after the window was closed changes nothing. The window closes when another map object arrives behind it (a file that was read slowly), because its links are the old map's.
+
 ## 9. The Bird's-eye bridge
 
 The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
+
+**Walls and depth.** `src/birdseye/walls.ts` decides where each piece of wall ends at a joint, so that no two pieces share any space. Pieces that overlap have faces in exactly the same plane, and those flicker while the DM zooms, whatever the depth buffer does. The pieces of a level are one instanced mesh, and a small shader patch keeps the wall picture in the place it had before the pieces were cut. In the overview, `fitNear` in `src/birdseye/frame.ts` moves the camera's near plane out on every map, so that flat things a few thousandths of a cell apart stay in order at far zoom. In the stacked overview, `fitUnder` in `src/birdseye/standees.ts` scales a tall creature down so that it stays below a floor that shows above it.
 
 The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string. The editor has opened `birdseye/index.html` itself since R1.9 X8 (moving the editor's Bird's-eye address), so only old links use the redirect.
 
@@ -684,7 +786,7 @@ The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-proce
 
 1. The editor writes the map to `localStorage["gridwalk.handoff3d"]` as `{ at?, level, json, creatures?, player? }`. The optional `player` string is the map serialized with each level passed through `playerView` with creatures off. The editor checks the write with space for the next autosave and 512 Ki spare characters. If it will not fit, `player: null` tells the viewer to suggest Export. The editor first checks the ordinary hand-over fits, then writes the marker without a timestamp to leave room for a pending autosave. Editing or replacing the map retires the stored copy before autosave. An open viewer keeps its snapshot, but it takes no more photos from it (see "Photos and an older map" below).
 2. It adds a frame over the map area, pointed at `birdseye/index.html?from=editor&embed=1` (R1.9 X8 changed it from the old `prototypes/spike3d/` address, which now only redirects).
-3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
+3. The viewer takes one snapshot, validates the Player copy’s level IDs in order, takes out of it the NPC, Objective and Treasure markers that an older editor left there (`src/birdseye/old-copy.ts`), and builds the DM scene. On the first photo it builds the Player copy through the same level builder. It swaps in the player world for one drawing frame, copies the canvas and restores the DM world. A later map load disposes of the photo world’s instance buffers, private geometry, materials and baked light textures while preserving the shared scene resources.
 
 This needs both pages on one origin. From a `file:` page the editor refuses and says why.
 
@@ -697,21 +799,23 @@ Both sides accept a message only from their own origin.
 | Direction | Message | Meaning |
 |---|---|---|
 | Editor to viewer | `gridwalk:levels` | Stacked or side by side. |
-| Editor to viewer | `gridwalk:level` | Which level the cutaway shows. |
+| Editor to viewer | `gridwalk:level` | Which level the cutaway shows (`id`), and the number of this choice (`n`). It calls off a climb. A walker who is on that level already is not moved. An `id` that the page does not hold only calls off a climb. |
 | Editor to viewer | `gridwalk:key` | The L, O or P key, when the editor holds the keyboard. |
 | Editor to viewer | `gridwalk:leave` | Play the closing motion. Sent again with a new view, it re-aims the motion. The editor sends it again each time its own view moves while the leaving frame is still there. |
 | Editor to viewer | `gridwalk:fly` | Toggle the flight over the current level. |
 | Editor to viewer | `gridwalk:photo` | Request a PNG of this level’s Player copy. |
 | Editor to viewer | `gridwalk:stop` | Stop the flight at its current pose. The lift keeps its usual behaviour. |
 | Viewer to editor | `ffs-close-3d` | Esc was pressed while not walking. |
+| Viewer to editor | `ffs-file-key` | Ctrl+S or Ctrl+O (`key`: `s` or `o`) with the keyboard in the 3D picture. The editor takes it only from the open view's own frame, and then does what the key does on the map. A page in its own tab sends nothing. |
+| Viewer to editor | `ffs-level` | The walker took the stairs (`id`: the level's id; `n`: the number of the last choice that the page got). The editor takes it only from the open view's own frame, for a level that the page was handed, and drops it when `n` is older than its last choice. For a level that the map has since lost, the map goes nowhere and a message names Refresh. While a window, a menu or list, the side panel, a field or a press is in use, the map waits, and a level change made by hand in that time wins. It does not send the level back, it is no undo step, and the keyboard stays in the 3D picture. A page in its own tab sends nothing. |
 
 An inline script in `birdseye/index.html` keeps the keys and messages that arrive before the 3D code (`window.early`). `page.ts` takes the messages and `input.ts` takes the keys once there is a map.
 
-The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view.
+The editor gives the frame the keyboard once the page's own document is there. Until then the keyboard stays in the editor, so Esc closes the view. The 3D code may arrive later than that. Until it does, the editor listens in the frame itself for Ctrl+S, Ctrl+O and Backspace, so the browser does not answer them. This does not cover a click on the picture while a Refresh is still loading.
 
 The viewer does not see edits. It shows the map as it was at the last Refresh.
 
-**Photos and an older map.** A photo is for the players, so it must never show a door that has since become secret. `src/birdseye/photo.ts` therefore compares the hand-over slot with the snapshot the page loaded, through `platform.birdseye.handoff`. It looks when it hears that another window wrote the slot, and before each photo. If the map text or the Player copy differs, or the slot cannot be read, Photo refuses until the page is loaded again. The rule rests on two writes in `ui.ts`: `retirePlayerCopy` takes the Player copy out of the slot at the first edit or change of map, and `handoff3d` writes the new map. A change to either must keep them. The rule holds for the frame in the editor and for a tab of its own. It can refuse too often, for example after an edit that was undone, or when a second editor tab hands over another map.
+**Photos and an older map.** A photo is for the players, so it must never show a door that has since become secret. `src/birdseye/photo.ts` therefore compares the hand-over slot with the snapshot the page loaded, through `platform.birdseye.handoff`. It looks when it hears that another window wrote the slot, and before each photo. If the map text or the Player copy differs, or the slot cannot be read, Photo refuses until the page is loaded again. The rule rests on two writes in `ui.ts`: `retirePlayerCopy` takes the Player copy out of the slot at the first edit or change of map, and `handoff3d` writes the new map. A change to either must keep them. The rule holds for the frame in the editor and for a tab of its own. It can refuse too often, for example after an edit that was undone, or when a second editor tab hands over another map, or only edits its own map: `retirePlayerCopy` takes the Player copy out of the slot whichever tab wrote it. The message therefore names another editor tab as well.
 
 The viewer shares the editor's Reduce motion preference by reading the same storage key. It keeps its own three preferences under `gridwalk.b3d.`.
 
@@ -719,7 +823,7 @@ The viewer shares the editor's Reduce motion preference by reading the same stor
 
 ### How the core gets there
 
-The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`; the tests import it as `../src/core`.
+The four core files are TypeScript modules: `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`. Each imports the names it needs from the others at its top and ends with one `export { ... }` line. `src/core/index.ts` re-exports the four modules, `area.ts`, `personal.ts`, `types.ts` and `nav.ts`; the tests import it as `../src/core`.
 
 - `src/core/types.ts` holds the TypeScript form of the schema v2 contract (the map, the ops and the table rows).
 - A new name that the tests use needs only the core module's `export` line, because `index.ts` re-exports each module whole. A new name that only the editor modules use needs the core module's `export` line and an `import` line in the editor module that uses it (`tests/index-html.test.ts` checks that every name an editor module imports from `../core/` is on that export line).
@@ -794,7 +898,7 @@ The site is published by `.github/workflows/pages.yml`, which runs only when sta
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `ci.yml` | Every push to `main` and every pull request | Runs `npm run check` (which includes knip), then `npm run check:imports`, `node scripts/check-build-repro.mjs`, `node scripts/check-syntax.mjs` and `npm run build:site`. |
-| `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the editor scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in two shards each. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the commit in `scripts/fp-ab.baseline` (it skips while the file says `main`, as it does now). Five Bird's-eye jobs run its checks and compare its 16 pictures. It uploads the screenshots. |
+| `e2e.yml` | Pull requests that change more than docs, or by hand | Runs the editor scripts in Chromium, Firefox and WebKit, with Chromium and WebKit in three shards each and Firefox in two. A gather job compares the Chromium screenshots once, and a separate `fp-ab` job compares first person with the commit in `scripts/fp-ab.baseline` (it skips while the file says `main`, as it does now). Five Bird's-eye jobs run its checks and compare its 16 pictures. It uploads the screenshots. |
 | `pages.yml` | By hand only | Runs the unit tests and `npm run build:site`, then deploys `_site/` to GitHub Pages. |
 | `security.yml` | Every pull request, or by hand | Scans the pull request's commits for committed secrets with gitleaks, and fails on a high or critical npm advisory. It also fails on an installed package whose licence is not allowed. |
 
@@ -859,6 +963,8 @@ Two later pieces are proposals, and nothing in them is scheduled or approved. Ru
 - The list of files in the source table, on the tree at `712ca20`. Its line and byte counts were measured again on 2026-12-23 (see below).
 - The versions in `package.json`, the scripts in it, `vite.config.ts`, `knip.json`, `size-budget.json` and the three workflows that existed at `712ca20` (`security.yml` was added later and is described from its own file).
 - `npm test`: 774 tests in 32 files passed. `npm run build` and `node scripts/check-size.mjs` passed.
+
+**Measured again on 2026-12-28 (high confidence):** the line and byte counts in the source table and in "Size and scale".
 
 **Measured again on 2026-12-23 (high confidence):** the line and byte counts in the source table and in "Size and scale", with `wc`, on the tree that joins #329 and #330; the test count from `npm test`, the sizes from `npm run build` and `node scripts/check-size.mjs`, and the script count from `node e2e/run-suite.cjs --list`. The descriptions beside the counts were not re-read.
 

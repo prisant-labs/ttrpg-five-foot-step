@@ -22,6 +22,16 @@ function watchSlot(key) {
   Storage.prototype.setItem = function (k, v) { const r = set.call(this, k, v); if (k === key) window.__saves.push({ at: performance.now(), doc: v }); return r; };
 }
 
+// Runs in the page before the editor's code. Once window.__writes is set, only that many writes happen, to localStorage and to the kept maps, and every later
+// one does nothing. That is what a page leaves behind when the browser stops it after a write.
+function stopWrites() {
+  window.__writes = null;
+  const goes = (what) => { const w = window.__writes; if (!w) return true; if (w.left < 1) { w.stopped = true; return false; } w.left--; w.done.push(what); return true; };
+  const set = Storage.prototype.setItem, saves = new WeakMap(); // one save of a map is one transaction, and the browser keeps all of it or nothing
+  Storage.prototype.setItem = function (k, v) { if (goes(k.endsWith('.kept.v1') ? 'note' : k.endsWith('.autosave.v1') ? 'text' : k)) set.call(this, k, v); };
+  for (const name of ['put', 'delete']) { const real = IDBObjectStore.prototype[name]; IDBObjectStore.prototype[name] = function (...a) { const tx = this.transaction; if (!saves.has(tx)) saves.set(tx, goes('store')); return saves.get(tx) ? real.apply(this, a) : undefined; }; }
+}
+
 (async () => {
   const browser = await E2E.launch();
   const errors = [], open = [];
@@ -126,19 +136,48 @@ function watchSlot(key) {
       report('1. The last edit is saved a moment after the work stops', (await slot(page)) === (await now(page)) && await recorded(page) && (await stored(page)).length === 1, await brief(page));
     });
 
-    /** Closes the tab and opens a new one. On a busy CI computer, a Firefox tab opened in the same instant twice did not see all that the closing tab had just written (1b: the text without its note, 8: neither),
-        and the editor cannot save any earlier. Half a second is quicker than a person, so an edit that is missing after it was not saved by the editor. */
-    const reopen = async (ctx, page) => { await page.close(); if (E2E.name === 'firefox') await new Promise((r) => setTimeout(r, 500)); return tab(ctx); };
+    add('1a. The first edit after a pause', async () => {
+      const page = await tab(await context());
+      await create(page, 'Rested'); await place(page, 1); await recorded(page);
+      await ev(page, () => { for (const e of ['pointerdown', 'pointerup', 'input']) document.addEventListener(e, () => { window['__' + e] = performance.now(); }, true); });
+      /** After a pause: do something, and tell how long after that event the first save came. */
+      const saved = async (event, act) => { await pause(1200); await ev(page, () => { window.__saves.length = 0; }); await act(); await until(() => ev(page, () => window.__saves.length)); return ev(page, (e) => Math.round(window.__saves[0].at - window['__' + e]), event); };
+      const placed = await saved('pointerdown', () => place(page, 1, 0, 14));
+      report('1a. An object that is placed is saved at once', placed < 600 && (await slot(page)) === (await now(page)), placed);
+      const p = await at(page, 4, 14), q = await at(page, 7, 15);
+      const dragged = await saved('pointerup', async () => { await ev(page, () => { Gridwalk.Editor.setTool('select'); Gridwalk.UI.focusMap(); }); await page.mouse.move(p[0], p[1]); await page.mouse.down(); await page.mouse.move(q[0], q[1], { steps: 5 }); await page.mouse.up(); });
+      report('1a. A creature that is dragged is saved as the drag ends', dragged < 600 && (await slot(page)) === (await now(page)), dragged);
+      await pause(1200);
+      const t = await ev(page, async () => {
+        const s = window.__saves, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), t0 = performance.now(); s.length = 0;
+        Gridwalk.Editor.undo(); const inside = s.length; while (!s.length) await wait(5);
+        const t1 = performance.now(); Gridwalk.Editor.redo(); while (s.length < 2) await wait(5);
+        const t2 = performance.now(); let n = 0; await wait(1200); s.length = 0; const t3 = performance.now();
+        for (; n < 40; n++) { if (n % 2) Gridwalk.Editor.redo(); else Gridwalk.Editor.undo(); await wait(30); }
+        return { inside, first: Math.round(t1 - t0), second: Math.round(t2 - t1), held: s.length, took: Math.round(performance.now() - t3) };
+      });
+      report('1a. An Undo is saved at once, but not inside the event', t.inside === 0 && t.first < 600, t);
+      report('1a. The next step waits for a pause, and a held key saves once and then about every two seconds', t.second > 800 && t.held <= 1 + Math.floor(t.took / 1900), t);
+      await ev(page, () => { const o = Gridwalk.Editor.level().objects.filter((x) => x.typeId === 'goblin').at(-1); Gridwalk.Editor.select({ kind: 'object', ids: [o.id] }); });
+      await page.click('#prop-label'); await page.keyboard.press('Control+a'); await page.keyboard.type('Zor'); await hide(page);
+      const typed = await saved('input', () => page.keyboard.type('b'));
+      report('1a. A name that a save took in the middle of typing waits as before at the next letter', typed > 800 && /"Zorb"/.test(await slot(page)), typed);
+      await pause(1200);
+      const opened = await ev(page, async () => { const E = Gridwalk.Editor, s = window.__saves; E.setMap(structuredClone(E.state.map)); s.length = 0; const t0 = performance.now(); E.addLevel(); while (!s.length && performance.now() - t0 < 6000) await new Promise((ok) => setTimeout(ok, 5)); return Math.round(performance.now() - t0); });
+      report('1a. An edit right after a map is opened waits as before, because the kept maps may still be looking for that map', opened > 800 && opened < 6000, opened);
+    });
+
+    /** Closes the tab and opens a new one at once. Firefox may stop the script of a closing tab at any function call, and on a busy computer it does. An edit that is missing in the new tab was never
+        written: in more than 500 runs on two busy processor cores, storage held the same in the first moment after the close as a second later. So there is nothing to wait for (8c has the stops one by one). */
+    const reopen = async (ctx, page) => { await page.close(); return tab(ctx); };
     for (const how of ['closed', 'reloaded', 'left for another page']) add('1b. The page is ' + how + ' right after an edit', async () => {
       const ctx = await context(); let page = await tab(ctx);
       await create(page, 'Quick'); await recorded(page);
       await place(page, 3); const text = await now(page);
-      // Firefox can show the next tab the closing page's text without its note. The editor then keeps both versions, and Continue below still has to open the newer one. Seen once in six CI runs, before reopen() waited.
-      const bothKept = how === 'closed' && E2E.name === 'firefox';
       report('1b. The edit was not saved yet when the page was ' + how, (await slot(page)) !== text);
       if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
-      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return (s.length === 1 || (bothKept && s.length === 2)) && s.some((m) => m.doc === text); }, 3000), await brief(page));
+      report('1b. The next start files it under the same map: ' + how, await until(async () => { const s = await stored(page); return s.length === 1 && s[0].doc === text; }, 3000), await brief(page));
       if (!(await page.locator('#modalRoot .picker-pair button:has-text("Continue")').count())) { report('1b. Continue brings it back: ' + how, false, 'no Continue'); return; }
       await goOn(page);
       report('1b. Continue brings it back: ' + how, (await now(page)) === text && (await goblins(page)) >= 3, await goblins(page));
@@ -249,6 +288,24 @@ function watchSlot(key) {
       report('2b. A name typed before Ctrl+O is kept with the map it belongs to', await until(async () => (await stored(page)).some((m) => m.name === 'First' && /"Zorbo"/.test(m.doc)), 2000), await brief(page));
     });
 
+    // What is typed belongs to the map it was typed for: a file that is dropped or opened at that moment keeps its own name, level and size.
+    for (const [what, id, text] of [['a map name', '#prop-map-name', 'Zorbo'], ['an emptied map name', '#prop-map-name', ''], ['a level name', '#prop-level-name', 'Zorbo'], ['a level width', '#prop-level-w', '7'], ['an elevation', '#prop-level-elev', '35'], ['a creature\'s name', '#prop-label', 'Zorbo']]) for (const how of ['dropped', 'opened with Ctrl+O']) {
+      add('2e. ' + what + ' while a file is ' + how, async () => {
+        const page = await tab(await context());
+        await create(page, 'First'); await selectGoblin(page); await recorded(page);
+        const other = (await now(page)).replace('"name":"First"', '"name":"Other"'), first = (await now(page)); // with the same ids, as a copy of the same file has
+        if (id !== '#prop-label') await ev(page, (tool) => { Gridwalk.Editor.select(null); document.getElementById('rail-' + tool).click(); }, /map/.test(id) ? 'map' : 'levels');
+        await page.click(id); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); if (text) await page.keyboard.type(text);
+        if (how === 'dropped') await ev(page, (doc) => { const dt = new DataTransfer(); dt.items.add(new File([doc], 'other.json', { type: 'application/json' })); for (const type of ['dragenter', 'dragover', 'drop']) document.getElementById('stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })); }, other);
+        else { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]); await chooser.setFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(other) }); }
+        await page.waitForFunction(() => Gridwalk.Editor.state.map.name === 'Other');
+        await page.mouse.move(700, 400); await page.keyboard.press('Shift'); await ev(page, () => document.activeElement.blur()); await pause(150);
+        report('2e. The opened map stays as its file has it: ' + what + ', ' + how, (await now(page)) === other && (await undos(page)) === 0, [(await now(page)).slice(0, 160), await undos(page)]);
+        if (text === 'Zorbo') report('2e. The map it was typed for keeps it: ' + what + ', ' + how, await until(async () => (await stored(page)).some((m) => m.doc !== first && m.doc !== other && /"Zorbo"/.test(m.doc) && !/"Other"/.test(m.doc)), 2000), await brief(page));
+        else report('2e. The map it was typed for stays as it was: ' + what + ', ' + how, await until(async () => (await stored(page)).some((m) => m.doc === first), 2000), await brief(page));
+      });
+    }
+
     /** A map from 0.7.1 (its autosave, no note, no store) in a browser with this much room, continued here and edited with six rooms. */
     async function crowded(free) {
       const seed = await tab(await context());
@@ -328,7 +385,8 @@ function watchSlot(key) {
     });
 
     /** The autosave holds the text on screen, the store has it, and the note says so. */
-    const settled = (page) => until(async () => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); }, 15000);
+    const isSettled = async (page) => { const doc = await now(page); return (await slot(page)) === doc && (await stored(page)).some((m) => m.doc === doc) && /"kept":true/.test(await ev(page, (k) => localStorage.getItem(k), NOTE)); };
+    const settled = (page) => until(() => isSettled(page), 15000);
     const things = (page) => ev(page, () => Gridwalk.Editor.level().objects.length);
     /** A saved map, all of it deleted, and that saved too. Gives the text and the number of objects from before. */
     async function emptied(page) {
@@ -354,6 +412,26 @@ function watchSlot(key) {
       if (how === 'closed') { page = await reopen(ctx, page); } else if (how === 'reloaded') await E2E.reloadEditor(page);
       else { await page.goto('about:blank'); await E2E.openEditor(page); }
       await back(page, '8.', how, text);
+    });
+
+    // Firefox stops the script of a tab that closes, at any point. Here each point has its turn: no luck, and no closing tab to race with.
+    add('8c. Undo, and the browser stops the closing page after any of its writes', async () => {
+      const ALL = ['note', 'text', 'note', 'store', 'note'];
+      const runs = await Promise.all([...ALL, 'and one that is not stopped'].map(async (_, k) => {
+        const ctx = await context(); await ctx.addInitScript(stopWrites);
+        let page = await tab(ctx); await create(page, 'Stopped'); await place(page, 1); await ev(page, () => Gridwalk.IO.flushAutosave());
+        const ready = await settled(page), was = await now(page);
+        // One task, so that no timer of the editor comes in between.
+        const text = await ev(page, (k) => { window.__writes = { left: k, done: [], stopped: false }; Gridwalk.Editor.undo(); window.dispatchEvent(new Event('pagehide')); return Gridwalk.IO.toJSON(Gridwalk.Editor.state.map); }, k);
+        await until(async () => (await ev(page, () => window.__writes.stopped)) || isSettled(page), 5000);
+        const { done, stopped } = await ev(page, () => window.__writes);
+        await page.close(); page = await tab(ctx);
+        const left = await slot(page); await goOn(page);
+        const opens = await now(page), one = await until(async () => (await docsOf(page)) === JSON.stringify([left]), 3000), list = await home(page), saved = done.includes('text');
+        return { done, stopped, saved, ok: ready && text !== was && left === (saved ? text : was) && opens === left && one && list.length === 1 && list[0].on, detail: [ready, left === was, left === text, opens === left, await brief(page), list.length] };
+      }));
+      runs.forEach((r, k) => report('8c. ' + (k < ALL.length ? 'Stopped after ' + k + ' writes' : 'Not stopped') + ': one map, as it was ' + (r.saved ? 'on screen' : 'before the Undo'), r.ok && r.stopped === k < ALL.length, [r.done, ...r.detail]));
+      report('8c. The note says what the autosave gets before it gets it', runs.every((r, k) => String(r.done) === String(ALL.slice(0, k))), runs.map((r) => r.done));
     });
 
     for (const how of ['refuses', 'does not answer']) add('8b. Undo while the store ' + how, async () => {
@@ -727,6 +805,70 @@ function watchSlot(key) {
       report('22. The other tab\'s version is kept as well' + name, (await stored(again)).some((m) => m.doc === newer), await brief(again));
     });
 
+    /** Open this text as a file, with Ctrl+O and the browser's own chooser. */
+    async function openFile(page, text) {
+      await ev(page, () => { window.__was = Gridwalk.Editor.state.map; Gridwalk.UI.focusMap(); });
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+      await chooser.setFiles({ name: 'map.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+      await page.waitForFunction(() => Gridwalk.Editor.state.map !== window.__was);
+    }
+    add('23. The same file, week after week', async () => {
+      const page = await tab(await context());
+      await create(page, 'Weekly'); await place(page, 1); await recorded(page); const [first] = await stored(page), counts = [];
+      let text = await now(page);
+      for (let week = 1; week <= 2; week++) {
+        await E2E.reloadEditor(page); await page.keyboard.press('Escape'); await closed(page);
+        await openFile(page, text);
+        await page.waitForFunction(() => Gridwalk.IO.openMapFate() === 'kept'); // the store said which map this file is, about 0.1 s in WebKit. A script that edits and saves sooner gets a map of its own
+        await place(page, 1, 0, 14 + week);
+        const file = await download(page, () => page.keyboard.press('Control+s')); await recorded(page);
+        counts.push((await stored(page)).length); text = file.text;
+      }
+      const [last] = await stored(page), list = await home(page);
+      report('23. A file that is opened, changed and saved twice stays one map in Home', counts.join() === '1,1' && last.id === first.id && last.doc === text && list.length === 1 && list[0].on, [counts, list]);
+      await page.keyboard.press('Escape'); await closed(page);
+      await openFile(page, text.replace('"name":"Weekly"', '"name":"Weekly two"')); await place(page, 1, 0, 19); await recorded(page);
+      report('23. A file with another text is a map of its own', (await stored(page)).length === 2 && (await stored(page)).some((m) => m.doc === text), await brief(page));
+    });
+
+    add('24. Tools that change nothing', async () => {
+      const page = await tab(await context());
+      await create(page, 'Still');
+      const text = await ev(page, () => { // one room of stone with a wall and a door, 6 to 9 across and 6 to 9 down, and nothing else
+        const M = Gridwalk.Model, L = M.makeLevel({ width: 30, height: 30 }), map = M.makeMap({ name: 'Nothing', settingId: 'dungeon', width: 30, height: 30 }); L.name = 'Level 1'; map.levels = [L];
+        for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) L.cells[y][x] = M.makeCell('stone');
+        for (let i = 6; i < 10; i++) { M.setEdge(L, i, 6, 'n', { type: 'wall' }); M.setEdge(L, i, 10, 'n', { type: 'wall' }); M.setEdge(L, 6, i, 'w', { type: 'wall' }); M.setEdge(L, 10, i, 'w', { type: 'wall' }); }
+        M.setEdge(L, 8, 8, 'n', { type: 'door', state: 'locked', variant: 'wood' }); // locked, and the card is Locked door: a click on a closed door of the chosen kind opens it (#55)
+        return JSON.stringify(M.serialize(M.migrate(M.serialize(map))));
+      });
+      const before = (await stored(page)).length; await openFile(page, text);
+      const point = async (x, y) => at(page, x - 0.5, y - 0.5); // a place on the grid, not the middle of a square
+      const drag = async (a, b, held, esc) => { const p = await point(...a), q = await point(...b); if (held) await page.keyboard.down(held); await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(...q, { steps: 4 }); if (esc) await page.keyboard.press('Escape'); await page.mouse.up(); if (held) await page.keyboard.up(held); };
+      await ev(page, () => { const E = Gridwalk.Editor; E.setOption('terrainId', 'stone'); E.setOption('doorTypeId', 'door_locked'); Gridwalk.UI.focusMap(); });
+      const acts = {
+        'a Brush press on the same floor': async () => { await page.keyboard.press('b'); await drag([7.5, 7.5], [7.5, 7.5]); },
+        'a Brush stroke over the same floor': () => drag([6.5, 7.5], [9.5, 7.5]),
+        'a Brush rectangle over the same floor': () => drag([6.5, 6.5], [9.5, 9.5], 'Shift'),
+        'erasing where nothing is': () => drag([15.5, 7.5], [17.5, 7.5], 'Alt'),
+        'a rectangle called off with Esc': () => drag([14.5, 6.5], [16.5, 9.5], 'Shift', true),
+        'the same room again': async () => { await page.keyboard.press('m'); await drag([6.5, 6.5], [9.5, 9.5]); },
+        'a room called off with Esc': () => drag([14.5, 6.5], [16.5, 9.5], null, true),
+        'the same wall again': async () => { await page.keyboard.press('w'); await drag([6.5, 6.02], [9.5, 6.02]); },
+        'the same door again': async () => { await page.keyboard.press('d'); await drag([8.5, 8.02], [8.5, 8.02]); },
+        'the Erase tool on an empty square': async () => { await page.keyboard.press('x'); await drag([15.5, 15.5], [15.5, 15.5]); },
+        'Delete on an empty square': async () => { await page.keyboard.press('v'); await drag([15.5, 15.5], [15.5, 15.5]); await page.keyboard.press('Delete'); },
+      }, wrong = [];
+      for (const [name, act] of Object.entries(acts)) {
+        await ev(page, () => Gridwalk.IO.markClean('Loaded')); await act();
+        if ((await now(page)) !== text) wrong.push(name + ': the map changed'); else if ((await status(page)) !== 'Loaded' || (await undos(page)) !== 0) wrong.push(name + ': ' + (await status(page)) + ', ' + (await undos(page)) + ' steps');
+      }
+      await pause(1100);
+      report('24. No unsaved changes and no Undo step after a tool that changed nothing', !wrong.length, wrong);
+      report('24. No new map in Home either', (await stored(page)).length === before, await brief(page));
+      await page.keyboard.press('b'); await drag([15.5, 7.5], [16.5, 7.5]);
+      report('24. A stroke that changes a square still counts', /^Unsaved changes/.test(await status(page)) && (await undos(page)) === 1 && !(await ev(page, () => document.getElementById('btnUndo').disabled)) && await recorded(page), await status(page));
+    });
+
     add('7. Undo and Redo by key in Walk', async () => {
       const page = await tab(await context());
       await create(page, 'Walk'); await place(page, 3); const all = await goblins(page);
@@ -735,8 +877,218 @@ function watchSlot(key) {
       for (const key of ['Control+z', 'Control+z', 'Control+y', 'Control+Shift+Z']) { await page.keyboard.press(key); seen.push(await goblins(page)); }
       report('7. Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo while walking', seen.join() === [all - 1, all - 2, all - 1, all].join(), seen);
       report('7. Walk goes on', await ev(page, () => Gridwalk.Raycaster.isActive()));
+      const place3 = () => ev(page, () => { const d = Gridwalk.Raycaster.debug(); return [d.x, d.y]; });
+      /** How far the walker goes in the next moment, once a step that was let go has run out. */
+      const goes = async (rest) => { await pause(rest); const a = await place3(); await pause(250); const b = await place3(); return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+      await page.keyboard.press('g'); // through walls, so that none stops the walker
+      await page.keyboard.down('w'); const held = await goes(50);
+      await page.keyboard.down('Control'); await page.keyboard.up('w'); await page.keyboard.up('Control'); const after = await goes(350);
+      report('7. Letting go of W while Ctrl is down stops the walker', held > 0.1 && after < 0.02, [held, after]);
+      await page.keyboard.up('w'); await page.keyboard.down('w'); await ev(page, () => window.dispatchEvent(new Event('blur'))); const away = await goes(350); await page.keyboard.up('w');
+      report('7. The walker stops when the window loses the keyboard', away < 0.02, away);
+      await page.keyboard.press('g');
       await page.keyboard.press('?'); await page.waitForSelector('#modalRoot .modal'); await page.keyboard.press('Control+z');
       report('7. With a window open over Walk, Ctrl+Z changes nothing', (await goblins(page)) === all);
+    });
+
+    // ---- A drag in progress: Undo, Redo, the command keys and the handles. A bare 20 by 14 map with no kept history, so every step counted is the check's own.
+    async function bare(page, objects = [], floor = true) {
+      await ev(page, ([objects, floor]) => {
+        const { Model, Editor, UI } = Gridwalk, m = Model.makeMap({ name: 'Drags', width: 20, height: 14 });
+        if (floor) m.levels[0].cells = m.levels[0].cells.map((row) => row.map(() => Model.makeCell('stone')));
+        for (const [type, x, y, r] of objects) m.levels[0].objects.push(Model.makeObject(type, x, y, r || 0));
+        Editor.setMap(m); Editor.setTool('select'); UI.focusMap();
+        if (objects.length) Editor.select({ kind: 'object', ids: [m.levels[0].objects[0].id] });
+      }, [objects, floor]);
+      await settle(page);
+    }
+    const dragTab = async () => { const page = await tab(await context()); await create(page, 'Drags'); return page; };
+    /** Floor squares, the objects, and the Undo and Redo steps, as one line. */
+    const state = (page) => ev(page, () => { const L = Gridwalk.Editor.level(), h = Gridwalk.History.sizes(); return L.cells.flat().filter(Boolean).length + ' floor [' + L.objects.map((o) => o.typeId + ' ' + o.x + ',' + o.y + ' ' + o.w + 'x' + o.h + ' r' + o.rotation).join('; ') + '] undo ' + h.undo + ' redo ' + h.redo; });
+    const tool = (page, id) => ev(page, (id) => Gridwalk.Editor.setTool(id), id);
+    /** Press on one square and move to another, and keep the button down. */
+    const hold = async (page, x0, y0, x1, y1) => { const a = await at(page, x0, y0), b = await at(page, x1, y1); await page.mouse.move(a[0], a[1]); await page.mouse.down(); await page.mouse.move(b[0], b[1], { steps: 4 }); };
+    const on = async (page, x, y) => { const p = await at(page, x, y); await page.mouse.move(p[0], p[1], { steps: 4 }); };
+    const stroke = async (page, x0, y0, x1, y1) => { await hold(page, x0, y0, x1, y1); await page.mouse.up(); };
+
+    add('25. Undo and Redo during a drag', async () => {
+      const page = await dragTab();
+      await bare(page, [], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); const one = await state(page);
+      await hold(page, 2, 5, 6, 5); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z in a Brush stroke takes back that stroke and nothing older', (await state(page)) === one && one === '5 floor [] undo 1 redo 0', [one, await state(page)]);
+      await page.keyboard.press('Control+z'); await hold(page, 2, 5, 4, 5); await page.keyboard.press('Control+y'); await page.mouse.up();
+      report('25. Ctrl+Y in a Brush stroke takes back the stroke and redoes nothing', (await state(page)) === '0 floor [] undo 0 redo 1', await state(page));
+      await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await tool(page, 'select'); const before = await state(page);
+      await hold(page, 3, 8, 6, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z while carrying a creature puts it back and keeps the step before', (await state(page)) === before && before === '5 floor [goblin 3,8 1x1 r0] undo 1 redo 0', [before, await state(page)]);
+      await hold(page, 3, 8, 3, 8); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. Ctrl+Z on a press that has moved nothing undoes the step before, as always', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
+      // A rectangle drag shows a preview. The press only calls it off, and neither the step before nor the step to redo is touched.
+      const wrong = [];
+      for (const [what, id, shift] of [['Room', 'room'], ['Wall', 'wall'], ['Erase', 'erase'], ['Brush rectangle', 'brush', true]]) {
+        for (const key of ['Control+z', 'Control+y']) {
+          await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await stroke(page, 2, 3, 6, 3); await page.keyboard.press('Control+z'); // one step done, one to redo
+          await tool(page, id); const was = await state(page);
+          if (shift) await page.keyboard.down('Shift');
+          await hold(page, 2, 2, 6, 5); if (shift) await page.keyboard.up('Shift'); // Shift with Ctrl+Z is Redo
+          await page.keyboard.press(key); await page.mouse.up();
+          if ((await state(page)) !== was || was !== '5 floor [goblin 3,8 1x1 r0] undo 1 redo 1') wrong.push([what, key, was, await state(page)]);
+        }
+      }
+      report('25. Ctrl+Z and Ctrl+Y in a Room, Wall, Erase or Brush rectangle only call the drag off', !wrong.length, wrong);
+      await bare(page, [['goblin', 3, 8]], false); await tool(page, 'brush'); await stroke(page, 2, 2, 6, 2); await tool(page, 'select'); await hold(page, 10, 10, 12, 12); await page.keyboard.press('Control+z'); await page.mouse.up();
+      report('25. In a box-select drag Ctrl+Z still undoes the step before', (await state(page)) === '0 floor [goblin 3,8 1x1 r0] undo 0 redo 1', await state(page));
+    });
+
+    add('26. A press on a handle', async () => {
+      const page = await dragTab();
+      for (const [what, object, which, moved] of [['resize', ['goblin', 5, 5], 'resize', 'goblin 5,5 2x2 r0'], ['rotate', ['table', 5, 5, 90], 'rotate', 'table 5,5 2x1 r0']]) {
+        const press = async () => {
+          const p = await ev(page, (which) => { const { Editor, Model } = Gridwalk, v = Editor.state.view, o = Editor.level().objects[0], [w, h] = Model.effSize(o), b = document.getElementById('cv').getBoundingClientRect(); return which === 'resize' ? [b.left + v.ox + (o.x + w) * v.zoom + 4, b.top + v.oy + (o.y + h) * v.zoom + 4] : [b.left + v.ox + (o.x + w / 2) * v.zoom, b.top + v.oy + o.y * v.zoom - 24]; }, which);
+          await page.mouse.move(p[0], p[1]); await page.mouse.down(); return p;
+        };
+        await bare(page, [object]); const start = await state(page), wrong = [];
+        for (const d of [1, 3]) { const p = await press(); await page.mouse.move(p[0] + d, p[1]); await page.mouse.up(); if ((await state(page)) !== start) wrong.push(d + ' px: ' + await state(page)); }
+        report('26. A press on the ' + what + ' handle that moves 1 or 3 pixels changes nothing', !wrong.length, wrong);
+        await bare(page, [object]); const p = await press(); await page.mouse.move(p[0] + 7, p[1]); await page.mouse.move(p[0] + 1, p[1]); await page.mouse.up();
+        report('26. Past 4 pixels the ' + what + ' drag acts, also back near the press', (await state(page)) === '280 floor [' + moved + '] undo 1 redo 0', await state(page));
+      }
+    });
+
+    add('27. Command keys during a drag', async () => {
+      const page = await dragTab(), wrong = [];
+      for (const key of ['r', 'ArrowDown', 'ArrowLeft', 'Delete', 'Backspace', 'Control+d', 'Control+x', 'Control+v']) {
+        await bare(page, [['table', 3, 2]]); await page.keyboard.press('Control+c');
+        await hold(page, 3, 2, 8, 2); await page.keyboard.press(key); if (key === 'Control+v') await pause(150); // the key's own paste waits 60 ms
+        await on(page, 12, 6); await page.mouse.up(); const dropped = await state(page);
+        await page.keyboard.press('Control+z'); const undone = await state(page);
+        if (dropped !== '280 floor [table 12,6 2x1 r0] undo 1 redo 0' || undone !== '280 floor [table 3,2 2x1 r0] undo 0 redo 1') wrong.push([key, dropped, undone]);
+      }
+      report('27. While an object is carried, no command key records a step: one Move, and one Undo takes it back', !wrong.length, wrong);
+      await bare(page, [['goblin', 1, 12]], false); await page.keyboard.press('Control+c'); await tool(page, 'brush');
+      await hold(page, 2, 2, 6, 2); await page.keyboard.press('Control+v'); await pause(150); await on(page, 12, 2); await page.mouse.up();
+      report('27. Ctrl+V in a Brush stroke pastes nothing, and the stroke stays one step', (await state(page)) === '11 floor [goblin 1,12 1x1 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.down('Shift'); await hold(page, 2, 5, 6, 6); await page.keyboard.press('Control+v'); await pause(150); await page.mouse.up(); await page.keyboard.up('Shift');
+      report('27. The same for a Brush rectangle', (await state(page)) === '21 floor [goblin 1,12 1x1 r0] undo 2 redo 0', await state(page));
+      // a paste that does not come from the key, as from the browser's own menu
+      await hold(page, 2, 9, 6, 9); await ev(page, () => window.dispatchEvent(new Event('paste', { cancelable: true }))); await page.mouse.up();
+      report('27. A paste from the browser itself waits too', (await state(page)) === '26 floor [goblin 1,12 1x1 r0] undo 3 redo 0', await state(page));
+      await bare(page, [['table', 5, 5]]);
+      const corner = await ev(page, () => { const v = Gridwalk.Editor.state.view, b = document.getElementById('cv').getBoundingClientRect(); return [b.left + v.ox + 7 * v.zoom + 4, b.top + v.oy + 6 * v.zoom + 4]; });
+      await page.mouse.move(corner[0], corner[1]); await page.mouse.down(); await on(page, 7, 6); await page.keyboard.press('r'); await page.keyboard.press('Delete'); await page.mouse.up();
+      report('27. R and Delete wait while an object is resized', (await state(page)) === '280 floor [table 5,5 3x2 r0] undo 1 redo 0', await state(page));
+      await page.keyboard.press('r'); await page.keyboard.press('Delete');
+      report('27. After the button is let go the keys work again', (await state(page)) === '280 floor [] undo 3 redo 0', await state(page));
+    });
+
+    add('28. A new level and the selected square', async () => {
+      const page = await dragTab();
+      await bare(page); const chosenSquare = () => ev(page, () => JSON.stringify(Gridwalk.Editor.state.selection));
+      await page.click('#rail-levels'); await pressAt(page, 6, 6); const picked = await chosenSquare();
+      await page.click('#btnAddLevel'); const added = await chosenSquare();
+      report('28. Add level leaves no square selected on the new level', /"cell"/.test(picked) && added === 'null', [picked, added]);
+      await pressAt(page, 6, 6); await page.click('#btnUndo'); const undone = await chosenSquare(); await page.click('#btnRedo');
+      report('28. Undo and Redo of it change level with nothing selected', undone === 'null' && (await chosenSquare()) === 'null', [undone, await chosenSquare()]);
+      await page.click('#btnUndo'); await pressAt(page, 6, 6);
+      await page.click('#lvRows .lv.on', { button: 'right' }); await page.click('#levelMenu .mi[data-act="dup"]'); const copied = await chosenSquare(), copy = await state(page);
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Delete');
+      report('28. Duplicate level too: Delete right after it takes nothing off the copy', copied === 'null' && (await state(page)) === copy, [copied, copy, await state(page)]);
+    });
+
+    add('29. A whole map on the clipboard, after objects were copied', async () => {
+      const page = await tab(await context()); await page.click('#new-create'); await closed(page);
+      await selectGoblin(page);
+      const map = await ev(page, () => Gridwalk.IO.toJSON(Gridwalk.Generators.sample('ship')));
+      // The paste is made here, so that every browser hands the page the same text. take: whether the browser takes the next Ctrl+C.
+      const paste = (text) => ev(page, (text) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); }, text);
+      const copy = async (take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); Gridwalk.UI.focusMap(); }, take); await page.keyboard.press('Control+c'); };
+      const title = () => ev(page, () => { const r = document.getElementById('modalRoot'); return r.hidden ? '' : r.querySelector('h1').textContent.replace(/\u00a0/g, ' '); });
+      /** Paste the map. Resolves to true when the editor asked about it and pasted no object. */
+      const asks = async () => { const n = await goblins(page); await paste(map); await until(async () => (await title()) !== '', 1500); const got = [await title(), (await goblins(page)) - n]; if (got[0]) { await page.keyboard.press('Escape'); await closed(page); } return got.join() === 'Load the pasted map?,0' || got; };
+      let got;
+      await ev(page, () => Gridwalk.UI.focusMap()); await page.keyboard.press('Control+d');
+      report('29. After a Duplicate, a pasted map is offered', (got = await asks()) === true, got);
+      await copy(true);
+      report('29. After a Ctrl+C, a pasted map is offered', (got = await asks()) === true, got);
+      let n = await goblins(page); await paste('some words');
+      report('29. Other text still pastes the objects copied here', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(false); n = await goblins(page); await paste(map);
+      report('29. When the browser refused the Ctrl+C, the objects copied here are pasted, as before', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await copy(true);
+      report('29. After the next Ctrl+C that it takes, a pasted map is offered again', (got = await asks()) === true, got);
+      // An empty page in the frame: the paste is the editor's, and Firefox on CI has no WebGL, so the real 3D page would log errors there.
+      await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+      await page.click('#btnView3d'); await page.waitForSelector('.view3d iframe');
+      report('29. In Bird\'s-eye too', (got = await asks()) === true, got);
+      await page.click('#btnView2d'); await page.waitForSelector('.view3d', { state: 'detached' }); await page.unroute(/\/birdseye\//);
+      // A refused Ctrl+C no longer counts once something else has been copied in the page.
+      const refused = async () => { await selectGoblin(page); await copy(false); };
+      const button = async (open, label, take) => { await ev(page, (take) => { navigator.clipboard.writeText = () => (take ? Promise.resolve() : Promise.reject(new Error('refused'))); }, take); await ev(page, open); await page.waitForSelector('#modalRoot button:has-text("' + label + '"):not([disabled])'); await page.click('#modalRoot button:has-text("' + label + '")'); await pause(100); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); };
+      const link = () => Gridwalk.UI.openShare(), dump = () => Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{}');
+      await refused(); await button(link, 'Copy link', false); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C and a refused Copy link, the objects are still pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      await refused(); await ev(page, () => { Gridwalk.Editor.select(null); Gridwalk.UI.focusMap(); }); await page.keyboard.press('Control+c'); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C, a Ctrl+C with nothing selected leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
+      await refused(); await ev(page, link); await page.waitForFunction(() => /^http/.test(document.getElementById('share-link').value)); await page.focus('#share-link'); await page.press('#share-link', 'Control+a'); await page.press('#share-link', 'Control+x'); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page); n = await goblins(page); await paste(map);
+      report('29. After a refused Ctrl+C, a Ctrl+X in a box that can only be read leaves the objects as what is pasted', (await goblins(page)) === n + 1 && (await title()) === '', [n, await goblins(page), await title()]);
+      if (await title()) { await page.keyboard.press('Escape'); await closed(page); }
+      for (const [open, label] of [[link, 'Copy link'], [dump, 'Copy JSON']]) {
+        await refused(); await button(open, label, true);
+        report('29. After a refused Ctrl+C, a ' + label + ' that works makes a pasted map offered again', (got = await asks()) === true, got);
+      }
+      for (const key of ['Control+c', 'Control+x']) {
+        await refused(); await page.click('#btnFile'); await page.click('#btnNew'); await page.fill('#new-name', 'Copied by hand');
+        await page.press('#new-name', 'Control+a'); await page.press('#new-name', key); await page.keyboard.press('Escape'); await closed(page); await selectGoblin(page);
+        report('29. After a refused Ctrl+C, ' + key + ' in a field makes a pasted map offered again', (got = await asks()) === true, got);
+      }
+    });
+
+    add('30. A whole map pasted while a wall is drawn', async () => {
+      const page = await dragTab();
+      const map = await ev(page, () => { const m = Gridwalk.Generators.sample('ship'); m.name = 'Pasted'; return Gridwalk.IO.toJSON(m); });
+      // Ctrl+V as the page gets it: the key, and the browser's own paste with the text.
+      const paste = async () => { await page.keyboard.press('Control+v'); await ev(page, (text) => { const e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); }, map); };
+      const title = () => ev(page, () => { const r = document.getElementById('modalRoot'); return r.hidden ? '' : r.querySelector('h1').textContent.replace(/\u00a0/g, ' '); });
+      const edges = () => ev(page, () => Gridwalk.Editor.level().edges.length), wrong = [];
+      for (const [id, more] of [['wall', 1], ['erase', -1]]) {
+        await bare(page); await tool(page, 'wall'); await hold(page, 3, 3, 8, 3); await page.mouse.up(); // something for Erase to take
+        await tool(page, id); const n = await edges();
+        if (id === 'wall') await hold(page, 3, 6, 8, 6); else await hold(page, 2, 1, 10, 4);
+        await paste(); await pause(200); const asked = await title();
+        await page.mouse.up(); if (asked || Math.sign((await edges()) - n) !== more) wrong.push([id, asked, n, await edges()]);
+      }
+      report('30. The question waits until the button is let go, and the wall or the erasing goes on', !wrong.length, wrong);
+      // Right after a wall, while its save may still wait: the question comes, and Home keeps the old map with that wall.
+      await page.keyboard.press('Escape'); if (await title()) await closed(page);
+      await tool(page, 'wall'); await hold(page, 3, 9, 8, 9); await page.mouse.up(); await hold(page, 3, 11, 8, 11); await page.mouse.up();
+      const old = await now(page); await paste(); await until(async () => (await title()) !== '', 1500);
+      const asked = await title(); await page.click('#modalRoot .foot button:has-text("Load it")'); await closed(page);
+      const loaded = await until(() => ev(page, () => Gridwalk.Editor.state.map.name === 'Pasted'), 5000);
+      const kept = await until(async () => (await stored(page)).some((m) => m.name === 'Drags' && m.doc === old), 5000);
+      report('30. Pasted right after a wall, Home keeps the old map with that wall', asked === 'Load the pasted map?' && loaded && kept, [asked, loaded, kept, (await stored(page)).map((m) => [m.name, m.doc.length]), old.length]);
+      // Objects copied here do not wait: they land during a wall, as they always did.
+      await bare(page, [['goblin', 1, 12]]); await page.keyboard.press('Control+c'); await tool(page, 'wall');
+      await hold(page, 3, 3, 8, 3); await page.keyboard.press('Control+v'); await pause(150); await page.mouse.up();
+      report('30. Copied objects are pasted during a wall, and the wall is drawn', (await ev(page, () => Gridwalk.Editor.level().objects.length)) === 2 && (await edges()) > 0, [await state(page), await edges()]);
+    });
+
+    add('31. A map pasted where the browser can keep no maps', async () => {
+      for (const how of ['full', 'blocked']) {
+        const page = await tab(await refusable(await context())); await create(page, 'Mine'); await place(page, 1); await settled(page);
+        await refuse(page, how); await place(page, 1); await autosaved(page);
+        const paste = () => ev(page, () => { const m = Gridwalk.Generators.sample('ship'); m.name = 'Pasted'; const text = Gridwalk.IO.toJSON(m), e = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } }); window.dispatchEvent(e); });
+        // Until the browser has answered the last save, the question is the ordinary one: the autosave then keeps the old map. Paste again until the answer is in.
+        const button = '#modalRoot .foot button:has-text("Load it anyway")', asked = await until(async () => {
+          await paste(); await page.waitForSelector('#modalRoot .foot button:has-text("Load it")'); if (await page.$(button)) return true;
+          await page.keyboard.press('Escape'); await closed(page); return false;
+        }, 10000);
+        if (asked) { await page.click(button); await closed(page); }
+        await place(page, 1); const n = await things(page), saved = await autosaved(page);
+        await E2E.reloadEditor(page); await goOn(page);
+        const back = await ev(page, () => Gridwalk.Editor.state.map.name);
+        report('31. Kept maps ' + how + ': after Load it anyway the pasted map is saved, and Continue opens it with the edit', saved && back === 'Pasted' && (await things(page)) === n, [saved, back, n, await things(page)]);
+      }
     });
 
     const only = process.env.KEEP_ONLY ? new RegExp(process.env.KEEP_ONLY) : null;

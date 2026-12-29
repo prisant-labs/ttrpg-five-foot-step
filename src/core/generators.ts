@@ -1352,7 +1352,9 @@ const Generators: GeneratorsSelf = (() => {
     });
     return building(g, b, r, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "w" : "e") : dy > 0 ? "n" : "s", "bare");
   }
-  function repair(g: Stream, p: { floors?: string[] }, o: GenOptions, bs: Builders) {
+  /** Returns true when it built the house, or had to find a place for the player start. Both look at where the objects stand, so the same
+      seed can then get another floor plan at another density or hazard level. Every such pair of options gives the same answer here. */
+  function repair(g: Stream, p: { floors?: string[] }, o: GenOptions, bs: Builders): boolean {
     // a settlement with no building to stack its cellar or upper floor on gets one house for them
     // st is undefined for a map that is not a settlement; n is 0 then, and the code below reads st only when n is 2 or more.
     const st = bs.stack!, n = st ? clamp(o.levels || 1, 1, 3) : 0, low = n >= 2 && !bs.some((b) => b.L.elevation < 0), high = n >= 3 && !bs.some((b) => b.L.elevation > 0), q = (low || high) && house(g, st.street);
@@ -1363,7 +1365,8 @@ const Generators: GeneratorsSelf = (() => {
       s.scatter("bed", 1, q.here); s.scatter("table", 1, q.here); s.scatter("chair", 2, q.here); s.scatter("chest", 1, q.here);
     }
     // no player start: the free cell nearest the middle of the ground level, dry if there is one; a level with no room for it gets a chamber carved
-    if (!bs.some((b) => b.L.objects.some((q) => q.typeId === "player_start"))) {
+    const noStart = !bs.some((b) => b.L.objects.some((q) => q.typeId === "player_start"));
+    if (noStart) {
       const b = bs.find((q) => q.L.elevation === 0) || bs[0], cx = b.w >> 1, cy = b.h >> 1, rx = (b.w - 2) / 2, ry = (b.h - 2) / 2;
       let c = near(b, cx, cy, (x, y) => b.free(x, y) && !TERRAIN_BY_ID[b.terrain(x, y)].difficult) || near(b, cx, cy, b.free), dug = !c;
       if (dug) for (let y = 1; y < b.h - 1; y++) for (let x = 1; x < b.w - 1; x++) if (!b.floor(x, y) && Math.hypot((x - (b.w - 1) / 2) / rx, (y - (b.h - 1) / 2) / ry) <= 1) b.set(x, y, (p.floors || ["stone"])[0]);
@@ -1377,20 +1380,23 @@ const Generators: GeneratorsSelf = (() => {
       if (c) { q.x = c[0]; q.y = c[1]; for (let y = q.y; y < q.y + eh; y++) for (let x = q.x; x < q.x + ew; x++) b.reserve(x, y); }
       return !!c;
     });
+    return !!q || noStart;
   }
 
   const ALGOS: Record<string, Algo> = { bsp_rooms: algoBsp, cellular_caves: algoCaves, roads_and_lots: algoRoads, districts_grid: algoCity, noise_clearings: algoForest, hull_template: algoShip, wilds: algoWilds, tower: algoTower, arena: algoArena };
   /** A setting with generator.params.clearLandings: a furnished room can leave a landing in a pocket between a table and the hearth.
    *  Keep every reachable landing as dressed. Only clear blocking objects, of any kind, from a route that was cut off, and never
-   *  an object named in keep: the route goes around it. */
-  function clearLandings(b: Builder, { keep = [], revealSecrets, unlockLandingCells }: ClearLandings) {
+   *  an object named in keep: the route goes around it.
+   *  Returns true when it looked for secret doors to reveal. Which ones it opens depends on the furniture in the way, so those doors, and
+   *  the barred doors that go with them, can then differ between densities. */
+  function clearLandings(b: Builder, { keep = [], revealSecrets, unlockLandingCells }: ClearLandings): boolean {
     const objects = b.L.objects, anchors = objects.filter(o => o.typeId === "player_start" || CATALOG_BY_ID[o.typeId].connector);
     if (unlockLandingCells) for (const { room, bar } of b.lockedCells || []) {
       const inside = anchors.some(o => (o.typeId === "player_start" || o.props.linkedObjectId) &&
         o.x >= room.x0 && o.x <= room.x1 && o.y >= room.y0 && o.y <= room.y1);
       if (inside) b.edge(bar.x, bar.y, bar.side, DOOR("barred", "closed"));
     }
-    if (anchors.length < 2) return;
+    if (anchors.length < 2) return false;
     const index = (x: number, y: number) => y * b.w + x, solid = new Map<number, MapObject>();
     for (const o of objects) if (CATALOG_BY_ID[o.typeId].blocksMovement) {
       const [w, h] = effSize(o);
@@ -1412,7 +1418,7 @@ const Generators: GeneratorsSelf = (() => {
       return parent;
     }
     const open = paths(false), cutOff = anchors.map(o => index(o.x,o.y)).filter(i => !open.has(i));
-    if (!cutOff.length) return;
+    if (!cutOff.length) return false;
     const ordinary = paths(true), remove = new Set<MapObject>();
     // Reveal a passage only when even an unfurnished level has no ordinary route to this landing.
     const hidden = revealSecrets && cutOff.some(i => !ordinary.has(i)) ? paths(true, true) : null;
@@ -1433,6 +1439,7 @@ const Generators: GeneratorsSelf = (() => {
       }
     }
     b.L.objects = objects.filter(o => !remove.has(o));
+    return !!hidden;
   }
   /* ---------------- stranded floors (issue #174) ----------------
      A party should be able to walk from the start to every level. This runs after every random draw and after clearLandings, and draws
@@ -1441,7 +1448,8 @@ const Generators: GeneratorsSelf = (() => {
        1. open a route: remove the ordinary furniture on the cheapest way to a connector that is already there;
        2. or else add a linked pair of stairs, or a ladder pair. A floor of solid rock first gets a 3 by 3 chamber;
        3. or else dig one more square, when every density would dig it too: on a level whose floor plan has no dry square to spare, or
-          beside a player start that is walled into a place with none.
+          beside a player start that is walled into a place with none. Only when that digs nothing, a square with a connector on it
+          counts as taken too, so a level whose one dry square went to a ladder gets another.
      Last, on a floor it has just reached where the party can stand on only a square or two, it clears a way to more room.
      It never removes what isKept names, never opens a wall and never puts a connector on water or on another object. */
   /** What a game master would miss: hazards, markers, creatures, connectors, anything of four squares or more, anything given a label,
@@ -1612,12 +1620,17 @@ const Generators: GeneratorsSelf = (() => {
     linkPair(A, lay(A, best.tA, p), B, lay(B, best.tB, q));
     return true;
   }
+  /** The two kinds of dig. "more" is tried only when no level can have a "first" one. */
+  type Dig = "first" | "more";
+  type MayDig = (kind: Dig) => boolean;
   /** Give a level with no dry square to spare one more, beside its largest piece of floor and with no wall between. A level that has one,
       but not where the player start can walk to, gets it beside the start's own piece. Whether and where comes from the floor plan and
-      the player start alone, never from the furniture. mayDig has the last word. */
-  function digSquare(b: Builder, nav: Nav, floorOf: string, mayDig: () => boolean): boolean {
+      the player start alone, never from the furniture. A "more" dig counts the squares under connectors as taken too, so there the
+      connectors have a say. mayDig has the last word. */
+  function digSquare(b: Builder, nav: Nav, floorOf: string, kind: Dig, mayDig: MayDig): boolean {
     const start = b.L.objects.find((o) => o.typeId === "player_start"), under = start ? squaresOf(b, start) : [], open = new Uint8Array(nav.floor.length);
-    const spare = (squares: Uint8Array) => squares.some((v, c) => !!v && !isWet(b, c) && !under.includes(c));
+    const taken = kind === "more" ? under.concat(b.L.objects.filter((o) => CATALOG_BY_ID[o.typeId].connector).flatMap((o) => squaresOf(b, o))) : under;
+    const spare = (squares: Uint8Array) => squares.some((v, c) => !!v && !isWet(b, c) && !taken.includes(c));
     const piece = spare(nav.floor) ? flood(nav, under, open) : pocket(nav, [], open);
     if (spare(piece)) return false;
     for (let c = 0; c < piece.length; c++) {
@@ -1625,7 +1638,7 @@ const Generators: GeneratorsSelf = (() => {
       const x = c % b.w, y = (c - x) / b.w;
       for (const [nx, ny, ex, ey, side] of [[x + 1, y, x + 1, y, "w"], [x - 1, y, x, y, "w"], [x, y + 1, x, y + 1, "n"], [x, y - 1, x, y, "n"]] as [number, number, number, number, EdgeSide][]) {
         if (!inBounds(b.L, nx, ny) || b.floor(nx, ny) || b.hasEdge(ex, ey, side)) continue;
-        if (!mayDig()) return false;
+        if (!mayDig(kind)) return false;
         b.set(nx, ny, isWet(b, c) ? floorOf : b.terrain(x, y));
         return true;
       }
@@ -1633,7 +1646,7 @@ const Generators: GeneratorsSelf = (() => {
     return false;
   }
   /** One change that brings a level the walk has not reached closer, trying the nearest such level first. */
-  function addLink(bs: Builders, walk: Walk, floorOf: string, mayDig: () => boolean): boolean {
+  function addLink(bs: Builders, walk: Walk, floorOf: string, mayDig: MayDig): boolean {
     const pairs: [number, number][] = [];
     for (let u = 0; u < bs.length; u++) if (!walk.reached.has(u)) for (const r of walk.reached) pairs.push([u, r]);
     pairs.sort(([u, r], [v, s]) => Math.abs(u - r) - Math.abs(v - s) || u - v || r - s);
@@ -1655,10 +1668,10 @@ const Generators: GeneratorsSelf = (() => {
       // on B as it stands, if it can. Any square of B is taken before one is dug.
       if (placeLink(A, now[0], B, now[1]) || placeLink(A, cleared[0], B, now[1]) || placeLink(A, cleared[0], B, cleared[1]) || placeLink(A, cleared[0], B, navB.floor)) return true;
     }
-    return pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, mayDig));
+    return (["first", "more"] as Dig[]).some((kind) => pairs.some(([u, r]) => digSquare(bs[r], walk.navs[r], floorOf, kind, mayDig) || digSquare(bs[u], walk.navs[u], floorOf, kind, mayDig)));
   }
   /** Returns true when it changed the map. */
-  function linkStranded(bs: Builders, floorOf: string, mayDig: () => boolean): boolean {
+  function linkStranded(bs: Builders, floorOf: string, mayDig: MayDig): boolean {
     let changed = false, walk = walkLevels(bs);
     const before = walk.reached;
     for (let pass = 0; pass < 40; pass++) { // each pass makes one change, and a map is broken in only a few ways
@@ -1670,35 +1683,44 @@ const Generators: GeneratorsSelf = (() => {
     bs.forEach((b, i) => { while (walk.reached.has(i) && !before.has(i) && openLanding(b, walk.navs[i], walk.region[i], walk.arrivals[i])) walk = walkLevels(bs); });
     return changed;
   }
-  /** recoverLink relies on a map having one floor plan at every density and hazard level, but furniture decides which of them are
-      broken. True when all nine, each digging as it needs to, end with the same floors: only then does any of them dig. */
-  function digsAgree(settingId: string, seed: string, opts: GenOptions): boolean {
+  /** A seed should have one floor plan at every density and hazard level, but furniture decides which of the nine maps are broken.
+      True when all nine, each digging as it needs to, end with the same floors: only then does any of them dig. most is the
+      furthest kind of dig they may try. */
+  function digsAgree(settingId: string, seed: string, opts: GenOptions, most: Dig): boolean {
     const plans = new Set<string>();
     for (const density of LINK_DENSITIES as Density[]) for (const hazards of LINK_HAZARDS as HazardLevel[])
-      plans.add(JSON.stringify(build(settingId, seed, { ...opts, density, hazards }, true)!.bs.map((b) => b.L.cells)));
+      plans.add(JSON.stringify(build(settingId, seed, { ...opts, density, hazards }, most)!.bs.map((b) => b.L.cells)));
     return plans.size === 1;
   }
   /** Whether a setting names a generator this file has. The New map dialog asks before it generates. */
   const hasGenerator = (settingId: string): boolean => { const g = getSetting(settingId).generator; return !!(g && ALGOS[g.algo]); };
+  type PlanVaries = "" | "doors" | "floors";
+  /** What seeds the stream of a map. Every id the generator makes carries the hash of it. */
+  const streamKey = (settingId: string, seed: string, levels: number) => settingId + "|" + seed + "|" + levels;
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. repaired is true when
-      linkStranded changed the map, which decodeLink asks about. digFreely is for digsAgree. */
-  function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: boolean) {
+      linkStranded changed the map, which decodeLink asks about. planVaries says what in the floor plan another density or hazard level may
+      change, which recoverLink asks about: nothing (""), only the doors clearLandings reveals, or anything. All nine pairs give the same
+      answer. digFreely is for digsAgree: it digs up to that kind and asks nobody. */
+  function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: Dig) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
     seed = String(seed == null || seed === "" ? "gridwalk" : seed);
-    const g = stream(setting.settingId + "|" + seed + "|" + ((opts && opts.levels) || 1));
+    const g = stream(streamKey(setting.settingId, seed, (opts && opts.levels) || 1));
     const bs = algo(g, setting, setting.generator.params || {}, opts || {});
     applyOptions(g, setting, bs, opts || {});
     if (opts && opts.allConnectors && bs.length > 1) ensureAllConnectors(g, bs);
-    repair(g, setting.generator.params || {}, opts || {}, bs);
+    let planVaries: PlanVaries = repair(g, setting.generator.params || {}, opts || {}, bs) ? "floors" : "";
     const landings = (setting.generator.params || {}).clearLandings as ClearLandings | undefined;
     if (landings) for (const b of bs) {
-      clearLandings(b, landings);
+      if (clearLandings(b, landings)) planVaries ||= "doors";
       if (b.feasts) for (const feast of b.feasts) fitFeast(b, feast);
     }
     const floorOf = (setting.generator.params as { floors?: string[] } | undefined)?.floors?.[0] || (setting.generator.algo === "wilds" ? "cave" : "stone");
-    const repaired = bs.length > 1 && linkStranded(bs, floorOf, () => !!digFreely || digsAgree(settingId, String(seed), opts || {}));
-    return { g, seed, bs, repaired };
+    // "more" also needs the nine to agree on "first" alone: it may add to what those digs do, never take the place of one
+    const agree = (most: Dig) => digsAgree(settingId, String(seed), opts || {}, most);
+    const mayDig: MayDig = (kind) => (digFreely ? kind === "first" || digFreely === "more" : agree("first") && (kind === "first" || agree("more")));
+    const repaired = bs.length > 1 && linkStranded(bs, floorOf, mayDig);
+    return { g, seed, bs, repaired, planVaries };
   }
   function run(settingId: string, seed: string | number, opts?: GenOptions) {
     const made = build(settingId, seed, opts);
@@ -1710,8 +1732,10 @@ const Generators: GeneratorsSelf = (() => {
   function newMap(settingId: string, seed: string | number, opts?: GenOptions, name?: string): GridMap {
     const made = build(settingId, seed, opts), setting = getSetting(settingId);
     if (!made) throw new Error("The " + setting.name + " setting has no map generator");
-    return canonical({ id: made.g.id("map"), name: name || setting.name + " " + made.seed, settingId: setting.settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
+    return mapOf(made, setting, name);
   }
+  const mapOf = (made: NonNullable<ReturnType<typeof build>>, setting: Setting, name?: string): GridMap =>
+    canonical({ id: made.g.id("map"), name: name || setting.name + " " + made.seed, settingId: setting.settingId, seed: made.seed, levels: made.bs.map((b) => b.L) });
   const SAMPLES: SampleMap[] = [
     { id: "dungeon", name: "The Sunken Keep", blurb: "Dungeon, 3 levels", settingId: "dungeon", seed: "sunken-keep", opts: { levels: 3, allConnectors: true } },
     { id: "ship", name: "The Gilded Gull", blurb: "Ship, 3 decks", settingId: "ship", seed: "gilded-gull", opts: { levels: 3, allConnectors: true } },
@@ -1769,11 +1793,64 @@ const Generators: GeneratorsSelf = (() => {
       return LINK_KEYS.map((k) => k + "=" + encodeURIComponent(String(vals[k]))).join("&");
     } catch (e) { return null; } // a lone surrogate in the seed cannot be encoded
   }
-  /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data. */
+  const refused = (reason: string): LinkDecoded => ({ ok: false, reason });
+  /** Said of a link that was cut short or broken on the way. */
+  const LINK_DAMAGED = "it arrived damaged or incomplete, so ask for it to be sent\u00a0again";
+  /** How many marks are taken from the end of a refused link. An app adds a few, and each one costs another read. */
+  const LINK_MAX_MARKS = 16;
+  /** text without the one mark at its end, written as it is or percent-encoded, or null when it ends in none. A mark is a character that is
+      no letter and no number. A "=" stays, because it is the link's own: after it, a value was cut off. So does a "%" that stands alone, which
+      is what is left of a percent code that was cut. */
+  function withoutLastMark(text: string): string | null {
+    const codes = /(?:%[0-9A-Fa-f]{2}){1,4}$/.exec(text.slice(-12));
+    if (!codes) {
+      const last = /[^\p{L}\p{N}%=]$/u.exec(text);
+      return last && text.slice(0, last.index);
+    }
+    for (let at = codes[0].length - 3; at >= 0; at -= 3) { // the fewest codes that make one character
+      let ch: string;
+      try { ch = decodeURIComponent(codes[0].slice(at)); } catch (e) { continue; }
+      return /^[^\p{L}\p{N}%]$/u.test(ch) ? text.slice(0, at - codes[0].length) : null;
+    }
+    return null;
+  }
+  /** True when a refused link stops short: it has the first keys of a link and not the rest, or its last value or key is only the start of one. */
+  function wasCut(text: string): boolean {
+    const parts = text.split("&"), last = parts.pop()!, eq = last.indexOf("=");
+    if (parts.some((p) => p.indexOf("=") < 1)) return false;
+    const keys = parts.map((p) => p.slice(0, p.indexOf("="))).concat(eq > 0 ? [last.slice(0, eq)] : []).filter((k) => LINK_KEYS.includes(k));
+    if (!keys.length || keys.some((k, i) => k !== LINK_KEYS[i])) return keys.length === LINK_KEYS.length && cutWord(last, eq);
+    if (eq < 0) return (LINK_KEYS[keys.length] || "").startsWith(last);
+    return keys.length < LINK_KEYS.length || cutWord(last, eq);
+  }
+  /** True when the value of this part is the beginning of a word that its key takes. */
+  function cutWord(part: string, eq: number): boolean {
+    const key = part.slice(0, eq), value = part.slice(eq + 1);
+    const words = key === "d" ? LINK_DENSITIES : key === "z" ? LINK_HAZARDS : key === "s" ? SETTINGS.map((s) => s.settingId) : [];
+    return !words.includes(value) && words.some((w) => w.startsWith(value));
+  }
+  /** Link text (with or without the "#") -> { ok: true, params, versionMatches } or { ok: false, reason }. The text comes from whoever wrote the link, so it is only ever read as data.
+      A chat app or a mail program can take a full stop, a bracket or a quote that follows a link for a part of it. A map link does not mind
+      (map-link.ts reads its letters up to the first one it never has). A link of this kind is read as it stands first, because a seed can
+      end in such a mark, and only a refused one is read again without them. That counts only when the word of s, d or z is then at the end:
+      a number or a seed there may have been cut short, and the shorter one would open another map. */
   function decodeLink(text: string): LinkDecoded {
-    const bad = (reason: string): LinkDecoded => ({ ok: false, reason });
     let raw = String(text == null ? "" : text);
     if (raw[0] === "#") raw = raw.slice(1);
+    const asSent = readLink(raw);
+    if (asSent.ok) return asSent;
+    for (let i = 0; i < LINK_MAX_MARKS; i++) {
+      const shorter = withoutLastMark(raw);
+      if (shorter === null) break;
+      raw = shorter;
+      const again = readLink(raw);
+      if (again.ok) return /(?:^|&)[sdz]=[^&]*$/.test(raw) ? again : refused(LINK_DAMAGED);
+    }
+    return wasCut(raw) ? refused(LINK_DAMAGED) : asSent;
+  }
+  /** decodeLink for one text, without its "#". */
+  function readLink(raw: string): LinkDecoded {
+    const bad = refused;
     if (!raw) return bad("the link is empty");
     const got: Record<string, string> = {};
     for (const part of raw.split("&")) {
@@ -1782,7 +1859,7 @@ const Generators: GeneratorsSelf = (() => {
       const key = part.slice(0, eq);
       if (!LINK_KEYS.includes(key)) continue; // unknown keys from a newer version are ignored
       if (Object.prototype.hasOwnProperty.call(got, key)) return bad("the link repeats “" + key + "”");
-      try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad("the link is damaged (bad percent code in “" + key + "”)"); }
+      try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad(LINK_DAMAGED); }
     }
     for (const k of LINK_KEYS) if (!Object.prototype.hasOwnProperty.call(got, k)) return bad("the link is missing “" + k + "”");
     const params = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d as Density, hazards: got.z as HazardLevel };
@@ -1803,24 +1880,34 @@ const Generators: GeneratorsSelf = (() => {
     if (linkProblem(p) || !map || map.settingId !== p.settingId || map.seed !== p.seed) return false;
     try { return shapeOf(mapFromLink(p)) === shapeOf(map); } catch (e) { return false; }
   }
-  /** The floor plan of a map: sizes, floors and edges, with no objects. Density and hazards only add or remove objects, so a different plan rules out every option pair at once. */
-  const planOf = (map: GridMap) => JSON.stringify(canonical(map).levels.map((L) => [L.width, L.height, L.cells, L.edges]));
-  /** Params that regenerate this exact map, or null. Tries the size of level 1, each level count the setting offers (the map's own count first, the likeliest)
-      and the nine density and hazard pairs. Pure: it uses only the seeded stream, never Math.random or the clock. */
+  /** The floor plan of a map: sizes, floors and edges, with no objects. With looseDoors, a secret door and the doors clearLandings can put
+      in its place or beside it count as the same. */
+  const planOf = (map: GridMap, looseDoors: boolean) => JSON.stringify(canonical(map).levels.map((L) => [L.width, L.height, L.cells,
+    L.edges.map((e) => (looseDoors && (e.type === "secret" || (e.type === "door" && e.state !== "open" && (e.variant === "iron" || e.variant === "barred"))) ? [e.x, e.y, e.side] : e))]));
+  /** True when every level and object id is one the generator makes for this setting, seed and level count. No other count makes the same ids,
+      and what a person adds in the editor gets an id of another kind, so a map with anything added is ruled out before one is built. */
+  function idsFit(map: GridMap, levels: number): boolean {
+    const tag = "_" + hashStr(streamKey(map.settingId, map.seed!, levels)).toString(36) + "_";
+    return map.levels.every((L) => String(L.id).startsWith("lvl" + tag) && L.objects.every((o) => String(o.id).startsWith("obj" + tag)));
+  }
+  /** Params that regenerate this exact map, or null. Tries the size of level 1, the level count that the ids name, and the nine density and
+      hazard pairs. The first pair also gives the floor plan. Nearly always all nine share it, so a map with another plan is ruled out at
+      once. They need not share it where the repairs of a small map look at the objects: a small town gets a house for its cellar where the
+      fewest objects stand. build says so in planVaries, and then each pair is tried.
+      Pure: it uses only the seeded stream, never Math.random or the clock. */
   function recoverLink(map: GridMap): LinkParams | null {
     if (!map || typeof map.seed !== "string" || !map.seed || !Array.isArray(map.levels) || !map.levels.length || !map.levels[0]) return null;
     const L = map.levels[0], base: Omit<LinkParams, "levels"> = { settingId: map.settingId, seed: map.seed, width: L.width, height: L.height, density: "normal", hazards: "normal" };
     if (!SETTINGS.some((q) => q.settingId === map.settingId) || linkProblem(Object.assign({}, base, { levels: levelChoices(map.settingId)[0] }))) return null; // out of range: no link could carry it
-    const plan = planOf(map), counts = [map.levels.length].concat(levelChoices(map.settingId).filter((n) => n !== map.levels.length));
-    for (const levels of counts) {
-      const flat = Object.assign({}, base, { levels });
-      if (linkProblem(flat)) continue;
-      let plain; try { plain = mapFromLink(flat); } catch (e) { continue; }
-      if (planOf(plain) !== plan) continue;
-      for (const density of ["normal", "sparse", "busy"] as Density[]) for (const hazards of ["normal", "none", "many"] as HazardLevel[]) {
-        const p = Object.assign({}, flat, { density, hazards });
-        if (linkReproduces(p, map)) return p;
-      }
+    const levels = levelChoices(map.settingId).find((n) => idsFit(map, n));
+    if (!levels) return null;
+    try {
+      const plain = build(map.settingId, map.seed, { ...base, levels })!, loose = plain.planVaries === "doors";
+      if (plain.planVaries !== "floors" && planOf(mapOf(plain, getSetting(map.settingId)), loose) !== planOf(map, loose)) return null;
+    } catch (e) { /* this pair cannot be built: another one may */ }
+    for (const density of ["normal", "sparse", "busy"] as Density[]) for (const hazards of ["normal", "none", "many"] as HazardLevel[]) {
+      const p = Object.assign({}, base, { levels, density, hazards });
+      if (linkReproduces(p, map)) return p;
     }
     return null;
   }

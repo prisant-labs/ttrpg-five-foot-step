@@ -32,11 +32,15 @@ describe("run-suite shards", () => {
     expect(declared).toContain("editor-fingerprints.cjs");
   });
 
+  it("ends no browser script inside finally, where an error would be lost and the run would count as passed", () => {
+    for (const s of fs.readdirSync("e2e").filter((f) => f.endsWith(".cjs"))) expect(/\}\s*finally\s*\{[^}]*process\.exit/.test(fs.readFileSync("e2e/" + s, "utf8")), s).toBe(false);
+  });
+
   for (const target of TARGETS) {
     it(`target ${target}: the whole list in order with no shard`, () => {
       expect(list(target)).toEqual(declared);
     });
-    for (let count = 1; count <= 4; count++) {
+    for (let count = 1; count <= 5; count++) {
       it(`target ${target}: ${count} shard(s) together run every script exactly once, none empty`, () => {
         const parts = Array.from({ length: count }, (_, i) => list(target, "--shard", `${i + 1}/${count}`));
         for (const part of parts) expect(part.length).toBeGreaterThan(0);
@@ -74,4 +78,32 @@ describe("run-suite shards", () => {
     expect(() => list("webpack")).toThrow();
     expect(() => list("legacy")).toThrow();
   });
+});
+
+// The workflow writes Chromium's shard count in four places. A matrix shorter than the count would pass while running only part of the list.
+describe("e2e.yml Chromium shards", () => {
+  it("runs five shards, and the job name, E2E_SHARD and the step name say the same count", () => {
+    const workflow = fs.readFileSync(".github/workflows/e2e.yml", "utf8");
+    const job = /\n  chromium:\n([\s\S]*?)\n  [\w-]+:\n/.exec(workflow)![1];
+    const matrix = /\n {8}shard: \[([\d, ]+)\]/.exec(job)![1].split(",").map(Number);
+    expect(matrix).toEqual([1, 2, 3, 4, 5]);
+    const counts = [...job.matchAll(/\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
+    expect(counts).toEqual([5, 5, 5]);
+    expect(job).toContain("name: e2e-out-chromium-${{ matrix.shard }}\n"); // one name for all shards would keep only the last one's pictures
+  });
+});
+
+// Firefox and WebKit write their shards out row by row. A missing row, or one row with another count, would leave scripts unrun and still pass.
+describe("e2e.yml Firefox and WebKit shards", () => {
+  const workflow = fs.readFileSync(".github/workflows/e2e.yml", "utf8");
+  const rows = [...workflow.matchAll(/- \{ browser: (\w+), shard: (\d+), shards: (\d+), artifact: ([\w-]+) \}/g)].map((m) => ({ browser: m[1], shard: Number(m[2]), shards: Number(m[3]), artifact: m[4] }));
+
+  for (const [browser, count] of [["firefox", 3], ["webkit", 4]] as const) {
+    it(`${browser} has each of its ${count} shards once, under its own artifact name`, () => {
+      const mine = rows.filter((r) => r.browser === browser);
+      expect(mine.map((r) => r.shard)).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+      for (const r of mine) expect(r.shards).toBe(count);
+      for (const r of mine) expect(r.artifact).toBe(`e2e-out-${browser}-${r.shard}`);
+    });
+  }
 });
