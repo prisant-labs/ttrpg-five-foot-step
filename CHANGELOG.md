@@ -4,6 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+This release lets you share any map as a link, for your players or for another game master. It also brings four packs of pieces and rooms, and twelve dungeons to choose from by their shape.
+
+**Highlights**
+
+- **Share any map as a link.** A link for players carries one level and leaves out your secret doors, traps, notes and creatures. A link for another game master carries the whole map.
+- **Twelve dungeons to choose from.** In New map, ask for a main room with many ways in, or for a long walk to the farthest room, and pick from pictures.
+- **Four packs**: sewer, desert ruins, deep cave and winter. Each has eight pieces and three rooms that join.
+- **Open drops.** The floor of a level can end at a drop, and then you look across the gap in Walk and in Bird's-eye.
+- **Names on Parchment maps** are upright and easier to read.
+- **The players' mat sheet and the Bird's-eye Photo** leave out a piece that lies hidden under another, such as a hatch under a rug.
+- **Very crowded maps** open and change faster.
+- Maps you have saved do not change, and every share link you already have still gives the same map.
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
+
 ### Added
 
 - **Twelve maps to choose from.** In New map, with the Dungeon setting, choose **Choose a shape…**, then **A main room with many ways in** or **A long walk to the farthest room**. Up to twelve small pictures appear, each marked to show why it fits, and a click makes exactly that map. **Twelve others** searches again. A map where furniture closes off a room is left out. With Busy objects on a large map the window may find none, and then it asks for fewer objects (#405).
@@ -975,7 +992,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.0...v0.7.1
