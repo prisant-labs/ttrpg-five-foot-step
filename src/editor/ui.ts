@@ -116,10 +116,23 @@ const UI: UISelf = (() => {
   let gens: { map: GridMap; params: LinkParams; step: Op | null }[] = [];
   /** The map that the open Share window offers, or null with no such window. */
   let sharedMap: GridMap | null = null;
+  /** The layout whose Objects and Hazards the Map panel took last (showGen). */
+  let shownGen: LinkParams | null = null;
+  /** Objects and Hazards in the Map panel follow the layout that is open. They are taken once for each layout, so a choice that the DM makes afterwards stays
+      until another layout is open. A map with no known layout (a file, a sample, a blank map) changes nothing. */
+  function showGen() {
+    const gen = lastGen(S().map);
+    if (gen === shownGen) return;
+    shownGen = gen;
+    if (!gen) return;
+    genPrefs.density = gen.density || "normal"; genPrefs.hazards = gen.hazards || "normal";
+    for (const [id, value] of [["gen-density", genPrefs.density], ["gen-hazards", genPrefs.hazards]]) { const el = document.getElementById(id) as HTMLSelectElement | null; if (el) el.value = value; }
+  }
   /** Call it right after the generation: the newest undo step is then the one that made the layout, and a map that was just set has none. */
   function rememberGen(params: Partial<LinkParams> | null) {
     const map = S().map;
     gens = params ? gens.filter((g) => g.map === map).concat({ map, params: Object.assign({}, params) as LinkParams, step: History.newest() }) : [];
+    showGen(); // the panel was drawn when the map arrived, before this was known
   }
   /** The parameters of the layout that the open map has now: those of the newest generation that Undo has not taken back, or null. */
   function lastGen(map: GridMap): LinkParams | null {
@@ -529,8 +542,9 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    // A level picked by hand ("") goes to the page even when the page does not have it, so that it calls off a climb.
-    if (view3d!.levelId !== st.levelId) { const picked = !view3d!.levelId; view3d!.levelId = st.levelId; if (picked || view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
+    // Every new level on the map is the DM's choice (the list, + Add level, Duplicate, Undo), also one that the page does not have: it calls off a climb
+    // there, so the map stays where the DM put it. The walker's own level does not go back, as settleArrival notes it first. "" is a pick of the level on screen.
+    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; sendLevel(st.levelId); }
     const moved = levelIds().join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
     const renamed = !moved && levelNames() !== view3d!.names, stale = moved || renamed;
     const key = "bird|" + levels3dPref() + "|" + moved + "|" + renamed;
@@ -1315,6 +1329,7 @@ const UI: UISelf = (() => {
   }
   /** The selection's properties at the top of the panel (#props), and the Map or Levels panel's fields when that panel is open. */
   function renderProps(force?: boolean) {
+    showGen(); // Undo and Redo of a generation
     const st0 = S(), shown = shownPanel(), key = selectionKey() + "|" + shown + "|" + (shown === "map" || shown === "levels" ? mapKey(st0, Editor.level()) : "");
     if (!force && key === propsKey) { binders.forEach((fn) => fn()); return; }
     propsKey = key; binders = [];
@@ -2110,21 +2125,50 @@ const UI: UISelf = (() => {
     };
     return { el, say, clear };
   }
+  /** Write a text only where it changes: WebKit drops the click of a press when the text under it is written again, also the same text. */
+  const say = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+  /** Counts the clicks on the copy buttons of the windows. The browser can answer two copies in either order, and only the answer to the last click counts. */
+  let copyClicks = 0;
+  /** The button of a window that copies. For two seconds after a copy it reads "Copied": on a phone the message at the bottom lies under the window.
+      what: what the button offers now. When that changes, "Copied" goes. */
+  function copyButton(go: HTMLButtonElement, what: () => string) {
+    let done: { what: string; timer: ReturnType<typeof setTimeout> } | null = null, words = "";
+    const forget = () => { if (done) clearTimeout(done.timer); done = null; };
+    /** own: the button's own words, when they change. */
+    function label(own = words) {
+      words = own;
+      if (done && done.what !== what()) forget();
+      say(go, done ? "Copied" : words);
+      if (!done) go.style.minWidth = "";
+    }
+    /** ok and refused run only for the answer to the last click. */
+    async function copy(text: string, ok: () => void, refused: () => void) {
+      const mine = ++copyClicks, from = what();
+      try { await platform.clipboard.writeText(text); }
+      catch (e) { if (mine === copyClicks) { forget(); label(); refused(); } return; }
+      copyRefused = false; // also after an older click: the system clipboard has been written
+      if (mine !== copyClicks) return;
+      ok();
+      if (!go.isConnected || what() !== from) return;
+      if (!done) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
+      forget();
+      done = { what: from, timer: setTimeout(() => { done = null; label(); }, 2000) };
+      label();
+    }
+    return { label, copy, forget };
+  }
   /** Fallback when the browser will not download: show the JSON to copy. */
   function openTextDump(title: string, message: string, text: string) {
     const area = h("textarea", { class: "dump", id: "dump-text", readOnly: true, value: text, "aria-label": "The text to copy" });
     const refused = refusedNote();
-    const copy = async () => {
-      try { await platform.clipboard.writeText(text); copyRefused = false; refused.clear(); toast("Copied. Paste it into a .json file."); }
-      catch (e) {
-        if (!area.isConnected) { toast("The text was not copied."); return; }
-        area.focus(); area.select(); refused.say();
-      }
-    };
-    openModal([
-      h("h1", { text: title }), h("p", { text: message }), area, refused.el,
-      h("div", { class: "foot" }, btn("Close", closeModal), h("button", { class: "btn primary", type: "button", text: "Copy JSON", "data-autofocus": true, onclick: copy })),
-    ]);
+    const news = h("div", { class: "share-news", "aria-live": "polite" }); // out of sight: the message at the bottom lies behind the window, where a screen reader does not reach
+    const go = h("button", { class: "btn primary", type: "button", "data-autofocus": true }), button = copyButton(go, () => text);
+    button.label("Copy JSON");
+    go.onclick = () => button.copy(text, () => { refused.clear(); toast("Copied. Paste it into a .json file."); news.append("The text is copied. "); }, () => {
+      if (!area.isConnected) { toast("The text was not copied."); return; }
+      area.focus(); area.select(); refused.say();
+    });
+    openModal([h("h1", { text: title }), h("p", { text: message }), area, refused.el, news, h("div", { class: "foot" }, btn("Close", closeModal), go)], button.forget);
   }
   /** Work out what the Share dialog can honestly offer for the open map. */
   function shareCase(): ShareCase {
@@ -2187,35 +2231,15 @@ const UI: UISelf = (() => {
     const ORIGINAL_TEXT = "Opens the layout as it was generated. Your edits are not included. It shows secret doors, traps and labels, so send it only to someone who may see\u00a0them.";
     const field = h("textarea", { class: "share-link", id: "share-link", readOnly: true, placeholder: "Making the link…", "aria-label": "Share link" });
     field.onfocus = () => field.select();
-    const go = h("button", { class: "btn primary", type: "button" });
-    // For two seconds after a copy the button reads "Copied": on a phone the message at the bottom lies under the window.
-    let copied: { way: ShareWay; link: string; timer: ReturnType<typeof setTimeout> } | null = null, asked = 0, goLabel = "";
-    const forget = () => { if (copied) clearTimeout(copied.timer); copied = null; };
-    /** Write a text only where it changes: WebKit drops the click of a press when the text under it is written again, also the same text. */
-    const say = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
-    function label() {
-      if (copied && (copied.way !== way || copied.link !== field.value)) forget(); // another row, or another link
-      say(go, copied ? "Copied" : goLabel);
-      if (!copied) go.style.minWidth = "";
-    }
-    const copy = async (link: string, forWhom: string) => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
-      const from = way, mine = ++asked; // only the answer to the last click moves the button
-      try {
-        await platform.clipboard.writeText(link); copyRefused = false; toast("Link copied for " + forWhom + ".");
-        refused.clear();
-        news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
-        if (mine !== asked || !field.isConnected || !from || way !== from || field.value !== link) return;
-        if (!copied) go.style.minWidth = go.getBoundingClientRect().width + "px"; // the shorter word does not make the button jump
-        forget();
-        copied = { way: from, link, timer: setTimeout(() => { copied = null; label(); }, 2000) };
-        label();
-      }
-      catch (e) { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
-        if (mine === asked) { forget(); label(); }
-        if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
-        field.focus(); field.select(); refused.say();
-      }
-    };
+    const go = h("button", { class: "btn primary", type: "button" }), button = copyButton(go, () => way + " " + field.value); // another row or another link takes "Copied" back
+    const copy = (link: string, forWhom: string) => button.copy(link, () => { // forWhom: the row at the moment of the click, because another row can be chosen before the browser answers
+      toast("Link copied for " + forWhom + ".");
+      refused.clear();
+      news.append("Link copied for " + forWhom + ". "); // the message at the bottom lies behind the window, where a screen reader does not reach
+    }, () => { // the refusal can come late: only the link that was to be copied may be selected, and only while it is on screen
+      if (!field.isConnected || linkBox.hidden || field.value !== link) { toast("The link was not copied."); return; }
+      field.focus(); field.select(); refused.say();
+    });
     const row = (id: ShareWay, name: string, text: string) => {
       const radio = h("input", { type: "radio", name: "share-way", value: id, id: "share-" + id + "-way", checked: id === way, "data-autofocus": id === way });
       radio.onchange = () => { way = id; sync(); };
@@ -2273,13 +2297,13 @@ const UI: UISelf = (() => {
       if (appears && long.isConnected) long.scrollIntoView({ block: "nearest" }); // nothing moves when it is in view already
       if (publicNote) publicNote.hidden = !link;
       go.id = offer ? "share-copy" : "share-go";
-      goLabel = offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way"; label();
+      button.label(offer ? "Copy link" : way === "file" ? "Save file" : way === "image" ? "Export picture…" : "Choose a way");
       go.disabled = !way || (!!offer && !link);
       go.onclick = offer ? () => copy(link, way === "players" ? "players" : "another game master") : way === "file" ? () => { closeModal(); IO.save(); } : way === "image" ? () => openExport(false) : null;
       body.dataset.hasLink = players.state !== "no" || whole.state !== "no" ? "yes" : "no";
     }
     sync();
-    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; forget(); }, "share");
+    openModal([h("h1", { text: "Share this map" }), body, h("div", { class: "foot" }, btn("Close", closeModal), go)], () => { sharedMap = null; button.forget(); }, "share");
     sharedMap = map;
     const open = whileOpen()!;
     // After a moment, so that the window is on screen first: a large map takes a while. A link that is ready after the window was closed changes nothing.
@@ -2538,29 +2562,29 @@ const UI: UISelf = (() => {
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area", "scatter"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
-  /** Undo or Redo by key. list: the drop-down that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the map, so the
-      same drop-down gets it back. Where the step took the drop-down away, the map gets it. */
-  function undoByKey(redo: boolean, list: HTMLElement | null) {
+  /** Undo or Redo by key. held: the drop-down or tick box that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the
+      map, so the same control gets it back. Where the step took the control away, the map gets it. */
+  function undoByKey(redo: boolean, held: HTMLElement | null) {
     if (redo) Editor.redo(); else Editor.undo();
-    if (!list) return;
-    const again = document.getElementById(list.id);
+    if (!held) return;
+    const again = document.getElementById(held.id);
     if (again?.offsetParent) again.focus({ preventScroll: true }); else focusMap();
   }
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-    // A drop-down holds no text that the browser could undo, so Undo and Redo work from it. Its letters and arrow keys stay its own.
-    const list = t?.tagName === "SELECT" ? t : null, undoKey = lk === "z" || lk === "y";
+    // A drop-down and a tick box hold no text that the browser could undo, so Undo and Redo work from them. Their other keys stay their own.
+    const held = t && (t.tagName === "SELECT" || (t as HTMLInputElement).type === "checkbox") ? t : null, undoKey = lk === "z" || lk === "y";
     if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
-      if ((ev.ctrlKey || ev.metaKey) && (!typing || list) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); }
+      if ((ev.ctrlKey || ev.metaKey) && (!typing || held) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, held); }
       return;
     }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
-      if (typing && !(list && undoKey)) return; // leave native undo and copy alone inside fields
+      if (typing && !(held && undoKey)) return; // leave native undo and copy alone inside fields
       if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
-      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, held); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {

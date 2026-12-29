@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 4,137 lines in 29 files |
 | Built editor | `assets/index-*.js` 802,564 bytes, `assets/platform-*.js` 11,645, `index.html` 79,756 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,359,736 bytes raw, 606,495 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-28) |
-| Unit tests | 2,208 tests in 75 files, all passing (2026-12-28) |
+| Unit tests | 2,230 tests in 76 files, all passing (2026-12-29) |
 | Browser scripts | 50 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 

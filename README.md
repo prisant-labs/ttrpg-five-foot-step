@@ -77,6 +77,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string, for old links |
 | `/labs/` | Earlier versions, prototypes and work in progress. The files come from the [`labs` branch](https://github.com/prisant-labs/ttrpg-five-foot-step/tree/labs), not from `npm run build:site` |
+| `/history/` | How the project was built: every release, the need behind it, the work sessions and the technology. The files come from the `labs` branch too, so the page can change without a release |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
 
@@ -84,7 +85,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The repository has been public too since 2026-12-18.
 
-The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) checks out the latest GitHub release, runs the unit tests and `npm run build:site`, adds `/labs/` from the `labs` branch, and deploys the result to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not change the editor on the site. Only a new release does.
+The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) checks out the latest GitHub release, runs the unit tests and `npm run build:site`, adds `/labs/` and `/history/` from the `labs` branch, and deploys the result to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not change the editor on the site. Only a new release does.
 
 To publish on every merge instead, add a `push` trigger. The comment at the top of `pages.yml` shows the lines to add.
 
@@ -128,7 +129,7 @@ AGENTS.md          Instructions for coding agents (CLAUDE.md imports it)
 | A note says "High detail lowered to N rows to keep it smooth" | Nothing is wrong: your computer could not keep up at that size, so High drew a little smaller. It shows once per visit |
 | First person looks too soft, or too blocky | Turn **Smooth scaling** off for crisp square pixels, or on to blend them |
 | The panel beside the rail is missing | Click any item in the rail, or the panel button at the far left of the top bar. A click on the lit rail item closes the panel on purpose, and a window narrower than 860 px starts with the panel closed, because it would cover the map. |
-| The mouse does not turn the view | Hold the mouse button on the view and drag; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
+| The mouse does not turn the view | Drag on the view, with a finger or with the mouse button held down; that is the default, **Hold and drag**. If you picked **Mouse lock** in the bar along the bottom, click the view, and **M** turns mouse look off and on. The arrow keys always turn |
 | `npm run check` fails | Read the first failing line. If it is over the size budget, see [docs/TESTING.md](docs/TESTING.md) |
 | A browser test fails | [docs/TESTING.md](docs/TESTING.md) says what each test proves and how to read its screenshots |
 
