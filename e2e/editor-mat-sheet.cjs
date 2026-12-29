@@ -525,6 +525,52 @@ async function main() {
       if (time >= limit && time < limit * 1.05) { const retry = await measure(); console.log('TIMING retry',retry); time = retry.ms; }
       check(size+' × '+size+' draws within '+limit+' ms', time < limit);
     }
+    // A link that arrives while a mat sheet is being drawn: its question waits for the drawing to end and the window to close. The print is held by a
+    // stand-in that the check ends, well or not.
+    const seedLink = (seed) => '#v=3&s=crypt&seed=' + seed + '&w=28&h=24&l=2&d=busy&z=many';
+    const asked = (words) => page.waitForFunction((w) => !document.getElementById('modalRoot').hidden && document.getElementById('modalRoot').innerText.includes(w), words, { timeout: 8000 }).then(() => true, () => false);
+    const holdDrawing = async () => {
+      await page.evaluate(() => {
+        window.printed = 0;
+        window.realPrint = window.realPrint || Gridwalk.IO.printPages;
+        Gridwalk.IO.printPages = () => new Promise((done, fail) => { window.endPrint = (ok) => { window.printed++; if (ok) done(); else fail(new Error('the printer said no')); }; });
+      });
+      await open(); await page.click('#mat-print');
+      await page.waitForFunction(() => !!window.endPrint && !!document.querySelector('.mat-dialog[data-drawing]'));
+    };
+    const arrive = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction(() => location.hash === ''); };
+    const end = (ok) => page.evaluate((ok) => { const go = window.endPrint; window.endPrint = null; go(ok); }, ok);
+    const openIt = async () => {
+      await page.click('#modalRoot .foot button:has-text("Open")', { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      return page.evaluate(() => Gridwalk.Editor.state.map.seed);
+    };
+    const closeAll = async () => { await page.keyboard.press('Escape'); await page.waitForFunction(() => document.getElementById('modalRoot').hidden); };
+    for (const ok of [true, false]) {
+      await closeAll(); await fixture();
+      await holdDrawing();
+      await arrive(seedLink('first-' + ok)); await arrive('#map=1.damaged'); await arrive(seedLink('last-' + ok));
+      const told = await page.waitForFunction(() => /Could not open that link/.test([...document.querySelectorAll('.toast')].map((e) => e.innerText).join()), null, { timeout: 5000 }).then(() => true, () => false);
+      const during = await page.evaluate(() => ({ mat: !!document.querySelector('.mat-dialog[data-drawing]'), windows: document.querySelectorAll('#modalRoot .modal').length, total: document.getElementById('mat-total').textContent }));
+      const how = ok ? 'ends' : 'fails';
+      check('a link during a drawing that ' + how + ': the drawing is not disturbed, and a damaged link says so at once', told && during.mat && during.windows === 1 && /^Drawing page/.test(during.total), { told, during });
+      await end(ok);
+      check('a drawing that ' + how + ' is followed by the question about the link', await asked('Open the shared map?'), await page.evaluate(() => document.getElementById('modalRoot').innerText.slice(0, 200)));
+      const seed = await openIt();
+      check('after a drawing that ' + how + ', the last of the links is the one that opens', seed === 'last-' + ok && await page.evaluate(() => window.printed) === 1, seed);
+    }
+    // The other question, for a map the browser cannot keep.
+    await closeAll(); await fixture();
+    await page.evaluate(() => {
+      window.realSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); };
+      Gridwalk.Editor.updateCell(1, 1, (c) => { c.note = 'not kept'; });
+    });
+    await page.waitForFunction(() => Gridwalk.IO.autosaveFailing(), null, { timeout: 10000 });
+    await holdDrawing(); await arrive(seedLink('unkept')); await end(true);
+    check('a link for a map the browser cannot keep is asked about after the drawing too', await asked('Go on without keeping your\u00a0map?') && await openIt() === 'unkept');
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSet; Gridwalk.IO.printPages = window.realPrint; });
+
     check('no browser errors', !errors.length, errors);
   } finally { await browser.close(); }
 }
