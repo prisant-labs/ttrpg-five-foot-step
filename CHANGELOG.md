@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- The website has a history page, at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It tells how Five Foot Step was built, release by release: the need, what you could do afterwards, and how it works.
+
+### For developers
+
+- The publish workflow also adds `/history/` from the `labs` branch, whose `tools/history/README.md` says how to add a release to the page.
+
 ## [0.10.0] - 2026-12-28
 
 This release lets you share any map as a link, for your players or for another game master. It also brings four packs of pieces and rooms, and twelve dungeons to choose from by their shape.
