@@ -1,30 +1,31 @@
 # The town file: what to settle before anyone can save a town
 
-**Status: proposed, not approved.** Nothing in this document is built. The owner has the questions at the end to answer.
+**Status on 2026-12-28: the rules are accepted, two of them are on hold, and the code follows some of them.** The owner accepted the recommendations on 2026-12-22 and held two back until the shape of the one editor is known: battle maps inside the town file (point 4), and a list of their own for towns ("Keeping a town automatically"). Version 1 is not frozen.
 
-The town core is in `src/town/core/`, and no page uses it yet. The format can change freely until a published version lets a game master save a town. After that, every saved town must keep opening. This document says what should be right before that day.
+The town editor's page uses this format today. It is a beta that nothing links to. It keeps towns in the browser and saves them as files, and an older build of it is on the public Labs page, which warns that a town saved there might not open later. The format can change freely until a release lets a game master save a town. After that, every saved town must keep opening. This document says what must be right before that day, and what the code does already.
 
 ## The recommendation in short
 
-| Point | Recommendation |
-|---|---|
-| Things from a newer version | Keep them. A written table says which changes an older copy cannot take. |
-| Secret things | Put `secret` into version 1. A Player copy holds only what a written list names. |
-| Locked things | Keep `locked` as it is, and read only `true` as locked. |
-| Buildings and battle maps | The town file carries each building's map under a key of its own. A missing map never stops a town from opening. |
-| Trace pictures | Keep them inside the file and out of every Player copy. A missing picture never stops a town from opening. |
-| Units | Keep feet, with the origin at the top left corner. |
-| Ids | Never give an id twice, also after saving and opening again. The code does not do this yet. |
-| Version and migrations | Use one version number, a list of migrations, and a written rule for raising the number. |
-| Looks after an update | Store which rules draw the water, the road curves and the trees. |
-| Nine lists or one | Keep the nine lists, and export to another tool when one needs it. |
-| Keeping automatically | Use the rules of Earlier maps, in a store of its own. |
+| Point | Recommendation | In the code on 2026-12-28 |
+|---|---|---|
+| 1. Things from a newer version | Keep them. A written table says which changes an older copy cannot take. | Only unknown fields of an entry are kept |
+| 2. Secret things | Put `secret` into version 1. A Player copy holds only what a written list names. | Not built |
+| 3. Locked things | Keep `locked` as it is, and read only `true` as locked. | Built |
+| 4. Buildings and battle maps | The town file carries each building's map under a key of its own. A missing map never stops a town from opening. **On hold.** | Built in another way: the map goes to the battle map editor's own list, and the town file does not mention it |
+| 5. Trace pictures | Keep them inside the file and out of every Player copy. A missing picture never stops a town from opening. | Built for towns kept in the browser. A file whose picture is missing is still refused |
+| 6. Units | Keep feet, with the origin at the top left corner. | Built, not yet written into `docs/SCHEMA.md` |
+| 7. Ids | Never give an id twice, also after saving and opening again. | Built, with one small gap that point 7 names |
+| 8. Version and migrations | Use one version number, a list of migrations, and a written rule for raising the number. | The number is there. The list is not, and nothing needs it yet |
+| 9. Looks after an update | Store which rules draw the water, the road curves and the trees. Allow straight roads. | Not built |
+| 10. Nine lists or one | Keep the nine lists, and export to another tool when one needs it. | Built |
+| Keeping automatically | Use the rules of Earlier maps, in a store of its own. **The separate list is on hold.** | Built, with a list of its own |
 
 ## What the format is today
 
-The format is the prototype's, ported without change to `src/town/core/document.ts`.
+The format began as the prototype's. `src/town/core/document.ts` reads and writes it.
 
 - A town has `format` (`five-foot-step-town`), `version` (1), `name`, `style` and `size` in feet.
+- It may have `nextId`, the counter of ids that point 7 describes. A town that the page made, and to which nobody has added anything, has none.
 - It has nine lists: roads, waters, buildings, woods, fields, walls, objects, names and trace pictures.
 - Every entry has an `id` that no other entry in the file has. Each entry is on its own line of the file.
 - The order inside a list is part of the format, and it must be kept. Later water strokes, woods and clearings act on earlier ones.
@@ -117,9 +118,9 @@ Building from the list also removes the traces of a secret. A secret house then 
 
 ## 3. Locked things
 
-**Today.** `"locked": true` stops a thing from being moved, deleted or dragged by a handle. Copying a locked thing gives an unlocked copy. The file's checks do not look at the field, so the text `"no"` counts as locked.
+**Today.** `"locked": true` stops a thing from being moved, deleted or dragged by a handle. Copying a locked thing gives an unlocked copy. Anything but `true` and `false` is taken out when the file is opened, so the text `"no"` does not lock. `closed` on water and `hidden` on a trace picture are read in the same way. A trace picture's name that is not text is taken out too.
 
-**Recommendation.** Keep the field. Read `true` as locked and anything else as unlocked. Do not refuse a file for it.
+**Recommendation.** Keep the field. Read `true` as locked and anything else as unlocked. Do not refuse a file for it. The code does this.
 
 **Why.** A lock protects against a slip of the hand. It is not worth losing a town over. The draft also lets a lock stop another tool from changing a feature, which this field can do later unchanged.
 
@@ -127,11 +128,15 @@ Building from the list also removes the traces of a secret. A secret house then 
 
 ## 4. A building and its battle map, also when the map is missing
 
-**Today.** The file holds no link. In the prototype only an inn opens, and every inn opens the same example map. The draft links a feature to a map and stores a fingerprint of the map.
+**Today.** The file holds no link. Every building can make a battle map: its own outline, floors and door, with rooms that suit its kind. `src/town/interiors/` makes it from the building's kind, id, size, floors and door. The same building therefore gives the same map each time, and nothing has to be stored for that.
+
+The map goes to the maps that the battle map editor keeps, or into a file of its own. It never enters the town file. An edit that the game master makes to it stays in the battle map editor. When the building is asked for again, the page adds a fresh map beside the edited one, and says so.
+
+So the town file on another computer brings no edited battle map with it. That is what this point would change. The draft links a feature to a map and stores a fingerprint of the map.
 
 A battle map has an id of its own, but that id does not mean one version of a map. A map that is opened again and renamed keeps its id. Two tabs that change one map keep two versions with the same id.
 
-**Recommendation.**
+**Recommendation, on hold until the one editor has a shape.**
 
 - The town has a `maps` block. Each map in it has a key that the town makes, such as `map-1`.
 - A building that opens has `"map": "<that key>"`.
@@ -154,7 +159,7 @@ A battle map has an id of its own, but that id does not mean one version of a ma
 
 ## 5. Trace pictures inside the file, and the file's size
 
-**Today.** A trace picture is stored in the file as text. The prototype's interface shrinks a large picture to 1600 pixels on its longer side. It warns when the pictures pass 40 million characters. Opening has no size limit. A trace entry without its picture refuses the whole town. The invented sample town has 95 buildings and no pictures, and its file is 42 thousand characters.
+**Today.** A trace picture is stored in the file as text. The page shrinks a large picture to 1600 pixels on its longer side. It warns when the pictures pass 40 million characters. Opening has no size limit. In the browser's own store the pictures lie apart from the town text, and a picture that is lost becomes an empty frame. In a file, a trace entry without its picture still refuses the whole town. The invented sample town has 95 buildings and no pictures, and its file is 42 thousand characters.
 
 **Recommendation.**
 
@@ -183,11 +188,15 @@ A battle map has an id of its own, but that id does not mean one version of a ma
 
 ## 7. Ids
 
-**Today.** An id made by the app is a word and a number in base 36, such as `building-1` or `building-a`. Many ids in the sample town are plain words, such as `east-road`.
+**Today.** An id made by the app is a word and a number in base 36, such as `building-1` or `building-a`. Many ids in the sample town are plain words, such as `east-road`. The draft says that an id is never reused.
 
-While a town is open, the app never makes the same new id twice. The id of a deleted thing that came from the file can be given again. That happens once no kept undo step holds the thing, or after saving and opening. The draft says that an id is never reused.
+The town stores a counter, `nextId`, which is the number of the next new id. It is written with the first thing that is added or removed. A town without a counter begins after the highest number that its ids end in. A counter that is damaged is ignored in the same way, and the town still opens.
 
-**Recommendation.** Store a counter in the town, `nextId`, that only goes up. Undo does not lower it. Never renumber ids in a migration.
+The counter is part of the undo step, so that Undo gives back exactly the town before, to the letter. While the town is open, the app keeps counting from the highest number, also after Undo.
+
+**The gap.** Someone adds a house, takes it back with Undo, and closes the town. After the town is opened again, a new house can get the id of the one that was taken back. Nothing in the town can still point at that id, because whatever was added after the house was taken back before it. An earlier file of the same town may hold it.
+
+**Recommendation.** Keep this. Never renumber ids in a migration.
 
 **Why.** Notes and battle map links point at ids. A reused id would attach an old note to a new house. An id also decides where a house's chimney and shrubs are, so renumbering would change the picture.
 
@@ -216,7 +225,7 @@ While a town is open, the app never makes the same new id twice. The id of a del
 - A road's points become a smooth curve, and widths blend where two roads meet end to end.
 - Trees, chimneys, shrubs and footpaths are worked out from ids and positions.
 
-A later change to any of this code would change every saved town. The prototype's notes also leave straight roads and sharp corners undecided. Today a clicked road is one curve through its points, and it can bow far from a straight line.
+A later change to any of this code would change every saved town. The prototype's notes also leave straight roads and sharp corners undecided. Today a clicked road is still one curve through its points, and it can bow far from a straight line.
 
 **Recommendation.**
 
@@ -257,9 +266,7 @@ The prototype's core does not do this. It saves such a town, and the town then d
 
 The store also refuses a new name of a name. A file that already holds one still opens, and the store removes it with the first name.
 
-**Left to fix before version 1.** A field can carry a brush stroke as its shape. The file opens, and then drawing it fails. The prototype's interface cannot make such a field. The fix is to refuse that shape for a field. `tests/town/file-safety.test.ts` records it as a test that is expected to fail.
-
-The checks also do not look at `closed` on water, `hidden` or `name` on a trace picture, or `locked`. Each should be read as point 3 reads `locked`.
+**Repaired on 2026-12-28.** A field could carry a brush stroke as its shape, and drawing such a town failed. The file is now refused, with the words that only a wood can have that shape. The page could never make such a field.
 
 ## Keeping a town automatically
 
@@ -272,9 +279,13 @@ The checks also do not look at `closed` on water, `hidden` or `name` on a trace 
 5. The app does not give up the only copy of a town. When the browser refuses to store it, the app says so and tells you to save a file.
 6. No question appears when nothing is wrong.
 
-**Recommendation: a store of its own, with the same code for its rules.** `createWebKeptMaps` in `src/platform/web-kept-maps.ts` already takes a database name. The rules in `src/platform/kept-rule.ts` do not care what a text holds.
+**What the code does.** Towns have a store of their own, `fivefootstep-kept-towns`, in `src/platform/web-towns.ts`. The rules are in `src/town/keep/keeper.ts`, and the rule for two tabs is the one that battle maps use (`src/platform/kept-rule.ts`). The list is under File, Your towns.
 
-Sharing the battle maps' store would cause these problems.
+It follows the six rules above, with one difference: there is no second slot for the open town in the small storage. A page that closes before the store has answered leaves the text there, and the next page takes it over.
+
+**Recommendation: keep the store of its own.** Whether the game master sees two lists or one is on hold until the one editor has a shape. The store does not decide it, because one window can show both.
+
+Sharing the battle maps' store would have caused these problems.
 
 - The Earlier maps list shows every record in the store, so a town would appear among the battle maps.
 - The battle map code reads a text as a map only when it has levels.
@@ -282,26 +293,35 @@ Sharing the battle maps' store would cause these problems.
 - A record carries a battle map setting, which a town does not have.
 - A copy of the editor from before the change would list towns that it cannot open.
 
-The battle maps' autosave slot is in the browser's small storage, which holds about 5 million characters. A town with pictures does not fit there. A town should have its own slot for the town text without its pictures. A town read from that slot alone opens with empty frames, as point 5 says. The app must treat a full slot as normal and rely on the store.
+The battle maps' autosave slot is in the browser's small storage, which holds about 5 million characters. A town with pictures often does not fit there. That is why the open town has no slot.
 
 **What a game master notices.** Towns are there again after closing the page. They do not mix with the battle maps.
 
+## What the owner has answered
+
+The owner accepted these recommendations on 2026-12-22, after the advisor had looked at them.
+
+- A town with things from a newer version opens. Those things are kept, shown in a simpler way, and counted in a note.
+- Secret things are in the first version that saves a town.
+- A trace picture never appears in a Player copy.
+- Old towns keep their look when the drawing of water, roads or trees improves.
+- A road can have straight parts and sharp corners, as a choice for each road. A curve stays the normal road. The page for round 2b asks the owner about this once more, after a try.
+- Another app reads an export, and not the town file. On 2026-12-27 the owner chose a one-way import into the other app, which fits this.
+
 ## Questions only the owner can answer
 
-1. **A town from a newer version has things that this copy does not know. Should it open?**
-   Recommended: yes. Keep those things, show them in a simpler way, and say how many there are.
-2. **Should a saved town carry the battle maps of its buildings, even though the file grows?**
-   Recommended: yes. One file is what you take to the table.
-3. **Should secret things be in the very first version that saves a town?**
-   Recommended: yes. At least the file and the Player copy must understand them from the first day.
-4. **Should a trace picture ever appear in a Player copy?**
-   Recommended: never. It is often your own sketch with your own notes.
-5. **If the drawing of water, roads or trees improves later, should your old towns keep their old look?**
-   Recommended: yes, as your old battle map seeds keep their maps.
-6. **Should towns have their own list, apart from Earlier maps?**
-   Recommended: yes, their own list. One window with two headings could come later.
-7. **Should you be able to draw a road with straight parts and sharp corners?**
-   Recommended: yes, as a choice for each road. A curve stays the normal road.
-8. **Will another app, such as one that builds a 3D scene, need to read your town file directly?**
-   Recommended: no, an export is enough. An export costs nothing now and can be written when that app exists.
-   A yes means reshaping the file now, which rewrites much of the town code. A later yes also means converting every saved town.
+1. **Should a saved town carry the battle maps of its buildings?** You save a town to a file, take it to another computer, and open the inn there. Today you get the inn as the town makes it, without the changes you made to its battle map.
+   Recommended: yes, but only the maps that you changed. Every other map can be made again. The file then grows only for the buildings you worked on.
+2. **Should your towns and your battle maps be in one list or in two?** Today Your towns is a list on the town page, and Earlier maps is a list in the battle map editor.
+   Recommended: one window with two headings, when both are parts of one editor. Until then, two lists. The file is the same either way, so this holds nothing up.
+
+## What is left to build before version 1
+
+The largest comes first. None of these waits for an answer, except the last.
+
+1. Point 1: words, limits, fields and lists from a newer version. The checks, the drawing and the handles must each cope with a word they do not know.
+2. Point 9: the `detail` number, and straight roads.
+3. Point 2: `secret` and the `notes` list in the file. The switch and the Player copy can come later.
+4. Point 5: a file whose trace picture is missing opens with an empty frame.
+5. Point 6 and point 8: the units and the rule for the version number, written into `docs/SCHEMA.md`.
+6. Point 4: battle maps in the town file, after the owner's answer.
