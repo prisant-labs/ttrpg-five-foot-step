@@ -82,7 +82,7 @@ async function tallWindow(browser, errors) {
   };
   const phone = { width: 390, height: 844 }, plain = (s) => s.x === 15 && s.z === 15 && Math.abs(s.dist - 34.5) < 1e-9;
   let v = await open(phone, map(1, 1, 1), '', 't1-tall-corner');
-  must('a room near a corner of the map is all in the picture', v.got.reach[0] <= 0.93 && v.got.dist >= 34.5, v.got);
+  must('a room near a corner of the map is all in the picture, with a small margin', v.got.reach[0] <= 0.93 && v.got.reach[0] >= 0.85, v.got);
   await v.page.evaluate(() => { Spike.state.target.x += 3; Spike.state.dist = 20; });
   await v.page.waitForTimeout(600);
   let now = await v.read();

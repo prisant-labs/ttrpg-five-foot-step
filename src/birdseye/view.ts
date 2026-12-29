@@ -13,9 +13,10 @@ export function usableView(v?: Loose) {
 export interface Orbit { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }
 /** The part of the picture that the floor has to fit, from -1 to 1 across and from bottom to top. */
 interface Frame { left: number; right: number; bottom: number; top: number }
+const CLOSEST = 8; // of the opening view; the wheel goes closer
 /** Where to look from so that every point is in the picture, on a window narrower than it is high (`aspect` is width over height). Null when the view
     already shows them all, and on a window that is wide or square: then nothing changes. The turn and tilt stay. The camera looks at the middle of the
-    points and moves back only as far as they need, never closer than before. `fov` is the camera's up-and-down angle in degrees. */
+    points from just far enough to hold them in `frame`, but not from closer than CLOSEST, so that a floor of one square does not fill the screen. `fov` is the camera's up-and-down angle in degrees. */
 export function fitOpening(points: number[][], from: Orbit, aspect: number, fov: number, frame: Frame) {
   if (!(aspect > 0 && aspect < 1) || !points.length) return null;
   const { yaw, pitch } = from, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), tanV = Math.tan(fov * Math.PI / 360), tanH = tanV * aspect;
@@ -27,11 +28,11 @@ export function fitOpening(points: number[][], from: Orbit, aspect: number, fov:
   let dist = from.dist;
   for (let i = 0; i < 40; i++) {
     const at = seen();
-    dist = Math.max(from.dist, ...at.map(([r, u, f]) => Math.max(r / (right * tanH), r / (left * tanH), u / (top * tanV), u / (bottom * tanV)) - f));
+    dist = Math.max(CLOSEST, ...at.map(([r, u, f]) => Math.max(r / (right * tanH), r / (left * tanH), u / (top * tanV), u / (bottom * tanV)) - f));
     const across = at.map(([r, , f]) => r / ((dist + f) * tanH)), up = at.map(([, u, f]) => u / ((dist + f) * tanV));
     const a = (Math.min(...across) + Math.max(...across) - left - right) / 2 * dist * tanH, b = (Math.min(...up) + Math.max(...up) - bottom - top) / 2 * dist * tanV / sp;
     tx += sy * a - cy * b; tz += -cy * a - sy * b;
   }
-  dist = Math.max(from.dist, ...seen().map(([r, u, f]) => Math.max(r / (right * tanH), r / (left * tanH), u / (top * tanV), u / (bottom * tanV)) - f));
+  dist = Math.max(CLOSEST, ...seen().map(([r, u, f]) => Math.max(r / (right * tanH), r / (left * tanH), u / (top * tanV), u / (bottom * tanV)) - f));
   return { x: tx, z: tz, dist };
 }

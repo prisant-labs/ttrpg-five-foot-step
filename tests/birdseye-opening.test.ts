@@ -27,15 +27,21 @@ describe("the overview's opening view on a tall window", () => {
         expect(Math.abs(x)).toBeLessThanOrEqual(0.9201);
         expect(Math.abs(y)).toBeLessThanOrEqual(0.8201);
       }
-      expect(fit.dist).toBeGreaterThanOrEqual(from.dist);
+      // and close enough that only a small margin is left
+      expect(Math.max(...corner.map((p) => Math.abs(shown(p, to, aspect)[0])))).toBeCloseTo(0.92, 2);
     }
   });
 
-  it("moves back only as far as a floor that fills the grid needs, and puts it in the middle", () => {
+  it("moves back as far as a floor that fills the grid needs, and puts it in the middle", () => {
     const all = floor(0, 0, 40, 30), start = opening(40, 30), fit = fitOpening(all, start, 0.41, FOV, FRAME)!;
     const xs = all.map((p) => shown(p, { ...start, ...fit }, 0.41)[0]);
     expect(Math.min(...xs)).toBeCloseTo(-0.92, 2);
     expect(Math.max(...xs)).toBeCloseTo(0.92, 2);
+  });
+
+  it("does not come closer than 8 to a floor of one square", () => {
+    const one = floor(0, 0, 1, 1);
+    expect(fitOpening(one, from, 0.41, FOV, FRAME)!.dist).toBe(8);
   });
 
   it("leaves a view alone that shows all of the floor already, and every view of a wide or square window", () => {
