@@ -542,8 +542,9 @@ const UI: UISelf = (() => {
   function renderBirdBar() {
     const st = S();
     // The levels list picks the 3D level, by id: the page holds the map as it was at Refresh, and the list may have moved on since.
-    // A level picked by hand ("") goes to the page even when the page does not have it, so that it calls off a climb.
-    if (view3d!.levelId !== st.levelId) { const picked = !view3d!.levelId; view3d!.levelId = st.levelId; if (picked || view3d!.ids.includes(st.levelId)) sendLevel(st.levelId); }
+    // Every new level on the map is the DM's choice (the list, + Add level, Duplicate, Undo), also one that the page does not have: it calls off a climb
+    // there, so the map stays where the DM put it. The walker's own level does not go back, as settleArrival notes it first. "" is a pick of the level on screen.
+    if (view3d!.levelId !== st.levelId) { view3d!.levelId = st.levelId; sendLevel(st.levelId); }
     const moved = levelIds().join() !== view3d!.ids.join(); // a level was added, deleted or moved since the page took its snapshot
     const renamed = !moved && levelNames() !== view3d!.names, stale = moved || renamed;
     const key = "bird|" + levels3dPref() + "|" + moved + "|" + renamed;

@@ -66,8 +66,9 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     return ok;
   })();
   /** Bird's-eye on the test map, the walker on Ground. */
-  const inside = async () => {
+  const inside = async (before) => {
     const e = await fresh(), { page } = e;
+    if (before) await page.evaluate(before);
     await page.evaluate(() => { window.__manual = true; });
     const frame = async () => {
       const f = await (await page.waitForSelector('.view3d iframe', { state: 'attached' })).contentFrame();
@@ -202,6 +203,27 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
       check('the map stays on a level picked during a climb, also one that was added after the view opened', s.picked === 3 && s.walker.name === 'Ground' && !s.walker.going, s);
       await e.ctx.close();
     });
+
+    /** A choice by hand during a climb: the map stays where the choice put it. The keyboard leaves the panel first, because the map waits while it is there. */
+    const stays = async (name, choose, level, before) => {
+      await section(name, async () => {
+        const e = await inside(before), { page } = e;
+        await page.waitForSelector('#lvRows .lv');
+        await e.setOff();
+        await choose(page);
+        const chosen = await names(page);
+        await e.arrive();
+        await page.evaluate(() => document.activeElement.blur());
+        await sleep(500);
+        const s = { chosen, walker: await e.walker(), ...(await names(page)) };
+        check('the map stays on the level: ' + name, s.chosen.map === level && s.map === level && s.button === level, s);
+        await e.ctx.close();
+      });
+    };
+    await stays('a level added during a climb', (page) => page.click('#btnAddLevel'), 'Level 4');
+    await stays('a level duplicated during a climb', (page) => page.click('#levelActs button[data-act="dup"]'), 'Ground copy');
+    await stays('a deleted level that Undo brings back during a climb', (page) => page.click('#btnUndo'), 'Attic',
+      () => { Gridwalk.Editor.setLevel(2); Gridwalk.Editor.deleteLevel(); Gridwalk.Editor.setLevel(0); });
 
     for (const how of ['a click', 'a press that leaves the keyboard in the field']) {
       await section('Refresh while the map waits, by ' + how, async () => {
