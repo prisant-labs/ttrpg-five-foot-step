@@ -116,10 +116,23 @@ const UI: UISelf = (() => {
   let gens: { map: GridMap; params: LinkParams; step: Op | null }[] = [];
   /** The map that the open Share window offers, or null with no such window. */
   let sharedMap: GridMap | null = null;
+  /** The layout whose Objects and Hazards the Map panel took last (showGen). */
+  let shownGen: LinkParams | null = null;
+  /** Objects and Hazards in the Map panel follow the layout that is open. They are taken once for each layout, so a choice that the DM makes afterwards stays
+      until another layout is open. A map with no known layout (a file, a sample, a blank map) changes nothing. */
+  function showGen() {
+    const gen = lastGen(S().map);
+    if (gen === shownGen) return;
+    shownGen = gen;
+    if (!gen) return;
+    genPrefs.density = gen.density || "normal"; genPrefs.hazards = gen.hazards || "normal";
+    for (const [id, value] of [["gen-density", genPrefs.density], ["gen-hazards", genPrefs.hazards]]) { const el = document.getElementById(id) as HTMLSelectElement | null; if (el) el.value = value; }
+  }
   /** Call it right after the generation: the newest undo step is then the one that made the layout, and a map that was just set has none. */
   function rememberGen(params: Partial<LinkParams> | null) {
     const map = S().map;
     gens = params ? gens.filter((g) => g.map === map).concat({ map, params: Object.assign({}, params) as LinkParams, step: History.newest() }) : [];
+    showGen(); // the panel was drawn when the map arrived, before this was known
   }
   /** The parameters of the layout that the open map has now: those of the newest generation that Undo has not taken back, or null. */
   function lastGen(map: GridMap): LinkParams | null {
@@ -1315,6 +1328,7 @@ const UI: UISelf = (() => {
   }
   /** The selection's properties at the top of the panel (#props), and the Map or Levels panel's fields when that panel is open. */
   function renderProps(force?: boolean) {
+    showGen(); // Undo and Redo of a generation
     const st0 = S(), shown = shownPanel(), key = selectionKey() + "|" + shown + "|" + (shown === "map" || shown === "levels" ? mapKey(st0, Editor.level()) : "");
     if (!force && key === propsKey) { binders.forEach((fn) => fn()); return; }
     propsKey = key; binders = [];

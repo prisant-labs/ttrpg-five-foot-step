@@ -608,6 +608,40 @@ const runts = (sel) => {
     await c.close();
   }
 
+  // ---- 16. The Map panel shows the Objects and Hazards of the layout that is open.
+  {
+    const shown = (p) => p.evaluate(() => [document.getElementById('gen-density').value, document.getElementById('gen-hazards').value].join());
+    const layout = (p) => p.evaluate(() => JSON.stringify(Gridwalk.Editor.state.map.levels).replace(/"(id|linkedLevelId|linkedObjectId)":"[^"]*"/g, '"$1":0'));
+    const openMapPanel = async (p) => { if (!(await p.locator('#gen-density').isVisible())) await p.click('#rail-map'); await p.waitForSelector('#gen-density'); };
+    const generate = (p) => p.click('#mapProps button:has-text("Generate starter layout")');
+    const { c, p } = await apart();
+    await p.selectOption('#new-density', 'busy'); await p.selectOption('#new-hazards', 'many'); await p.fill('#new-seed', 'panel'); await p.click('#new-create');
+    await openMapPanel(p);
+    check('after New map with Busy and Many, the Map panel shows them', (await shown(p)) === 'busy,many', await shown(p));
+    const made = await layout(p);
+    await generate(p);
+    check('Generate starter layout at once then gives the same map', (await layout(p)) === made);
+    await p.selectOption('#gen-density', 'sparse');
+    await p.evaluate(() => Gridwalk.Editor.setProp(null, 'name', 'Renamed')); await p.click('#btnUndo');
+    check('a value that the DM sets stays through an edit and its Undo', (await shown(p)) === 'sparse,many', await shown(p));
+    await generate(p);
+    await p.selectOption('#gen-hazards', 'none');
+    await p.click('#btnUndo');
+    check('after Undo of a generation the panel shows the layout that is then open', (await shown(p)) === 'busy,many', await shown(p));
+    await p.click('#btnRedo');
+    check('and after Redo the generated one', (await shown(p)) === 'sparse,many', await shown(p));
+    await p.evaluate(() => Gridwalk.Editor.setMap(Gridwalk.Model.makeMap({ name: 'Blank', width: 10, height: 10 })));
+    await p.selectOption('#gen-density', 'normal'); await p.evaluate(() => Gridwalk.Editor.setProp(null, 'name', 'Still blank'));
+    check('a map with no known values leaves the choice alone', (await shown(p)) === 'normal,many', await shown(p));
+    const hash = await p.evaluate(() => Gridwalk.Generators.encodeLink({ settingId: 'dungeon', seed: 'linked', width: 30, height: 20, levels: 1, density: 'sparse', hazards: 'none' }));
+    await c.close();
+    const link = await apart({}, undefined, '/#' + hash);
+    await link.p.waitForFunction(() => Gridwalk.Editor.state.map.seed === 'linked');
+    await openMapPanel(link.p);
+    check('after a short link to a generated map, the panel shows its values', (await shown(link.p)) === 'sparse,none', await shown(link.p));
+    await link.c.close();
+  }
+
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));
   check('no console errors', counted.length === 0, counted);
