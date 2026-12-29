@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitOpening, type Orbit } from "../src/birdseye/view";
 
-// The overview's opening view on a window narrower than it is high (a phone held upright): all the floor of the level is in the picture.
+// The overview's opening view, fitted to the floor on a window narrower than it is high (a phone held upright). Which windows is for frame.ts; e2e/birdseye-smoke.cjs checks that.
 const FOV = 70, FRAME = { left: -0.92, right: 0.92, bottom: -0.82, top: 0.82 };
 /** The four corners of a floor from (x0, z0) to (x1, z1). */
 const floor = (x0: number, z0: number, x1: number, z1: number) => [[x0, 0, z0], [x1, 0, z0], [x0, 0, z1], [x1, 0, z1]];
@@ -44,9 +44,13 @@ describe("the overview's opening view on a tall window", () => {
     expect(fitOpening(one, from, 0.41, FOV, FRAME)!.dist).toBe(8);
   });
 
-  it("leaves a view alone that shows all of the floor already, and every view of a wide or square window", () => {
+  it("fits a frame that is wider than it is high too, which a tall window can hold", () => {
+    const to = { ...from, ...fitOpening(corner, from, 1.4, FOV, FRAME)! };
+    expect(reach(corner, to, 1.4)).toBeLessThanOrEqual(0.9201);
+  });
+
+  it("leaves a view alone that shows all of the floor already", () => {
     expect(fitOpening(floor(13, 13, 17, 17), from, 0.41, FOV, FRAME)).toBeNull();
-    for (const aspect of [1, 1.6, 2.4]) expect(fitOpening(corner, from, aspect, FOV, FRAME)).toBeNull();
     expect(fitOpening([], from, 0.41, FOV, FRAME)).toBeNull();
   });
 });

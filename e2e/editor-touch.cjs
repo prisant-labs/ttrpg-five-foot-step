@@ -210,6 +210,15 @@ async function phoneWalk({ page, G, until, tap, viewport }) {
       return { inside: b.left >= view.left && b.right <= view.right, page: document.documentElement.scrollWidth };
     });
     check(at + 'a long warning in Walk stays in the view' + with_, warning.inside && warning.page <= viewport.width, warning);
+    // A level's name can be one long word. The next frame writes these lines again, so each is filled and read in one go.
+    const name = await G(() => ['fpPrompt', 'fpAlert', 'fpTop'].map((id) => {
+      const el = document.getElementById(id), view = document.getElementById('fpWrap').getBoundingClientRect();
+      el.textContent = 'E  Trapdoor to Schwarzwasserkatakombenuntergeschossgewoelbe'; el.hidden = false;
+      const range = document.createRange(); range.selectNodeContents(el);
+      const words = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+      return { id, inside: Math.min(words.left, box.left) >= view.left && Math.max(words.right, box.right) <= view.right + 0.5, page: document.documentElement.scrollWidth };
+    }));
+    check(at + 'a level name of one long word breaks and stays in the view' + with_, name.every((n) => n.inside && n.page <= viewport.width), name);
     await G(() => Gridwalk.Raycaster.setMouseMode('lock'));
     s = await read('fpMouse');
     check(at + 'the hint of Mouse lock stays in the view' + with_, fits(s) && /^Click the view to look around with the mouse \|/.test(s.text), s);
