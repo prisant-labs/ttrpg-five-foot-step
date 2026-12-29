@@ -290,7 +290,7 @@ By keyboard: press V, go back from the map to the switch with Shift+Tab, and cho
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. They also work while a drop-down list in the side panel has the keyboard. In a text field they undo your typing, as usual. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. They also work while a drop-down list or a tick box in the side panel has the keyboard. In a text field they undo your typing, as usual. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
