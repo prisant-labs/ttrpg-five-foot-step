@@ -2547,29 +2547,29 @@ const UI: UISelf = (() => {
   const midDrag = () => { const d = S().drag; return !!d && ["paint", "rect", "move", "rotate", "resize", "mark", "area", "scatter"].includes(d.type); };
   /** The browser refused the last Ctrl+C or Ctrl+X, and nothing has been copied in this page since: the system clipboard still holds what was on it before. */
   let copyRefused = false;
-  /** Undo or Redo by key. list: the drop-down that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the map, so the
-      same drop-down gets it back. Where the step took the drop-down away, the map gets it. */
-  function undoByKey(redo: boolean, list: HTMLElement | null) {
+  /** Undo or Redo by key. held: the drop-down or tick box that has the keyboard, if one has. The step can draw the panel again, or move the keyboard to the
+      map, so the same control gets it back. Where the step took the control away, the map gets it. */
+  function undoByKey(redo: boolean, held: HTMLElement | null) {
     if (redo) Editor.redo(); else Editor.undo();
-    if (!list) return;
-    const again = document.getElementById(list.id);
+    if (!held) return;
+    const again = document.getElementById(held.id);
     if (again?.offsetParent) again.focus({ preventScroll: true }); else focusMap();
   }
   function onKeyDown(ev: KeyboardEvent) {
     const st = S(), t = ev.target as HTMLElement | null, k = ev.key, lk = k.length === 1 ? k.toLowerCase() : k;
     const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-    // A drop-down holds no text that the browser could undo, so Undo and Redo work from it. Its letters and arrow keys stay its own.
-    const list = t?.tagName === "SELECT" ? t : null, undoKey = lk === "z" || lk === "y";
+    // A drop-down and a tick box hold no text that the browser could undo, so Undo and Redo work from them. Their other keys stay their own.
+    const held = t && (t.tagName === "SELECT" || (t as HTMLInputElement).type === "checkbox") ? t : null, undoKey = lk === "z" || lk === "y";
     if (st.mode === "fp") { // the raycaster owns the keyboard while walking, except for Undo and Redo, whose buttons work there too
-      if ((ev.ctrlKey || ev.metaKey) && (!typing || list) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); }
+      if ((ev.ctrlKey || ev.metaKey) && (!typing || held) && undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, held); }
       return;
     }
     if (modalOpen()) { if (k === "Escape") { closeModal(); ev.preventDefault(); } return; }
     if (ev.ctrlKey || ev.metaKey) {
-      if (typing && !(list && undoKey)) return; // leave native undo and copy alone inside fields
+      if (typing && !(held && undoKey)) return; // leave native undo and copy alone inside fields
       if (view3d && lk !== "c") { if (["z", "y", "d", "a", "x"].includes(lk)) ev.preventDefault(); return; } // the map is out of sight (below); a copy changes nothing and says so. Ctrl+V goes on to onPaste
       if (midDrag() && (lk === "d" || lk === "x" || lk === "v")) { ev.preventDefault(); return; }
-      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, list); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
+      if (undoKey) { ev.preventDefault(); undoByKey(lk === "y" || ev.shiftKey, held); } else if (lk === "d") { ev.preventDefault(); Editor.duplicateSelection(); }
       else if (lk === "a") { ev.preventDefault(); Editor.selectAll(); }
       else if ((lk === "c" || lk === "x") && Editor.area.current()) { ev.preventDefault(); if (!ev.repeat) copyArea(lk === "x"); }
       else if (lk === "c" || lk === "x") {

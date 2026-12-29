@@ -341,6 +341,61 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     await ctx.close();
   });
 
+  /* ---------------- Undo and Redo from a tick box ---------------- */
+  await section('Undo from a tick box', async () => {
+    const { ctx, page } = await fresh();
+    const place = () => page.evaluate(() => {
+      const { Model: M, Editor, History } = Gridwalk;
+      History.begin('Place'); History.exec(Editor.state.map, { t: 'obj', L: Editor.level().id, id: 'keg', a: null, b: Object.assign(M.makeObject('barrel', 9, 9), { id: 'keg' }) }); History.commit();
+      Editor.setTool('select'); Editor.select({ kind: 'object', ids: ['keg'] });
+    });
+    const state = () => page.evaluate(() => ({ locked: !!Gridwalk.Editor.level().objects.find((o) => o.id === 'keg')?.props.locked, ticked: document.getElementById('prop-locked')?.checked, focus: document.activeElement.id, objects: Gridwalk.Editor.level().objects.length, tool: Gridwalk.Editor.state.tool }));
+    const is = (s, locked) => s.locked === locked && s.ticked === locked && s.focus === 'prop-locked';
+    await place();
+    await page.focus('#prop-locked');
+    await page.keyboard.press(' ');
+    const ticked = await state();
+    check('Space ticks the box', is(ticked, true), ticked);
+    await page.keyboard.press('Control+z');
+    const undone = await state();
+    check('Ctrl+Z works while a tick box has the keyboard, and the box keeps it', is(undone, false), undone);
+    await page.keyboard.press('Control+y');
+    const redone = await state();
+    check('Ctrl+Y redoes there', is(redone, true), redone);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+Shift+Z');
+    const shift = await state();
+    check('Ctrl+Shift+Z redoes there', is(shift, true), shift);
+    await page.keyboard.press('Control+d');
+    await page.keyboard.press('x');
+    const other = await state();
+    check('Ctrl+D and a letter do from a tick box what they did before: nothing', other.objects === shift.objects && other.tool === shift.tool && other.locked, other);
+    // Bird's-eye holds Undo by key back. The 3D page is not needed for that.
+    await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+    await page.click('#btnView3d');
+    await page.waitForSelector('.view3d iframe');
+    await page.focus('#prop-locked');
+    await page.keyboard.press('Control+z');
+    const bird = await state();
+    check('in Bird\'s-eye, Ctrl+Z from a tick box changes nothing', bird.locked === true, bird);
+    await page.click('#btnView2d');
+    await page.waitForSelector('.view3d', { state: 'detached' });
+    // Walk.
+    await page.click('#btnViewFp');
+    await page.waitForFunction(() => Gridwalk.Editor.state.mode === 'fp');
+    await page.evaluate(() => Gridwalk.Editor.select({ kind: 'object', ids: ['keg'] }));
+    if (await page.locator('#prop-locked').isVisible()) {
+      await page.focus('#prop-locked');
+      await page.keyboard.press('Control+z');
+      const walk = await state();
+      check('Ctrl+Z works from a tick box in Walk', is(walk, false), walk);
+      await page.keyboard.press('Control+y');
+      const again = await state();
+      check('and Ctrl+Y', is(again, true), again);
+    } else check('a tick box can be on screen in Walk', false);
+    await ctx.close();
+  });
+
   /* ---------------- windows: their names and the keyboard after them (fault 10) ---------------- */
   await section('Window names', async () => {
     const { ctx, page } = await fresh();
