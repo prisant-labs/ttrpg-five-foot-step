@@ -96,7 +96,7 @@ function inkFrame() {
   renderer.render(P.scene, P.cam);
   renderer.info.autoReset = ar; renderer.autoClear = ac;
 }
-function hexMix(a?: Loose, b?: Loose, t?: Loose) { return "#" + mix(a, b, t).match(/\d+/g)!.map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // mix() gives "rgb(r,g,b)", but tex() mixes its two colours again and reads only "#rrggbb"
+function hexMix(a?: Loose, b?: Loose, t?: Loose) { return "#" + mix(a, b, t).match(/\d+/g)!.map((v) => (+v).toString(16).padStart(2, "0")).join(""); } // the walls' two colours as "#rrggbb"; tex() seeds its pattern with the length of its colours, so "rgb(r,g,b)" would move the pattern
 /** With ink, the walls' faces take the paper's tone (the same blocks or timber pattern, faint, so the light still shapes them); without, their own texture again. */
 function inkApply(on?: Loose) {
   INK.applied = on; INK.world = S.world;
