@@ -54,6 +54,13 @@ export function moved<T extends object>(o: T, dx: number, dy: number): T {
   return 'x' in o ? { ...o, x: round1((o as object as Building).x + dx), y: round1((o as object as Building).y + dy) } : o
 }
 const each = (doc: TownDocument, ids: readonly string[], fn: (list: ListName, o: TownEntry) => void) => { for (const list of ['roads', 'waters', 'buildings', 'woods', 'fields', 'walls', 'objects', 'names', 'traces'] as ListName[]) for (const o of doc[list]) if (ids.includes(o.id)) fn(list, o) }
+/** The move that is as near to (dx, dy) as it can be while the middle of every building, object and name stays on the map: off the map nothing is drawn, so it would be lost.
+ *  Together the things keep their places to one another. A road, a river, a field and a trace picture may go over the edge. */
+export function moveOnMap([w, h]: Point, items: readonly TownEntry[], dx: number, dy: number): Point {
+  const at = items.flatMap((o): Point[] => 'x' in o && !('src' in o) && o.x !== undefined && o.y !== undefined ? [[o.x, o.y]] : [])
+  const held = (d: number, i: 0 | 1, size: number) => { const v = at.map((p) => p[i]), lo = -Math.min(...v), hi = size - Math.max(...v); return lo > hi ? d : Math.min(hi, Math.max(lo, d)) }
+  return at.length ? [held(dx, 0, w), held(dy, 1, h)] : [dx, dy]
+}
 /** Moves things, in one step. Locked things stay. */
 export const moveItems = (store: Store, ids: readonly string[], dx: number, dy: number) => store.edit(ids.length > 1 ? `Move ${ids.length} things` : 'Move', (e) => each(store.doc, ids, (list, o) => { if (!o.locked) e.put(list, moved(o, dx, dy)) }))
 /** Removes things and the names that belong to them, in one step. Locked things stay unless `force`. */

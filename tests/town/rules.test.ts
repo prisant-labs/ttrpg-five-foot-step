@@ -1,6 +1,6 @@
 // One short, direct test for each rule of the store, the file and the hand's edits that the other tests reach only by chance, or not at all.
 import { describe, expect, it } from "vitest";
-import { LISTS, buildScene, copyItems, createStore, faceRoad, hitAt, loadTown, newBuilding, newTown, newTrace, overlaps, removeItems, saveTown, traceAt, turnedTo } from "../../src/town/core";
+import { LISTS, buildScene, copyItems, createStore, faceRoad, hitAt, loadTown, moveOnMap, newBuilding, newTown, newTrace, overlaps, removeItems, saveTown, traceAt, turnedTo } from "../../src/town/core";
 import type { Building, Store, Wall } from "../../src/town/core";
 import { generateTown } from "../../src/town/generate";
 import { PNG, openSample, sampleText, sampleTrace } from "./helpers";
@@ -96,6 +96,20 @@ describe("ids", () => {
       d[list][0].id = d.roads[0].id;
       expect(() => loadTown(JSON.stringify(d)), list).toThrow("is in it twice");
     }
+  });
+});
+
+describe("a move near the edge of the map", () => {
+  const size: [number, number] = [1400, 1000];
+  it("stops where the middle of the outermost thing reaches the edge, and keeps things together", () => {
+    const two = [house("a", 100, 500), house("b", 1300, 500)];
+    expect(moveOnMap(size, two, -400, 0)).toEqual([-100, 0]);
+    expect(moveOnMap(size, two, 400, 900)).toEqual([100, 500]);
+    expect(moveOnMap(size, two, 30, -20)).toEqual([30, -20]);
+  });
+  it("brings a building back that an older version left outside, and leaves roads and trace pictures free", () => {
+    expect(moveOnMap(size, [house("a", -20, -97)], 1, 0)).toEqual([20, 97]);
+    expect(moveOnMap(size, [wall("w"), sampleTrace()], -5000, 0)).toEqual([-5000, 0]);
   });
 });
 

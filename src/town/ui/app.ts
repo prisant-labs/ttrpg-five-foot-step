@@ -105,7 +105,7 @@ export function remove(): void {
 }
 export function duplicate(): void {
   const items = itemsOf(); if (!items.length) return
-  const d = items.some((q) => q.list === 'buildings') ? 26 : 14, ids = T.copyItems(store, items.map((q) => q.id), d, d)
+  const d = items.some((q) => q.list === 'buildings') ? 26 : 14, ids = T.copyItems(store, items.map((q) => q.id), ...T.moveOnMap(store.doc.size, items.map((q) => q.item), d, d))
   if (ids.length) select(ids.map((id) => ({ list: store.find(id)!.list, id })))
 }
 let clip: Item[] | null = null
@@ -116,7 +116,7 @@ export function paste(at: T.Point | null): void {
   const held = clip, boxes = held.map(boxOfItem).filter((b) => b !== null)
   if (!boxes.length) return      // only the name of a thing was copied, and there is only one of it
   const cx = (Math.min(...boxes.map((b) => b[0])) + Math.max(...boxes.map((b) => b[2]))) / 2, cy = (Math.min(...boxes.map((b) => b[1])) + Math.max(...boxes.map((b) => b[3]))) / 2
-  const [dx, dy] = at ? [at[0] - cx, at[1] - cy] : [20, 20], out: Pick[] = []
+  const [dx, dy] = T.moveOnMap(store.doc.size, held.map((q) => q.item), ...(at ? [at[0] - cx, at[1] - cy] : [20, 20]) as T.Point), out: Pick[] = []
   store.edit(held.length > 1 ? `Paste ${held.length} things` : 'Paste', (e) => {
     for (const { list, item } of held) {
       if ('of' in item && item.of) continue
@@ -151,7 +151,8 @@ const TOGETHER = 500      // milliseconds between two presses that still belong 
 export function nudge(dx: number, dy: number, held = false): void {
   const items = itemsOf(); if (!items.length) return
   const ids = items.map((q) => q.id).join(), now = performance.now(), join = nudged?.doc === store.doc && nudged.ids === ids && (held || now - nudged.at < TOGETHER)
-  store.edit(items.length > 1 ? `Move ${items.length} things` : 'Move', (e) => { for (const { list, item } of items) if (!item.locked) e.put(list, T.moved<T.TownEntry>(item, dx, dy)) }, { join })
+  const free = items.filter((q) => !q.item.locked), by = T.moveOnMap(store.doc.size, free.map((q) => q.item), dx, dy)
+  store.edit(items.length > 1 ? `Move ${items.length} things` : 'Move', (e) => { for (const { list, item } of free) e.put(list, T.moved<T.TownEntry>(item, ...by)) }, { join })
   nudged = { doc: store.doc, ids, at: now }
 }
 export function change(label: string, patch: Record<string, unknown>): void { const q = one(); if (q) T.changeItem(store, q.list, q.id, patch as Partial<T.TownEntry>, label) }

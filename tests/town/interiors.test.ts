@@ -54,7 +54,7 @@ function faults(b: Inside, spoil?: (map: GridMap) => void): string[] {
   const seen = reached(map);
   map.levels.forEach((L, l) => {
     const edge = lines(L), solid = new Set(L.objects.filter((o) => CATALOG_BY_ID[o.typeId].blocksMovement).flatMap(covers).map(String)), standing = new Map<string, string>();
-    if (L.elevation !== l || L.width !== map.levels[0].width || L.height !== map.levels[0].height) say("floor " + l + " does not lie over the one below");
+    if (L.elevation !== l * 10 || L.width !== map.levels[0].width || L.height !== map.levels[0].height) say("floor " + l + " does not lie over the one below");
     L.cells.forEach((row, y) => row.forEach((c, x) => { if (c && !solid.has(`${x},${y}`) && !seen.has(`${l},${x},${y}`)) say(`nobody can walk to ${x},${y} on floor ${l}`); }));
     const stairs = new Set(L.objects.filter((o) => CATALOG_BY_ID[o.typeId].connector).flatMap(covers).map(String));
     const doorways = new Set(L.edges.filter((e) => e.type === "door").flatMap((e) => [`${e.x},${e.y}`, e.side === "n" ? `${e.x},${e.y - 1}` : `${e.x - 1},${e.y}`]));
@@ -181,16 +181,16 @@ describe("the battle map of a building", () => {
 const PINS: Record<BuildingKind, string> = {
   barn: "00cfbbb776b8e280",
   cottage: "f18ba13f6922d090",
-  granary: "2b9d5c8ea7cb775b",
-  hall: "284cb9e56125fced",
-  house: "4f2e41bea29fb7fc",
-  inn: "aa67c8045c9373df",
-  mill: "6077d216d0e6ec98",
+  granary: "43d6772dff3a9fee",
+  hall: "8ffd1b1a5872c696",
+  house: "226f6b04c775795f",
+  inn: "11dc67485e1d4e39",
+  mill: "240fc4a4a5dccc23",
   ruin: "4afd506f1b411401",
   shed: "180bb7e321334a85",
-  shop: "13e1b6bd1a395c1a",
+  shop: "5c5be6a4c9a2641f",
   smithy: "03a49a70e0aedc46",
-  tavern: "05a745bf8c1514da",
-  temple: "c0e9342f0fae481e",
-  tower: "82ba825cd15ccb01",
+  tavern: "acb85f822565b875",
+  temple: "29d24bde7b10f4c8",
+  tower: "14471fde79a651c0",
 };

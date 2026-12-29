@@ -18,6 +18,8 @@ import type { Area, Box, Piece, Plan, Room, Side } from './plan'
 
 /** Squares of ground round the house: in front, where the way past the door is, and on the other sides. */
 export const FRONT = 4, AROUND = 2
+/** Feet from one floor to the next, as in the sample maps and the editor's Add level. Bird's-eye stacks the floors by it. */
+export const STOREY = 10
 export { mapName } from './name'
 export type Inside = Pick<Building, 'kind' | 'id' | 'length' | 'depth' | 'storeys' | 'door'> & Partial<Pick<Building, 'angle' | 'roof'>>
 const squares = (feet: number) => clamp(Math.round(feet / 5), 2, 48)
@@ -168,7 +170,7 @@ function turned(floors: { p: Plan; name: string; i: number; sky: boolean }[], tu
       edges = edges.map((e) => e.side === 'n' ? { ...e, x: H - e.y, y: e.x, side: 'w' } : { ...e, x: H - e.y - 1, y: e.x, side: 'n' })
       objects = objects.map((o) => ({ o: o.o, x: H - o.y - o.h, y: o.x, w: o.h, h: o.w, rot: (o.rot + 90) % 360 })); [w, h] = [h, w]
     }
-    return { id: levelId(p), name: called, elevation: i, width: w, height: h, cells, edges: edges.map((e) => makeEdge(e.x, e.y, e.side, e.l.type, e.l.state, e.l.variant)), lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: sky },
+    return { id: levelId(p), name: called, elevation: i * STOREY, width: w, height: h, cells, edges: edges.map((e) => makeEdge(e.x, e.y, e.side, e.l.type, e.l.state, e.l.variant)), lighting: { ambient: null, fogColor: null, fogDensity: null, openSky: sky },
       objects: objects.map(({ o, x, y, rot }) => { const [fw, fh] = CATALOG_BY_ID[o.typeId].footprint; return { id: ids.get(o)!, typeId: o.typeId, x, y, rotation: rot, w: fw, h: fh, props: { locked: o.locked, trapDC: null, label: o.label, linkedLevelId: o.to ? levelId(o.to.floor) : null, linkedObjectId: o.to ? ids.get(o.to)! : null } } }) }
   })
   return { schemaVersion: SCHEMA_VERSION, id: `map_${tag}`, name, settingId, gridFeetPerCell: 5, seed: null, levels }

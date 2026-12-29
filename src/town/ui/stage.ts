@@ -171,9 +171,11 @@ function clickPoint(p: Spot, poly: boolean) {
 const places = () => S.tool === 'building' || S.tool === 'objects'
 /** Is there something in the hand to place? Not when a search under Objects found nothing. */
 const placing = () => S.tool === 'building' || S.tool === 'objects' && !!S.opts.object
+const onMap = ([x, y]: T.Point): T.Point => { const [w, h] = store.doc.size; return [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, y))] }
 /** The thing that a click at this spot would place. */
 function entryAt(p: Spot, alt: boolean): Item {
-  const [x, y] = feet(p), id = 'ghost'
+  // beside the map it goes to the nearest place on it, and the picture under the pointer shows that
+  const [x, y] = onMap(feet(p)), id = 'ghost'
   if (S.tool === 'building') return { list: 'buildings', id, item: { id, ...T.newBuilding(store.doc, S.opts.building, x, y, { free: alt, roof: S.opts.roof || undefined }) } }
   return { list: 'objects', id, item: { id, ...T.newObject(S.opts.object!, x, y, { angle: S.opts.objectAngle ?? 0 }) } }
 }
@@ -188,7 +190,7 @@ function standing(p: Spot, find: (x: number, y: number) => Found | null = hitNow
 const held = ({ list, item }: { list: T.ListName; item: T.TownEntry }) => ({ list, item }) as Held
 function startMove(p: Spot, extra: { hit?: Found; wasSelected?: boolean } = {}) { D = { kind: 'move', items: itemsOf().filter((q) => !q.item.locked), start: p, grab: feet(p), by: [0, 0], moved: false, ...extra } }
 /** Measured on the map and not on the screen, so that the thing stays under the pointer when the wheel zooms while it is held. */
-function movedItems(d: Hand & { kind: 'move' }, p: Spot): Item[] { const m = feet(p); d.by = [m[0] - d.grab[0], m[1] - d.grab[1]]; return d.items.filter((q) => store.find(q.id)).map((q) => ({ ...q, item: T.moved<T.TownEntry>(q.item, ...d.by) }) as Item) }
+function movedItems(d: Hand & { kind: 'move' }, p: Spot): Item[] { const m = feet(p); d.by = T.moveOnMap(store.doc.size, d.items.map((q) => q.item), m[0] - d.grab[0], m[1] - d.grab[1]); return d.items.filter((q) => store.find(q.id)).map((q) => ({ ...q, item: T.moved<T.TownEntry>(q.item, ...d.by) }) as Item) }
 
 // ---- the mouse ---------------------------------------------------------------------------------------------------------
 function down(e: PointerEvent) {
@@ -324,7 +326,7 @@ function done(d: Hand, p: Spot, e: PointerEvent) {
     }
     case 'name': {
       if (dist(p, d.start) > 8) break
-      let id = ''; const [x, y] = tenths(feet(p))
+      let id = ''; const [x, y] = tenths(onMap(feet(p)))
       store.edit('Add a name', (ed) => { id = ed.newId('name'); ed.add('names', { id, text: 'New place', x, y }) })
       S.naming = false; select([{ list: 'names', id }])
       setTimeout(() => { const i = document.querySelector<HTMLInputElement>('#card input[aria-label="Name"]'); i?.focus(); i?.select() }, 0); break

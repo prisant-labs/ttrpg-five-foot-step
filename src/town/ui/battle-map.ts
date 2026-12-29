@@ -29,7 +29,7 @@ function tell(map: { name: string; levels: { name: string }[] }, handed: Handed 
   const go = () => { if (townPlatform.openBattleMapEditor()) closeModal(); else toast('The browser did not open a new tab. Allow pop-ups for this page and try\u00a0again.') }
   const floors = map.levels.length === 1 ? 'one floor' : `${map.levels.length} floors`
   openModal('The battle map is ready',
-    h('p', { text: `“${map.name}” has ${floors}, and the party starts outside the front door.` }),
+    h('p', { text: `“${map.name}” has ${floors}, and the party starts outside the\u00a0door.` }),
     handed ? h('p', { id: 'battleWhere', text: 'It is with your maps in the battle map editor. Open the editor, click Earlier maps, and pick it by its\u00a0name.' })
       : h('p', { id: 'battleWhere', class: 'warn', text: 'This browser cannot keep it for the battle map editor. Save it as a file, and choose Load a file in the\u00a0editor.' }),
     !!handed && h('p', { id: 'battleKeeps', class: 'hint', text: `The editor keeps only the ${EDITOR_KEEPS} newest maps that nobody has edited, your own maps among them. To be sure of this one, change something in it or save it as a\u00a0file.` }),

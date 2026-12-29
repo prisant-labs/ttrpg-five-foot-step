@@ -73,6 +73,7 @@ function tidied(list: ListName, o: Unchecked): Unchecked {
 export function loadTown(text: string): TownDocument {
   let d: Unchecked
   try { d = JSON.parse(text) } catch { fail('This file is damaged or is not a town file. Its text could not be read. Nothing was changed.') }
+  if (d && typeof d === 'object' && d.format === undefined && Array.isArray(d.levels)) fail('This is a battle map and not a town. Open it in the battle map editor. Nothing was changed.')
   if (!d || typeof d !== 'object' || Array.isArray(d) || d.format !== FORMAT) fail('This is not a town file from Five Foot Step. Nothing was changed.')
   if (!Number.isInteger(d.version) || (d.version as number) < 1) fail('This town file does not say which version it is, so it cannot be read safely. Nothing was changed.')
   if ((d.version as number) > VERSION) fail('This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.')

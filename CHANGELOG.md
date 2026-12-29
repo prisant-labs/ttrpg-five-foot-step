@@ -19,6 +19,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Every temple in a new town has its graveyard, nearly every village has shops, and every tavern has a name. Ten of the twelve pinned towns changed for this, in their houses too, because the graveyard and the shops take their ground first. No door opens against the wall of the graveyard.
 - The wall of a new town that lives from its mill does not go through the mill. Many such towns had to try several lands before, and are made faster now. None of the twelve pinned towns changed for this.
 - File, New town in the town editor opens a window with pictures to choose from and a grid of generated towns. Of the generated towns that nobody edited, the browser keeps the ten that were made or opened last (`UNEDITED` in `src/town/keep/keeper.ts`). The new browser script is `e2e/town-editor.cjs`.
+- The town editor is joined with version 0.10.0. The battle map editor's build did not change by one byte.
+- The floors of a building's battle map are 10 feet apart, as in the sample maps. They were 1 foot apart, so Bird's-eye pushed them into one another. A map that was made before keeps its heights.
+- In the town editor, a building, an object or a name can no longer be placed or moved off the map, where nothing shows it. It stops at the edge.
+- An id in a town is never given twice, also after saving and opening again (`nextId` in `src/town/core/store.ts`). A field that is painted as a brush stroke is refused, because it could not be drawn, and only `true` locks, hides or closes a thing.
+- A battle map file that is opened in the town editor gets a message that says where to open it. Of several files that are dropped together, the town opens, and text can be dragged into a box.
 
 ## [0.10.0] - 2026-12-28
 

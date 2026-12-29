@@ -108,6 +108,7 @@ const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
 const FILE_CASES: [string, string[]][] = [
   ["This file is damaged or is not a town file. Its text could not be read. Nothing was changed.", ["", "not a town", sampleText.slice(0, 4000)]],
   ["This is not a town file from Five Foot Step. Nothing was changed.", ["null", "3", '"town"', "[]", '{"a":1}', spoiled((d) => { d.format = "five-foot-step-map"; })]],
+  ["This is a battle map and not a town. Open it in the battle map editor. Nothing was changed.", ['{"schemaVersion":2,"name":"Inn","levels":[]}']],
   ["This town file does not say which version it is, so it cannot be read safely. Nothing was changed.", [spoiled((d) => { delete d.version; }), spoiled((d) => { d.version = 0; }), spoiled((d) => { d.version = 1.5; }), spoiled((d) => { d.version = "1"; })]],
   ["This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.", [spoiled((d) => { d.version = 2; })]],
   ["This town file has no name in it, so part of it is missing. Nothing was changed.", [spoiled((d) => { delete d.name; }), spoiled((d) => { d.name = 7; })]],
