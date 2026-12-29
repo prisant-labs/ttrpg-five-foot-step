@@ -75,6 +75,7 @@ Tests and reviews found or noted these, and no row above covers them.
 - **A door card in Firefox on Windows.** At 310 pixels wide, the card of the Door tool ends in a line of one word. `e2e/editor-hover-card.cjs` fails one check there on the owner's PC, and passes on GitHub's Linux machines.
 - **Texts over each other in Walk on a phone.** A long message now breaks into two lines, and then it can cover the name of the level or the hint. This happens in rare cases, such as a long warning at 430 pixels wide or a long stairs text on a phone held sideways.
 - **The foot of Bird's-eye on a phone.** At 390 pixels wide, the name of the map and the level lie over the key hints. Version 0.10.0 does it too.
+- **The same link in two tabs at the same moment.** **Home** can then show two cards with the same map. Nothing is lost, and the next opening of that link leaves one card.
 - **Continue after the same link in another tab.** One tab shows the start window with **Continue**, and another tab opens the same link again. **Continue** can then say once that the map is no longer in this browser. The map is still there, and a second press opens it.
 - **A hatch under a rug on the TV and in the one-inch print.** A thin edge of the hatch shows beside the rug, as it does in a picture from **Export**. The link for players, the mat sheet and the **Photo** leave the hatch out. Version 0.9.0 shows the edge on the TV too.
 
