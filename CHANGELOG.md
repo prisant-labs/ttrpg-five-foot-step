@@ -14,6 +14,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- **Cobbles, stone slabs and wood planks in Bird's-eye** show their pattern again. A mistake with colours had painted cobbles in the colour of the gaps between them, and made slabs and planks too dark. These three floors now have the colour that they have on your map, so rooms with them look brighter. The other floors stay as they were (#426).
 - **Walk on a phone.** The hint and the messages stay on the screen, and the page no longer scrolls sideways. The hint now says to drag on the view, which is right for a mouse and for a finger (#420).
 - **Bird's-eye on a phone** held upright opens with all of the floor of the level in view, also when a room stands near a corner of the map. Until you move or zoom the view, it also follows when you go to another level or turn the phone (#420).
 - **Copy JSON says that it copied.** The button reads **Copied** for two seconds, as **Copy link** does in the Share window. On a phone, the message at the bottom lies under the window (#423).
@@ -26,6 +27,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
+- `rgb()` in `src/birdseye/materials.ts` also reads the `rgb(r,g,b)` that `mix()` gives. The new kind `plain` of `tex()` keeps the 22 floors without a pattern pixel for pixel as they were. `tests/birdseye-floor-colours.test.ts` fails on any colour that a canvas cannot read (#426).
 - `fitOpening` in `src/birdseye/view.ts` chooses the opening view of Bird's-eye on a window that is narrower than it is high. The far plane of the overview moves out only where a large map needs it, and the wheel and the pinch go out at least as far as the opening view (#420).
 - The memory that Bird's-eye seemed to keep after many visits is held by the browser tool that measured it, not by the editor. `docs/TESTING.md` says how to measure it.
 - Six libraries are up to date: `three` and its types 0.188, `vite` 8.4.6, `rolldown` 1.6.0, `oxlint` 1.99.0 and `knip` 6.58.0. `three` 0.188 gives hemisphere lights a specular part (`getHemisphereLightRadiance`), which changes all 16 Bird's-eye reference pictures. With that one shader line off, all 16 equal the old ones. The star-map check of `e2e/birdseye-effects.cjs` now asks for a blue 35 levels above red, not 45 (#415).
