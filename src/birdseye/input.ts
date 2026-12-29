@@ -28,7 +28,7 @@ canvas.addEventListener("pointermove", (ev: Loose) => {
   if (!p) return;
   if (ptrs.size >= 2) { // two fingers move and zoom, and never turn: the ground under the point between them goes along
     const now = two();
-    shift(pinch!, 1); state.dist = Math.max(4, Math.min(120, state.dist * pinch!.d / now.d)); shift(now, -1);
+    shift(pinch!, 1); state.dist = Math.max(4, Math.min(Math.max(120, state.dist), state.dist * pinch!.d / now.d)); shift(now, -1);
     pinch = now; return;
   }
   if (p.b === 2) { const s = state.dist * 0.0016, cy = Math.cos(state.yaw), sy = Math.sin(state.yaw); state.target.x += (sy * dx + cy * dy) * s; state.target.z += (-cy * dx + sy * dy) * s; }
@@ -36,7 +36,7 @@ canvas.addEventListener("pointermove", (ev: Loose) => {
 });
 const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = ptrs.size > 1 ? two() : null; };
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
-canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(120, state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
+canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(Math.max(120, state.dist), state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
 canvas.addEventListener("contextmenu", (ev: Loose) => ev.preventDefault());
 const SWITCHES: Dict = { l: "light", o: "ao", p: "particles" }, flip = (k: string) => setFX(SWITCHES[k], !FX[SWITCHES[k]]);
 function key(ev?: Loose, down?: Loose) {

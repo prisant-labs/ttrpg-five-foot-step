@@ -16,6 +16,7 @@ import { aimSun, hud, state, step, updateLights } from "./walk.js";
 import { liftFrame, lifting, unsettle } from "./lift.js";
 import { flight } from "./fly.js";
 import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
+import { fitOpening } from "./view.js";
 
 /* ---------------- frame loop ---------------- */
 /** The camera's near plane. In the walk view it stays at 0.05. In the overview nothing on the map stands far above the highest visible level, so the near plane sits at half the camera's height above that level, less a 5-unit margin for what stands on it, kept between 0.05 and 40.
@@ -38,6 +39,26 @@ function poseDoors() {
     else { d.pivot.rotation.y = -d.open * Math.PI / 2; if (d.pivot.userData.twin) d.pivot.userData.twin.rotation.y = d.open * Math.PI / 2; }
   }
 }
+/** The opening view of a map on a window narrower than it is high (a phone held upright): all the floor of the level that it opens on is in the picture,
+    also the whole row when the levels lie side by side. It runs once for each map, at its first frame, when the level, the layout and the window's size are
+    settled, and before the lift, which then rises to this view. After that the view is the DM's. Below the strip of controls at the top (none inside the editor),
+    and clear of the editor's level button and the key hints at the foot. */
+function frameOpening(w: number, h: number) {
+  if (!w || !h) return; // not on screen yet
+  S.world.unframed = false;
+  const row = state.explode > 1, levels = S.world.levels, end = levels[levels.length - 1].group.position, gp = levels[state.level].group.position, k = row ? 1.75 : 1;
+  const points: number[][] = [];
+  for (const lv of row ? levels : [levels[state.level]]) lv.L.cells.forEach((line: Loose[], z: number) => {
+    const first = line.findIndex(Boolean);
+    let past = line.length; while (past && !line[past - 1]) past--;
+    const p = lv.group.position;
+    if (first >= 0) for (const x of [first, past]) points.push([p.x + x, p.y, z], [p.x + x, p.y, z + 1]); // the ends of each line of squares hold all the others between them
+  });
+  const off = row ? end.x / 2 : gp.x, under = 1 - 2 * Math.max(0.09 * h, $("bar").offsetHeight + 8) / h;
+  const fit = fitOpening(points, { x: state.target.x + off, y: row ? end.y / 2 : gp.y, z: state.target.z, dist: state.dist * k, yaw: state.yaw, pitch: state.pitch }, w / h, camera.fov, { left: -0.92, right: 0.92, bottom: -0.82, top: under });
+  if (!fit) return;
+  state.target.x = fit.x - off; state.target.z = fit.z; state.dist = fit.dist / k;
+}
 export let last = performance.now(), fps = 60, frames = 0;
 /** The editor's Preferences switch "Show speed readings" (gridwalk.readings, off unless set): frames each second, draw calls and triangles under the level's name. */
 const readReadings = () => { try { return JSON.parse(platform.prefs.get("gridwalk.readings")!) === "on"; } catch (e) { return false; } };
@@ -51,6 +72,7 @@ export function frame(now?: Loose) {
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   if (!S.world) return;
+  if (S.world.unframed) frameOpening(w, h);
   for (const lv of S.world.levels) for (const d of lv.doors.values()) { // under Reduce motion doors are there at once
     if (FX.reduced) d.open = d.target; else if (d.open !== d.target) d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 2.6);
   }

@@ -3,7 +3,7 @@
 const PORT = Number(process.env.FFS_E2E_PORT) || 8123; // set FFS_E2E_PORT to run beside another script
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
-const { guard, assertNone, birdseyeServer } = require('./birdseye-lib/no-external.cjs');
+const { guard, assertNone, birdseyeServer, hookRenderer } = require('./birdseye-lib/no-external.cjs');
 require('./birdseye-lib/progress.cjs').heartbeat('smoke'); // a line every 30 s of silence, so a stall shows in the CI log
 const root = path.resolve(__dirname, '..', 'prototypes', 'spike3d');
 fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true });
@@ -43,10 +43,69 @@ const srv = birdseyeServer(PORT); // the Vite build: dist/birdseye/ and dist/ass
   await page.selectOption('#selMap', 'gilded-gull'); await page.waitForTimeout(2000); await page.click('#bExplode'); await page.waitForTimeout(600); await page.screenshot({ path: root + '/test/out/8-ship.png' });
   log('ship', await G(() => Spike.info()));
   await openEdges(page);
+  await tallWindow(browser, errors);
   log('errors', errors);
   assertNone();
   await browser.close(); srv.close();
 })().catch((e) => { console.error('FAILED', e); srv.close(); process.exit(1); });
+
+/** A phone held upright (#301): the overview of a map opens with all the floor of its level in the picture, also after the rise out of the editor's map and with the levels
+    side by side. A wide window, and a tall one that shows it all already, open as before: the camera looks at the middle of the grid from 1.15 times its longer side.
+    A failed check ends the run. */
+async function tallWindow(browser, errors) {
+  const must = (name, ok, detail) => { if (!ok) throw new Error('tall window: ' + name + ' ' + JSON.stringify(detail)); console.log('tall window: ' + name); };
+  // A grid of 30 by 30 squares with a room of 8 by 7 on each level, near one corner or in the middle.
+  const map = (x0, z0, levels) => ({ name: 'One room', settingId: 'dungeon', levels: Array.from({ length: levels }, (_, i) => ({ id: 'l' + i, name: 'Level ' + (i + 1), elevation: i * 10, width: 30, height: 30, edges: [], objects: [],
+    cells: Array.from({ length: 30 }, (_, y) => Array.from({ length: 30 }, (_, x) => (x >= x0 && x < x0 + 8 && y >= z0 && y < z0 + 7 ? { terrainId: 'stone', passable: true, difficult: false, note: '' } : null))) })) });
+  /** Opens the page on `m` as the editor hands it over, and measures where the corners of the room on each level show: 1 is the edge of the picture. */
+  const open = async (size, m, query, shot) => {
+    const context = await browser.newContext({ viewport: size, hasTouch: true }), page = await context.newPage();
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    await guard(page);
+    await page.addInitScript((hand) => localStorage.setItem('gridwalk.handoff3d', hand), JSON.stringify({ at: Date.now(), level: 0, json: JSON.stringify(m) }));
+    await page.goto('http://localhost:' + PORT + '/?from=editor' + query);
+    await hookRenderer(page, 'overview');
+    await page.waitForFunction(() => window.Spike.world && !window.Spike.lift.on && window.__cam, null, { timeout: 60000 });
+    await page.waitForTimeout(600);
+    const read = () => page.evaluate(() => {
+      const s = Spike.state, cam = window.__cam; cam.updateMatrixWorld();
+      const reach = Spike.world.levels.map((lv) => {
+        let most = 0;
+        lv.L.cells.forEach((line, z) => line.forEach((c, x) => { if (c) for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const v = lv.group.position.clone(); v.x += x + dx; v.z += z + dz; v.project(cam); most = Math.max(most, Math.abs(v.x), Math.abs(v.y)); } }));
+        return +most.toFixed(3);
+      });
+      return { x: s.target.x, z: s.target.z, dist: s.dist, level: s.level, reach, info: document.getElementById('info').textContent };
+    });
+    const got = await read();
+    if (shot) await page.screenshot({ path: root + '/test/out/' + shot + '.png' });
+    return { page, context, read, got };
+  };
+  const phone = { width: 390, height: 844 }, plain = (s) => s.x === 15 && s.z === 15 && Math.abs(s.dist - 34.5) < 1e-9;
+  let v = await open(phone, map(1, 1, 1), '', 't1-tall-corner');
+  must('a room near a corner of the map is all in the picture', v.got.reach[0] <= 0.93 && v.got.dist >= 34.5, v.got);
+  await v.page.evaluate(() => { Spike.state.target.x += 3; Spike.state.dist = 20; });
+  await v.page.waitForTimeout(600);
+  let now = await v.read();
+  must('after that the view is the DM\'s: it stays where the DM puts it', now.dist === 20 && Math.abs(now.x - v.got.x - 3) < 1e-9, now);
+  // A view further out than the wheel's usual limit is not pulled in by the next turn of the wheel away from the map.
+  await v.page.evaluate(() => { Spike.state.dist = 150; });
+  await v.page.mouse.move(195, 400); await v.page.mouse.wheel(0, 200); await v.page.waitForTimeout(600);
+  now = await v.read();
+  must('the wheel does not pull a far view closer when it turns away', now.dist === 150, now);
+  await v.context.close();
+  v = await open(phone, map(1, 1, 1), '&embed=1&lift=20,30,12', 't2-tall-lift');
+  must('it is all in the picture after the rise out of the editor\'s map', v.got.reach[0] <= 0.93, v.got);
+  await v.context.close();
+  v = await open(phone, map(1, 1, 2), '&levels=side', 't3-tall-side');
+  must('with the levels side by side, the whole row is in the picture', v.got.reach.every((r) => r <= 0.93), v.got);
+  await v.context.close();
+  v = await open(phone, map(11, 11, 1), '', null);
+  must('a view that shows all of the floor already is as before', v.got.reach[0] <= 1 && plain(v.got), v.got);
+  await v.context.close();
+  v = await open({ width: 844, height: 390 }, map(1, 1, 1), '', null);
+  must('a wide window opens as before', plain(v.got), v.got);
+  await v.context.close();
+}
 
 /** Open floor edges (#63): four pieces of land and one drawn wall on the far one, with walls and then open. Under them lies a level with the near piece, less its first corner, and one square in the gap. That square lies directly beside
     the islet, which touches the far piece at a corner only, and one square away from the far piece. A third level, the lowest, has floor under the single square only.

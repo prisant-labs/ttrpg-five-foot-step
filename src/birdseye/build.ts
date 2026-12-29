@@ -150,7 +150,7 @@ export function loadMap(map?: Loose, creatures?: Loose) {
   const levels = map.levels.map((L?: Loose) => buildLevel(map, L, set));
   levels.forEach((lv?: Loose) => { root.add(lv.group); lv.starts = buildStarts(lv); lv.pins = buildPins(lv); }); // the sign at the party's start and the pins over hidden markers are added here and not in buildLevel, because the player photo builds its levels with buildLevel too and must not show them
   scene.add(root);
-  S.world = { map, set, root, levels }; if (old) outgoing = old.levels;
+  S.world = { map, set, root, levels, unframed: true }; if (old) outgoing = old.levels;
   S.state.level = Math.max(0, map.levels.findIndex((L?: Loose) => L.objects.some((o?: Loose) => o.typeId === "player_start")));
   const L = map.levels[S.state.level]; S.state.target.set(L.width / 2, 0, L.height / 2); S.state.dist = Math.max(L.width, L.height) * 1.15;
   $("levels").replaceChildren(...map.levels.map((lv?: Loose, i?: Loose) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => S.onLevel(i); return b; }));
