@@ -74,6 +74,7 @@ const ENTRY_CASES: Record<ListName, [string, (o: Loose) => void][]> = {
   fields: [
     ["has a crop this version does not know", (o) => { o.crop = "rice"; }],
     ["has no shape", (o) => { o.shape = null; }],
+    ["has a shape that only a wood can have", (o) => { o.shape = { type: "brush", line: [[100, 100], [300, 100]], width: 40 }; }],
     ["has an edge this version does not know", (o) => { o.edge = "moat"; }],
     ["has rows that point nowhere", (o) => { o.rows = "north"; }],
     [FAR, (o) => { o.shape = { type: "poly", points: [[1, 1], [60001, 1], [1, 50]] }; }],
@@ -232,18 +233,29 @@ describe("a store", () => {
   });
 });
 
-// One thing the prototype's core gets wrong, kept as it is here. The test states what should be true and is marked as failing. When it is fixed,
-// Vitest reports it, and the mark comes off. The proposal in docs/plans/ says how to fix it. openable.test.ts holds the faults that are fixed.
-describe("known gaps", () => {
-  it.fails("a file that opens can always be drawn, also with a field painted as a brush stroke", () => {
-    const d = whole();
-    d.fields[0].shape = { type: "brush", line: [[100, 100], [300, 100]], width: 40 };
-    let town: TownDocument;
-    try {
-      town = loadTown(JSON.stringify(d));
-    } catch {
-      return; // refusing the file would also be right
+describe("what is odd and never costs a town", () => {
+  it("reads only true as locked, closed or hidden, and keeps true and false as they are", () => {
+    const town = loadTown(spoiled((d) => { d.roads[0].locked = "no"; d.roads[1].locked = true; d.buildings[0].locked = false; d.waters[0].closed = 1; d.traces[0].hidden = "yes"; d.traces[0].name = 7; }));
+    expect(town.roads[0]).not.toHaveProperty("locked");
+    expect([town.roads[1].locked, town.buildings[0].locked]).toEqual([true, false]);
+    expect(town.waters[0]).not.toHaveProperty("closed");
+    expect(town.traces[0]).not.toHaveProperty("hidden");
+    expect(town.traces[0]).not.toHaveProperty("name");
+  });
+
+  it("opens a town whose counter of ids is damaged, and counts on from the ids that are there", () => {
+    for (const nextId of ["9", 0, -4, 2.5, null, 1e300]) {
+      const town = loadTown(spoiled((d) => { d.nextId = nextId; }));
+      expect(town.nextId, String(nextId)).toBeUndefined();
     }
-    expect(() => core.buildScene(town)).not.toThrow();
+  });
+});
+
+describe("a file that opens", () => {
+  it("can always be drawn: a field painted as a brush stroke is refused, and a store does not take one either", () => {
+    const shape = { type: "brush" as const, line: [[100, 100], [300, 100]] as [number, number][], width: 40 };
+    expect(refusal(spoiled((d) => { d.fields[0].shape = shape; }))).toContain("has a shape that only a wood can have");
+    const s = createStore(openSample()), field = s.doc.fields[0];
+    expect(() => s.edit("bad", (e) => e.put("fields", { ...field, shape }))).toThrow("has a shape that only a wood can have");
   });
 });

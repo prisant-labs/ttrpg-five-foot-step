@@ -5,12 +5,12 @@
 //      trace picture that is gone. Then the list of your towns. The rules themselves are tested without a browser in tests/town/keeper.test.ts.
 //      Then what a tester found on 2026-12-22: closing with pictures or a road half done, towns that cannot be read, odd names, long lists, a held key.
 //   3. "Make a battle map" on a building hands a map of that building to the real battle map editor. The map that is open there, its autosave and every map
-//      that the editor keeps stay as they are, and the same map can be saved as a file.
+//      that the editor keeps stay as they are, and the same map can be saved as a file. Then such a map in the editor: fences, open drops, links, Home and seeds.
 //   4. The New town window: pictures to choose from, towns made in a worker while the page answers, a click that opens one, and the ten that stay.
 //      Then what a second tester found on 2026-12-23: double clicks, a road half drawn, pictures that stayed blank, the ten that stay, the keyboard's place.
 //   5. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
-// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, making, found, words).
+// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, joins, making, found, words).
 // TOWN_PART does the same for the pieces of mishaps and found, and TOWN_TIMES=1 prints how long each piece took.
 // TOWN_WIDE=1 makes every letter a little wider and turns off the browser's own tidying of last lines, as a computer with other letters might. It is stricter
 // than what anybody sees, so it is not part of a normal run.
@@ -612,6 +612,43 @@ async function battle() {
   await ctx.close()
 }
 
+/** What the battle map editor of 0.10.0 can do, on a map that was made from a building of the town: fences, open drops, longer seeds, links and Home. */
+async function joins() {
+  const ctx = await context(), page = await tab(ctx), same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  await page.click('#showInn'); await page.click('#btnInside'); await page.waitForSelector('#battleGo'); await page.waitForTimeout(800)
+  const [there] = await Promise.all([ctx.waitForEvent('page'), page.click('#battleGo')]); there.setDefaultTimeout(15000); there.on('pageerror', (e) => errors.push('editor: ' + e.message)); there.on('console', (m) => { if (m.type() === 'error' && !E2E.ignoreConsole(m)) errors.push('editor: ' + m.text()) }); await E2E.ready(there)
+  const G = (fn, a) => there.evaluate(fn, a), now = () => G(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)), wait = (ms = 120) => there.waitForTimeout(ms), inn = 'The Heron & Hook'
+  const card = (name) => there.locator('.kept-card:has(strong:text-is("' + name + '"))'), opened = (n) => there.waitForFunction((n) => document.getElementById('modalRoot').hidden && Gridwalk.Editor.state.map?.name === n, n)
+  await there.click('#new-earlier'); await card(inn).locator('button').first().click(); await opened(inn); const made = await now(), map = JSON.parse(made)
+  ok('the map of a building has no seed and saves as schema 2, with no field that the editor adds or drops', map.seed === null && map.schemaVersion === 2 && made === await G(() => JSON.stringify(Gridwalk.Model.canonical(Gridwalk.Model.migrate(JSON.parse(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))))))
+
+  // a fence in the yard, along the top of the lowest row of squares
+  await there.keyboard.press('Escape'); await G(() => { Gridwalk.UI.focusMap(); const v = Gridwalk.Editor.state.view; v.zoom = 26; v.ox = 300; v.oy = 60; Gridwalk.Editor.invalidate() })
+  const at = (x, y) => G(([x, y]) => { const v = Gridwalk.Editor.state.view, r = document.getElementById('cv').getBoundingClientRect(); return [r.left + v.ox + x * v.zoom, r.top + v.oy + y * v.zoom] }, [x, y]), fences = () => G(() => Gridwalk.Editor.level().edges.filter((e) => e.type === 'window' && e.variant === 'fence').length)
+  await there.keyboard.press('w'); await there.locator('#toolOptions [data-wall="fence"]').click(); await wait(); const from = await at(.05, 1), to = await at(3.95, 1); await there.mouse.move(...from); await there.mouse.down(); await there.mouse.move((from[0] + to[0]) / 2, from[1], { steps: 4 }); await there.mouse.move(...to, { steps: 4 }); await there.mouse.up(); await wait()
+  ok('a fence can be drawn in the yard of the inn', await fences() === 4, await fences()); await there.screenshot({ path: `${SHOTS}/town-battle-fence.png` }); await there.click('#btnUndo'); await wait(); ok('and one Undo gives back the map as the town made it', await now() === made)
+
+  // an open drop on the floor above, which has no walls of its own round the empty squares outside the house
+  await there.click('#rail-levels').catch(() => there.click('[id="rail-levels"]')); await G(() => Gridwalk.Editor.setLevel(1)); await wait(); await there.selectOption('#prop-level-edges', 'open'); await wait()
+  const open = JSON.parse(await now()), without = structuredClone(open); delete without.levels[1].lighting.openEdges; ok('the floor above can have open drops, and nothing else in the map changes', open.levels[1].lighting.openEdges === true && same(without, map)); await there.click('#btnUndo'); await wait(); ok('and Undo takes them back', await now() === made); await G(() => Gridwalk.Editor.setLevel(0))
+
+  // links: the one for players holds one floor and no words of the town, and the other one gives the whole map in another browser
+  const share = async (way) => { await there.click('#btnShare'); await there.waitForSelector('#share-body'); const kase = await there.locator('#share-body').getAttribute('data-case'); await there.click(`.share-way[data-way="${way}"] b`); await there.waitForFunction(() => /^http.*#/.test(document.getElementById('share-link')?.value ?? ''), null, { timeout: 30000 }); const link = await there.inputValue('#share-link'); await tidyIn(); await there.keyboard.press('Escape'); await there.waitForFunction(() => document.getElementById('modalRoot').hidden); return { kase, link } }
+  const tidyIn = () => there.screenshot({ path: `${SHOTS}/town-battle-share.png` }), read = (link) => require('zlib').inflateSync(Buffer.from(link.slice(link.indexOf('#map=1.') + 7), 'base64url')).toString('utf8')
+  const players = await share('players'), whole = await share('link'), told = read(players.link), notes = [...new Set(map.levels.flatMap((l) => l.cells.flat().map((c) => c?.note).filter(Boolean)))], secret = [inn, 'Heron', 'Larkweir', ...notes, ...map.levels.map((l) => l.name)]
+  ok('Share offers a link that carries the map, and not a seed link that would make another one', players.kase === 'hand' && players.link.includes('#map=1.') && whole.link.includes('#map=1.'), [players.kase, players.link.slice(0, 60)])
+  ok('the link for players has no name, no room name and no floor name of the inn in it', notes.length > 3 && !secret.some((w) => told.includes(w)), secret.filter((w) => told.includes(w)))
+  const plainShape = (m) => { const names = new Map(); m.levels.forEach((l, i) => { names.set(l.id, 'l' + i); l.objects.forEach((o, j) => names.set(o.id, `o${i}.${j}`)) }); return JSON.stringify({ ...m, id: '', levels: m.levels.map((l) => ({ ...l, id: names.get(l.id), objects: l.objects.map((o) => ({ ...o, id: names.get(o.id), props: { ...o.props, linkedLevelId: names.get(o.props.linkedLevelId) ?? null, linkedObjectId: names.get(o.props.linkedObjectId) ?? null } })) })) }) }
+  const guest = await (await context()).newPage(); guest.setDefaultTimeout(15000); await guest.goto(whole.link); await guest.waitForFunction((n) => window.Gridwalk?.Editor.state.map?.name === n, inn); const got = JSON.parse(await guest.evaluate(() => Gridwalk.IO.toJSON(Gridwalk.Editor.state.map))); ok('the link for a game master opens the same inn in another browser, with every floor and stair', plainShape(got) === plainShape(map)); await guest.context().close()
+  const player = await (await context()).newPage(); player.setDefaultTimeout(15000); await player.goto(players.link); await player.waitForFunction(() => window.Gridwalk?.Editor.state.map); const seen = await player.evaluate(() => { const m = Gridwalk.Editor.state.map; return [m.name, m.levels.length] }); ok('the link for players opens with one floor', same(seen, ['Shared map', 1]), seen); await player.context().close()
+
+  // Home shows the inn with its picture, and a starter layout made in its place gets one of the longer seeds and takes nothing away
+  await there.click('#btnFile'); await there.click('#btnHome'); await card(inn).waitFor(); ok('Home shows the map of the inn once, with a drawn picture', await card(inn).count() === 1 && await until(() => card(inn).locator('canvas, img').first().evaluate((e) => { if (e.tagName === 'IMG') return e.complete && e.naturalWidth > 0; const d = e.getContext('2d').getImageData(0, 0, e.width, e.height).data, colours = new Set(); for (let i = 0; i < d.length; i += 40) colours.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return colours.size > 5 })))
+  await there.screenshot({ path: `${SHOTS}/town-battle-home.png` }); await there.keyboard.press('Escape'); await there.waitForFunction(() => document.getElementById('modalRoot').hidden); await there.locator('#rail-map').click(); ok('the map panel shows no seed for the inn', await there.inputValue('#gen-seed') === '')
+  await there.locator('#mapProps button', { hasText: 'Generate starter layout' }).click(); await wait(400); const seed = await G(() => Gridwalk.Editor.state.map.seed); ok('a starter layout in its place gets a seed of eight letters and digits', /^[a-hjkmnp-z2-9]{8}$/.test(seed ?? ''), seed); await there.click('#btnUndo'); await wait(); ok('and Undo gives the inn back', await now() === made)
+  await ctx.close()
+}
+
 // ---- the New town window, as the checks work it
 const MADE = 'button.newtown', tiles = (page) => page.locator(MADE), all = (page, n = 12) => page.waitForFunction((n) => document.querySelectorAll('button.newtown').length === n && !/Making/.test(document.getElementById('madeState').textContent), n, { timeout: 60000, polling: 50 })
 const drawnAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.new-box canvas')].every((c) => c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] === 255), null, { timeout: 60000, polling: 100 })
@@ -841,7 +878,7 @@ async function words(size) {
 ;(async () => {
   browser = await E2E.launch(); fs.mkdirSync(SHOTS, { recursive: true })
   try {
-    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['making', making], ['found', found], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
+    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['joins', joins], ['making', making], ['found', found], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
       if (!ONLY.test(name)) continue
       const before = failed, t = Date.now()
       try { await run() } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 5).join(' ') + ' ' + (e.stack.match(/town-editor\.cjs:\d+/g) || []).slice(0, 3)) }

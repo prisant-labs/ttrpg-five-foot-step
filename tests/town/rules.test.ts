@@ -1,7 +1,8 @@
 // One short, direct test for each rule of the store, the file and the hand's edits that the other tests reach only by chance, or not at all.
 import { describe, expect, it } from "vitest";
-import { LISTS, buildScene, copyItems, createStore, faceRoad, hitAt, loadTown, newBuilding, newTown, newTrace, overlaps, removeItems, traceAt, turnedTo } from "../../src/town/core";
+import { LISTS, buildScene, copyItems, createStore, faceRoad, hitAt, loadTown, newBuilding, newTown, newTrace, overlaps, removeItems, saveTown, traceAt, turnedTo } from "../../src/town/core";
 import type { Building, Store, Wall } from "../../src/town/core";
+import { generateTown } from "../../src/town/generate";
 import { PNG, openSample, sampleText, sampleTrace } from "./helpers";
 
 type Loose = Record<string, any>; // a parsed file that the test is about to change, so no type can describe it
@@ -25,6 +26,42 @@ describe("ids", () => {
     const s = withWall("w-1");
     removeItems(s, ["w-1"]);
     expect(s.newId("w")).not.toBe("w-1");
+  });
+
+  it("are not given again after the town was saved and opened again", () => {
+    const s = createStore(newTown()), add = (to: Store) => { let id = ""; to.edit("a", (e) => { id = e.newId("wall"); e.add("walls", wall(id)); }); return id; };
+    const first = add(s), second = add(s);
+    removeItems(s, [first, second]);
+    expect(s.doc.walls).toHaveLength(0);
+    const later = createStore(loadTown(saveTown(s.doc)));
+    expect([first, second]).not.toContain(add(later));
+    // the same by "open", which puts another town in a store that has counted for a town of its own
+    s.replace(loadTown(saveTown(s.doc)));
+    expect([first, second]).not.toContain(add(s));
+  });
+
+  it("are not given again when a thing of a town without a counter is deleted, as in a generated town", () => {
+    const { town } = generateTown("first", {}), last = town.buildings.at(-1)!.id, all = new Set(LISTS.flatMap((l) => town[l].map((o) => o.id)));
+    expect(town.nextId).toBeUndefined();
+    const s = createStore(loadTown(saveTown(town)));
+    s.edit("delete", (e) => { e.remove("buildings", last); });
+    const later = createStore(loadTown(saveTown(s.doc)));
+    for (let i = 0; i < 400; i++) expect(all.has(later.newId("building"))).toBe(false);
+  });
+
+  it("have a counter that goes back with an undo, so that undo gives back exactly the town before, and is not in a town that only changed its name", () => {
+    const s = createStore(openSample()), before = saveTown(s.doc);
+    s.edit("name", (e) => e.set("name", "Other"));
+    expect(s.doc.nextId).toBeUndefined();
+    s.undo();
+    s.edit("a", (e) => e.add("walls", wall(e.newId("wall"))));
+    const used = s.doc.walls.at(-1)!.id;
+    expect(s.doc.nextId).toBeGreaterThan(0);
+    s.undo();
+    expect(saveTown(s.doc)).toBe(before);
+    expect(s.newId("wall")).not.toBe(used);
+    s.redo();
+    expect(s.doc.walls.at(-1)!.id).toBe(used);
   });
 
   it("cannot be taken twice, in the same list or in another", () => {

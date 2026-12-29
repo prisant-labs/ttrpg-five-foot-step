@@ -17,7 +17,7 @@ export function newTown({ name = 'New town', size = [1400, 1000] }: { name?: str
 
 /** The file's text. The lists are always in the same order and every entry sits on its own line, so two versions can be compared. */
 export function saveTown(doc: TownDocument): string {
-  const head = { format: FORMAT, version: VERSION, name: doc.name, style: doc.style, size: doc.size }
+  const head = { format: FORMAT, version: VERSION, name: doc.name, style: doc.style, size: doc.size, ...(doc.nextId === undefined ? {} : { nextId: doc.nextId }) }
   const parts = Object.entries(head).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
   for (const l of LISTS) parts.push(`  ${JSON.stringify(l)}: [${doc[l].length ? '\n' + (doc[l] as TownEntry[]).map((o) => '    ' + JSON.stringify(o)).join(',\n') + '\n  ' : ''}]`)
   return '{\n' + parts.join(',\n') + '\n}\n'
@@ -53,11 +53,18 @@ const CHECK: Record<ListName, (o: Unchecked) => string | null> = {
   waters: (o) => !['add', 'erase'].includes(o.op as string) ? 'does not say whether it adds or erases water' : !line(o.line, 1) ? 'has a damaged line' : !within(o.width, 1, 1000) ? 'has a width that is not usable' : null,
   buildings: (o) => !has(BUILDINGS, o.kind) ? 'is a kind this version does not know' : !(num(o.x) && num(o.y) && num(o.angle)) ? 'has no usable place' : !(within(o.length, 1, 1000) && within(o.depth, 1, 1000)) ? 'has a size that is not usable' : !within(o.storeys, 1, 6) ? 'has a number of floors that is not usable' : !['tile', 'slate', 'shingle', 'thatch', 'none'].includes(o.roof as string) ? 'has a roof this version does not know' : !['n', 'e', 's', 'w'].includes(o.door as string) ? 'has no usable door' : null,
   woods: (o) => shapeProblem(o.shape as Unchecked) || (!['add', 'erase'].includes(o.op as string) ? 'does not say whether it plants or clears' : !within(o.conifer, 0, 1) ? 'has a mix of trees that is not usable' : null),
-  fields: (o) => !has(CROPS, o.crop) ? 'has a crop this version does not know' : shapeProblem(o.shape as Unchecked) || (!has(FIELD_EDGES, o.edge) ? 'has an edge this version does not know' : !num(o.rows) ? 'has rows that point nowhere' : null),
+  fields: (o) => !has(CROPS, o.crop) ? 'has a crop this version does not know' : shapeProblem(o.shape as Unchecked) || ((o.shape as Unchecked).type === 'brush' ? 'has a shape that only a wood can have' : !has(FIELD_EDGES, o.edge) ? 'has an edge this version does not know' : !num(o.rows) ? 'has rows that point nowhere' : null),
   walls: (o) => !has(WALLS, o.kind) ? 'is a kind this version does not know' : !line(o.line, 2) ? 'has a damaged line' : null,
   objects: (o) => !has(OBJECTS, o.kind) ? 'is a kind this version does not know' : !(num(o.x) && num(o.y) && num(o.angle)) ? 'has no usable place' : !within(o.scale, .2, 5) ? 'has a size that is not usable' : o.colour !== undefined && !(Number.isInteger(o.colour) && within(o.colour, 0, 99)) ? 'has a colour that is not usable' : null,
   names: (o) => typeof o.text !== 'string' || o.text.length > 200 ? 'has no usable text' : o.of !== undefined ? (typeof o.of !== 'string' ? 'belongs to nothing' : null) : !(num(o.x) && num(o.y)) ? 'has no usable place' : null,
   traces: (o) => typeof o.src !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(o.src) ? 'has no picture in it' : !(num(o.x) && num(o.y) && num(o.angle) && within(o.length, 1, 1e5) && within(o.depth, 1, 1e5)) ? 'has no usable place' : !within(o.opacity, 0, 1) ? 'has a strength that is not usable' : null,
+}
+
+/** A switch that is neither on nor off, such as the text "no", is off, and a trace picture's name that is no text is no name. Nobody loses a town over one. */
+function tidied(list: ListName, o: Unchecked): Unchecked {
+  const odd = ['locked', 'closed', 'hidden'].filter((k) => Object.hasOwn(o, k) && typeof o[k] !== 'boolean')
+  if (list === 'traces' && Object.hasOwn(o, 'name') && typeof o.name !== 'string') odd.push('name')
+  return odd.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !odd.includes(k))) : o
 }
 
 /** Reads a town from the text of a file. Throws a TownFileError with a plain message when the file cannot be used; nothing is half read. */
@@ -69,7 +76,7 @@ export function loadTown(text: string): TownDocument {
   if ((d.version as number) > VERSION) fail('This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.')
   if (!nameFits(d.name)) fail('This town file has no name in it, so part of it is missing. Nothing was changed.')
   if (!sizeFits(d.size)) fail('This town file does not give a usable size for the map. Nothing was changed.')
-  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size] } as TownDocument
+  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size], ...(Number.isSafeInteger(d.nextId) && (d.nextId as number) > 0 ? { nextId: d.nextId } : {}) } as TownDocument
   const seen = new Set<string>()
   for (const l of LISTS) {
     if (!Array.isArray(d[l])) fail(`This town file is missing its list of ${l === 'traces' ? 'trace pictures' : l}, so part of it is lost. Nothing was changed.`)
@@ -80,7 +87,7 @@ export function loadTown(text: string): TownDocument {
       seen.add(o.id as string)
       const bad = entryProblem(l, o as object as TownEntry); if (bad) fail(`This town file is damaged: ${what} ${bad}. Nothing was changed.`)
     })
-    ;(out as object as Unchecked)[l] = d[l]
+    ;(out as object as Unchecked)[l] = (d[l] as Unchecked[]).map((o) => tidied(l, o))
   }
   for (const n of out.names) if (n.of !== undefined && !seen.has(n.of!)) fail(`This town file is damaged: the name "${n.text.slice(0, 40)}" belongs to something that is not in the file. Nothing was changed.`)
   return out

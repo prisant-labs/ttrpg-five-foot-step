@@ -36,7 +36,8 @@ export type Shape = AreaShape | BrushShape;
 export interface Rect { x: number; y: number; length: number; depth: number; angle: number }
 
 // ---- the entries of each list ------------------------------------------------------------------------------------------
-// `locked` is not checked by loadTown: the interface writes it, and moveItems and removeItems pass a locked thing over.
+// `locked`, `closed` and `hidden` are switches: only `true` turns one on. loadTown takes out anything else but true and false, and never refuses a town for it.
+// The interface writes `locked`, and moveItems and removeItems pass a locked thing over.
 export interface Road { id: string; kind: RoadKind; line: Point[]; width?: number; crossing?: CrossingChoice; locked?: boolean }
 export interface WaterStroke { id: string; op: "add" | "erase"; line: Point[]; width: number; closed?: boolean; locked?: boolean }
 export interface Building { id: string; kind: BuildingKind; x: number; y: number; length: number; depth: number; angle: number; roof: Roof; storeys: number; door: DoorSide; locked?: boolean }
@@ -70,7 +71,9 @@ export interface TownSettings {
   /** [width, height] in feet. */
   size: Point;
 }
-export type TownDocument = TownSettings & { format: string; version: number } & { [L in ListName]: TownLists[L][] };
+/** `nextId` is the number that the next new id gets. It only goes up, so that an id is never given twice, also after saving and opening again. A town
+ *  that nobody has added to or removed from yet, such as a new or a generated one, has none, and the store then begins after the highest id in it. */
+export type TownDocument = TownSettings & { format: string; version: number; nextId?: number } & { [L in ListName]: TownLists[L][] };
 
 // ---- handles ----------------------------------------------------------------------------------------------------------
 /** CSS pixels per foot, the feet at the top-left corner, and the size in CSS pixels. */
