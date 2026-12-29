@@ -64,7 +64,7 @@ export function buildAO(L?: Loose, edges?: Loose) {
 /* Baked light (#98 part 3): each level with a light source paints the editor's Tactical light into its floors, as a light map, in the overview only. */
 export const BAKE_P = 8, BAKE_GAIN = 7; // texels per cell (a wall face sits half a texel from a cell edge, so bilinear filtering cannot carry light past it); the gain for floors not in the table
 /* The light map's gain per floor, fitted so the pool adds as much brightness as the Tactical map's pool (a 15 by 15 test room per floor); BAKE_GAIN for any other floor. */
-export const BAKE_GAINS: Dict = { stone: 8, cobblestone: 8.5, dirt: 6.5, grass: 6.5, wood_planks: 12.5, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
+export const BAKE_GAINS: Dict = { stone: 6, cobblestone: 6.9, dirt: 6.5, grass: 6.5, wood_planks: 6.4, mud: 8.5, rubble: 6.5, tile: 6, gravel: 5, swamp: 8.5, basalt: 11, ash: 6, farmland: 7.5 };
 Object.setPrototypeOf(BAKE_GAINS, null); // a file can name any word as a kind, so no table looked up by kind has a prototype
 const RAYS = Array.from({ length: 180 }, (_, i) => { const a = i / 180 * TAU + 0.0123; return [Math.cos(a), Math.sin(a)]; }); // the directions of a source's rays, as in lightPolygon
 const rgbaOf = (n?: Loose, a?: Loose) => "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
