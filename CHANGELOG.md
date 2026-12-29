@@ -11,7 +11,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Fixed
 
 - **Walk on a phone.** The hint and the messages stay on the screen, and the page no longer scrolls sideways. The hint now says to drag on the view, which is right for a mouse and for a finger (#420).
-- **Bird's-eye on a phone** held upright opens with all of the floor of the level in view, also when a room stands near a corner of the map (#420).
+- **Bird's-eye on a phone** held upright opens with all of the floor of the level in view, also when a room stands near a corner of the map. Until you move or zoom the view, it also follows when you go to another level or turn the phone (#420).
 - **Copy JSON says that it copied.** The button reads **Copied** for two seconds, as **Copy link** does in the Share window. On a phone, the message at the bottom lies under the window (#423).
 - **Two quick clicks on a copy button.** Only the answer to your last click counts now. Before, the Share window could show the message of the older click (#423).
 - **Undo works from a tick box.** Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z now work while a tick box in the panel, such as **Locked**, has the keyboard (#423).
@@ -22,7 +22,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- `fitOpening` in `src/birdseye/view.ts` chooses the opening view of Bird's-eye on a window that is narrower than it is high (#420).
+- `fitOpening` in `src/birdseye/view.ts` chooses the opening view of Bird's-eye on a window that is narrower than it is high. The far plane of the overview moves out only where a large map needs it, and the wheel and the pinch go out at least as far as the opening view (#420).
 - The memory that Bird's-eye seemed to keep after many visits is held by the browser tool that measured it, not by the editor. `docs/TESTING.md` says how to measure it.
 - The publish workflow also adds `/history/` from the `labs` branch, whose `tools/history/README.md` says how to add a release to the page.
 
