@@ -40,6 +40,8 @@ import type { KeptMap, KeptMapInfo, KeptMaps, SyncSlot } from "../platform/types
    slot's text fits the note's own checksum (it is still the old text) or its
    "next" (it is the new one), and the next visit finds one map, not two.
    When the order of two texts is not clear, both are kept.
+   The same link opened again brings the same map under new ids. Its record is made as for any link, and then the older card with that map goes
+   (takeOver), when nobody has edited it. So a stop in between leaves two cards, never none.
    ====================================================================== */
 
 /** How a map reached the screen. A starter, linked or pasted map exists nowhere else, so it is kept at once; the others are kept from their first edit. */
@@ -83,6 +85,8 @@ interface Track {
   dropped: boolean;
   /** It was on screen in this tab, and is not any more. */
   replaced: boolean;
+  /** A link brought it, and the store does not have it yet. */
+  linked: boolean;
 }
 /** sent: another text of the map (its checksum) that was on its way to the store at that write. The page may close before it hears that the store has it. */
 interface Mark { id: string; rev: number | null; check: string; kept: boolean; untouched: boolean; at: number; write?: string; sent?: string }
@@ -127,6 +131,14 @@ function glance(text: string, from: number): string {
   for (let i = 0; i <= 16; i++) { const at = Math.max(0, Math.floor((text.length - 64) * i / 16)); some += text.slice(at, at + 64); }
   return checksum(some, text.length);
 }
+/** A map's text with every id replaced by its place, so that two readings of one link compare as equal. Anything else that differs stays different. */
+function withoutIds(doc: string): string {
+  try {
+    const m = JSON.parse(doc) as { id: string; levels: { id: string; objects: { id: string }[] }[] }, place = new Map<unknown, string>([[m.id, "map"]]);
+    m.levels.forEach((L, i) => { place.set(L.id, "level " + i); L.objects.forEach((o, j) => place.set(o.id, "object " + i + " " + j)); });
+    return JSON.stringify(m, (key, v) => ((key === "id" || key === "linkedLevelId" || key === "linkedObjectId") && place.has(v) ? place.get(v) : v));
+  } catch (e) { return doc; }
+}
 /** A slot's text as a map, or null when it is not one (then there is nothing in it to protect). */
 function readMapText(doc: string): MapText | null {
   try {
@@ -149,7 +161,7 @@ function changedWords(at: number, now: number): string {
 }
 
 function createKeeper(host: KeeperHost) {
-  const newTrack = (id: string): Track => ({ id, rev: null, kept: null, alias: null, keptUntouched: false, keptAt: 0, want: null, busy: false, unplaced: null, sent: null, asking: false, refused: null, worked: false, filed: null, letGo: false, dropped: false, replaced: false });
+  const newTrack = (id: string): Track => ({ id, rev: null, kept: null, alias: null, keptUntouched: false, keptAt: 0, want: null, busy: false, unplaced: null, sent: null, asking: false, refused: null, worked: false, filed: null, letGo: false, dropped: false, replaced: false, linked: false });
   /** The open map. recorded: it has a record, or is getting one. */
   let open: { track: Track; recorded: boolean } = { track: newTrack(uid("kept")), recorded: false };
   /** The DM changed the open map, and keep() has not been given that text yet. */
@@ -264,7 +276,7 @@ function createKeeper(host: KeeperHost) {
   async function pump(t: Track): Promise<void> {
     if (t.busy) return;
     t.busy = true;
-    let arrived = false;
+    let arrived = false, brought: string | null = null;
     while (t.want) {
       const w: Want = t.want;
       try {
@@ -283,6 +295,8 @@ function createKeeper(host: KeeperHost) {
         t.sent = null; t.id = r.id; t.rev = r.rev; t.unplaced = null; t.asking = false; if (t.kept !== w.doc) t.alias = null;
         t.kept = w.doc; t.keptUntouched = w.untouched; t.keptAt = w.changedAt; t.refused = null;
         failing = null; stored = Math.max(1, stored); arrived = arrived || w.untouched;
+        if (t.linked && w.untouched) brought = w.doc;
+        t.linked = false;
         if (t.want === w) { t.want = null; loose.delete(t); } else if (t.want) t.want.asked = host.now();
         if (t.dropped) { t.want = null; loose.delete(t); await host.store.remove(t.id); }
         else markSlot(t);
@@ -293,8 +307,38 @@ function createKeeper(host: KeeperHost) {
       }
     }
     t.busy = false;
-    if (arrived) void prune();
+    if (arrived) void tidy(t, t.dropped ? null : brought);
     changed();
+  }
+  /** After a map nobody edited was stored. brought: its text, when a link brought it. The older card goes first, so that it does not count to the limit. */
+  async function tidy(t: Track, brought: string | null) {
+    if (brought !== null) try { await takeOver(t, brought); changed(); } catch (e) { /* the older card stays */ }
+    await prune();
+  }
+  /** A link brought this map, and its record is stored. An older card that holds the very same map, and that nobody has edited, goes: this record takes
+      its place. A card that was edited, renamed or noted on is not "untouched" and stays. Only an older card goes, so that two tabs which open one link
+      at once cannot each remove the other's. */
+  async function takeOver(t: Track, doc: string) {
+    const all = await host.store.list(), mine = all.find((m) => m.id === t.id);
+    if (!mine || !mine.untouched || (open.track === t && unseen)) return; // the DM has changed this one already, so the older card stays
+    const map = withoutIds(doc);
+    for (const m of all) {
+      const older = m.changedAt < mine.changedAt || (m.changedAt === mine.changedAt && m.id < mine.id);
+      if (!m.untouched || !older || m.name !== mine.name || m.settingId !== mine.settingId) continue;
+      const r = await host.store.get(m.id);
+      if (!r || r.rev !== m.rev || withoutIds(r.doc) !== map) continue;
+      if (open.track.id === r.id || [...loose].some((x) => x.id === r.id && x.want)) continue; // on screen again, or this tab has more of it to save
+      const s = look();
+      if (s.track && s.track !== open.track && s.track.id !== t.id) {
+        if (withoutIds(s.text!) === map) {
+          // The slot holds this very map under the old record. It takes the open map's text, or the next visit would keep the old one again.
+          if (open.track !== t || t.worked || t.want || !slotFree()) continue;
+          try { writeSlot(doc); } catch (e) { continue; }
+        } else if (s.track.id === r.id) continue; // the slot has a later text of that card, which the store may not get
+      }
+      if (!(await host.store.remove(r.id, r.rev))) continue;
+      for (const x of [...loose, s.track]) if (x && x.id === r.id && x !== open.track && !x.want) { x.dropped = true; loose.delete(x); }
+    }
   }
   /** Of the maps nobody edited, keep the newest few. The revision guards a map another tab has just started to edit. */
   async function prune() {
@@ -477,6 +521,7 @@ function createKeeper(host: KeeperHost) {
       open.track.worked = true;
     }
     open.recorded = true;
+    open.track.linked = how === "link";
     push(open.track, m, !open.track.worked);
   }
   /** A file is on screen. When a kept map has the same text, this is that map, and it goes on as if it was opened from the list. Nothing is written for that. It is a map of its

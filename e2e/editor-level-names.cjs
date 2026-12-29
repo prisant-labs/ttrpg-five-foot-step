@@ -66,8 +66,9 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     return ok;
   })();
   /** Bird's-eye on the test map, the walker on Ground. */
-  const inside = async () => {
+  const inside = async (before) => {
     const e = await fresh(), { page } = e;
+    if (before) await page.evaluate(before);
     await page.evaluate(() => { window.__manual = true; });
     const frame = async () => {
       const f = await (await page.waitForSelector('.view3d iframe', { state: 'attached' })).contentFrame();
@@ -202,6 +203,28 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
       check('the map stays on a level picked during a climb, also one that was added after the view opened', s.picked === 3 && s.walker.name === 'Ground' && !s.walker.going, s);
       await e.ctx.close();
     });
+
+    /** A choice by hand during a climb: the map stays where the choice put it. The keyboard leaves the panel first, because the map waits while it is there. */
+    const stays = async (name, choose, level, before) => {
+      await section(name, async () => {
+        const e = await inside(before), { page } = e;
+        await page.waitForSelector('#lvRows .lv');
+        await e.setOff();
+        await choose(page);
+        const chosen = await names(page);
+        await sleep(300); // the choice reaches the 3D page
+        await e.arrive();
+        await page.evaluate(() => document.activeElement.blur());
+        await sleep(500);
+        const s = { chosen, walker: await e.walker(), ...(await names(page)) };
+        check('the map stays on the level, and the walker on the one he left: ' + name, s.chosen.map === level && s.map === level && s.button === level && s.walker.name === 'Ground' && !s.walker.going, s);
+        await e.ctx.close();
+      });
+    };
+    await stays('a level added during a climb', (page) => page.click('#btnAddLevel'), 'Level 4');
+    await stays('a level duplicated during a climb', (page) => page.click('#levelActs button[data-act="dup"]'), 'Ground copy');
+    await stays('a deleted level that Undo brings back during a climb', (page) => page.click('#btnUndo'), 'Attic',
+      () => { Gridwalk.Editor.setLevel(2); Gridwalk.Editor.deleteLevel(); Gridwalk.Editor.setLevel(0); });
 
     for (const how of ['a click', 'a press that leaves the keyboard in the field']) {
       await section('Refresh while the map waits, by ' + how, async () => {
@@ -338,6 +361,61 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
     await page.keyboard.press('Control+z');
     const behind = await page.evaluate(() => ({ sky: Gridwalk.Editor.level().lighting.openSky ?? null, mode: Gridwalk.Editor.state.mode, focus: document.activeElement.id }));
     check('in Walk, Ctrl+Z from a drop-down in a window does not undo the map behind it', behind.mode === 'fp' && behind.sky === false && behind.focus === 'exp-ppc', behind);
+    await ctx.close();
+  });
+
+  /* ---------------- Undo and Redo from a tick box ---------------- */
+  await section('Undo from a tick box', async () => {
+    const { ctx, page } = await fresh();
+    const place = () => page.evaluate(() => {
+      const { Model: M, Editor, History } = Gridwalk;
+      History.begin('Place'); History.exec(Editor.state.map, { t: 'obj', L: Editor.level().id, id: 'keg', a: null, b: Object.assign(M.makeObject('barrel', 9, 9), { id: 'keg' }) }); History.commit();
+      Editor.setTool('select'); Editor.select({ kind: 'object', ids: ['keg'] });
+    });
+    const state = () => page.evaluate(() => ({ locked: !!Gridwalk.Editor.level().objects.find((o) => o.id === 'keg')?.props.locked, ticked: document.getElementById('prop-locked')?.checked, focus: document.activeElement.id, objects: Gridwalk.Editor.level().objects.length, tool: Gridwalk.Editor.state.tool }));
+    const is = (s, locked) => s.locked === locked && s.ticked === locked && s.focus === 'prop-locked';
+    await place();
+    await page.focus('#prop-locked');
+    await page.keyboard.press(' ');
+    const ticked = await state();
+    check('Space ticks the box', is(ticked, true), ticked);
+    await page.keyboard.press('Control+z');
+    const undone = await state();
+    check('Ctrl+Z works while a tick box has the keyboard, and the box keeps it', is(undone, false), undone);
+    await page.keyboard.press('Control+y');
+    const redone = await state();
+    check('Ctrl+Y redoes there', is(redone, true), redone);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+Shift+Z');
+    const shift = await state();
+    check('Ctrl+Shift+Z redoes there', is(shift, true), shift);
+    await page.keyboard.press('Control+d');
+    await page.keyboard.press('x');
+    const other = await state();
+    check('Ctrl+D and a letter do from a tick box what they did before: nothing', other.objects === shift.objects && other.tool === shift.tool && other.locked, other);
+    // Bird's-eye holds Undo by key back. The 3D page is not needed for that.
+    await page.route(/\/birdseye\//, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>empty</title>' }));
+    await page.click('#btnView3d');
+    await page.waitForSelector('.view3d iframe');
+    await page.focus('#prop-locked');
+    await page.keyboard.press('Control+z');
+    const bird = await state();
+    check('in Bird\'s-eye, Ctrl+Z from a tick box changes nothing', bird.locked === true, bird);
+    await page.click('#btnView2d');
+    await page.waitForSelector('.view3d', { state: 'detached' });
+    // Walk.
+    await page.click('#btnViewFp');
+    await page.waitForFunction(() => Gridwalk.Editor.state.mode === 'fp');
+    await page.evaluate(() => Gridwalk.Editor.select({ kind: 'object', ids: ['keg'] }));
+    if (await page.locator('#prop-locked').isVisible()) {
+      await page.focus('#prop-locked');
+      await page.keyboard.press('Control+z');
+      const walk = await state();
+      check('Ctrl+Z works from a tick box in Walk', is(walk, false), walk);
+      await page.keyboard.press('Control+y');
+      const again = await state();
+      check('and Ctrl+Y', is(again, true), again);
+    } else check('a tick box can be on screen in Walk', false);
     await ctx.close();
   });
 
