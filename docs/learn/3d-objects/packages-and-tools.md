@@ -8,7 +8,7 @@ The project has three places where 3D matters, and they accept different things.
 
 | Place | What it is | What it accepts |
 |---|---|---|
-| **Bird's-eye, first built as the 3D Spike** (`src/birdseye/`) | The bird's-eye and walk viewer behind the editor's Bird's-eye button | three.js 0.187 (r187) from npm, bundled by Vite into the page, with no request to another origin. Add-ons come as ES modules. This guide was written when the viewer ran r128, so the lines below that say 'the r128 Spike' describe that older state |
+| **Bird's-eye, first built as the 3D Spike** (`src/birdseye/`) | The bird's-eye and walk viewer behind the editor's Bird's-eye button | three.js 0.188 (r188) from npm, bundled by Vite into the page, with no request to another origin. Add-ons come as ES modules. This guide was written when the viewer ran r128, so the lines below that say 'the r128 Spike' describe that older state |
 | **The phase 1 walkthrough** (`src/editor/raycaster.ts`, `src/editor/fp-render.ts`) | The first-person view inside the editor | No runtime packages: it draws on a canvas. The bundle limits in `size-budget.json` apply. Only techniques fit here |
 | **The phase 2 app** | Vite, React, TypeScript and React Three Fiber | Retired in R1.3 F4 (retire the React app). The lines below that say 'phase 2 only' describe a plan that no longer exists |
 

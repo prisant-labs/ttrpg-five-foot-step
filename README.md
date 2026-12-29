@@ -74,7 +74,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/` | The phase 1 editor (the Vite build), the tool to use at the table |
 | `/next/` | A short page that sends visitors to the editor |
 | `/prototypes/style-lab/` | The Style Lab |
-| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.187 inside its script and makes no outside request) |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/` with its own sample maps (it carries three.js 0.188 inside its script and makes no outside request) |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string, for old links |
 | `/labs/` | Earlier versions, prototypes and work in progress. The files come from the [`labs` branch](https://github.com/prisant-labs/ttrpg-five-foot-step/tree/labs), not from `npm run build:site` |
 | `/history/` | How the project was built: every release, the need behind it, the work sessions and the technology. The files come from the `labs` branch too, so the page can change without a release |
