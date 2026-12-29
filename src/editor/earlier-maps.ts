@@ -332,7 +332,7 @@ function createKeeper(host: KeeperHost) {
       if (s.track && s.track !== open.track && s.track.id !== t.id) {
         if (withoutIds(s.text!) === map) {
           // The slot holds this very map under the old record. It takes the open map's text, or the next visit would keep the old one again.
-          if (open.track !== t || unseen || t.want || !slotFree()) continue;
+          if (open.track !== t || t.worked || t.want || !slotFree()) continue;
           try { writeSlot(doc); } catch (e) { continue; }
         } else if (s.track.id === r.id) continue; // the slot has a later text of that card, which the store may not get
       }

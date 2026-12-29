@@ -1360,4 +1360,73 @@ describe("the same link opened again", () => {
       expect(await cards(b)).toHaveLength(1);
     }
   });
+  /** Tab t has the link open, and a second reading of it has arrived and is stored. The read of the older card waits: the call this gives back lets it go on. */
+  const waitingForTheOlderCard = async (b: ReturnType<typeof browser>, t: ReturnType<ReturnType<typeof browser>["tab"]>) => {
+    b.s.now += 1000; t.show("link", linked("Shared map", "b")); b.s.hold = true; await settle();
+    await b.releaseOne();
+    const read = b.s.held.shift()!;
+    b.s.hold = false;
+    return async () => { read(); await settle(); };
+  };
+  const ids = async (b: ReturnType<typeof browser>) => (await b.k.list()).map((m) => m.id);
+  it("an edit stored while an older card is still being read is not put back", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await settle();
+    await open(b, two, linked("Shared map", "a"));
+    const read = await waitingForTheOlderCard(b, one);
+    one.edit(linked("Shared map", "b", 7)); await settle();
+    expect(await b.docs()).toContain(linked("Shared map", "b", 7).doc);
+    two.save(linked("Shared map", "a")); await settle(); // the other tab's copy goes into the slot
+    await read();
+    one.close(); two.close(); b.tab(); await settle(); // the next visit
+    expect((await b.docs()).join() + b.slot()).toContain(linked("Shared map", "b", 7).doc);
+  });
+  it("an edit that another tab stored in the new card meanwhile is not lost either", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(), three = b.tab(); await settle();
+    await open(b, two, linked("Shared map", "a"));
+    const read = await waitingForTheOlderCard(b, one);
+    const record = (await b.k.get((await b.k.list())[0]!.id))!;
+    three.keeper.replaced(); three.keeper.opened(record, record); three.edit(linked("Shared map", "b", 7)); await settle();
+    two.save(linked("Shared map", "a")); await settle();
+    await read();
+    one.close(); two.close(); three.close(); b.tab(); await settle(); // the next visit
+    expect((await b.docs()).join() + b.slot()).toContain(linked("Shared map", "b", 7).doc);
+  });
+  it("an older card that is edited just before it would go stays", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    const [old] = await b.k.list(), remove = b.k.remove.bind(b.k), edited = linked("Shared map", "a", 7);
+    b.k.remove = async (id, rev) => { await b.k.put({ ...old!, ...edited, untouched: false }, old!.rev); return remove(id, rev); }; // another tab saves it first
+    await open(b, t, linked("Shared map", "b"));
+    expect(await b.docs()).toContain(edited.doc);
+  });
+  it("an older card that the DM opens again while it is being read stays", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    const [old] = await b.k.list(), record = (await b.k.get(old!.id))!;
+    const read = await waitingForTheOlderCard(b, t);
+    t.keeper.replaced(); t.keeper.opened(record, record);
+    await read();
+    expect(await ids(b)).toContain(old!.id);
+  });
+  it("an older card stays while the slot has a later text of it that the store did not take", async () => {
+    const b = browser(), one = b.tab(), two = b.tab(); await settle();
+    await open(b, one, linked("Shared map", "a"));
+    const [old] = await b.k.list();
+    const read = await waitingForTheOlderCard(b, two);
+    b.s.fullFor = [linked("Shared map", "a", 7).doc];
+    one.edit(linked("Shared map", "a", 7)); await settle();
+    expect(b.slot()).toBe(linked("Shared map", "a", 7).doc);
+    await read();
+    expect(await ids(b)).toContain(old!.id);
+  });
+  it("a card that was taken over does not come back when a check of it answers late", async () => {
+    const b = browser(), first = b.tab();
+    await open(b, first, linked("Shared map", "a")); first.save(linked("Shared map", "a")); await settle(); first.close();
+    b.s.hold = true; const t = b.tab(); await settle(); // the next visit asks the store about the map in the slot, and the answer waits
+    b.s.hold = false; const check = b.s.held.shift()!;
+    const other = b.tab(); await settle(); other.show("starter", text("Other")); other.edit(text("Other", 1)); await settle(); // the slot is another map's now
+    await open(b, t, linked("Shared map", "b"));
+    check(); await settle();
+    expect((await b.k.list()).map((m) => m.name).sort()).toEqual(["Other", "Shared map"]);
+  });
 });
