@@ -68,20 +68,14 @@ Rows 35 and 37 to 46 were added on 2026-12-21, when the owner asked for an issue
 
 Tests and reviews found or noted these, and no row above covers them.
 
-- **Memory of Bird's-eye.** The page kept about 200 MB more after 120 visits to Bird's-eye on one map, and nobody has looked for the cause. The counts of page elements and event listeners stay flat.
 - **Very large maps.** The editor can stand still for a while on a map with a very large number of labels, walls or lights. [#413 (faster labels)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/413) places labels faster. It does not change walls or lights. Undo and Redo also draw the whole map again, where a change draws only a part. The first step into Walk writes and reads the floor picture once for every square of every flat piece.
 - **Shrunk pieces that draw past their squares.** Eleven kinds draw over the next square when you make them smaller than usual: the cart, the pump cylinder, the outfall pipe, the burial niches, the ossuary wall, the open sarcophagus, the bier, the banquet table, the catapult, the orrery and the unfinished golem. At a usual zoom most of it is cut off. At a very high zoom, or in a large picture file, it is not, and it can cover a small piece beside it. The silt fan does it at every zoom. The cure is the line in `src/editor/render2d.ts` that presses thirteen newer kinds together, and it changes how such shrunk pieces look on existing maps.
-- **A link that arrives while a mat sheet is being drawn.** The editor asks no question, and the link is lost.
-- **Undo from a tick box.** Ctrl+Z does nothing while a tick box in the panel, such as Locked, has the keyboard. Version 0.9.0 does it too.
-- **A level that you add during a climb.** The map goes to the new level, and then to the walker's level when the climb of 0.9 seconds ends.
-- **Two copies at the same moment.** When the browser answers two copy requests in the wrong order, the message of the older one can stand in the Share window.
 - **A wide piece in Walk.** Walk draws a standing piece as a flat picture that faces the walker. A wide picture can reach past a wall and show on its other side. The sled is 1 square across and drawn 1.5 wide. The woodpile and the hide rack are 1 square deep and drawn 1.8 wide.
 - **Rock under a town street.** In Bird's-eye, a town street over cellars has only thin rock under its edges. This shows when **Floor edges** is set to **Open drop**.
-- **The notice after a copy on a phone.** After **Copy JSON** or a copied link, the notice at the bottom lies under the window. The Share window also changes its button to **Copied**, and the Copy JSON window shows no other sign.
 - **A door card in Firefox on Windows.** At 310 pixels wide, the card of the Door tool ends in a line of one word. `e2e/editor-hover-card.cjs` fails one check there on the owner's PC, and passes on GitHub's Linux machines.
-- **Walk and Bird's-eye on a phone.** On a screen 390 pixels wide, the hint "Hold the mouse button on the view and drag to look around" runs off the right edge, and the page scrolls sideways. The hint also names a mouse on a touch screen. Bird's-eye can open with a room that stands near a corner of the map half off the screen. Version 0.9.0 does both.
-- **The Map panel after New map.** The panel shows the seed of the new map, but not the Objects and Hazards that you chose in the New map window. **Generate starter layout** then makes another map from the same seed. In version 0.9.0 the panel does not show them either.
-- **The same link opened again.** Each opening of an unchanged link adds one more card with the same map to **Home**. Version 0.9.0 does it too.
+- **Texts over each other in Walk on a phone.** A long message now breaks into two lines, and then it can cover the name of the level or the hint. This happens in rare cases, such as a long warning at 430 pixels wide.
+- **The foot of Bird's-eye on a phone.** At 390 pixels wide, the name of the map and the level lie over the key hints. Version 0.10.0 does it too.
+- **Continue after the same link in another tab.** One tab shows the start window with **Continue**, and another tab opens the same link again. **Continue** can then say once that the map is no longer in this browser. The map is still there, and a second press opens it.
 - **A hatch under a rug on the TV and in the one-inch print.** A thin edge of the hatch shows beside the rug, as it does in a picture from **Export**. The link for players, the mat sheet and the **Photo** leave the hatch out. Version 0.9.0 shows the edge on the TV too.
 
 ## Closed without building
