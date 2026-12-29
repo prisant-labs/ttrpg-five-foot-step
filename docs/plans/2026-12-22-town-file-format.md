@@ -190,11 +190,11 @@ A battle map has an id of its own, but that id does not mean one version of a ma
 
 **Today.** An id made by the app is a word and a number in base 36, such as `building-1` or `building-a`. Many ids in the sample town are plain words, such as `east-road`. The draft says that an id is never reused.
 
-The town stores a counter, `nextId`, which is the number of the next new id. It is written with the first thing that is added or removed. A town without a counter begins after the highest number that its ids end in. A counter that is damaged is ignored in the same way, and the town still opens.
+The town stores a counter, `nextId`, which is the number of the next new id. It is written with the first thing that is added or removed. A town without a counter begins after the highest number that its ids end in. A counter that is damaged or too low is put right in the same way, and the town still opens.
 
-The counter is part of the undo step, so that Undo gives back exactly the town before, to the letter. While the town is open, the app keeps counting from the highest number, also after Undo.
+The counter is part of the undo step, so that Undo gives back exactly the town before, to the letter. While the town is open, the app keeps counting from the highest number, also after Undo, and the next change of any kind writes that number down again.
 
-**The gap.** Someone adds a house, takes it back with Undo, and closes the town. After the town is opened again, a new house can get the id of the one that was taken back. Nothing in the town can still point at that id, because whatever was added after the house was taken back before it. An earlier file of the same town may hold it.
+**The gap.** Someone adds a house, takes it back with Undo, and closes the town without another change. After the town is opened again, a new house can get the id of the one that was taken back. Nothing in the town can still point at that id, because whatever was added after the house was taken back before it. An earlier file of the same town may hold it.
 
 **Recommendation.** Keep this. Never renumber ids in a migration.
 

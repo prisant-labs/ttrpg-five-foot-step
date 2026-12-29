@@ -43,24 +43,23 @@ export interface Store {
 const freeze = <T>(o: T): T => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) freeze(v) } return o }
 
 /** Two steps as one, when both only change things that stay in their places in the lists. Null when either adds or removes something, or changes the town itself.
- *  What ends as it began is left out, so that there and back again is no step. */
+ *  What ends as it began is left out, so that there and back again is no step. The counter of ids may be part of the first one, and stays with it. */
 function joined(first: Change[], then: Change[]): Change[] | null {
-  const by = new Map<string, Change & { list: ListName }>()
-  for (const ch of [...first, ...then]) { if (!ch.list || !ch.before || !ch.after) return null; const key = ch.list + ch.at, was = by.get(key); by.set(key, was ? { ...was, after: ch.after } : ch) }
-  return [...by.values()].filter((ch) => JSON.stringify(ch.before) !== JSON.stringify(ch.after))
+  const by = new Map<string, Change & { list: ListName }>(), counter = first.filter((ch) => ch.key === 'nextId')
+  for (const ch of [...first.filter((q) => q.key !== 'nextId'), ...then]) { if (!ch.list || !ch.before || !ch.after) return null; const key = ch.list + ch.at, was = by.get(key); by.set(key, was ? { ...was, after: ch.after } : ch) }
+  return [...[...by.values()].filter((ch) => JSON.stringify(ch.before) !== JSON.stringify(ch.after)), ...counter]
 }
 
-/** The number that a town's next id gets. A town without a counter begins after the highest number that its ids end in, so that the id of a thing that is deleted later
+/** The number that a town's next id gets. It is never lower than the highest number that its ids end in, also when the town has no counter or one that is too low, so that the id of a thing that is deleted later
  *  is not given again. An id that a person wrote, such as east-road, can end in a word. A word of up to three letters counts as a number, which only leaves some out. */
 function firstFree(d: TownDocument): number {
-  if (d.nextId !== undefined) return d.nextId
-  let most = 0
+  let most = (d.nextId ?? 1) - 1
   for (const l of LISTS) for (const { id } of d[l]) { const end = /-([0-9a-z]{1,3})$/.exec(id); if (end) most = Math.max(most, parseInt(end[1], 36)) }
   return most + 1
 }
 
 export function createStore(start: TownDocument = newTown(), { limit = 300 }: { limit?: number } = {}): Store {
-  let doc = freeze({ ...start }), past: Step[] = [], future: Step[] = [], count = firstFree(doc) - 1, trimmed = false
+  let doc = freeze({ ...start }), past: Step[] = [], future: Step[] = [], count = firstFree(doc) - 1, behind = false, trimmed = false
   const listeners = new Set<(event: StoreEvent) => void>()
   const tell = (why: StoreEvent['why'], label: string, step: Step | null) => { for (const f of listeners) f({ why, label, doc, step }) }
 
@@ -124,19 +123,19 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
       if (name?.of !== undefined && !LISTS.some((l) => l !== 'names' && at(l, name.of!) >= 0)) throw new Error(`${label}: the name "${name.text.slice(0, 40)}" has nothing to belong to`)
     }
     if (!changes.length) return doc
-    // the counter is part of the step, so that undo gives back exactly the town before. The next step writes the higher number again.
-    if (cur.nextId !== count + 1 && changes.some((ch) => ch.list && (!ch.before || !ch.after))) run({ key: 'nextId', before: cur.nextId, after: count + 1 })
+    // the counter is part of the step, so that undo gives back exactly the town before. After an undo that lowered it, the next step of any kind writes the higher number again.
+    if (cur.nextId !== count + 1 && (behind || changes.some((ch) => ch.list && (!ch.before || !ch.after)))) run({ key: 'nextId', before: cur.nextId, after: count + 1 })
     const both = join && past.length && !future.length ? joined(past.at(-1)!.changes, changes) : null, step = { label, changes: both ?? changes }
     if (both) past.pop()
     if (step.changes.length) past.push(step)
     if (past.length > limit) { past.shift(); trimmed = true }
-    future = []; doc = cur; tell('edit', label, step); return doc
+    future = []; behind = false; doc = cur; tell('edit', label, step); return doc
   }
 
   return {
     get doc() { return doc },
     edit, newId,
-    undo() { const st = past.pop(); if (!st) return null; future.push(st); doc = apply(doc, st.changes, true); tell('undo', st.label, st); return st.label },
+    undo() { const st = past.pop(); if (!st) return null; future.push(st); doc = apply(doc, st.changes, true); behind ||= st.changes.some((ch) => ch.key === 'nextId'); tell('undo', st.label, st); return st.label },
     redo() { const st = future.pop(); if (!st) return null; past.push(st); doc = apply(doc, st.changes, false); tell('redo', st.label, st); return st.label },
     /** What the two buttons would do: a label, or null when there is nothing. */
     get canUndo() { return past.at(-1)?.label ?? null },
@@ -144,7 +143,7 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
     /** Have the oldest steps been given up, because there were more than the limit? Then undoing everything does not come back to the start. */
     get trimmed() { return trimmed },
     /** Puts another town in place, for "open" and "new". The history starts again. */
-    replace(next) { doc = freeze({ ...next }); count = firstFree(doc) - 1; past = []; future = []; trimmed = false; tell('replace', 'Open', null) },
+    replace(next) { doc = freeze({ ...next }); count = firstFree(doc) - 1; behind = false; past = []; future = []; trimmed = false; tell('replace', 'Open', null) },
     /** f({ why, label, doc, step }) runs after every change. Returns a function that stops it. */
     listen(f) { listeners.add(f); return () => listeners.delete(f) },
     find(id) { for (const l of LISTS) { const o = (doc[l] as TownEntry[]).find((q) => q.id === id); if (o) return { list: l, item: o } } return null },

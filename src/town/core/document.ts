@@ -8,6 +8,8 @@ import type { ListName, Point, TownDocument, TownEntry } from './types'
 type Unchecked = Record<string, unknown>
 
 export const FORMAT = 'five-foot-step-town', VERSION = 1
+/** A counter of ids above this is damaged: no hand draws so many things. */
+const MOST_IDS = 999_999
 export const MIN_SIZE = 200, MAX_SIZE = 6000
 
 /** An empty town. It opens in the Painted style. */
@@ -76,7 +78,7 @@ export function loadTown(text: string): TownDocument {
   if ((d.version as number) > VERSION) fail('This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.')
   if (!nameFits(d.name)) fail('This town file has no name in it, so part of it is missing. Nothing was changed.')
   if (!sizeFits(d.size)) fail('This town file does not give a usable size for the map. Nothing was changed.')
-  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size], ...(Number.isSafeInteger(d.nextId) && (d.nextId as number) > 0 ? { nextId: d.nextId } : {}) } as TownDocument
+  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size], ...(Number.isInteger(d.nextId) && within(d.nextId, 1, MOST_IDS) ? { nextId: d.nextId } : {}) } as TownDocument
   const seen = new Set<string>()
   for (const l of LISTS) {
     if (!Array.isArray(d[l])) fail(`This town file is missing its list of ${l === 'traces' ? 'trace pictures' : l}, so part of it is lost. Nothing was changed.`)

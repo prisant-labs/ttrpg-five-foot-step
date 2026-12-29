@@ -207,7 +207,8 @@ async function boot() {
   townPlatform.files.watchDrops(async (pictures, others) => {
     if (modalOpen()) closeModal()
     if (pictures.length) { setTool('trace'); for (const f of pictures) await addFile(f) }
-    if (others.length) openFile(others[0])
+    // of several files, the first one that can be a town
+    if (others.length) openFile(others.find((f) => /\.json(\.txt| ?\(\d+\))?$/i.test(f.name)) ?? others[0])
   })
   wireStage(); watchBoxes(); render(); document.body.classList.remove('starting')
   sayUnread(keeper.unread, got?.lost)

@@ -244,7 +244,7 @@ describe("what is odd and never costs a town", () => {
   });
 
   it("opens a town whose counter of ids is damaged, and counts on from the ids that are there", () => {
-    for (const nextId of ["9", 0, -4, 2.5, null, 1e300]) {
+    for (const nextId of ["9", 0, -4, 2.5, null, 1e6, Number.MAX_SAFE_INTEGER, 1e300]) {
       const town = loadTown(spoiled((d) => { d.nextId = nextId; }));
       expect(town.nextId, String(nextId)).toBeUndefined();
     }

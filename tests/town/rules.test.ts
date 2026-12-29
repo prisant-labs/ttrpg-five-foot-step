@@ -49,6 +49,25 @@ describe("ids", () => {
     for (let i = 0; i < 400; i++) expect(all.has(later.newId("building"))).toBe(false);
   });
 
+  it("are not given again after an undo, another change, and opening the town again", () => {
+    const s = createStore(newTown());
+    s.edit("one that stays", (e) => e.add("walls", wall("stays")));
+    s.edit("a", (e) => e.add("walls", wall(e.newId("wall"))));
+    const gone = s.doc.walls.at(-1)!.id;
+    s.undo();
+    const east = (join: boolean) => s.edit("move", (e) => { const w = e.get("walls", "stays")!; e.put("walls", { ...w, line: [[w.line[0][0] + 1, 10], [90, 90]] }); }, { join });
+    east(false); east(true); east(true); // a key that is held is still one step
+    expect(createStore(loadTown(saveTown(s.doc))).newId("wall")).not.toBe(gone);
+    s.undo();
+    expect(s.doc.walls[0].line[0]).toEqual([10, 10]);
+  });
+
+  it("are not given again when the counter in the file is too low", () => {
+    const file = JSON.stringify({ ...newTown(), nextId: 2, walls: [wall("wall-1"), wall("wall-5")] }), s = createStore(loadTown(file));
+    removeItems(s, ["wall-5"]);
+    expect(createStore(loadTown(saveTown(s.doc))).newId("wall")).toBe("wall-6");
+  });
+
   it("have a counter that goes back with an undo, so that undo gives back exactly the town before, and is not in a town that only changed its name", () => {
     const s = createStore(openSample()), before = saveTown(s.doc);
     s.edit("name", (e) => e.set("name", "Other"));

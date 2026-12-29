@@ -175,8 +175,11 @@ export const webTownPictures: Pick<TownFiles, "pickPictures" | "watchDrops"> = {
     input.click();
   }),
   watchDrops(arrive): Unsubscribe {
-    const over = (e: DragEvent) => e.preventDefault(); // a browser only allows a drop when dragover and drop are both cancelled
+    // Text that is dragged into a box to type in belongs to that box, as in web-files.ts.
+    const forField = (e: DragEvent) => !!e.dataTransfer && ![...e.dataTransfer.types].includes("Files") && !!(e.target as Element | null)?.closest?.("input, textarea");
+    const over = (e: DragEvent) => { if (!forField(e)) e.preventDefault(); }; // a browser only allows a drop when dragover and drop are both cancelled
     const drop = (e: DragEvent) => {
+      if (forField(e)) return;
       e.preventDefault();
       const files = [...(e.dataTransfer?.files ?? [])], pictures = files.filter((f) => f.type.startsWith("image/"));
       if (files.length) void Promise.all([Promise.all(pictures.map(asPicture)), Promise.all(files.filter((f) => !pictures.includes(f)).map(asText))]).then(([p, o]) => arrive(p, o));
