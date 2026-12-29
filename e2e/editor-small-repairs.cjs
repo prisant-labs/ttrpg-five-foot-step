@@ -526,6 +526,88 @@ const runts = (sel) => {
   check('a square of the map is called a square in every panel, tip and window, and never a cell', Object.keys(cells).length === 0, cells);
   check('those texts fit, with no last line of one word, also in wide letters', fits.length === 0, fits);
 
+  /** A page of its own for the sections below. init runs before the editor. */
+  const apart = async (options, init, path) => {
+    const c = await browser.newContext(Object.assign({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }, options));
+    if (init) await c.addInitScript(init);
+    const p = await c.newPage();
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+    p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    await E2E.openEditor(p, path ? { path } : undefined);
+    return { c, p };
+  };
+  /** A clipboard whose answers the check gives by hand, in any order. */
+  const byHand = () => {
+    window.__waiting = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: () => new Promise((ok, no) => window.__waiting.push({ ok, no: () => no(new Error('refused')) })),
+      readText: () => Promise.reject(new Error('refused')),
+    } });
+  };
+  const copyState = (p, button, field) => p.evaluate(([button, field]) => {
+    const b = document.querySelector(button), f = document.querySelector(field), note = document.querySelector('#modalRoot .copy-refused'), news = document.querySelector('#modalRoot .share-news');
+    return {
+      button: b.textContent, note: /Selected for you/.test(note.textContent), picked: f.selectionEnd - f.selectionStart > 0,
+      said: news ? (news.textContent.match(/Link copied[^.]*\.|The text is copied\./g) || []) : [],
+      notice: document.getElementById('stTool').textContent,
+    };
+  }, [button, field]);
+  const settleCopy = async (p, i, ok) => { await p.evaluate(([i, ok]) => window.__waiting[i][ok ? 'ok' : 'no'](), [i, ok]); await p.waitForTimeout(60); };
+
+  // ---- 14. Two copies at the same moment: the browser answers the newer one first, and only that answer counts.
+  for (const [newer, older] of [[true, true], [true, false], [false, true], [false, false]]) {
+    const tag = 'newer copy ' + (newer ? 'works' : 'refused') + ', then the older one ' + (older ? 'works' : 'is refused');
+    { // the Share window: the older click was for the players, the newer one for another game master
+      const { c, p } = await apart({}, byHand);
+      await p.click('#new-create'); await p.click('#btnShare');
+      await p.waitForFunction(() => !document.getElementById('share-link-way').disabled && /characters/.test(document.querySelector('.share-way[data-way="link"]').textContent) && /characters/.test(document.querySelector('.share-way[data-way="players"]').textContent));
+      await p.evaluate(() => { document.getElementById('stTool').textContent = ''; });
+      await p.click('#share-copy'); await p.click('.share-way[data-way="link"] b'); await p.click('#share-copy');
+      await settleCopy(p, 1, newer);
+      const first = await copyState(p, '#share-copy', '#share-link');
+      await settleCopy(p, 0, older);
+      const last = await copyState(p, '#share-copy', '#share-link');
+      const right = newer
+        ? last.button === 'Copied' && !last.note && !last.picked && last.said.join() === 'Link copied for another game master.' && /Link copied for another game master/.test(last.notice)
+        : last.button === 'Copy link' && last.note && last.picked && !last.said.length && !/Link copied/.test(last.notice);
+      check('Share, ' + tag + ': only the newer answer shows', right && JSON.stringify(first) === JSON.stringify(last), { first, last });
+      await c.close();
+    }
+    { // the Copy JSON window
+      const { c, p } = await apart({}, byHand);
+      await p.evaluate(() => { Gridwalk.UI.closeModal(); Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{"a":1}'); });
+      const go = '#modalRoot .foot .btn.primary';
+      await p.click(go); await p.click(go);
+      await settleCopy(p, 1, newer);
+      const first = await copyState(p, go, '#dump-text');
+      await settleCopy(p, 0, older);
+      const last = await copyState(p, go, '#dump-text');
+      const right = newer
+        ? last.button === 'Copied' && !last.note && !last.picked && last.said.length === 1 && /Copied\. Paste it/.test(last.notice)
+        : last.button === 'Copy JSON' && last.note && last.picked && !last.said.length && !/Copied\. Paste it/.test(last.notice);
+      check('Copy JSON, ' + tag + ': only the newer answer shows', right && JSON.stringify(first) === JSON.stringify(last), { first, last });
+      await c.close();
+    }
+  }
+
+  // ---- 15. Copy JSON on a phone: the button says Copied, because the message at the bottom lies under the window.
+  {
+    const { c, p } = await apart({ viewport: { width: 390, height: 844 }, hasTouch: true }, byHand);
+    await p.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans" !important; }' });
+    await p.evaluate(() => { Gridwalk.UI.closeModal(); Gridwalk.UI.openTextDump('Copy your map', 'Copy it.', '{"a":1}'); });
+    const go = p.locator('#modalRoot .foot .btn.primary'), before = await go.boundingBox();
+    await p.click('#modalRoot .foot .btn.primary'); await settleCopy(p, 0, true);
+    const after = await go.boundingBox(), s = await copyState(p, '#modalRoot .foot .btn.primary', '#dump-text');
+    check('on a phone, Copy JSON reads Copied after a copy and keeps its width', s.button === 'Copied' && Math.abs(after.width - before.width) < 0.6, { s, before, after });
+    check('a screen reader is told that the text is copied, and the message at the bottom stays', s.said.join() === 'The text is copied.' && /Copied\. Paste it/.test(s.notice), s);
+    await p.waitForTimeout(800);
+    const held = await go.textContent();
+    await p.screenshot({ path: 'e2e/out/repairs-copy-json-phone.png' });
+    await p.waitForFunction(() => document.querySelector('#modalRoot .foot .btn.primary').textContent === 'Copy JSON', null, { timeout: 5000 }).catch(() => {});
+    check('and after two seconds it reads Copy JSON again', held === 'Copied' && (await go.textContent()) === 'Copy JSON', [held, await go.textContent()]);
+    await c.close();
+  }
+
   // Chromium in software logs a driver performance note when a screenshot reads the 3D canvas back; the page did not cause it.
   const counted = errors.filter((e) => !/GL Driver Message \([^,]*, Performance,/.test(e));
   check('no console errors', counted.length === 0, counted);
