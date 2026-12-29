@@ -20,7 +20,7 @@ export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Ra
   | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
   | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
   | "FencesCore" | "VariantsCore" | "DressCore" | "DressTool" | "DressPanel"
-  | "MapLinkCore" | "SearchWordsCore";
+  | "MapLinkCore" | "SearchWordsCore" | "ShapesCore" | "ShapeFinder";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
@@ -62,6 +62,8 @@ export const ROLES: RoleInfo[] = [
   { role: "DressPanel", module: "src/editor/dress-panel", label: "editor/dress-panel", core: false },
   { role: "MapLinkCore", module: "src/core/map-link", label: "core/map-link", core: true },
   { role: "SearchWordsCore", module: "src/core/search-words", label: "core/search-words", core: true },
+  { role: "ShapesCore", module: "src/core/shapes", label: "core/shapes", core: true },
+  { role: "ShapeFinder", module: "src/editor/shape-finder", label: "editor/shape-finder", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
 const EXTS = [".js", ".ts"];

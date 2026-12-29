@@ -556,8 +556,25 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .picker .blank-card strong { padding: 0; flex: none; white-space: nowrap; }
 .picker .blank-card small { padding: 0; min-width: 0; }
 @media (max-width: 430px) { .picker .setting-card.blank-card { flex-wrap: wrap; row-gap: 4px; } .picker .blank-card small { flex: 1 0 100%; padding: 0 4px; } }
-.picker-make { display: grid; }
-.picker-create { padding: 10px 14px; font-size: 15px; }
+.picker-make { display: flex; gap: 8px; }
+.picker-create { flex: 1 1 auto; padding: 10px 14px; font-size: 15px; white-space: nowrap; }
+/* One row also with wide letters, and no taller than Create map: a second row would push Continue out of a short window. */
+.modal .picker-make #new-shape { min-width: 0; padding: 1px 8px; font-size: 12.5px; line-height: 1.15; text-wrap: balance; }
+/* Twelve maps by shape (issue 405): it takes the place of the category buttons and the list of settings. */
+.shape-finds { grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 2px 8px 2px 2px; }
+.shape-head, .shape-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.shape-head h2 { font: 600 20px/1.1 var(--font-display); letter-spacing: 0; text-transform: none; color: var(--text); margin: 0; }
+.shape-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
+.shape-choice[aria-pressed="true"] { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); color: var(--brass); }
+.modal .shape-key { max-width: none; margin: 0 0 8px; font-size: 12px; text-wrap: pretty; }
+.modal .shape-status { flex: 1 1 220px; max-width: none; margin: 0; color: var(--text); text-wrap: pretty; }
+.shape-grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, calc(50% - 5px)), 1fr)); gap: 10px; }
+.shape-grid li { display: grid; min-width: 0; }
+.shape-card { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 0 0 8px; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.shape-card:hover { border-color: var(--muted); }
+.shape-card:focus-visible { outline-offset: -3px; }
+.shape-card canvas { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; display: block; background: #151b1e; border-bottom: 1px solid var(--line); }
+.shape-why { padding: 0 8px; font-size: 12.5px; line-height: 1.3; text-wrap: pretty; }
 /* Home: the DM's maps as picture cards on the left, the sample maps beside them on the right, each a list that scrolls, between a fixed head and foot.
    The open map is outlined, and its label is brass. With no maps, or on a narrow window, the two lists are one page under each other. */
 .modal.home { width: min(1480px, 100%); height: min(1120px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
@@ -621,6 +638,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
   .picker-main { display: block; }
   .picker-index { position: sticky; top: -20px; z-index: 2; background: var(--panel); padding-top: 8px; }
   .picker-settings { overflow: visible; padding-right: 0; }
+  .shape-finds { overflow: visible; padding-right: 2px; }
   .modal.home { padding: 14px; }
   .home .home-body { display: block; overflow-y: auto; }
   .home .home-body section + section { border: 0; padding: 12px 0 0; }
@@ -636,7 +654,7 @@ kbd { font: 10px/1 var(--font-mono); color: var(--muted); }
 .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .keys dt { color: var(--text); text-wrap: pretty; } .keys dd { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--brass); white-space: nowrap; }
 /* Firefox has no text-wrap: pretty. Lines of even length are its way to leave no word alone at the end of these short texts. */
-@supports not (text-wrap: pretty) { .modal p, .setting-card strong, .setting-card small, .picker-side .picker-hint, .style-row small, .keys dt { text-wrap: balance; } }
+@supports not (text-wrap: pretty) { .shape-why, .modal p, .setting-card strong, .setting-card small, .picker-side .picker-hint, .style-row small, .keys dt { text-wrap: balance; } }
 .checks { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; font-family: var(--font-mono); font-size: 12px; }
 .checks .ok::before { content: "PASS  "; color: #6fd08c; } .checks .bad::before { content: "FAIL  "; color: var(--danger); }
 .modal textarea.dump { width: 100%; height: 220px; font: 11px/1.3 var(--font-mono); }
