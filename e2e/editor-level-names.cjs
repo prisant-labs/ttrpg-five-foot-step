@@ -216,7 +216,7 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
         await page.evaluate(() => document.activeElement.blur());
         await sleep(500);
         const s = { chosen, walker: await e.walker(), ...(await names(page)) };
-        check('the map stays on the level: ' + name, s.chosen.map === level && s.map === level && s.button === level, s);
+        check('the map stays on the level, and the walker on the one he left: ' + name, s.chosen.map === level && s.map === level && s.button === level && s.walker.name === 'Ground' && !s.walker.going, s);
         await e.ctx.close();
       });
     };
