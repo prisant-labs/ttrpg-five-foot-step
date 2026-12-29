@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The history of Five Foot Step</title>
+<meta name="description" content="How the Five Foot Step battle map editor was built: every release, the need behind it, the work sessions and the technology.">
+<link rel="icon" href="data:,">
+<style>
+:root { --bg: #f2f4f3; --ink: #18211f; --muted: #54615f; --line: #c6cfcc; --panel: #ffffff; --link: #7a5205; --token: #d9a84a; --on-token: #1a1406; --signal: #087f8c; --wall: #27312f;
+  --f0: #dfe4e2; --f1: #cbdad6; --f2: #a9c5be; --f3: #82aba3; --f4: #5b9187;
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #101518; --ink: #ebe5d5; --muted: #a3b0b3; --line: #303c42; --panel: #182024; --link: #dfb159; --signal: #43d9e8; --wall: #8b999c;
+  --f0: #151b1f; --f1: #22323a; --f2: #2b444c; --f3: #345a62; --f4: #3f757c; } }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--body); }
+main, .bar { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+.bar { padding-top: 18px; display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 15px; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
+h1, h2, h3, .v, dd { font-family: var(--display); font-weight: 600; line-height: 1.15; }
+h1, h2, h3 { text-wrap: balance; }
+h1 { font-size: clamp(34px, 5.4vw, 58px); letter-spacing: -.01em; max-width: 14ch; }
+h2 { font-size: clamp(27px, 3.4vw, 36px); }
+h3 { font-size: clamp(23px, 2.6vw, 29px); }
+h4 { font-size: 15px; font-weight: 650; margin-top: 24px; }
+p, li, figcaption, td { text-wrap: pretty; }
+a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; } a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 3px; }
+code { font-size: .92em; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quiet, .when, .date, .count, figcaption, dt { color: var(--muted); }
+
+header { padding: 44px 0 0; display: grid; gap: 40px 56px; align-items: start; }
+header p { max-width: 58ch; margin-top: 18px; font-size: 19px; }
+.figures { display: flex; flex-wrap: wrap; gap: 14px 34px; margin-top: 26px; }
+.figures div { display: flex; flex-direction: column-reverse; } dd { font-size: 34px; font-variant-numeric: lining-nums; } dt { font-size: 14px; }
+
+/* The board is a battle map: grid lines between the squares, a wall around it, and darkness where nothing happened. */
+.boardwrap p { max-width: none; font-size: 15px; margin-top: 12px; }
+.board { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 4px solid var(--wall); }
+.board li { margin: 0; position: relative; min-height: 88px; padding: 5px 6px 7px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.f0 { background: var(--f0); } .f1 { background: var(--f1); } .f2 { background: var(--f2); } .f3 { background: var(--f3); } .f4 { background: var(--f4); }
+.out { background: var(--bg); }
+.day { font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.token { background: var(--token); color: var(--on-token); font-size: 12.5px; line-height: 1; font-weight: 700; padding: 4px 7px; border-radius: 20px; text-decoration: none; font-variant-numeric: tabular-nums; }
+.token:hover { box-shadow: 0 0 0 2px var(--ink); }
+.mark { color: var(--ink); font-size: 12.5px; line-height: 1.25; text-wrap: balance; }
+
+h2 { margin-top: 84px; } h2 + p { margin-top: 10px; max-width: 66ch; }
+.tools { margin-top: 14px; }
+button { font: inherit; font-size: 15px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 13px; cursor: pointer; } button:hover { border-color: var(--muted); }
+.release { border-top: 4px solid var(--wall); margin-top: 52px; padding-top: 22px; display: grid; gap: 18px 48px; }
+.v { font-size: 46px; font-variant-numeric: lining-nums; }
+.date { margin-top: 8px; } .count { font-size: 15px; }
+.go { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; }
+.story { min-width: 0; max-width: 720px; } .story > p { margin-top: 12px; }
+.need { font-size: 19px; }
+figure { margin-top: 20px; } img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: #101518; } figcaption { font-size: 14px; margin-top: 7px; }
+ul { padding-left: 1.15em; margin-top: 8px; } li + li { margin-top: 5px; } h4 + p { margin-top: 6px !important; }
+summary { cursor: pointer; padding: 7px 0; } summary:hover .name, .deep > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.deep { margin-top: 10px; } .deep summary { color: var(--link); }
+.sessions { list-style: none; padding: 0; border-bottom: 1px solid var(--line); } .sessions > li { border-top: 1px solid var(--line); margin: 0; }
+.sessions .name { font-weight: 600; } .sessions .when { font-size: 15px; margin-left: 6px; white-space: nowrap; }
+.sessions details p { margin: 0 0 8px 18px; } .sessions details .see { margin-bottom: 14px; }
+.see { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 15px; }
+
+.dropped { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 36px 48px; } .dropped li { margin: 0; } .dropped h3 { font-size: 22px; } .dropped p { margin-top: 8px; } .dropped .when { margin-top: 3px; font-size: 15px; }
+table { border-collapse: collapse; width: 100%; margin-top: 22px; } th, td { text-align: left; vertical-align: top; padding: 12px 20px 12px 0; border-top: 1px solid var(--line); } thead th { border: 0; color: var(--muted); font-size: 14px; font-weight: 400; padding-bottom: 6px; white-space: nowrap; } tbody th { font-weight: 650; white-space: nowrap; }
+.today p { margin-top: 12px; max-width: 66ch; }
+footer { margin: 72px 0 60px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; } footer p { max-width: 72ch; } footer p + p { margin-top: 10px; }
+
+@media (min-width: 900px) {
+  header { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); padding-top: 60px; }
+  .release { grid-template-columns: 190px minmax(0, 1fr); } .side { position: sticky; top: 22px; align-self: start; } .go { flex-direction: column; }
+  .dropped { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 899px) { .side { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; } .side .date, .side .go { margin-top: 0; } .go { width: 100%; } }
+@media (max-width: 640px) {
+  body { font-size: 16px; } main, .bar { padding-left: 18px; padding-right: 18px; } header p, .need { font-size: 17.5px; }
+  .figures { gap: 14px 20px; } dd { font-size: 28px; } .figures dt { font-size: 13px; }
+  .board { border-width: 3px; } .board li { min-height: 74px; padding: 3px 3px 5px; } .token { padding: 4px 5px; font-size: 11.5px; } .mark { display: none; }
+  .sessions .when { display: block; margin-left: 18px; }
+  thead { display: none; } table, tbody, tr, th, td { display: block; } tr { border-top: 1px solid var(--line); padding: 12px 0; } th, td { border: 0; padding: 2px 0; } tbody th { font-size: 18px; } td::before { content: attr(data-h) ": "; color: var(--muted); }
+}
+@media print { .tools, .bar { display: none; } .side { position: static; } }
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="Website"><a href="../">Open the editor</a><a href="../labs/">Labs: every earlier version</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step">The code on GitHub</a></nav>
+<main>
+<header>
+<div><h1>The history of Five&nbsp;Foot&nbsp;Step</h1>
+<!-- LEAD -->
+<!-- FIGURES -->
+</div>
+<div class="boardwrap">
+<!-- BOARD -->
+<p>Each square is one day, and weeks start on Sunday. The stronger the colour, the more changes were merged. The gold tokens are releases, and each one leads to its&nbsp;story.</p>
+</div>
+</header>
+
+<h2 id="releases">Release by&nbsp;release</h2>
+<p>Each release starts with the need behind it, then shows what a game master got. Open a line to see how a work session went or how something was&nbsp;made.</p>
+<p class="tools"><button type="button" id="all" hidden>Open every line</button></p>
+<!-- BEGINNING -->
+<!-- RELEASES -->
+
+<h2 id="dropped">What was dropped or&nbsp;replaced</h2>
+<p>Some work did not last. These are the pieces that went, and the reason for&nbsp;each.</p>
+<ul class="dropped">
+<!-- DROPPED -->
+</ul>
+
+<h2 id="technology">How the technology&nbsp;changed</h2>
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">At the start</th><th scope="col">Now</th><th scope="col">Changed in</th></tr></thead>
+<tbody>
+<!-- TECHNOLOGY -->
+</tbody>
+</table>
+
+<div class="today">
+<h2 id="today">Where it stands</h2>
+<!-- TODAY -->
+</div>
+
+<footer>
+<p>Written on <!-- UPDATED -->. Dates are Pacific days. Release dates and counts come from GitHub, and a “change” is one merged pull request. The needs were written afterwards, from the plans, issues and release notes of the time. Some short housekeeping sessions are left&nbsp;out.</p>
+<p>The pictures show the released versions with sample or generated maps. Five Foot Step uses no official D&amp;D&nbsp;material.</p>
+</footer>
+</main>
+<script>
+(function () {
+  var button = document.getElementById('all'), lines = document.querySelectorAll('details'), open = false;
+  button.hidden = false;
+  button.addEventListener('click', function () {
+    open = !open;
+    lines.forEach(function (d) { d.open = open; });
+    button.textContent = open ? 'Close every line' : 'Open every line';
+  });
+})();
+</script>
+</body>
+</html>

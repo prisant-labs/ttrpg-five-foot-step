@@ -1,9 +1,11 @@
 # Five Foot Step Labs
 
-This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-step/labs/: earlier versions of the editor, prototypes and work in progress. It shares no history with `main`, and it is never merged into `main`.
+This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-step/labs/: earlier versions of the editor, prototypes and work in progress. It also holds the history page at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It shares no history with `main`, and it is never merged into `main`.
 
 | Path | What it is |
 |---|---|
+| `history/` | What the website serves at `/history/`: how the project was built, release by release. It is build output too |
+| `tools/history/` | The text and the script behind the history page. [Its README](tools/history/README.md) says how to add a release |
 | `site/` | What the website serves at `/labs/`. It is build output, so do not edit it by hand |
 | `tools/catalog.mjs` | The list of entries, with their text, dates and pages |
 | `tools/assemble.mjs` | Copies each entry into `site/`, adds the storage guard and writes the index page |
@@ -23,7 +25,8 @@ All pages under `projects.prisantlabs.com` share one browser storage. An old or 
 2. Add the entry to `tools/catalog.mjs`. Never change the `id` of a published entry, because it names the maps that visitors kept.
 3. Run `node tools/assemble.mjs <builds> <designs> <origin>`. An entry whose source is missing keeps the files it already has here, so pass a folder that does not exist for the sources you do not need.
 4. Run `node tools/check.mjs builds/<latest release>/_site <folder with playwright in node_modules> --shots`. Every line must say PASS.
-5. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
+5. For a release, add it to the history page too: [tools/history/README.md](tools/history/README.md).
+6. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
 
 The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copied into its `_site/`, because that branch leaves the town out of its website build. The `heron-hook` entry needs the same, and `dist/suite/`. Its `start.html` is a page of its own, kept only here. Its picture is taken by hand, so restore `site/shots/heron-hook.jpg` after a run with `--shots`.
 
