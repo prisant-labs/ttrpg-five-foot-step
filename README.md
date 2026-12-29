@@ -22,7 +22,7 @@ The **?** button lists the editor's shortcuts, and [docs/FEATURES.md](docs/FEATU
 - **Save keeps a map for good.** Click **Save** or press Ctrl+S. The browser downloads a `.battlemap.json` file, and that file is your map.
 - **Autosave is a safety net.** The editor copies your map into the browser a moment after each edit. It also keeps the maps you worked on before, so a new map does not cost you the last one. Clearing the browser's data deletes them all.
 - **To open a map**, choose **File**, then **Open**, or drop the file on the map. To go back to a map you worked on before, choose **File**, then **Home**, and click its picture. Home also has pictures of the sample maps. When you come back to the editor, **Continue** opens the map you edited last.
-- **To share a map**, click **Share**. Choose a link for players, which leaves out your secrets, or a link for another game master, which carries the whole map with your edits **(unreleased)**. A map or a level that is too large for a link goes as a file or a picture.
+- **To share a map**, click **Share**. Choose a link for players, which leaves out your secrets, or a link for another game master, which carries the whole map with your edits. A map or a level that is too large for a link goes as a file or a picture.
 - **If the browser's storage is full or blocked, the editor cannot keep your maps.** A banner says so and what to do. Save the map to a file. Until storage works again, the editor asks before anything replaces your unsaved changes.
 
 A copy of the editor that you serve from your own computer keeps its own autosave and its own earlier maps. It cannot see a map that the website kept, and a link you share from it usually opens only on your computer.
