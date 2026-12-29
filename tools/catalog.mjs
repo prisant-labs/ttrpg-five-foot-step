@@ -24,6 +24,8 @@ export const sections = [
     title: "Released versions",
     note: "Each one is the whole site as that release published it. The preview was never released.",
     entries: [
+      { id: "v0.10.0", from: "build:v0.10.0", date: "2026-12-28", name: "0.10.0", text: "Any map as a link, for players or another game master, twelve dungeons to choose from by shape, and four packs of pieces and rooms.",
+        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.9.0", from: "build:v0.9.0", date: "2026-12-26", name: "0.9.0", text: "Fences and gates between the squares, your own prebuilts as a file to keep or share, and many repairs on touch screens.",
         pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.8.0", from: "build:v0.8.0", date: "2026-12-25", name: "0.8.0", text: "Prints at one inch a square, shows a map on a TV, keeps every map you work on, and moves or furnishes whole rooms at once.",
@@ -89,6 +91,10 @@ export const sections = [
     title: "Editor prototypes",
     note: "Design rounds. Many of the pages are mock-ups, and some ideas shipped later in another form.",
     entries: [
+      { id: "world-building-ideas", from: "design:2026-12-27-world-building-ideas", date: "2026-12-27", name: "Three ideas for building worlds", text: "One market at three moments, dungeons to choose from by their shape, and a framed picture with its map. The dungeons are in 0.10.0.",
+        pages: [["index.html", "Open the page"]] },
+      { id: "map-styles", from: "design:2026-12-27-map-styles", date: "2026-12-27", name: "Map styles", text: "One inn and one town, each drawn in every style, to decide which styles both editors should have.",
+        pages: [["index.html", "Open the page"]] },
       { id: "grid-layout-round", from: "design:2026-12-23-grid-layout", date: "2026-12-23", name: "New layout, compared", text: "The battle map editor today and in the town editor’s layout, with what moved and why.",
         pages: [["round-1.html", "Open round 1"]] },
       { id: "account-screens", from: "design:2026-12-22-account-screens", date: "2026-12-22", name: "Account screens", text: "A pretend account, to see how signing in could look. Nothing is sent anywhere, and there are no real accounts.",
