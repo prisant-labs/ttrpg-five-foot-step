@@ -1015,9 +1015,9 @@ const Raycaster: RaycasterSelf = (() => {
     ghost = false;
     if (canStand(P.x, P.y)) { say("Walls block you again."); return; }
     const best = openFloorFromHere();
-    if (!best) { ghost = true; say("No open floor on this level to step back onto."); return; }
+    if (!best) { ghost = true; say("No open floor on this level to step back\u00a0onto."); return; }
     P.x = best.x; P.y = best.y; P.vx = P.vy = 0;
-    say("Walls block you again. You stepped back onto open floor.");
+    say("Walls block you again. You stepped back onto open\u00a0floor.");
   }
   /** The nearest open square the walker can walk to from their own, through objects but across no edge that blocks them, so a statue against a wall does not put them in the
       room behind it. Without one, the nearest open square anywhere; null when the level has none. */
@@ -1095,9 +1095,9 @@ const Raycaster: RaycasterSelf = (() => {
   function useDoor(hit: { e: Edge; dist: number }) {
     const e = hit.e;
     if (!levelLive()) return; // never record an edit against a level that is gone or was replaced (interact() reconciles first)
-    if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the editor."); return; }
+    if (e.state === "locked") { say("Locked " + doorName(e) + ". Unlock it in the\u00a0editor."); return; }
     // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
-    if (e.state === "open" && (hit.dist < RADIUS + 0.12 || Math.abs(e.side === "n" ? P.y - e.y : P.x - e.x) < RADIUS)) { say("Step clear of the doorway to close it."); return; }
+    if (e.state === "open" && (hit.dist < RADIUS + 0.12 || Math.abs(e.side === "n" ? P.y - e.y : P.x - e.x) < RADIUS)) { say("Step clear of the doorway to close\u00a0it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
     History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
     IO.noteChange();
@@ -1133,7 +1133,7 @@ const Raycaster: RaycasterSelf = (() => {
     else if (d) msg = d.e.state === "locked" ? "Locked " + doorName(d.e) : "E  " + (d.e.state === "open" ? "Close " : "Open ") + doorName(d.e);
     else if (o) {
       const name = (CATALOG_BY_ID[o.typeId] || { name: "Connector" }).name, loc = o.props.linkedObjectId ? locateObject(map, o.props.linkedObjectId) : null;
-      msg = loc ? "E  " + name + " to " + loc.level.name : name + ": not linked to another level yet";
+      msg = loc ? "E  " + name + " to " + loc.level.name : name + ": not linked to another level\u00a0yet";
     }
     checkHazard();
     hudPrompt!.textContent = msg; hudPrompt!.hidden = !msg;
@@ -1212,7 +1212,7 @@ const Raycaster: RaycasterSelf = (() => {
     const dropped = next < resIdx && !fromEntry;
     if (next !== resIdx) { resIdx = next; setResolution(); }
     // The note follows only a real drop while walking. Entry measurement picks a size during the fade and lowers nothing the DM saw.
-    if (detail === "high" && !loweredSaid && dropped) { loweredSaid = true; say("High detail lowered to " + ladder[resIdx] + " rows to keep it smooth"); }
+    if (detail === "high" && !loweredSaid && dropped) { loweredSaid = true; say("High detail lowered to " + ladder[resIdx] + " rows to keep it\u00a0smooth"); }
   }
   /** Pick the starting step for the detail level. Needs the view on screen, for its height.
       Normal with adaptation: the step its rule reached earlier in this page, as before High existed (380 rows at first).
@@ -1261,7 +1261,7 @@ const Raycaster: RaycasterSelf = (() => {
   }
   /** M: turn mouse look off (the cursor comes back and first person stays open) or on again. Hold and drag never captures the pointer. */
   function toggleMouse() {
-    if (mouseMode === "drag") { say("Hold and drag is on: drag on the view to look. Mouse lock is in the bar at the bottom."); return; }
+    if (mouseMode === "drag") { say("Hold and drag is on: drag on the view to look. Mouse lock is in the bar at the\u00a0bottom."); return; }
     if (!locked) { requestLock(); return; }
     releaseMouse();
   }
@@ -1279,8 +1279,8 @@ const Raycaster: RaycasterSelf = (() => {
   }
   function applyMouseText() {
     if (!hudMouse) return;
-    hudMouse.innerHTML = (mouseMode === "drag" ? "Hold the mouse button on the view and drag to look around" : "Click the view to look around with the mouse") + "<small>or turn with the \u2190 \u2192 arrow keys</small>";
-    hudHelp.textContent = "Shift run \u00b7 \u2190 \u2192 turn \u00b7 F through doors \u00b7 G through walls" + (mouseMode === "drag" ? "" : " \u00b7 M mouse look off and on");
+    hudMouse.innerHTML = (mouseMode === "drag" ? "Drag on the view to look\u00a0around" : "Click the view to look around with the\u00a0mouse") + "<small>or turn with the \u2190 \u2192 arrow\u00a0keys</small>";
+    hudHelp.textContent = "Shift\u00a0run \u00b7 \u2190\u00a0\u2192\u00a0turn \u00b7 F\u00a0through\u00a0doors \u00b7 G\u00a0through\u00a0walls" + (mouseMode === "drag" ? "" : " \u00b7 M\u00a0mouse look off and\u00a0on"); // each key stays on one line with what it does
   }
   function requestLock() { if (!platform.pointerLock.supported) return; try { const p = cv!.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look still works */ } }
   function build() {
