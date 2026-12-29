@@ -212,6 +212,7 @@ const LONG = 'The<b>Long</b>NameOfACellarUnderTheOldAbbey';
         await e.setOff();
         await choose(page);
         const chosen = await names(page);
+        await sleep(300); // the choice reaches the 3D page
         await e.arrive();
         await page.evaluate(() => document.activeElement.blur());
         await sleep(500);
