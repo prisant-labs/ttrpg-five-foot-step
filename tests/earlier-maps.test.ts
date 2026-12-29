@@ -1310,6 +1310,19 @@ describe("the same link opened again", () => {
     one.show("link", linked("Shared map", "a")); two.show("link", linked("Shared map", "b")); await settle();
     expect(await cards(b)).toHaveLength(1);
   });
+  it("in two tabs at once, when the store gets the older card last: both stay, and the next opening leaves one", async () => {
+    const b = browser(), one = b.tab(), two = b.tab();
+    await settle();
+    b.s.hold = true;
+    one.show("link", linked("Shared map", "a")); await settle();
+    b.s.now += 1; two.show("link", linked("Shared map", "b")); await settle();
+    b.s.held.pop()!(); await settle(); // the newer card is stored first, and finds no older one to replace
+    await b.release(); // then the older card is stored. It never removes a newer one, so that two tabs cannot remove each other's
+    expect(await cards(b)).toEqual([["Shared map", true], ["Shared map", true]]);
+    one.close(); two.close();
+    await open(b, b.tab(), linked("Shared map", "c"));
+    expect(await cards(b)).toHaveLength(1);
+  });
   it("an edit in one of two tabs, before or after the other tab opens the link, keeps the edited map and a card of the link", async () => {
     const b = browser(), one = b.tab(), two = b.tab();
     await open(b, one, linked("Shared map", "a"));
