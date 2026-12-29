@@ -698,6 +698,79 @@ function shape() {
       report('10. Home lists both maps', cards.length === 2 && cards.some((c) => /^\[open\] .*Link B/.test(c)) && cards.some((c) => /^Untitled map/.test(c)), cards);
     }
 
+    // ---- 18. The same link opened again ----------------------------------------------------------------------------------------
+    {
+      /** What the browser keeps, newest first, read from the store itself. */
+      const kept = (p) => p.evaluate(() => new Promise((ok, no) => {
+        const open = indexedDB.open('gridwalk-kept-maps');
+        open.onerror = () => no(open.error);
+        open.onsuccess = () => { const all = open.result.transaction('info').objectStore('info').getAll(); all.onsuccess = () => { open.result.close(); ok(all.result.sort((x, y) => y.changedAt - x.changedAt).map((m) => ({ name: m.name, untouched: m.untouched, at: m.changedAt }))); }; };
+      }));
+      /** The kept maps once a record from after "since" is there and there are as many as expected. The older card goes a moment after the new record is
+          made, so the answer is taken after a short wait, and given as it is after 6 seconds. */
+      async function settled(p, since, count) {
+        const end = Date.now() + 6000;
+        for (;;) {
+          await p.waitForTimeout(400);
+          const all = await kept(p);
+          if ((all.length === count && all[0].at >= since) || Date.now() > end) return all;
+        }
+      }
+      const now = (p) => p.evaluate(() => Date.now());
+      async function paste(p, hash) {
+        const since = await now(p);
+        await p.evaluate((h) => { location.hash = h; }, hash);
+        await p.waitForFunction(() => /Open the shared map\?/.test(document.getElementById('modalRoot').innerText));
+        await p.waitForTimeout(750); // a second press on the same spot soon after a window closed counts as one press (ui.ts, guardTwice)
+        await p.click('#modalRoot .foot button:has-text("Open it")');
+        await closed(p);
+        return since;
+      }
+      const page = await fresh(), context = page.context();
+      await settled(page, await paste(page, A), 1);
+      let since = await paste(page, A), all = await settled(page, since, 1);
+      report('18. The same link pasted again takes over its card, which counts as used now', all.length === 1 && all[0].at >= since && all[0].untouched, all);
+      await E2E.reloadEditor(page);
+      await page.click('#new-continue'); await closed(page);
+      all = await settled(page, 0, 1);
+      report('18. After a reload, Continue opens that map and there is still one card', (await page.evaluate(() => Gridwalk.Editor.state.map.name)) === 'Link A' && all.length === 1, all);
+      since = await now(page);
+      await openIn(context, '/' + A).then((p) => p.waitForFunction(() => !!Gridwalk.Editor.state.map && Gridwalk.Editor.state.map.name === 'Link A'));
+      all = await settled(page, since, 1);
+      report('18. The same link opened at the start of a page takes over the card too', all.length === 1 && all[0].at >= since, all);
+      await settled(page, await paste(page, B), 2);
+      report('18. Another link gets a card of its own', (await kept(page)).map((m) => m.name).sort().join() === 'Link A,Link B', await kept(page));
+      // an edited copy is the DM's own
+      await settled(page, await paste(page, A), 2);
+      await page.evaluate(() => Gridwalk.Editor.updateCell(1, 2, (c) => { c.note = 'the DM was here'; }));
+      await page.waitForFunction(() => /the DM was here/.test(localStorage.getItem('gridwalk.autosave.v1') || ''));
+      await page.waitForTimeout(400);
+      since = await paste(page, A); all = await settled(page, since, 3);
+      report('18. A copy with a note stays, and the link gets a card of its own', all.length === 3 && all.filter((m) => m.name === 'Link A' && !m.untouched).length === 1, all);
+      since = await paste(page, A); all = await settled(page, since, 3);
+      report('18. Opening it once more takes over only the card nobody changed', all.length === 3 && all.filter((m) => m.name === 'Link A' && !m.untouched).length === 1 && all[0].at >= since, all);
+    }
+    { // two tabs with one link at once, and then an edit in one of them
+      const first = await fresh(), context = first.context();
+      await first.close();
+      const two = await Promise.all([openIn(context, '/' + A), openIn(context, '/' + A)]);
+      for (const p of two) await p.waitForFunction(() => !!Gridwalk.Editor.state.map && Gridwalk.Editor.state.map.name === 'Link A');
+      const cards = () => two[0].evaluate(() => new Promise((ok) => {
+        const open = indexedDB.open('gridwalk-kept-maps');
+        open.onsuccess = () => { const all = open.result.transaction('info').objectStore('info').getAll(); all.onsuccess = () => { open.result.close(); ok(all.result.map((m) => m.untouched)); }; };
+      }));
+      await two[0].waitForTimeout(2500);
+      report('18. Two tabs with the same link at once leave one card', (await cards()).length === 1, await cards());
+      await two[0].evaluate(() => Gridwalk.Editor.updateCell(1, 2, (c) => { c.note = 'tab one'; }));
+      await two[1].evaluate(() => Gridwalk.Editor.updateCell(2, 2, (c) => { c.note = 'tab two'; }));
+      await two[0].waitForTimeout(2500);
+      const texts = await two[0].evaluate(() => new Promise((ok) => {
+        const open = indexedDB.open('gridwalk-kept-maps');
+        open.onsuccess = () => { const all = open.result.transaction('docs').objectStore('docs').getAll(); all.onsuccess = () => { open.result.close(); ok(all.result); }; };
+      }));
+      report('18. Each tab then keeps its own edit, and neither is lost', texts.length === 2 && texts.some((t) => t.includes('tab one')) && texts.some((t) => t.includes('tab two')), texts.length);
+    }
+
     // ---- 11. A phone, a tablet and the keyboard ---------------------------------------------------------------------------------
     /** Elements of the window whose text ends in a line with one word. */
     const runts = (page) => page.evaluate(() => [...document.querySelectorAll('#modalRoot .modal b, #modalRoot .modal small, #modalRoot .modal p')].filter((el) => !el.closest('[hidden]') && el.getClientRects().length).flatMap((el) => {

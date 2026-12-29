@@ -5,6 +5,9 @@ import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { MARK_LENGTH, PATIENCE_MS, SETTLE_MS, changedWords, checksum, createKeeper } from "../src/editor/earlier-maps";
 import { memoryRig } from "./helpers/memory-platform";
+import { decodeMapLink, encodeMapLink } from "../src/core/map-link";
+import { makeCell, makeLevel, makeMap, makeObject, serialize } from "../src/core/model";
+import { Generators } from "../src/core/generators";
 import type { KeptMaps, SyncSlot } from "../src/platform/types";
 
 const text = (name: string, n = 0) => ({ doc: JSON.stringify({ name, settingId: "dungeon", levels: [n] }), name, settingId: "dungeon" });
@@ -1240,5 +1243,121 @@ describe("the small helpers", () => {
     const seen = new Set(Array.from({ length: 2000 }, (_, i) => checksum("map " + i)));
     expect(seen.size).toBe(2000);
     expect(checksum("ab")).not.toBe(checksum("ba"));
+  });
+});
+
+describe("the same link opened again", () => {
+  /** A map as a link brings it: two readings differ in their ids only, unless the link is another one. */
+  const linked = (name: string, ids: string, n = 0) => ({ name, settingId: "dungeon", doc: JSON.stringify({ id: "map_" + ids, name, settingId: "dungeon", levels: [{ id: "lvl_" + ids, n, objects: [{ id: "obj_" + ids, props: { linkedLevelId: "lvl_" + ids, linkedObjectId: null } }] }] }) });
+  const cards = async (b: ReturnType<typeof browser>) => (await b.k.list()).map((m) => [m.name, m.untouched]);
+  const open = async (b: ReturnType<typeof browser>, t: ReturnType<ReturnType<typeof browser>["tab"]>, m: ReturnType<typeof text>) => { b.s.now += 1000; t.show("link", m); await settle(); };
+
+  it("takes over the card instead of adding one, and the card counts as used now", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    t.show("starter", text("Other")); await settle();
+    await open(b, t, linked("Shared map", "b"));
+    await open(b, b.tab(), linked("Shared map", "c"));
+    const all = await b.k.list();
+    expect(all.map((m) => m.name)).toEqual(["Shared map", "Other"]);
+    expect(all[0]).toMatchObject({ changedAt: b.s.now, untouched: true });
+    expect((await b.k.get(all[0]!.id))!.doc).toBe(linked("Shared map", "c").doc);
+  });
+  it("two different links never share a card, also with one name", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a", 1)); await open(b, t, linked("Shared map", "b", 2));
+    expect(await cards(b)).toHaveLength(2);
+  });
+  it("a card the DM has edited stays, and the link gets one of its own; a later opening takes over only that one", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    t.edit(linked("Shared map", "a", 5)); await settle();
+    await open(b, t, linked("Shared map", "b"));
+    await open(b, t, linked("Shared map", "c"));
+    expect(await cards(b)).toEqual([["Shared map", true], ["Shared map", false]]);
+    expect(await b.docs()).toContain(linked("Shared map", "a", 5).doc);
+    // Also a card that was edited and then put back as it was is the DM's own.
+    const c = browser(), u = c.tab();
+    await open(c, u, linked("Shared map", "a")); u.edit(linked("Shared map", "a", 5)); await settle(); u.edit(linked("Shared map", "a")); await settle();
+    await open(c, u, linked("Shared map", "b"));
+    expect(await cards(c)).toHaveLength(2);
+  });
+  it("the slot that holds the old card's text goes over to the new one, so a reload and Continue keep one card", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    t.save(linked("Shared map", "a")); await settle(); // as io.ts does before another map replaces this one
+    await open(b, t, linked("Shared map", "b"));
+    expect(b.slot()).toBe(linked("Shared map", "b").doc);
+    t.close();
+    const next = b.tab(); await settle();
+    next.goOn(); await settle();
+    expect(await cards(b)).toHaveLength(1);
+    next.edit(linked("Shared map", "b", 3)); await settle();
+    expect(await cards(b)).toEqual([["Shared map", false]]);
+  });
+  it("opened at the start of a page, while the slot holds the old card's text", async () => {
+    const b = browser(), first = b.tab();
+    await open(b, first, linked("Shared map", "a")); first.save(linked("Shared map", "a")); await settle(); first.close();
+    await open(b, b.tab(), linked("Shared map", "b"));
+    await settle();
+    b.tab(); await settle();
+    expect(await cards(b)).toHaveLength(1);
+  });
+  it("in two tabs at once: one card stays, never none", async () => {
+    const b = browser(), one = b.tab(), two = b.tab();
+    await settle();
+    b.s.hold = false;
+    one.show("link", linked("Shared map", "a")); two.show("link", linked("Shared map", "b")); await settle();
+    expect(await cards(b)).toHaveLength(1);
+  });
+  it("an edit in one of two tabs, before or after the other tab opens the link, keeps the edited map and a card of the link", async () => {
+    const b = browser(), one = b.tab(), two = b.tab();
+    await open(b, one, linked("Shared map", "a"));
+    await open(b, two, linked("Shared map", "b"));
+    one.edit(linked("Shared map", "a", 7)); await settle(); // its card was taken over, so the edit is a map of its own
+    expect((await cards(b)).map((c) => c[1]).sort()).toEqual([false, true]);
+    expect(await b.docs()).toContain(linked("Shared map", "a", 7).doc);
+    const c = browser(), u = c.tab(), v = c.tab();
+    await open(c, u, linked("Shared map", "a")); u.edit(linked("Shared map", "a", 7)); await settle();
+    await open(c, v, linked("Shared map", "b"));
+    expect((await cards(c)).map((m) => m[1])).toEqual([true, false]);
+    expect(await c.docs()).toContain(linked("Shared map", "a", 7).doc);
+  });
+  it("an edit before the store has the link's map: nothing is merged", async () => {
+    const b = browser(), t = b.tab();
+    await open(b, t, linked("Shared map", "a"));
+    b.s.hold = true; await open(b, t, linked("Shared map", "b")); t.edit(linked("Shared map", "b", 2)); await b.release();
+    expect((await b.docs()).sort()).toEqual([linked("Shared map", "a").doc, linked("Shared map", "b", 2).doc].sort());
+  });
+  it("at the limit of untouched maps, opening an old link again removes no other map", async () => {
+    const b = browser(), t = b.tab();
+    for (let i = 0; i < 10; i++) await open(b, t, linked("Map " + i, "a" + i));
+    await open(b, t, linked("Map 5", "again"));
+    expect((await b.k.list()).map((m) => m.name)).toEqual(["Map 5", "Map 9", "Map 8", "Map 7", "Map 6", "Map 4", "Map 3", "Map 2", "Map 1", "Map 0"]);
+  });
+  it("takes over a card as version 0.10.0 stored it, without checksums", async () => {
+    const b = browser();
+    await b.k.put({ id: "kept_old", ...linked("Shared map", "a"), changedAt: 5, untouched: true }, null);
+    await open(b, b.tab(), linked("Shared map", "b"));
+    expect(await cards(b)).toEqual([["Shared map", true]]);
+  });
+  it("two real readings of one map link and of one seed link compare as the same map", async () => {
+    const map = makeMap({ name: "Under the mill", width: 10, height: 8 });
+    map.levels.push(makeLevel({ name: "Below", width: 10, height: 8, elevation: -1 }));
+    for (const L of map.levels) for (let x = 1; x < 8; x++) L.cells[2]![x] = makeCell("stone");
+    const down = makeObject("stairs_down", 2, 2), up = makeObject("stairs_up", 2, 2);
+    Object.assign(down.props, { linkedLevelId: map.levels[1]!.id, linkedObjectId: up.id });
+    Object.assign(up.props, { linkedLevelId: map.levels[0]!.id, linkedObjectId: down.id });
+    map.levels[0]!.objects.push(down); map.levels[1]!.objects.push(up);
+    const made = await encodeMapLink(map); if (!made.ok) throw new Error(made.reason);
+    const readings: (() => Promise<ReturnType<typeof text>>)[] = [
+      async () => { const res = await decodeMapLink(made.text); if (!res.ok) throw new Error(res.reason); return { name: res.map.name, settingId: res.map.settingId, doc: JSON.stringify(serialize(res.map)) }; },
+      async () => { const link = Generators.decodeLink("#v=3&s=crypt&seed=later&w=28&h=24&l=2&d=busy&z=many"); if (!link.ok) throw new Error(link.reason); const m = Generators.mapFromLink(link.params); return { name: m.name, settingId: m.settingId, doc: JSON.stringify(serialize(m)) }; },
+    ];
+    for (const read of readings) {
+      const b = browser(), t = b.tab();
+      await open(b, t, await read()); await open(b, t, await read());
+      expect(await cards(b)).toHaveLength(1);
+    }
   });
 });
