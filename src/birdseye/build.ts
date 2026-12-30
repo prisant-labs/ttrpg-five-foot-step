@@ -70,7 +70,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const quads = (list?: Loose, yy?: Loose, up?: Loose) => { const pos = [], uv = [], nor = []; for (let i = 0; i < list.length; i += 2) { const x = list[i], z = list[i + 1], v = up ? [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]] : [[x, z], [x + 1, z + 1], [x, z + 1], [x, z], [x + 1, z], [x + 1, z + 1]]; for (const [a, b] of v) { pos.push(a, yy, b); uv.push(a / 2, b / 2); nor.push(0, up ? 1 : -1, 0); } } const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return geo; };
   for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = levelOwn(new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "plain", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide })); if (RIPPLE_IDS.has(t)) moving(m, t); else if (fresh && FLOOR_KIND[t]) surface(m, FLOOR_KIND[t] as SurfaceKind, col, mix(col, "#000000", 0.38)); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; me.userData.terrain = t; g.add(me); } // water, shallows and swamp move (RIPPLE); only water sits lower
   let ceiling = null;
-  if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), levelOwn(new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 }))); if (fresh) surface(ceiling.material, timber ? "planks" : "rock", ...ceilingTones(set)); ceiling.receiveShadow = true; g.add(ceiling); }
+  if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), levelOwn(new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 }))); if (fresh) surface(ceiling.material, timber || map.settingId === "ship" ? "planks" : "rock", ...ceilingTones(set)); ceiling.receiveShadow = true; g.add(ceiling); }
   // edges: explicit ones from the file, plus an implicit wall wherever floor meets empty space. A level with open edges gets no such wall, but rock below every edge of its floor, also below a drawn wall there
   const drop = !!L.lighting && L.lighting.openEdges === true, rim: Loose = [], depths = drop ? rimDepths(map, L) : null;
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
@@ -86,7 +86,7 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
     (list || segs).push(n ? [e.x + (p + q) / 2, (y0 + y1) / 2, e.y, q - p, y1 - y0, T, c0, c1, 0, face] : [e.x, (y0 + y1) / 2, e.y + (p + q) / 2, T, y1 - y0, q - p, c0, c1, 1, face]);
   };
   const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(timber ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
-  if (fresh) surface(wallMat, timber ? "timber" : "blocks", set.wall[0], set.wall[1], true);
+  if (fresh) surface(wallMat, timber ? "timber" : map.settingId === "ship" ? "planks" : "blocks" /* a ship has boards, as in Walk */, set.wall[0], set.wall[1], true);
   for (const e of edges.values()) {
     const blockIdx = (kind = 1) => { if (e.side === "n") nav.bn[e.y * w + e.x] = kind; else nav.bw[e.y * (w + 1) + e.x] = kind; };
     if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }

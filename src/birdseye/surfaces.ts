@@ -154,7 +154,7 @@ void sfSurface() {
   sfJoint(on, e, 1.0, sfC * 0.5);
 #elif SF_KIND == 5
   float row = floor(p.y * 4.0), off = sfHash(vec2(row, 3.3)) * 2.0, col = floor((p.x + off) * 0.5); vec2 q = vec2(p.x + off - col * 2.0, p.y - row * 0.25);
-  sfWood(p, vec2(col, row), sfA, sfC, 0.5);
+  sfWood(p, vec2(col, row + vSfId.x * 9.0), sfA, sfC, 0.5);
   on = sfRun(q.x, 2.0, 0.005, 0.012, sfW.x, sx) * sfRun(q.y, 0.25, 0.006, 0.016, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.8, sfC * 0.3);
 #elif SF_KIND == 6
@@ -171,7 +171,7 @@ void sfSurface() {
   // an iron door: two plates in a riveted frame
   vec2 size = vec2(vSfId.z, 1.5), q = min(p, size - p); vec4 fine = sfTex(p, vec2(1.1)), wide = sfTex(p, vec2(0.4));
   float frame = min(q.x, min(q.y, abs(p.y - 0.75) + 0.02)), plate = clamp((frame - 0.075) / max(max(sfW.x, sfW.y), 0.002) + 0.5, 0.0, 1.0);
-  sfCol = mix(sfA, sfC, 0.25 * plate) * (1.0 + 0.22 * wide.a + 0.1 * fine.b); sfSlope = fine.xy * 0.3 + wide.xy * 0.4; sfRough = 0.55 + 0.2 * wide.a;
+  sfCol = mix(sfA, sfC, 0.25 * plate) * (1.0 + 0.22 * wide.a + 0.1 * fine.b); sfSlope = fine.xy * 0.06 + wide.xy * 0.1; sfRough = 0.62 + 0.15 * wide.a;
   float lip = 1.0 - smoothstep(0.0, 0.012 + sfW.x, abs(frame - 0.075)); sfCol *= 1.0 - 0.5 * lip;
   bool across = q.y < q.x || abs(p.y - 0.75) < q.x; vec2 r = across ? vec2(p.x, abs(p.y - 0.75) < 0.06 ? p.y - 0.75 : q.y - 0.037) : vec2(p.y, q.x - 0.037);
   r.x = (fract(r.x / 0.126 + 0.5) - 0.5) * 0.126; float rivet = length(r), see = 0.014 / (0.014 + max(sfW.x, sfW.y));
