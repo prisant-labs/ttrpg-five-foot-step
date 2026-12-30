@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
-import { FX, INK_MARK, mix, tex } from "./materials.js";
+import { FX, INK_MARK, LOOK, mix, tex } from "./materials.js";
 import { drawScene } from "./postfx.js";
 import { platform } from "../platform/index.js";
 import type { PrefKey } from "../platform/types.js";
@@ -19,8 +19,7 @@ function styleNow() { try { return JSON.parse(platform.prefs.get("gridwalk.style
 export const INK: Dict = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
 /** Is the editor's Parchment style chosen? Its pictures are drawn from today's surfaces, also with the new look on. */
 const parchment = () => (INK.force != null ? INK.force !== "0" : INK.style === "parchment");
-/** Should the levels be built with the new look? fresh says how the levels on show were built (build.ts). */
-export const LOOK = { fresh: false, want: () => FX.look && !parchment() };
+LOOK.want = () => FX.look && !parchment();
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && parchment(); }
 export function inkPair() { const id = S.world && S.world.map.settingId, p = (Object.hasOwn(PARCHMENT, id) && PARCHMENT[id]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.style" || key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab
