@@ -39,7 +39,7 @@ describe("share link: encode and decode", () => {
   it("reports versionMatches false for another generator version", () => {
     const r = ok(withKey("v", "0")); expect(r.versionMatches).toBe(false); expect(r.params.settingId).toBe("dungeon");
     expect(ok(withKey("v", "1")).versionMatches).toBe(false); // a link made before the small-map repairs (issue #38)
-    expect(ok(withKey("v", "4")).versionMatches).toBe(false);
+    expect(ok(withKey("v", "5")).versionMatches).toBe(false); // 4 is a map with open rooms: tests/open-rooms.test.ts
     expect(ok(withKey("v", "banana")).versionMatches).toBe(false);
   });
   it("can always say whether a version 2 link matches, for every setting and level count it opens", () => {

@@ -1698,11 +1698,12 @@ const Generators: GeneratorsSelf = (() => {
   type PlanVaries = "" | "doors" | "floors";
   /** What seeds the stream of a map. Every id the generator makes carries the hash of it. */
   const streamKey = (settingId: string, seed: string, levels: number) => settingId + "|" + seed + "|" + levels;
+  /** Moves the furniture that closes off a room, or leaves it out (open-rooms.ts). True when it changed the map. */
+  const openUp = (bs: Builders): boolean => openShutRooms(bs.map((b) => b.L), isKept);
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. repaired is true when
       linkStranded changed the map, which decodeLink asks about. planVaries says what in the floor plan another density or hazard level may
       change, which recoverLink asks about: nothing (""), only the doors clearLandings reveals, or anything. All nine pairs give the same
-      answer. digFreely is for digsAgree: it digs up to that kind and asks nobody. opened is true when the caller asked for open rooms and
-      openShutRooms changed the map. */
+      answer. digFreely is for digsAgree: it digs up to that kind and asks nobody. */
   function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: Dig) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
@@ -1722,8 +1723,8 @@ const Generators: GeneratorsSelf = (() => {
     const agree = (most: Dig) => digsAgree(settingId, String(seed), opts || {}, most);
     const mayDig: MayDig = (kind) => (digFreely ? kind === "first" || digFreely === "more" : agree("first") && (kind === "first" || agree("more")));
     const repaired = bs.length > 1 && linkStranded(bs, floorOf, mayDig);
-    const opened = !!(opts && opts.openRooms) && !digFreely && openShutRooms(bs.map((b) => b.L), isKept);
-    return { g, seed, bs, repaired, planVaries, opened };
+    if (opts && opts.openRooms && !digFreely) openUp(bs); // last, after every random draw
+    return { g, seed, bs, repaired, planVaries };
   }
   function run(settingId: string, seed: string | number, opts?: GenOptions) {
     const made = build(settingId, seed, opts);
@@ -1897,10 +1898,6 @@ const Generators: GeneratorsSelf = (() => {
     const tag = "_" + hashStr(streamKey(map.settingId, map.seed!, levels)).toString(36) + "_";
     return map.levels.every((L) => String(L.id).startsWith("lvl" + tag) && L.objects.every((o) => String(o.id).startsWith("obj" + tag)));
   }
-  /** True when openRooms makes another map of these params. Where it does not, the plain params say it all. */
-  function madeOpen(p: LinkParams): boolean {
-    try { return build(p.settingId, p.seed, { ...p, openRooms: true })!.opened; } catch (e) { return false; }
-  }
   /** True when furniture that the generator placed still closes off a room of this map in a way that openRooms repairs: the map was then made
       without it. It looks only at the generator's own pieces, so a barrel that a person put in a doorway says nothing, and it changes nothing. */
   function hasShutRooms(map: GridMap): boolean {
@@ -1923,10 +1920,14 @@ const Generators: GeneratorsSelf = (() => {
       const plain = build(map.settingId, map.seed, { ...base, levels })!, loose = plain.planVaries === "doors";
       if (plain.planVaries !== "floors" && planOf(mapOf(plain, getSetting(map.settingId)), loose) !== planOf(map, loose)) return null;
     } catch (e) { /* this pair cannot be built: another one may */ }
+    const wanted = shapeOf(map);
     for (const density of ["normal", "sparse", "busy"] as Density[]) for (const hazards of ["normal", "none", "many"] as HazardLevel[]) {
       const p = Object.assign({}, base, { levels, density, hazards });
-      if (linkReproduces(p, map)) return p;
-      if (madeOpen(p) && linkReproduces({ ...p, openRooms: true }, map)) return { ...p, openRooms: true };
+      try {
+        const made = build(p.settingId, p.seed, p)!, same = () => shapeOf(mapOf(made, getSetting(p.settingId))) === wanted;
+        if (same()) return p; // also where openRooms makes the same map: then the plain params say it all
+        if (openUp(made.bs) && same()) return { ...p, openRooms: true };
+      } catch (e) { /* this pair cannot be built: another one may */ }
     }
     return null;
   }

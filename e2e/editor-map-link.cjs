@@ -644,12 +644,12 @@ function shape() {
 
     // ---- 17. The seed of a new map ---------------------------------------------------------------------------------------------
     {
-      const EIGHT = /^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/;
+      const NINE = /^[abcdefghjkmnpqrstuvwxyz23456789]{9}$/;
       const page = await fresh({ start: true });
       await page.dblclick('.picker .setting-card:has(strong:text-is("Dungeon"))'); await closed(page);
       const seed = () => page.evaluate(() => Gridwalk.Editor.state.map.seed);
       const first = await seed();
-      report('17. New map takes eight letters and digits, and the message names them', EIGHT.test(first) && (await status(page)).includes('from seed “' + first + '”'), [first, await status(page)]);
+      report('17. New map takes nine letters and digits, and the message names them', NINE.test(first) && (await status(page)).includes('from seed “' + first + '”'), [first, await status(page)]);
       await share(page); await bothDone(page); await choose(page, 'link');
       const short = await linkReady(page);
       await close(page);
@@ -659,10 +659,10 @@ function shape() {
       await page.click('#rail-map'); await page.waitForSelector('#gen-seed');
       await page.click('#mapProps button:has-text("New seed")');
       const second = await seed();
-      report('17. New seed gives another eight, in the field too', EIGHT.test(second) && second !== first && (await page.inputValue('#gen-seed')) === second, [first, second]);
+      report('17. New seed gives another nine, in the field too', NINE.test(second) && second !== first && (await page.inputValue('#gen-seed')) === second, [first, second]);
       await page.fill('#gen-seed', ''); await page.click('#mapProps button:has-text("Generate starter layout")');
       const third = await seed();
-      report('17. Generate starter layout with the field empty gives eight too', EIGHT.test(third) && third !== second, [second, third]);
+      report('17. Generate starter layout with the field empty gives nine too', NINE.test(third) && third !== second, [second, third]);
       await page.fill('#gen-seed', '12345'); await page.click('#mapProps button:has-text("Generate starter layout")');
       report('17. A seed that is typed stays as typed', (await seed()) === '12345', await seed());
     }
