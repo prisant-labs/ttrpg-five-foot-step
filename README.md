@@ -28,7 +28,7 @@ All pages under `projects.prisantlabs.com` share one browser storage. An old or 
 5. For a release, add it to the history page too: [tools/history/README.md](tools/history/README.md).
 6. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
 
-The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copied into its `_site/`, because that branch leaves the town out of its website build. The `heron-hook` entry needs the same, and `dist/suite/`. Its `start.html` is a page of its own, kept only here. Its picture is taken by hand, so restore `site/shots/heron-hook.jpg` after a run with `--shots`.
+The `town-editor` and `town-builder` entries also need `dist/town/` and `dist/assets/town-*.js` copied into their `_site/`, because their branches leave the town out of the website build. The picture of `town-builder` is taken by hand too, with a town on the map, so restore `site/shots/town-builder.jpg` after a run with `--shots`. The `heron-hook` entry needs the same, and `dist/suite/`. Its `start.html` is a page of its own, kept only here. Its picture is taken by hand, so restore `site/shots/heron-hook.jpg` after a run with `--shots`.
 
 ## What stays out
 
@@ -38,6 +38,6 @@ The `town-editor` entry also needs `dist/town/` and `dist/assets/town-*.js` copi
 
 ## Licence
 
-The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-editor`, `grid-layout` and `heron-hook` entries are builds of code that is not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.
+The editor builds are AGPL-3.0-or-later, like the repository. The source of each release is its tag. The `town-builder`, `town-editor`, `grid-layout` and `heron-hook` entries are builds of code that is not on GitHub yet, and the prototypes are pages that never were part of the editor. three.js is MIT licensed.
 
 No licence has been chosen for the region, world and one-editor prototypes, so publishing them here grants none. The index page says so too.
