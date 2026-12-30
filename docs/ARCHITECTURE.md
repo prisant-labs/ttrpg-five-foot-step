@@ -190,7 +190,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/catalog.ts` (R1.9 X2) | 412 | 36,869 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 216 | 31,985 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 166 | 8,879 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,945 | 165,609 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,946 | 165,742 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,381 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
@@ -214,7 +214,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/tv-mode.ts` (issue #39) | 318 | 24,912 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
-| `src/editor/seeds.ts` | 33 | 2,073 | `randomSeed`, `wantsOpenRooms`, `OLD_SEED` | The random seed of a new map, and which seeds get open rooms. |
+| `src/editor/seeds.ts` | 41 | 2,573 | `randomSeed`, `wantsOpenRooms`, `OLD_SEED` | The random seed of a new map, and which seeds get open rooms. |
 | `src/editor/shape-finder.ts` | 181 | 10,262 | `shapeFinder` | The view in the New map window that searches fresh random seeds in short slices and draws each picture with its mark. It keeps nothing. |
 | `src/editor/area-tool.ts` | 350 | 25,315 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-tool.ts` | 182 | 12,871 | `createDressTool` | Dress a room, Another arrangement and Scatter (#40): what a click, a stroke and R do, each in one undo step, and the messages. It touches no page element, so Vitest runs it. |
