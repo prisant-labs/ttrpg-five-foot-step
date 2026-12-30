@@ -1,6 +1,7 @@
 import { CATALOG_BY_ID, DEFAULT_SIZE, SETTINGS, TERRAIN_BY_ID, canonical, clamp, clampObject, clone, edgeKey, edgeValid, effSize, getCell, getEdge, getSetting, inBounds, makeCell, makeLevel, makeObject, setEdge } from "./model";
 import { Library } from "./library";
 import { buildNav, type Nav } from "./nav";
+import { openShutRooms } from "./open-rooms";
 import type { CatalogEntry, Cell, Density, DoorState, Edge, EdgeSide, EdgeType, GenOptions, GeneratorsApi, GridMap, HazardLevel, Level, LinkDecoded, LinkParams, MapObject, ObjectProps, SampleMap, Setting } from "./types";
 
 // The seeded stream every generator draws from: r, int, pick, chance and shuffle consume it, id names things from it.
@@ -1700,7 +1701,8 @@ const Generators: GeneratorsSelf = (() => {
   /** Build levels for a setting from a seed. Returns { seed, levels } with deterministic ids, or null. repaired is true when
       linkStranded changed the map, which decodeLink asks about. planVaries says what in the floor plan another density or hazard level may
       change, which recoverLink asks about: nothing (""), only the doors clearLandings reveals, or anything. All nine pairs give the same
-      answer. digFreely is for digsAgree: it digs up to that kind and asks nobody. */
+      answer. digFreely is for digsAgree: it digs up to that kind and asks nobody. opened is true when the caller asked for open rooms and
+      openShutRooms changed the map. */
   function build(settingId: string, seed: string | number, opts?: GenOptions, digFreely?: Dig) {
     const setting = getSetting(settingId), algo = ALGOS[setting.generator && setting.generator.algo];
     if (!algo) return null;
@@ -1720,7 +1722,8 @@ const Generators: GeneratorsSelf = (() => {
     const agree = (most: Dig) => digsAgree(settingId, String(seed), opts || {}, most);
     const mayDig: MayDig = (kind) => (digFreely ? kind === "first" || digFreely === "more" : agree("first") && (kind === "first" || agree("more")));
     const repaired = bs.length > 1 && linkStranded(bs, floorOf, mayDig);
-    return { g, seed, bs, repaired, planVaries };
+    const opened = !!(opts && opts.openRooms) && !digFreely && openShutRooms(bs.map((b) => b.L), isKept);
+    return { g, seed, bs, repaired, planVaries, opened };
   }
   function run(settingId: string, seed: string | number, opts?: GenOptions) {
     const made = build(settingId, seed, opts);
@@ -1767,6 +1770,9 @@ const Generators: GeneratorsSelf = (() => {
       3: a map with a level the party could not reach is repaired (issue #174). A version 2 link to any other map still matches (decodeLink);
       the next bump ends that, so take that rule out then. */
   const GENERATOR_VERSION = 3;
+  /** The version of a link to a map made with openRooms. Every other link keeps GENERATOR_VERSION and opens the map it always did, so the version is
+      what tells the two apart, and an editor from before openRooms warns that the map may differ. The next bump of either takes a number above both. */
+  const OPEN_ROOMS_VERSION = 4;
   const LINK_KEYS = ["v", "s", "seed", "w", "h", "l", "d", "z"], LINK_DENSITIES = ["sparse", "normal", "busy"], LINK_HAZARDS = ["none", "normal", "many"];
   const LINK_MIN_SIZE = 5, LINK_MAX_SIZE = 100, LINK_MAX_SEED = 64;
   const isWholeNumber = (v: unknown) => typeof v === "number" ? Number.isInteger(v) : /^\d+$/.test(String(v));
@@ -1789,7 +1795,7 @@ const Generators: GeneratorsSelf = (() => {
   function encodeLink(p: LinkParams): string | null {
     if (linkProblem(p)) return null;
     try {
-      const vals: Record<string, string | number> = { v: GENERATOR_VERSION, s: p.settingId, seed: p.seed, w: +p.width, h: +p.height, l: +p.levels, d: p.density, z: p.hazards };
+      const vals: Record<string, string | number> = { v: p.openRooms ? OPEN_ROOMS_VERSION : GENERATOR_VERSION, s: p.settingId, seed: p.seed, w: +p.width, h: +p.height, l: +p.levels, d: p.density, z: p.hazards };
       return LINK_KEYS.map((k) => k + "=" + encodeURIComponent(String(vals[k]))).join("&");
     } catch (e) { return null; } // a lone surrogate in the seed cannot be encoded
   }
@@ -1862,16 +1868,17 @@ const Generators: GeneratorsSelf = (() => {
       try { got[key] = decodeURIComponent(part.slice(eq + 1)); } catch (e) { return bad(LINK_DAMAGED); }
     }
     for (const k of LINK_KEYS) if (!Object.prototype.hasOwnProperty.call(got, k)) return bad("the link is missing “" + k + "”");
-    const params = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d as Density, hazards: got.z as HazardLevel };
+    const params: LinkParams = { settingId: got.s, seed: got.seed, width: /^\d+$/.test(got.w) ? +got.w : NaN, height: /^\d+$/.test(got.h) ? +got.h : NaN, levels: /^\d+$/.test(got.l) ? +got.l : NaN, density: got.d as Density, hazards: got.z as HazardLevel };
     const why = linkProblem(params);
     if (why) return bad(why);
+    if (got.v === String(OPEN_ROOMS_VERSION)) params.openRooms = true;
     // A version 2 link differs only where linkStranded acts, and only building the map tells. A getter, so it is built only for a caller that asks.
-    const matches = () => got.v === String(GENERATOR_VERSION) || (GENERATOR_VERSION === 3 && got.v === "2" && !build(params.settingId, params.seed, params)!.repaired);
+    const matches = () => !!params.openRooms || got.v === String(GENERATOR_VERSION) || (GENERATOR_VERSION === 3 && got.v === "2" && !build(params.settingId, params.seed, params)!.repaired);
     return { ok: true, params, get versionMatches() { return matches(); } };
   }
   /** The map a link stands for. */
   function mapFromLink(p: LinkParams): GridMap {
-    return newMap(p.settingId, p.seed, { levels: p.levels, width: p.width, height: p.height, density: p.density, hazards: p.hazards });
+    return newMap(p.settingId, p.seed, { levels: p.levels, width: p.width, height: p.height, density: p.density, hazards: p.hazards, openRooms: p.openRooms });
   }
   /** What a map is compared on: everything except its id and name, which differ by design (a renamed map, or a generated layer laid over an older map). */
   const shapeOf = (map: GridMap) => { const c = canonical(map); c.id = ""; c.name = ""; return JSON.stringify(c); };
@@ -1889,6 +1896,17 @@ const Generators: GeneratorsSelf = (() => {
   function idsFit(map: GridMap, levels: number): boolean {
     const tag = "_" + hashStr(streamKey(map.settingId, map.seed!, levels)).toString(36) + "_";
     return map.levels.every((L) => String(L.id).startsWith("lvl" + tag) && L.objects.every((o) => String(o.id).startsWith("obj" + tag)));
+  }
+  /** True when openRooms makes another map of these params. Where it does not, the plain params say it all. */
+  function madeOpen(p: LinkParams): boolean {
+    try { return build(p.settingId, p.seed, { ...p, openRooms: true })!.opened; } catch (e) { return false; }
+  }
+  /** True when furniture that the generator placed still closes off a room of this map in a way that openRooms repairs: the map was then made
+      without it. It looks only at the generator's own pieces, so a barrel that a person put in a doorway says nothing, and it changes nothing. */
+  function hasShutRooms(map: GridMap): boolean {
+    const levels = canonical(map).levels;
+    for (const L of levels) L.objects = L.objects.filter((o) => /^obj_[0-9a-z]+_[0-9a-z]+$/.test(o.id));
+    return openShutRooms(levels, isKept);
   }
   /** Params that regenerate this exact map, or null. Tries the size of level 1, the level count that the ids name, and the nine density and
       hazard pairs. The first pair also gives the floor plan. Nearly always all nine share it, so a map with another plan is ruled out at
@@ -1908,11 +1926,12 @@ const Generators: GeneratorsSelf = (() => {
     for (const density of ["normal", "sparse", "busy"] as Density[]) for (const hazards of ["normal", "none", "many"] as HazardLevel[]) {
       const p = Object.assign({}, base, { levels, density, hazards });
       if (linkReproduces(p, map)) return p;
+      if (madeOpen(p) && linkReproduces({ ...p, openRooms: true }, map)) return { ...p, openRooms: true };
     }
     return null;
   }
 
-  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, KEPT_PIECES, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
+  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, OPEN_ROOMS_VERSION, KEPT_PIECES, hasShutRooms, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
 export { Generators };

@@ -18,6 +18,7 @@ import { openTvMode } from "./tv-mode";
 import type { TvKeys } from "./tv-mode";
 import { Keeper } from "./earlier-maps";
 import { openHome } from "./home-dialog";
+import { randomSeed, wantsOpenRooms } from "./seeds";
 import { shapeFinder } from "./shape-finder";
 import { isLibraryText } from "../core/personal";
 import { MyPrebuilts } from "./my-prebuilts";
@@ -1270,10 +1271,6 @@ const UI: UISelf = (() => {
   const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const btn = (text: string, onclick?: ((ev: MouseEvent) => void) | null, cls?: string | null, title?: string) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", onclick, text, title });
 
-  /** A seed for a new map, when the DM types none: eight letters and digits, without the pairs that look alike. A link for players holds a floor plan, and a
-      short seed can be found by making maps until one fits that plan. A seed that a person types is used as typed. */
-  const SEED_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
-  const randomSeed = () => Array.from({ length: 8 }, () => SEED_LETTERS[Math.floor(Math.random() * SEED_LETTERS.length)]).join("");
 
   /** The catalog entry of the first of these objects when they all choose from the same colours or materials, such as a table and a round table; else undefined. */
   function sameKind(ids: string[]): CatalogEntry | undefined {
@@ -1416,7 +1413,7 @@ const UI: UISelf = (() => {
       const densIn = h("select", { id: "gen-density" }, [["sparse", "Sparse"], ["normal", "Normal"], ["busy", "Busy"]].map(([v, t]) => h("option", { value: v, text: t }))), hazIn = h("select", { id: "gen-hazards" }, [["none", "None"], ["normal", "Some"], ["many", "Many"]].map(([v, t]) => h("option", { value: v, text: t })));
       densIn.value = genPrefs.density; hazIn.value = genPrefs.hazards;
       densIn.onchange = () => { genPrefs.density = densIn.value as Density; }; hazIn.onchange = () => { genPrefs.hazards = hazIn.value as HazardLevel; };
-      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || randomSeed(), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
+      const doGen = () => { if (!Generators.hasGenerator(map.settingId)) { noStarter(map.settingId); return; } const seed = seedIn.value.trim() || randomSeed(), opts = { levels: Number(lvIn.value), width: lvl().width, height: lvl().height, density: densIn.value as Density, hazards: hazIn.value as HazardLevel, ...(wantsOpenRooms(seed, S().map, lastGen(S().map)) ? { openRooms: true } : {}) }; if (Editor.generate(seed, opts)) { rememberGen(Object.assign({ settingId: S().map.settingId, seed }, opts)); IO.noteChange(); toast("Undo brings your map back. Generated a new layout for " + getSetting(S().map.settingId).name + ", seed “" + seed + "”."); } };
       if (shown === "map") $("mapProps").replaceChildren(h("div", {},
         h("h2", {}, "Map"),
         fText("prop-map-name", "Name", () => S().map.name, (v) => Editor.setProp(null, "name", v.trim() || "Untitled map")),
@@ -1787,7 +1784,7 @@ const UI: UISelf = (() => {
     // The previews start in Tactical. The Style dropdown on the category row redraws them in another style, and the
     // new map then opens in that style; a map made without touching it keeps the current style.
     let previewStyle = kept ? kept.previewStyle : "tactical", styleTouched = !!kept && kept.styleTouched, styleDd: { el: HTMLElement; paint: () => void } | null = null;
-    const finder = shapeFinder({ h, newSeed: randomSeed, request: () => ({ settingId: chosen, opts: options(), styleId: previewStyle }), pick: (sd) => create(sd), leave: () => setShaping(false) });
+    const finder = shapeFinder({ h, newSeed: randomSeed, request: () => ({ settingId: chosen, opts: { ...options(), openRooms: true }, styleId: previewStyle }), pick: (sd) => create(sd), leave: () => setShaping(false) });
     finder.el.hidden = true;
     const choose = (id: string | null) => { if (id === null) blank = true; else { blank = false; chosen = id; } store.set("newMapStarter", !blank); syncSide(); };
     const cards = SETTINGS.map((s) => {
@@ -1810,9 +1807,9 @@ const UI: UISelf = (() => {
       const opts = options(), { width: w, height: hh } = opts, nm = name.value.trim() || "Untitled map";
       if (!blank) {
         if (!Generators.hasGenerator(chosen)) { noStarter(chosen, " Choose Blank canvas to start from an empty grid."); return; }
-        const sd = picked || seed.value.trim() || randomSeed();
-        Editor.setMap(Generators.newMap(chosen, sd, opts, nm)); IO.mapArrived("starter");
-        rememberGen(Object.assign({ settingId: chosen, seed: sd }, opts));
+        const sd = picked || seed.value.trim() || randomSeed(), made = wantsOpenRooms(sd) ? { ...opts, openRooms: true } : opts;
+        Editor.setMap(Generators.newMap(chosen, sd, made, nm)); IO.mapArrived("starter");
+        rememberGen(Object.assign({ settingId: chosen, seed: sd }, made));
         toast("Generated a starter layout for " + getSetting(chosen).name + " from seed “" + sd + "”. Everything is editable.");
       } else {
         Editor.setMap(makeMap({ name: nm, settingId: chosen, width: w, height: hh })); IO.mapArrived("blank");
