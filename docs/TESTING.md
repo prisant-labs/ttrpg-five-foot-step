@@ -118,6 +118,8 @@ Each layer catches a different kind of mistake. They are listed from fastest and
 
 `tests/stranded-floors.test.ts` covers the repair of a level the party cannot reach (#174). It walks each map with its own rules, and checks that working maps and secret-door maps stay the same, that protected pieces stay, and that a version 2 link warns only when its map changed.
 
+`tests/open-rooms.test.ts` (13 tests) checks that new maps keep the way into their rooms clear. On small hand-made levels, a barrel leaves a doorway and a chest leaves a corridor, and a room that only a secret door closes stays as it is. On generated maps, the Dungeon has no closed room, while the same seeds had many without the option. A map changes only where a room is shut, and only by moving pieces or leaving out ordinary furniture. One hash pins the repaired maps, because a link with `v=4` holds only a seed. The last group checks both kinds of link, and which seeds the editor asks open rooms for.
+
 `tests/share-link.test.ts` covers the seed share link, a separate file added after the counts above were written. It checks the core functions in `src/core/generators.ts`:
 
 - `encodeLink` and `decodeLink` round trip for every setting and every level count the setting offers. Every rejection case fails with a reason: an unknown setting (including names such as `constructor`), an empty seed, a seed over 64 characters, a size outside 5 to 100 or not a whole number, a level count the setting does not offer, an unknown density or hazard value, missing or repeated keys, and a damaged percent code.
@@ -612,7 +614,7 @@ An update is not legitimate when an unrelated change shifted the random stream. 
 
    The hash of the file's bytes equals the hash of the matrix text, because the test writes the text to the file unchanged (LF line endings). Run `npm run fingerprints:update` once more with the line restored: it must pass.
 3. Review the diff (next section).
-4. Bump `GENERATOR_VERSION` in `src/core/generators.ts`. Share links record it, and a link made under an older number opens with a warning that the map may differ. Skip this step only when no existing seed gives a different map.
+4. Bump `GENERATOR_VERSION` in `src/core/generators.ts`. Share links record it, and a link made under an older number opens with a warning that the map may differ. Skip this step only when no existing seed gives a different map. Version 4 is taken: it marks a link to a map with open rooms (`OPEN_ROOMS_VERSION`). So the next number is 5, and both kinds of link need one.
 5. Add a line under `## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) that says old seeds changed, and for which settings. For example: "The dungeon generator now places doors differently, so existing dungeon seeds give different maps."
 6. Commit the data file and the new `FROZEN_SHA256` in the same commit as the generator change.
 7. Run `npm run check`.

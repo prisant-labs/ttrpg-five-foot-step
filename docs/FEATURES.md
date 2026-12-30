@@ -115,7 +115,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
   - For a long walk, every room can be reached without a secret door, no secret door shortens the walk, and furniture does not make it much longer.
   - No offered map has a room that furniture closes off. A room counts as closed off when nobody can get in, or when furniture cuts off more than half of the squares that a person could stand on.
   - No two pictures share more than 60 percent of their floor, under any turn or mirroring.
-  - When fewer than twelve maps fit, the window shows those and says so. With Busy objects on a large map, most maps have a closed-off room, so the window often finds none and asks for fewer objects.
+  - When fewer than twelve maps fit, the window shows those and says so.
 - **Or open.** "Continue" reopens the map you worked on last, when this browser has one. If you have removed that map in another tab, it says so. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
@@ -581,7 +581,7 @@ Every setting has a generator. The same setting, seed and options always give th
 
 | Option | Choices | Effect |
 |---|---|---|
-| Seed | Any text. A seed of more than 64 characters does not fit in a short link. | The same seed gives the same map. A blank seed picks a random one of eight letters and digits **(new in v0.10.0)**. |
+| Seed | Any text. A seed of more than 64 characters does not fit in a short link. | The same seed gives the same map. A blank seed picks a random one of nine letters and digits. |
 | Levels | The choices in the table above | How many levels to make. |
 | Size | 5 to 100 squares each way | The size of each level. The ship ignores it. |
 | Objects | Sparse, Normal, Busy | Thins out or adds to the dressing after the layout is made. |
@@ -595,6 +595,18 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 - **Generate starter layout** in the rail's Map panel. It replaces every level in one undo step. **New seed** picks another seed.
 
 ### Guarantees and repairs
+
+**Open rooms** (new after v0.10.1). On a new map, furniture does not close off a room. A piece in the way moves to a free square of the same room. When there is no good square, ordinary furniture is left out, and a chest or another piece worth keeping goes to the nearest room. A room counts as closed when nobody can get in, or when more than half of it, or a part of six squares or more, cannot be reached. A room behind a locked or secret door is closed on purpose and stays so. Trees and rocks may still close off a glade in the open, and a palisade or a chasm still bars the way. A few crowded rooms stay closed, because only their main piece is in the way and has nowhere to go.
+
+Old maps stay as they were:
+
+| What you do | What you get |
+|---|---|
+| Open a saved map, or a link from before | The same map as before. |
+| Type a seed that an earlier version chose (eight letters and digits, or a number of up to six digits) | The same map as before. |
+| Type a word or another seed of your own | The same map as before, unless a room on it was closed. Then a few pieces have moved. |
+| **Generate starter layout** on an older map, with its own seed | The map as it was made. A map from a file counts as old when a room on it is still closed off. |
+
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 
