@@ -40,7 +40,7 @@ const up = (ev?: Loose) => { ptrs.delete(ev.pointerId); pinch = ptrs.size > 1 ? 
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 canvas.addEventListener("wheel", (ev: Loose) => { ev.preventDefault(); if (state.mode !== "walk") state.dist = Math.max(4, Math.min(furthest(), state.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
 canvas.addEventListener("contextmenu", (ev: Loose) => ev.preventDefault());
-const SWITCHES: Dict = { l: "light", o: "ao", p: "particles" }, flip = (k: string) => setFX(SWITCHES[k], !FX[SWITCHES[k]]);
+const SWITCHES: Dict = { l: "light", n: "look", o: "ao", p: "particles" }, flip = (k: string) => setFX(SWITCHES[k], !FX[SWITCHES[k]]);
 function key(ev?: Loose, down?: Loose) {
   if (window.early.keydown) return; // no map yet: the key waits for takeKeys
   if (ev.target && /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
@@ -53,7 +53,7 @@ function key(ev?: Loose, down?: Loose) {
   if (["w", "a", "s", "d", "e", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) ev.preventDefault();
 }
 /** The keys pressed while the page was loading act once there is a map. The walking keys are left out: their release may have gone by. */
-export function takeKeys() { const keys = window.early.keydown; if (!S.world || !keys) return; window.early.keydown = null; for (const ev of keys) if (/^(Tab|[lop])$/i.test(ev.key)) key(ev, true); }
+export function takeKeys() { const keys = window.early.keydown; if (!S.world || !keys) return; window.early.keydown = null; for (const ev of keys) if (/^(Tab|[lnop])$/i.test(ev.key)) key(ev, true); }
 window.addEventListener("keydown", (ev) => key(ev, true)); window.addEventListener("keyup", (ev) => key(ev, false));
 window.addEventListener("blur", () => { state.keys = {}; });
 // Inside the editor, the browser would answer these keys from the picture: its own Save page and Open windows, and in WebKit on Windows, Backspace leaves the page.
@@ -72,6 +72,6 @@ S.onLevel = (i?: Loose, picked?: Loose) => {
   if (picked) { stopClimb(); if (i < 0 || (S.world && i === state.level)) return; } // picked in the editor: it wins over a climb, and a walker on that level stays where he stands
   if (!S.world && handSnapshot) handSnapshot.level = i; /* chosen while the creature pictures load: the map opens on it */ if (!S.world || i < 0 || i >= S.world.levels.length) return; if (lifting && !lifting.back && i !== state.level) endLift(); state.level = i; /* another level ends the lift: its plan pose was the old level's (the editor's echo of the same level on load does not) */ if (state.mode === "walk") spawn(); layout(); };
 S.onLevels();
-$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); S.onKey = (k: string) => { if (!Object.hasOwn(SWITCHES, k)) return; if (lifting && !lifting.back) endLift(); flip(k); }; S.onLeave = leaveLift; syncFX(); takeMessages(); // a key pressed in the editor is a key too: it skips the lift
+$("bAO").onclick = () => setFX("ao", !FX.ao); $("bFX").onclick = () => setFX("particles", !FX.particles); $("bLT").onclick = () => setFX("light", !FX.light); $("bLK").onclick = () => setFX("look", !FX.look); S.onKey = (k: string) => { if (!Object.hasOwn(SWITCHES, k)) return; if (lifting && !lifting.back) endLift(); flip(k); }; S.onLeave = leaveLift; syncFX(); takeMessages(); // a key pressed in the editor is a key too: it skips the lift
 $("bExplode").onclick = () => { S.sideBySide = !S.sideBySide; showLevels(); };
 document.addEventListener("click", (ev) => { const b = (ev.target as Loose).closest && (ev.target as Loose).closest("button, select"); if (b && b.tagName === "BUTTON") b.blur(); });

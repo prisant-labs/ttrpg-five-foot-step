@@ -9,6 +9,9 @@ import { BLOCKS, C, CONNECTORS, FENCE_EDGE, FT, HAZARDS, HAZ_TINT, HEDGE_EDGE, L
 import { scene } from "./renderer.js";
 import { GEO } from "./geometry.js";
 import { FLOOR_KIND, RIPPLE_IDS, mat, mix, moving, tex } from "./materials.js";
+import { type SurfaceKind, surface } from "./surfaces.js";
+import { buildGlow } from "./glow.js";
+import { LOOK } from "./ink.js";
 import { PROPS, kit } from "./models.js";
 import { cellOf, effSize } from "./worldstate.js";
 import { BAKE_GAIN, BAKE_GAINS, EMBERS, FLOATING, SMOKE, bakeLight, buildAO, buildParticles } from "./effects.js";
@@ -47,17 +50,27 @@ function rimDepths(map: Loose, L: Loose) {
   }
   return depths;
 }
+/** The new look's two tones of a ceiling: today's picture is an even mix of the wall's darker colour and near black. */
+const ceilingTones = (set: Loose): [string, string] => [mix(set.wall[1], "#111111", 0.35), mix(set.wall[1], "#111111", 0.7)];
+/** The new look's materials for door leaves, by colour. A leaf has its own, because the material that kit gives it is shared with every other part of that colour. A grey leaf is iron, any other is boards. */
+const leaves = new Map<number, THREE.MeshStandardMaterial>();
+function leafMat(col: number) {
+  let m = leaves.get(col); if (m) return m;
+  const c = [col >> 16, (col >> 8) & 255, col & 255], hi = Math.max(...c), iron = hi - Math.min(...c) < hi * 0.13, hex = "#" + col.toString(16).padStart(6, "0");
+  m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: iron ? 0.25 : 0.02 }); surface(m, iron ? "iron" : "leaf", hex, mix(hex, "#000000", 0.45)); leaves.set(col, m); return m;
+}
 export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   const flames: Loose = []; S.flameSink = flames;
   const g = new THREE.Group(), w = L.width, h = L.height, nav = { w, h, floor: new Uint8Array(w * h), solid: new Uint8Array(w * h), tall: new Float32Array(w * h), hides: new Float32Array(w * h) /* tall, but only for the props that hide a marker (pins.ts) */, bn: new Uint8Array(w * (h + 1)), bw: new Uint8Array((w + 1) * h), conn: new Map(), hazard: new Map() };
+  const fresh = LOOK.fresh, timber = map.settingId === "town" || map.settingId === "village";
   const open = L.lighting && L.lighting.openSky != null ? L.lighting.openSky : !!set.sky;
   // floors: one merged mesh per terrain, uv from world position so textures tile across cells
   const byT: Dict = Object.create(null), ceilP = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = L.cells[y][x]; if (!c) continue; nav.floor[y * w + x] = 1; (byT[c.terrainId] = byT[c.terrainId] || []).push(x, y); ceilP.push(x, y); }
   const quads = (list?: Loose, yy?: Loose, up?: Loose) => { const pos = [], uv = [], nor = []; for (let i = 0; i < list.length; i += 2) { const x = list[i], z = list[i + 1], v = up ? [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]] : [[x, z], [x + 1, z + 1], [x, z + 1], [x, z], [x + 1, z], [x + 1, z + 1]]; for (const [a, b] of v) { pos.push(a, yy, b); uv.push(a / 2, b / 2); nor.push(0, up ? 1 : -1, 0); } } const geo = levelOwn(new THREE.BufferGeometry()); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return geo; };
-  for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = levelOwn(new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "plain", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide })); if (RIPPLE_IDS.has(t)) moving(m, t); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; me.userData.terrain = t; g.add(me); } // water, shallows and swamp move (RIPPLE); only water sits lower
+  for (const t of Object.keys(byT)) { const col = TERRAIN[t] || "#b04fb0", water = t === "water"; const m = levelOwn(new THREE.MeshStandardMaterial({ map: tex(FLOOR_KIND[t] || "plain", col, mix(col, "#000000", 0.38)), roughness: water ? 0.25 : 0.95, metalness: water ? 0.2 : 0, side: THREE.DoubleSide })); if (RIPPLE_IDS.has(t)) moving(m, t); else if (fresh && FLOOR_KIND[t]) surface(m, FLOOR_KIND[t] as SurfaceKind, col, mix(col, "#000000", 0.38)); const me = new THREE.Mesh(quads(byT[t], water ? -0.04 : 0, true), m); me.receiveShadow = true; me.userData.terrain = t; g.add(me); } // water, shallows and swamp move (RIPPLE); only water sits lower
   let ceiling = null;
-  if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), levelOwn(new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 }))); ceiling.receiveShadow = true; g.add(ceiling); }
+  if (!open) { ceiling = new THREE.Mesh(quads(ceilP, WALL_H, false), levelOwn(new THREE.MeshStandardMaterial({ map: tex("noise", set.wall[1], "#111111"), roughness: 1 }))); if (fresh) surface(ceiling.material, timber ? "planks" : "rock", ...ceilingTones(set)); ceiling.receiveShadow = true; g.add(ceiling); }
   // edges: explicit ones from the file, plus an implicit wall wherever floor meets empty space. A level with open edges gets no such wall, but rock below every edge of its floor, also below a drawn wall there
   const drop = !!L.lighting && L.lighting.openEdges === true, rim: Loose = [], depths = drop ? rimDepths(map, L) : null;
   const edges = new Map(), ek = (x?: Loose, y?: Loose, s?: Loose) => x + "," + y + "," + s;
@@ -65,13 +78,15 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!L.cells[y][x]) continue; for (const [nx, ny, ex, ey, s] of [[x, y - 1, x, y, "n"], [x, y + 1, x, y + 1, "n"], [x - 1, y, x, y, "w"], [x + 1, y, x + 1, y, "w"]]) if (!cellOf(L, nx, ny)) { if (drop) rim.push([ex, ey, +nx - x, +ny - y, L.cells[y][x].terrainId === "water" ? -0.04 : 0, depths![y * w + x]]); else if (!edges.has(ek(ex, ey, s))) edges.set(ek(ex, ey, s), { x: ex, y: ey, side: s, type: "wall", implicit: true }); } }
   const standing = new Map([...edges].filter(([, e]) => ["wall", "secret", "window", "door"].includes(e.type) && !isLow(e))); // a raw map file can hold an edge that draws no wall ("none"), and no joint may count it, nor a fence
   const gates = new Set(); // the frames of the gates
+  const leaf = (me: Loose, col: number) => { if (fresh) me.material = leafMat(col); };
   const segs: Loose = [], glass: Loose = [], doors = new Map();
   // a piece of wall along an edge: from a to b along it, from y0 to y1 up. An end at a grid corner (past 0 or 1) goes only as far as the joint there lets it (wallEnd), and the last four numbers keep the wall picture in its place on what is left (wallCuts)
   const piece = (e?: Loose, a?: Loose, b?: Loose, y0?: Loose, y1?: Loose, list?: Loose) => {
     const n = e.side === "n", s = a < 0 ? wallEnd(standing, e, true) : null, t = b > 1 ? wallEnd(standing, e, false) : null, p = s ? -s.past : a, q = t ? 1 + t.past : b, face = (s ? s.face : 0) + 3 * (t ? t.face : 0), c0 = (p - a) / (b - a), c1 = 1 - (b - q) / (b - a);
     (list || segs).push(n ? [e.x + (p + q) / 2, (y0 + y1) / 2, e.y, q - p, y1 - y0, T, c0, c1, 0, face] : [e.x, (y0 + y1) / 2, e.y + (p + q) / 2, T, y1 - y0, q - p, c0, c1, 1, face]);
   };
-  const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(map.settingId === "town" || map.settingId === "village" ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
+  const wallMat = levelOwn(wallCuts(new THREE.MeshStandardMaterial({ map: tex(timber ? "timber" : "blocks", set.wall[0], set.wall[1], 1, 1.8), roughness: 0.95 })));
+  if (fresh) surface(wallMat, timber ? "timber" : "blocks", set.wall[0], set.wall[1], true);
   for (const e of edges.values()) {
     const blockIdx = (kind = 1) => { if (e.side === "n") nav.bn[e.y * w + e.x] = kind; else nav.bw[e.y * (w + 1) + e.x] = kind; };
     if (e.type === "wall" || e.type === "secret") { piece(e, -T / 2, 1 + T / 2, 0, WALL_H); blockIdx(); }
@@ -86,8 +101,8 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
       else if (port) { const k = kit(pivot); for (let i = -2; i <= 2; i++) k.cyl(i * 0.16, 0, 0, 0.025, DH, C.iron); for (const yy of [0.25, 0.8, 1.3]) k.box(-0.38, yy, -0.02, 0.76, 0.04, 0.04, C.iron); }
       else if (e.variant === "barred") { const k = kit(pivot); k.mesh(GEO.gate, C.iron, 0, 0, 0, 1, 1, 1); k.box(0.63, 0.62, -0.05, 0.1, 0.16, 0.1, C.gold, { small: true }); if (e.state === "locked") k.box(0.27, 0.6, 0.03, 0.16, 0.2, 0.03, C.gold); } // a grille on a hinge: you see through it, and so does the baked light (seesThrough in effects.ts)
       else if (slide) { const k = kit(pivot); k.mesh(GEO.drape, 0x8a2f3d, 0, 0, 0, 1, 1, 1, { ds: true }); kit(frame).rod(0.12, 1.42, 0, 0.88, 1.42, 0, 0.025, C.gold, { low: true, small: true }); if (e.state === "locked") k.box(0.3, 0.6, 0.05, 0.16, 0.2, 0.03, C.gold); } // cloth on a brass rod: it slides to the side instead of swinging (poseDoors in frame.ts)
-      else { const col = e.variant === "iron" ? C.metal : new THREE.Color(set.door).getHex(), k = kit(pivot); k.box(0, 0, -0.035, e.variant === "double" ? 0.37 : 0.76, DH, 0.07, col); k.ball(e.variant === "double" ? 0.3 : 0.66, 0.75, 0.06, 0.035, C.gold); if (e.state === "locked") k.box(0.3, 0.6, 0.035, 0.16, 0.2, 0.03, C.gold);
-        if (e.variant === "double") { const p2 = new THREE.Group(); p2.position.set(0.88, 0, 0); frame.add(p2); const k2 = kit(p2); k2.box(-0.37, 0, -0.035, 0.37, DH, 0.07, col); pivot.userData.twin = p2; } }
+      else { const col = e.variant === "iron" ? C.metal : new THREE.Color(set.door).getHex(), k = kit(pivot); leaf(k.box(0, 0, -0.035, e.variant === "double" ? 0.37 : 0.76, DH, 0.07, col), col); k.ball(e.variant === "double" ? 0.3 : 0.66, 0.75, 0.06, 0.035, C.gold); if (e.state === "locked") k.box(0.3, 0.6, 0.035, 0.16, 0.2, 0.03, C.gold);
+        if (e.variant === "double") { const p2 = new THREE.Group(); p2.position.set(0.88, 0, 0); frame.add(p2); const k2 = kit(p2); leaf(k2.box(-0.37, 0, -0.035, 0.37, DH, 0.07, col), col); pivot.userData.twin = p2; } }
       g.add(frame);
       const d = { e, pivot, low, port, slide, open: e.state === "open" ? 1 : 0, target: e.state === "open" ? 1 : 0, idx: e.side === "n" ? e.y * w + e.x : e.y * (w + 1) + e.x };
       doors.set(ek(e.x, e.y, e.side), d); if (!d.target) blockIdx(low ? FENCE_EDGE : 1);
@@ -98,12 +113,13 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   inst(segs, wallMat, true, wallGeo); inst(glass, mat(0xbfe3f7, { opacity: 0.28 }), false);
   if (rim.length) g.add(rimMesh(rim, set, map.settingId));
   // props
-  const lights = [], emit = [], props = [], crList = [];
+  const lights = [], emit = [], props = [], crList = [], litBy: [Loose, Loose[]][] = [];
   for (const o of L.objects) {
     const [ew, eh] = effSize(o), outer = new THREE.Group(), inner = new THREE.Group();
     outer.position.set(o.x + ew / 2, 0, o.y + eh / 2); outer.rotation.y = -o.rotation * Math.PI / 180; inner.position.set(-o.w / 2, 0, -o.h / 2); outer.add(inner); g.add(outer); props.push(outer);
-    const cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
+    const flame0 = flames.length, cInfo = creatureInfo && creatureInfo.get(o.typeId); if (cInfo) crList.push(o);
     (cInfo ? (k?: Loose) => creatureProp(k, o, cInfo) : PROPS[o.typeId] || ((k?: Loose, w?: Loose, h?: Loose) => { const t = TALL[o.typeId]; if (t) k.box(0.14, 0, 0.14, w - 0.28, Math.max(0.15, t * 1.5), h - 0.28, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xb09c80); else k.box(0.08, 0, 0.08, w - 0.16, 0.03, h - 0.16, HAZARDS.has(o.typeId) ? (HAZ_TINT[o.typeId] || 0xc4503c) : 0xa89f8c); }))(kit(inner, variantOf(o)), o.w, o.h);
+    if (flames.length > flame0) litBy.push([o, flames.slice(flame0)]);
     const tallH = cInfo ? 0 : LEAN_TALL[o.typeId] || (HAZARDS.has(o.typeId) || CONNECTORS.has(o.typeId) || FLOATING.has(o.typeId) ? 0 : (TALL[o.typeId] || 0) * WALL_CELLS); // how high a prop stands, for the creature standees' lean (a standee never leans into a tall prop behind it)
     for (let y = o.y; y < o.y + eh; y++) for (let x = o.x; x < o.x + ew; x++) { if (!cellOf(L, x, y)) continue; const i = y * w + x; if (tallH >= 0.5 && tallH > nav.tall[i]) nav.tall[i] = tallH; if (tallH >= HIDES && tallH > nav.hides[i] && !THIN.has(o.typeId)) nav.hides[i] = tallH; if (BLOCKS.has(o.typeId)) nav.solid[i] = 1; if (CONNECTORS.has(o.typeId)) nav.conn.set(i, o); if (HAZARDS.has(o.typeId)) nav.hazard.set(i, o); }
     const li = LIGHTS[o.typeId]; if (li) lights.push({ x: o.x + ew / 2, y: li[2], z: o.y + eh / 2, r: li[0], color: li[1], seed: lights.length * 1.7 });
@@ -121,11 +137,12 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   }
   const { near, tiles } = batchProps(g, props, flames, lights);
   const stand = buildStand(g, crList); // creature standees (#37): the tiles above are built first, so the batching sees only the fallback pawns (a type with a picture adds no prop part, and the base discs are not batched)
-  const ao = buildAO(L, edges); g.add(ao);
+  const ao = buildAO(L, edges, fresh); g.add(ao);
   const bakeT0 = performance.now(), bake: Loose = bakeLight(L, edges), floorMats = [];
   for (const c of g.children as Loose[]) if (c.userData.terrain) { floorMats.push(c.material); c.material.userData.bakeGain = BAKE_GAINS[c.userData.terrain] || BAKE_GAIN; if (bake) { const p = c.geometry.attributes.position, uv1 = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv1[i * 2] = p.getX(i) / w; uv1[i * 2 + 1] = p.getZ(i) / h; } c.geometry.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2)); } }
   if (bake) bake.buildMs = performance.now() - bakeT0;
   const parts = buildParticles(emit, lights); if (parts) g.add(parts.group);
+  const glow = fresh ? buildGlow(L, edges, litBy) : null; if (glow) g.add(glow.mesh);
   // What the lift (#100) raises, all direct children of the level group, standing on its floor at y = 0. With the walls: the wall and window
   // pieces, the door frames and the soft shadow up the walls. With the objects: every prop (batched or not) and the particles. Floors, the
   // ceiling and the soft shadows on the floor stay put: they are the plan.
@@ -133,9 +150,9 @@ export function buildLevel(map?: Loose, L?: Loose, set?: Loose) {
   for (const c of g.children as Loose[]) {
     if (c.userData.terrain || c === ceiling) continue;
     if (c === ao) { for (const m of ao.children as Loose[]) if (m.userData.aoWall) rise.walls.push(m); continue; }
-    if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group)) rise.walls.push(c); else rise.props.push(c);
+    if (c.isInstancedMesh ? c.material === wallMat || c.material.opacity < 1 : !propSet.has(c) && !(parts && c === parts.group) && c !== glow?.mesh) rise.walls.push(c); else rise.props.push(c);
   }
-  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand, wallMat };
+  return { L, group: g, ceiling, nav, doors, lights, open, baseY: L.elevation * FT, flames, ao, parts, near, tiles, bake, floorMats, rise, stand, wallMat, glow };
 }
 /** The levels of the map that was just replaced. They are let go once the new map has been drawn (frame.ts), because three drops a shader with the last material that uses it: let go before that, three or four shaders were compiled again at each load. */
 let outgoing: Loose = null;
@@ -145,6 +162,7 @@ export function loadMap(map?: Loose, creatures?: Loose) {
   if (S.lifting) S.endLift(); // a map loaded while the lift plays (Load map JSON): the new map shows as it always did
   releaseOutgoing(); // two maps loaded with no frame between them
   const old = S.world; if (old) scene.remove(old.root);
+  LOOK.fresh = LOOK.want();
   setCreatures(creatures); // the creature types handed over with this map, or none (a map from Load map JSON or a sample)
   const set = (Object.hasOwn(SETTINGS, map.settingId) && SETTINGS[map.settingId]) || SETTINGS.dungeon, root = new THREE.Group();
   const levels = map.levels.map((L?: Loose) => buildLevel(map, L, set));
@@ -158,4 +176,10 @@ export function loadMap(map?: Loose, creatures?: Loose) {
   $("levels").replaceChildren(...map.levels.map((lv?: Loose, i?: Loose) => { const b = document.createElement("button"); b.type = "button"; b.textContent = lv.name; b.onclick = () => S.onLevel(i); return b; }));
   $("card").hidden = true; document.title = map.name + " · Five Foot Step 3D";
   S.setMode("over");
+}
+/** The new look was switched on or off, or the Parchment style chosen: builds the same map again and leaves everybody where they were. */
+export function relook() {
+  const { map, view } = S.world, st = S.state, { mode, level, dist, yaw, pitch, P } = st, target = st.target.clone(), at = { ...P };
+  loadMap(map, creatureInfo); S.world.view = view;
+  Object.assign(st, { level, dist, yaw, pitch }); st.target.copy(target); S.setMode(mode); Object.assign(P, at);
 }
