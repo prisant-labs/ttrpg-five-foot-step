@@ -5,14 +5,15 @@
 // Dates are Pacific days, as in CHANGELOG.md. `published` is the time GitHub gives for the release, in UTC.
 // This file is public. Keep out anything that is not already public in the repository, on the website or on Labs.
 
-export const updated = "2026-12-28";
+export const updated = "2026-12-30";
 export const start = "2026-11-29";
 
 // Pull requests merged into main on each Pacific day. The README has the command that counts them.
 export const merges = {
   "2026-12-06": 1, "2026-12-07": 14, "2026-12-08": 8, "2026-12-09": 8, "2026-12-10": 10, "2026-12-11": 16, "2026-12-12": 22,
   "2026-12-13": 19, "2026-12-14": 20, "2026-12-15": 16, "2026-12-18": 8, "2026-12-19": 10, "2026-12-20": 18, "2026-12-21": 43,
-  "2026-12-22": 12, "2026-12-23": 11, "2026-12-24": 29, "2026-12-25": 14, "2026-12-26": 10, "2026-12-27": 9, "2026-12-28": 10,
+  "2026-12-22": 12, "2026-12-23": 11, "2026-12-24": 29, "2026-12-25": 14, "2026-12-26": 10, "2026-12-27": 9, "2026-12-28": 12,
+  "2026-12-29": 6, "2026-12-30": 1,
 };
 
 // Days on the calendar that mark something other than a release.
@@ -320,6 +321,31 @@ export const releases = [
         out: "Nine pull requests in one day, and version 0.10.0 that evening.", see: [["Twelve maps", "pr/417"], ["Faster labels", "pr/413"]] },
     ],
   },
+  {
+    v: "0.10.1", published: "2026-12-30T17:05:40Z", prs: 9, labs: "v0.10.1",
+    title: "Small repairs, on the phone and in 3D",
+    need: "On a phone, some messages ran off the screen. In the 3D view, some floors had lost their pattern. And opening one link twice left two copies of the map.",
+    could: [
+      "Walk a map on a phone with every message on the screen.",
+      "See the whole floor when Bird’s-eye opens on a phone held upright.",
+      "Tell cobbles, stone slabs and wood planks apart in Bird’s-eye.",
+      "Open the same link again without a second copy on Home.",
+    ],
+    tech: "The floors lost their pattern because two parts of the program wrote colours in two different ways. One part could not read the other, so the stones got the colour of the gaps between them.",
+    detail: [
+      "A test now fails when a floor gets a colour that the browser cannot read ([#426](pr)).",
+      "The 3D library three.js went to 0.188. Smooth surfaces catch some light from the sky, so water looks a little paler ([#415](pr)).",
+    ],
+    picture: { alt: "A market square in 3D, with cobbled streets, striped stalls and a wooden floor in the inn", caption: "Millbrook Market, a sample map. Its cobbles and planks show their pattern again." },
+    sessions: [
+      { when: "December 28", name: "This history page", aim: "Tell how the project was built, release by release.",
+        out: "The page you are reading.", see: [["The change", "pr/421"]] },
+      { when: "December 28 to 29", name: "Small repairs, round two", aim: "Clear the next list of small faults, most of them on a phone.",
+        out: "Three pull requests with repairs, and then the floors of the 3D view.", see: [["On a phone", "pr/420"], ["Links", "pr/422"], ["Undo and copies", "pr/423"], ["Floors", "pr/426"]] },
+      { when: "December 28 to 30", name: "A newer town builder", aim: "Join the town editor with today’s editor, so people can try it.",
+        out: "It is on Labs to try. It is not in the editor.", see: [["Try it", "labs/town-builder"]] },
+    ],
+  },
 ];
 
 export const dropped = [
@@ -344,6 +370,6 @@ export const technology = [
 ];
 
 export const today = [
-  "Version 0.10.0 is the one on the website. Towns, regions and worlds are prototypes on [Labs](../labs/), and no release includes them. Accounts and a desktop app are plans that nobody has approved.",
+  "Version 0.10.1 is the one on the website. Towns, regions and worlds are prototypes on [Labs](../labs/), and no release includes them. Accounts and a desktop app are plans that nobody has approved.",
   "Most tests are run by scripts, not by people. The two ways to print from 0.6.0 were released as betas, before anyone had tried them on real paper.",
 ];
