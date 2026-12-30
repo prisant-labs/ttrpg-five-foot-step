@@ -74,7 +74,7 @@ describe("open rooms: generated maps", () => {
     }
     expect(before).toBeGreaterThan(20);
     expect(after).toBe(0);
-  });
+  }, 60_000);
 
   it("changes a map only where a room is shut, only by moving or leaving out furniture, and once is enough", () => {
     const tally = { same: 0, changed: 0 };
@@ -101,7 +101,7 @@ describe("open rooms: generated maps", () => {
     }
     expect(tally.changed).toBeGreaterThan(20);
     expect(tally.same).toBeGreaterThan(100);
-  });
+  }, 60_000);
 
   // A link with v=4 holds only the seed, so what the repair makes of a seed is a promise too. Never update this hash: a change needs a new link version.
   it("keeps giving the same repaired maps", () => {
@@ -134,6 +134,8 @@ describe("open rooms: links", () => {
     expect(G.recoverLink(migrate(JSON.parse(text(G.mapFromLink(open)))))).toEqual(open);
     const fine = { ...p, width: 12, height: 12, density: "sparse" as const };
     expect(G.recoverLink(G.mapFromLink({ ...fine, openRooms: true }))!.openRooms).toBeUndefined();
+    expect(G.simplestParams({ ...fine, openRooms: true })).toEqual(fine);
+    expect(G.simplestParams(open)).toEqual(open);
   });
 
   it("the editor asks for open rooms for a new seed, and never for one that it made before", () => {

@@ -2171,11 +2171,9 @@ const UI: UISelf = (() => {
   function shareCase(): ShareCase {
     const map = S().map;
     if (!map.seed) return { kind: "hand" };
-    const gen = lastGen(map), mem = gen && gen.settingId === map.settingId && gen.seed === map.seed ? gen : null;
+    const gen = lastGen(map), mem = gen && gen.settingId === map.settingId && gen.seed === map.seed ? Generators.simplestParams(gen) : null;
     let params = null, exact = false;
-    // Where open rooms changed nothing, the plain link gives the same map, and every version of the editor opens it without a warning.
-    const said = mem && [{ ...mem, openRooms: undefined }, mem].find((p) => Generators.linkReproduces(p, map));
-    if (said) { params = said; exact = true; }
+    if (mem && Generators.linkReproduces(mem, map)) { params = mem; exact = true; }
     else { params = Generators.recoverLink(map); exact = !!params; }
     if (!params && mem) params = mem;
     const hash = params ? Generators.encodeLink(params) : null;

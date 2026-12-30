@@ -1898,6 +1898,13 @@ const Generators: GeneratorsSelf = (() => {
     const tag = "_" + hashStr(streamKey(map.settingId, map.seed!, levels)).toString(36) + "_";
     return map.levels.every((L) => String(L.id).startsWith("lvl" + tag) && L.objects.every((o) => String(o.id).startsWith("obj" + tag)));
   }
+  /** These params, without openRooms where it makes no difference. The plain link is the one to share then: every version of the editor opens it
+      without a warning. */
+  function simplestParams(p: LinkParams): LinkParams {
+    const { openRooms, ...plain } = p;
+    if (!openRooms) return p;
+    try { return openUp(build(p.settingId, p.seed, plain)!.bs) ? p : plain; } catch (e) { return p; }
+  }
   /** True when furniture that the generator placed still closes off a room of this map in a way that openRooms repairs: the map was then made
       without it. It looks only at the generator's own pieces, so a barrel that a person put in a doorway says nothing, and it changes nothing. */
   function hasShutRooms(map: GridMap): boolean {
@@ -1932,7 +1939,7 @@ const Generators: GeneratorsSelf = (() => {
     return null;
   }
 
-  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, OPEN_ROOMS_VERSION, KEPT_PIECES, hasShutRooms, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
+  return { run, newMap, hasGenerator, sample, SAMPLES, wallOffEmpty, levelChoices, defaultLevels, hashStr, GENERATOR_VERSION, OPEN_ROOMS_VERSION, KEPT_PIECES, hasShutRooms, simplestParams, linkProblem, encodeLink, decodeLink, mapFromLink, recoverLink, linkReproduces };
 })();
 
 export { Generators };

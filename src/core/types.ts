@@ -86,6 +86,8 @@ export interface GeneratorsApi {
   OPEN_ROOMS_VERSION: number;
   /** True when furniture from the generator closes off a room of this map in a way that openRooms repairs, so the map was made without it. */
   hasShutRooms(map: GridMap): boolean;
+  /** These params, without openRooms where both give the same map. */
+  simplestParams(params: LinkParams): LinkParams;
   /** Catalog ids the stranded-floor repair never removes, on top of the kinds it always keeps. */
   KEPT_PIECES: readonly string[];
   /** A plain-language reason these params cannot go in a link, or null when they can. */
