@@ -159,7 +159,7 @@ void sfSurface() {
   sfJoint(on, vec2(sx, sy), 0.8, sfC * 0.3);
 #elif SF_KIND == 6
   float row = floor(p.y + 0.5); vec2 q = vec2(p.x + mod(row, 2.0) * 0.5, p.y + 0.5 - row); float col = floor(q.x); q.x -= col; q = clamp(q + wob * 1.6, 0.0, 1.0);
-  sfStone(p, vec2(col, row) + 90.0, 0.5, 1.3);
+  sfStone(p, vec2(col, row) + 90.0, 0.45, 1.0);
   on = sfRun(q.x, 1.0, 0.01, 0.05, sfW.x, sx) * sfRun(q.y, 1.0, 0.01, 0.05, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.9, sfC * 0.6);
 #elif SF_KIND == 7
