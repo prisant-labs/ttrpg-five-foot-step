@@ -151,6 +151,13 @@ describe("open rooms: links", () => {
     expect(wantsOpenRooms(seed, was, null)).toBe(false);
     expect(wantsOpenRooms(seed, now, null)).toBe(true);
     expect(wantsOpenRooms("another", was, p)).toBe(true);
+    // a new seed that came with a plain link, because open rooms changed nothing there, still gets them with other options
+    const fresh = "abcdefgh2", plain: LinkParams = { ...p, seed: fresh, density: "sparse" }, sparse = G.mapFromLink(plain);
+    expect(G.hasShutRooms(sparse)).toBe(false);
+    expect(wantsOpenRooms(fresh, sparse, plain)).toBe(true);
+    // a file from a newer editor can hold a piece that this one does not know
+    const newer = JSON.parse(text(was)); newer.levels[0].objects[3].typeId = "from_the_future";
+    expect(() => wantsOpenRooms(seed, migrate(newer), null)).not.toThrow();
     // a barrel that a person put in a doorway does not make a new map an old one
     const L = now.levels[0], door = L.edges.find((e) => e.type === "door" && !L.objects.some((o) => o.x === e.x && o.y === e.y))!;
     put(L, "barrel", door.x, door.y);

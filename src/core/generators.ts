@@ -1906,10 +1906,11 @@ const Generators: GeneratorsSelf = (() => {
     try { return openUp(build(p.settingId, p.seed, plain)!.bs) ? p : plain; } catch (e) { return p; }
   }
   /** True when furniture that the generator placed still closes off a room of this map in a way that openRooms repairs: the map was then made
-      without it. It looks only at the generator's own pieces, so a barrel that a person put in a doorway says nothing, and it changes nothing. */
+      without it. It looks only at the generator's own pieces, so a barrel that a person added in a doorway says nothing (one of its own that was
+      moved there does), and it leaves out a piece that this version does not know. It changes nothing. */
   function hasShutRooms(map: GridMap): boolean {
     const levels = canonical(map).levels;
-    for (const L of levels) L.objects = L.objects.filter((o) => /^obj_[0-9a-z]+_[0-9a-z]+$/.test(o.id));
+    for (const L of levels) L.objects = L.objects.filter((o) => CATALOG_BY_ID[o.typeId] && /^obj_[0-9a-z]+_[0-9a-z]+$/.test(o.id));
     return openShutRooms(levels, isKept);
   }
   /** Params that regenerate this exact map, or null. Tries the size of level 1, the level count that the ids name, and the nine density and
