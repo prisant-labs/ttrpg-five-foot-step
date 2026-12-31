@@ -604,7 +604,7 @@ Old maps stay as they were:
 |---|---|
 | Open a saved map, or a link from before | The same map as before. |
 | Type a seed that an earlier version chose (eight letters and digits, or a number of up to six digits) | The same map as before. |
-| Type a word or another seed of your own | The same map as before, unless a room on it was closed. Then a few pieces have moved. |
+| Type a word or another seed of your own | The same map as before, unless a room on it was closed. Then a few pieces have moved or are left out. |
 | **Generate starter layout** on an older map, with its own seed | The map as it was made. A map from a file counts as old when a room on it is still closed off. |
 
 
