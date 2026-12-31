@@ -4,11 +4,19 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
-### Fixed
+## [0.11.0] - 2026-12-31
 
-- **New maps keep the way into their rooms clear.** On a generated map, a barrel, a chest or another piece often closed off a room, most of all in a large Dungeon with **Busy** objects. On a new map, such a piece now stands somewhere else, nearly always in the same room. Where there is no good place for it, ordinary furniture is left out. Stairs, traps, doors and set pieces are never left out. A few rooms with very little space can still be closed.
-- **Choose a shape** now finds twelve maps also on a large Dungeon with **Busy** objects, where it often found none.
-- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move or are left out. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was.
+This release gives Bird's-eye a new look, and keeps the way into the rooms of new maps clear.
+
+**Highlights**
+
+- **Bird's-eye has a new look.** Stone, slabs, cobbles, planks, plaster and doors have edges, grain and dark joints, and flames and lamps have a soft glow. The Parchment style looks as it did.
+- **Shadows in Bird's-eye** make more sense. No light has a dark patch under it any more.
+- **Rooms you can get into.** On a new Dungeon, barrels, chests and other furniture no longer close off a room. A few rooms in other settings, mostly War camp and Elven, can still be closed.
+- **A fuller Millbrook Market** among the samples of the Bird's-eye page, with 125 more objects.
+- Maps you have saved do not change, and every link you have sent opens the same map. A word you typed yourself as a seed can give a slightly different map: see "Seeds changed".
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
 
 ### Changed
 
@@ -16,6 +24,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Shadows in Bird's-eye make more sense.** There is no longer a dark patch on the floor under a torch, a brazier or another light. The other soft shadows are lighter, most of all where a lamp shines on them.
 - **A fuller Millbrook Market.** The sample map of the Bird's-eye page has 125 more objects in its streets: stalls, carts, sacks, barrels, banners and seats. You find it in the list of samples when you open the Bird's-eye page by its own address. The sample of the same name in the editor did not change.
 - New random seeds have nine letters and digits. They had eight. This is how the editor tells a new seed from an old one.
+
+### Seeds changed
+
+- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move or are left out. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was. This holds for every setting.
+
+### Fixed
+
+- **New maps keep the way into their rooms clear.** On a generated map, a barrel, a chest or another piece often closed off a room, most of all in a large Dungeon with **Busy** objects. On a new map, such a piece now stands somewhere else, nearly always in the same room. Where there is no good place for it, ordinary furniture is left out. Stairs, traps, doors and set pieces are never left out. A few rooms with very little space can still be closed.
+- **Choose a shape** now finds twelve maps also on a large Dungeon with **Busy** objects, where it often found none.
 
 ### For developers
 
@@ -1054,7 +1071,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...v0.9.0
