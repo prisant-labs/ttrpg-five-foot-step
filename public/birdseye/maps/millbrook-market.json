@@ -10580,6 +10580,2013 @@
       "linkedLevelId": "lvl_1mgulj_38",
       "linkedObjectId": "obj_1mgulj_4d"
      }
+    },
+    {
+     "id": "obj_mkt_1",
+     "typeId": "market_stall",
+     "x": 12,
+     "y": 23,
+     "rotation": 270,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_2",
+     "typeId": "market_stall",
+     "x": 18,
+     "y": 25,
+     "rotation": 90,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_3",
+     "typeId": "market_stall",
+     "x": 12,
+     "y": 9,
+     "rotation": 270,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_4",
+     "typeId": "market_stall",
+     "x": 22,
+     "y": 18,
+     "rotation": 180,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_5",
+     "typeId": "market_stall",
+     "x": 8,
+     "y": 18,
+     "rotation": 180,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_6",
+     "typeId": "sacks",
+     "x": 10,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_7",
+     "typeId": "sacks",
+     "x": 10,
+     "y": 13,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_8",
+     "typeId": "crate",
+     "x": 9,
+     "y": 13,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_9",
+     "typeId": "bucket",
+     "x": 10,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_10",
+     "typeId": "flowers",
+     "x": 10,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_11",
+     "typeId": "lobster_pots",
+     "x": 9,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_12",
+     "typeId": "barrel",
+     "x": 9,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_13",
+     "typeId": "contraband",
+     "x": 13,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_14",
+     "typeId": "stool",
+     "x": 12,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_15",
+     "typeId": "sacks",
+     "x": 14,
+     "y": 15,
+     "rotation": 180,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_16",
+     "typeId": "rug",
+     "x": 9,
+     "y": 9,
+     "rotation": 90,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_17",
+     "typeId": "hide_rack",
+     "x": 19,
+     "y": 11,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_18",
+     "typeId": "contraband",
+     "x": 21,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_19",
+     "typeId": "sacks",
+     "x": 24,
+     "y": 14,
+     "rotation": 270,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_20",
+     "typeId": "barrel",
+     "x": 21,
+     "y": 11,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_21",
+     "typeId": "crate",
+     "x": 18,
+     "y": 11,
+     "rotation": 180,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_22",
+     "typeId": "bucket",
+     "x": 20,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_23",
+     "typeId": "sacks",
+     "x": 11,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_24",
+     "typeId": "stool",
+     "x": 12,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_25",
+     "typeId": "bucket",
+     "x": 11,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_26",
+     "typeId": "urn",
+     "x": 13,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_27",
+     "typeId": "urn",
+     "x": 14,
+     "y": 22,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_28",
+     "typeId": "refuse_heap",
+     "x": 14,
+     "y": 23,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_29",
+     "typeId": "urn",
+     "x": 13,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_30",
+     "typeId": "pot_shards",
+     "x": 14,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_31",
+     "typeId": "lobster_pots",
+     "x": 19,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_32",
+     "typeId": "sacks",
+     "x": 20,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_33",
+     "typeId": "barrel",
+     "x": 21,
+     "y": 20,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_34",
+     "typeId": "crate",
+     "x": 21,
+     "y": 21,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_35",
+     "typeId": "bucket",
+     "x": 19,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_36",
+     "typeId": "lobster_pots",
+     "x": 21,
+     "y": 19,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_37",
+     "typeId": "stool",
+     "x": 21,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_38",
+     "typeId": "sacks",
+     "x": 11,
+     "y": 23,
+     "rotation": 270,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_39",
+     "typeId": "barrel",
+     "x": 11,
+     "y": 24,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_40",
+     "typeId": "bucket",
+     "x": 14,
+     "y": 24,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_41",
+     "typeId": "flowers",
+     "x": 14,
+     "y": 25,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_42",
+     "typeId": "sacks",
+     "x": 13,
+     "y": 25,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_43",
+     "typeId": "crate",
+     "x": 18,
+     "y": 27,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_44",
+     "typeId": "sacks",
+     "x": 19,
+     "y": 27,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_45",
+     "typeId": "barrel",
+     "x": 19,
+     "y": 23,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_46",
+     "typeId": "urn",
+     "x": 18,
+     "y": 24,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_47",
+     "typeId": "bucket",
+     "x": 18,
+     "y": 28,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_48",
+     "typeId": "lobster_pots",
+     "x": 19,
+     "y": 28,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_49",
+     "typeId": "flowers",
+     "x": 17,
+     "y": 26,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_50",
+     "typeId": "stool",
+     "x": 19,
+     "y": 29,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_51",
+     "typeId": "cart",
+     "x": 12,
+     "y": 26,
+     "rotation": 0,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_52",
+     "typeId": "sacks",
+     "x": 14,
+     "y": 28,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_53",
+     "typeId": "crate",
+     "x": 14,
+     "y": 27,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_54",
+     "typeId": "hay_bale",
+     "x": 11,
+     "y": 28,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_55",
+     "typeId": "hay_bale",
+     "x": 10,
+     "y": 28,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_56",
+     "typeId": "hay_bale",
+     "x": 10,
+     "y": 27,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_57",
+     "typeId": "trough",
+     "x": 8,
+     "y": 28,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_58",
+     "typeId": "hitching_post",
+     "x": 8,
+     "y": 26,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_59",
+     "typeId": "cart",
+     "x": 24,
+     "y": 18,
+     "rotation": 90,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_60",
+     "typeId": "crate",
+     "x": 27,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_61",
+     "typeId": "sacks",
+     "x": 27,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_62",
+     "typeId": "contraband",
+     "x": 18,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_63",
+     "typeId": "sacks",
+     "x": 18,
+     "y": 19,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_64",
+     "typeId": "hay_bale",
+     "x": 24,
+     "y": 20,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_65",
+     "typeId": "barrel",
+     "x": 22,
+     "y": 20,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_66",
+     "typeId": "crate",
+     "x": 23,
+     "y": 20,
+     "rotation": 180,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_67",
+     "typeId": "sacks",
+     "x": 14,
+     "y": 7,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_68",
+     "typeId": "crate",
+     "x": 14,
+     "y": 8,
+     "rotation": 180,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_69",
+     "typeId": "sacks",
+     "x": 13,
+     "y": 8,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_70",
+     "typeId": "crate",
+     "x": 11,
+     "y": 8,
+     "rotation": 90,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_71",
+     "typeId": "crate",
+     "x": 11,
+     "y": 9,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_72",
+     "typeId": "keg_rack",
+     "x": 23,
+     "y": 10,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_73",
+     "typeId": "keg_rack",
+     "x": 25,
+     "y": 10,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_74",
+     "typeId": "round_table",
+     "x": 25,
+     "y": 12,
+     "rotation": 0,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_75",
+     "typeId": "stool",
+     "x": 24,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_76",
+     "typeId": "stool",
+     "x": 27,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_77",
+     "typeId": "stool",
+     "x": 25,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_78",
+     "typeId": "stool",
+     "x": 27,
+     "y": 13,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_79",
+     "typeId": "lantern",
+     "x": 24,
+     "y": 11,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_80",
+     "typeId": "bucket",
+     "x": 27,
+     "y": 10,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_81",
+     "typeId": "banner",
+     "x": 21,
+     "y": 10,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "green"
+     }
+    },
+    {
+     "id": "obj_mkt_82",
+     "typeId": "campfire",
+     "x": 6,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_83",
+     "typeId": "cauldron",
+     "x": 5,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_84",
+     "typeId": "bench",
+     "x": 5,
+     "y": 12,
+     "rotation": 0,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_85",
+     "typeId": "table",
+     "x": 8,
+     "y": 14,
+     "rotation": 90,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_86",
+     "typeId": "stool",
+     "x": 9,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_87",
+     "typeId": "stool",
+     "x": 7,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_88",
+     "typeId": "log",
+     "x": 3,
+     "y": 13,
+     "rotation": 90,
+     "w": 2,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_89",
+     "typeId": "lantern",
+     "x": 9,
+     "y": 11,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_90",
+     "typeId": "barrel",
+     "x": 3,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_91",
+     "typeId": "rug",
+     "x": 7,
+     "y": 11,
+     "rotation": 90,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_92",
+     "typeId": "rug",
+     "x": 12,
+     "y": 18,
+     "rotation": 90,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_93",
+     "typeId": "book_stacks",
+     "x": 12,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_94",
+     "typeId": "urn",
+     "x": 13,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_95",
+     "typeId": "round_rug",
+     "x": 18,
+     "y": 22,
+     "rotation": 0,
+     "w": 2,
+     "h": 2,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_96",
+     "typeId": "refuse_heap",
+     "x": 18,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_97",
+     "typeId": "bucket",
+     "x": 18,
+     "y": 23,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_98",
+     "typeId": "rug",
+     "x": 25,
+     "y": 14,
+     "rotation": 90,
+     "w": 2,
+     "h": 3,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_99",
+     "typeId": "sacks",
+     "x": 22,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_100",
+     "typeId": "crate",
+     "x": 23,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_101",
+     "typeId": "flowers",
+     "x": 21,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_102",
+     "typeId": "banner",
+     "x": 14,
+     "y": 6,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "blue"
+     }
+    },
+    {
+     "id": "obj_mkt_103",
+     "typeId": "banner",
+     "x": 18,
+     "y": 10,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_104",
+     "typeId": "banner",
+     "x": 14,
+     "y": 19,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "yellow"
+     }
+    },
+    {
+     "id": "obj_mkt_105",
+     "typeId": "banner",
+     "x": 18,
+     "y": 16,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "green"
+     }
+    },
+    {
+     "id": "obj_mkt_106",
+     "typeId": "banner",
+     "x": 14,
+     "y": 26,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_107",
+     "typeId": "banner",
+     "x": 20,
+     "y": 23,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "blue"
+     }
+    },
+    {
+     "id": "obj_mkt_108",
+     "typeId": "banner",
+     "x": 10,
+     "y": 18,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "white"
+     }
+    },
+    {
+     "id": "obj_mkt_109",
+     "typeId": "banner",
+     "x": 21,
+     "y": 16,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null,
+      "variant": "yellow"
+     }
+    },
+    {
+     "id": "obj_mkt_110",
+     "typeId": "signpost",
+     "x": 17,
+     "y": 14,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_111",
+     "typeId": "street_lamp",
+     "x": 12,
+     "y": 8,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_112",
+     "typeId": "street_lamp",
+     "x": 18,
+     "y": 4,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_113",
+     "typeId": "bush",
+     "x": 9,
+     "y": 29,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_114",
+     "typeId": "bush",
+     "x": 11,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_115",
+     "typeId": "bush",
+     "x": 22,
+     "y": 23,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_116",
+     "typeId": "flowers",
+     "x": 18,
+     "y": 9,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_117",
+     "typeId": "flowers",
+     "x": 14,
+     "y": 4,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_118",
+     "typeId": "sacks",
+     "x": 18,
+     "y": 5,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_119",
+     "typeId": "barrel",
+     "x": 14,
+     "y": 3,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_120",
+     "typeId": "crate",
+     "x": 18,
+     "y": 7,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_121",
+     "typeId": "leaf_scatter",
+     "x": 17,
+     "y": 20,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_122",
+     "typeId": "leaf_scatter",
+     "x": 17,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_123",
+     "typeId": "leaf_scatter",
+     "x": 10,
+     "y": 22,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_124",
+     "typeId": "pot_shards",
+     "x": 17,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "obj_mkt_125",
+     "typeId": "leaf_scatter",
+     "x": 26,
+     "y": 15,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
     }
    ],
    "lighting": {

@@ -1,4 +1,4 @@
-// The detailed surfaces of the new look: stone, slabs, cobbles, boards, timber and plaster, ceilings and door leaves.
+// The detailed surfaces: stone, slabs, cobbles, boards, timber and plaster, ceilings and door leaves.
 // Part of the Bird's-eye page (src/birdseye/).
 import * as THREE from "three";
 import { patchChunk, beginPatch } from "./shaderpatch.js";
@@ -104,6 +104,8 @@ void sfWood(vec2 p, vec2 id, vec3 light, vec3 dark, float tone) {
   sfCol = mix(light, dark, clamp(h * tone + 0.4 * streak, 0.0, 1.0)) * (1.0 + 0.16 * (k - 0.5) + 0.42 * fibre + 0.12 * broad.a);
   sfSlope = vec2(0.0, fine.y * 0.55 + broad.y * 0.3); sfRough = 0.78 - 0.1 * fibre;
 }
+/** Where two stones or boards meet, d from the line on each side, both take their middle tone within a pixel of it. A pixel on the line would otherwise jump from the one's tone to the other's with the smallest move of the camera. */
+void sfMeet(vec2 d, float tone) { vec2 near = clamp(1.0 - d / max(sfW, 1e-5), 0.0, 1.0); sfCol = mix(sfCol, mix(sfA, sfC, 0.5 * tone), max(near.x, near.y)); }
 /** The joint round a stone: on is 1 on the stone. Its colour is the map's darker one, darkened. */
 void sfJoint(float on, vec2 edge, float strength, vec3 col) { sfCol = mix(col, sfCol, on); sfSlope = sfSlope * on + edge * strength; sfRough = mix(1.0, sfRough, on); }
 void sfSurface() {
@@ -113,7 +115,7 @@ void sfSurface() {
 #if SF_KIND == 1
   float row = vSfId.y > 0.5 ? 0.0 : floor((p.y + wob.y) / 0.25); vec2 q = vec2(p.x + wob.x + (mod(row, 2.0) < 0.5 ? 0.0 : 0.25), p.y + wob.y - row * 0.25);
   float col = floor(q.x / 0.5); q.x -= col * 0.5;
-  sfStone(p, vec2(col, row + vSfId.x * 13.0), 0.42, 1.0);
+  sfStone(p, vec2(col, row + vSfId.x * 13.0), 0.42, 1.0); sfMeet(vec2(min(q.x, 0.5 - q.x), vSfId.y > 0.5 ? 1.0 : min(q.y, 0.25 - q.y)), 0.42);
   on = sfRun(q.x, 0.5, 0.012, 0.03, sfW.x, sx); sy = 0.0;
   if (vSfId.y < 0.5) on *= sfRun(q.y, 0.25, 0.012, 0.03, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.95, sfC * 0.42);
@@ -139,7 +141,7 @@ void sfSurface() {
   }
 #elif SF_KIND == 3
   vec2 cell = floor(p), q = p - cell + wob; q = clamp(q, 0.0, 1.0);
-  sfStone(p, cell, 0.34, 0.9);
+  sfStone(p, cell, 0.34, 0.9); sfMeet(min(p - cell, 1.0 - p + cell), 0.34);
   on = sfRun(q.x, 1.0, 0.012, 0.034, sfW.x, sx) * sfRun(q.y, 1.0, 0.012, 0.034, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.85, sfC * 0.42);
 #elif SF_KIND == 4
@@ -148,18 +150,18 @@ void sfSurface() {
   float w = max(sfW.x, sfW.y), far = smoothstep(0.35, 1.0, w * 4.0), rad = 0.06 + 0.035 * sfHash(id + 4.2);
   vec2 c = abs(q) - hs + rad; float near = rad - length(max(c, 0.0)) - min(max(c.x, c.y), 0.0); // from the edge of the stone inward
   vec2 dir = c.x > 0.0 && c.y > 0.0 ? normalize(c + 1e-4) : c.x > c.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-  sfStone(p, id + 300.0, 0.5, 0.8);
+  sfStone(p, id + 300.0, 0.5, 0.8); sfMeet(0.125 - abs(vec2(p.x + odd, p.y) - (id + 0.5) * 0.25), 0.5);
   on = mix(clamp(near / max(w, 0.002) + 0.5, 0.0, 1.0), 0.78, far);
   e = -sign(q) * dir * (1.0 - smoothstep(0.0, 0.055, near)) * (1.0 - far) * 0.055 / (0.055 + w);
   sfJoint(on, e, 1.0, sfC * 0.5);
 #elif SF_KIND == 5
   float row = floor(p.y * 4.0), off = sfHash(vec2(row, 3.3)) * 2.0, col = floor((p.x + off) * 0.5); vec2 q = vec2(p.x + off - col * 2.0, p.y - row * 0.25);
-  sfWood(p, vec2(col, row + vSfId.x * 9.0), sfA, sfC, 0.5);
+  sfWood(p, vec2(col, row + vSfId.x * 9.0), sfA, sfC, 0.5); sfMeet(min(q, vec2(2.0, 0.25) - q), 0.5);
   on = sfRun(q.x, 2.0, 0.005, 0.012, sfW.x, sx) * sfRun(q.y, 0.25, 0.006, 0.016, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.8, sfC * 0.3);
 #elif SF_KIND == 6
   float row = floor(p.y + 0.5); vec2 q = vec2(p.x + mod(row, 2.0) * 0.5, p.y + 0.5 - row); float col = floor(q.x); q.x -= col; q = clamp(q + wob * 1.6, 0.0, 1.0);
-  sfStone(p, vec2(col, row) + 90.0, 0.45, 1.0);
+  sfStone(p, vec2(col, row) + 90.0, 0.45, 1.0); sfMeet(min(q, 1.0 - q), 0.45);
   on = sfRun(q.x, 1.0, 0.01, 0.05, sfW.x, sx) * sfRun(q.y, 1.0, 0.01, 0.05, sfW.y, sy);
   sfJoint(on, vec2(sx, sy), 0.9, sfC * 0.6);
 #elif SF_KIND == 7

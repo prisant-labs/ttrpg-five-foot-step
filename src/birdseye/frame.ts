@@ -7,17 +7,17 @@ import { $, embedded } from "./page.js";
 import { EYE } from "./data.js";
 import { camera, canvas, renderer, sceneCalls } from "./renderer.js";
 import { setDepthScale } from "./geometry.js";
-import { FX, LOOK } from "./materials.js";
+import { FX } from "./materials.js";
 import { glowFrame } from "./glow.js";
 import { stepBakes, updateFX } from "./effects.js";
 import { releaseOutgoing, relook } from "./build.js";
-import { inkDraw } from "./ink.js";
+import { inkDraw, wrongSurfaces } from "./ink.js";
 import { standFrame } from "./standees.js";
 import { pinFrame } from "./pins.js";
-import { aimSun, hud, state, step, updateLights } from "./walk.js";
+import { aimSun, hud, layout, state, step, updateLights } from "./walk.js";
 import { liftFrame, lifting, unsettle } from "./lift.js";
 import { flight } from "./fly.js";
-import { afterDioramaFrame, beforeDioramaFrame } from "./photo.js";
+import { afterDioramaFrame, beforeDioramaFrame, dropPhotoWorld } from "./photo.js";
 import { fitOpening } from "./view.js";
 
 /* ---------------- frame loop ---------------- */
@@ -106,7 +106,7 @@ export function frame(now?: Loose) {
   const w = canvas.clientWidth, h = canvas.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   if (!S.world) return;
-  if (LOOK.fresh !== LOOK.want() && !lifting && !state.travel) relook();
+  if (wrongSurfaces() && !lifting && !state.travel) { dropPhotoWorld(); relook(); layout(); } // the editor's Style went to Parchment or away from it
   frameView(w, h);
   for (const lv of S.world.levels) for (const d of lv.doors.values()) { // under Reduce motion doors are there at once
     if (FX.reduced) d.open = d.target; else if (d.open !== d.target) d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 2.6);

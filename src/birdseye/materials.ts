@@ -8,9 +8,9 @@ import type { PrefKey } from "../platform/types.js";
 
 /* Effects: soft contact shadows and particles, each switchable with a button (the bar is hidden inside the editor, so the keys O and P do the same). Preferences are browser settings (URL ?shadows=0 or ?particles=0 wins over the saved choice). */
 function pref(k?: Loose, d?: Loose) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = platform.prefs.get(("gridwalk.b3d." + k) as PrefKey); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
-export const FX: Dict = { ao: pref("shadows", true), particles: pref("particles", true), light: pref("light", true), look: pref("look", false) /* the new look (surfaces.ts, glow.ts) */, reduced: false };
-/** want: should the levels be built with the new look? ink.ts adds that Parchment keeps today's. fresh: how the levels on show were built (build.ts). */
-export const LOOK = { fresh: false, want: (): boolean => FX.look };
+export const FX: Dict = { ao: pref("shadows", true), particles: pref("particles", true), light: pref("light", true), reduced: false };
+/** detailed: levels are built with the detailed surfaces, the glow round flames and the shadows that know the lamps (surfaces.ts, glow.ts). Parchment draws from the plain ones (ink.ts). */
+export const LOOK = { detailed: true };
 export const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 // The editor keeps its Reduce motion setting in browser storage ("on", "off", or absent to follow the system) and this page shares its origin, so read it from there.
 export function motionReduced() { let own = null; try { own = JSON.parse(platform.prefs.get("gridwalk.reduceMotion")!); } catch (e) { /* storage blocked or unreadable: follow the system */ } return own === "on" ? true : own === "off" ? false : !!(motionQuery && motionQuery.matches); }

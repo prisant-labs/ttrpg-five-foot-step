@@ -47,14 +47,15 @@ const map = (levels) => JSON.stringify({ schemaVersion: 2, id: 'm', name: 'Stead
     const load = async (page, name, buffer) => { const old = await page.evaluateHandle(() => Spike.world); await page.setInputFiles('#file', { name: name + '.json', mimeType: 'application/json', buffer }); await page.waitForFunction((o) => Spike.world !== o, old, { polling: 50 }); await page.evaluate(() => window.__step(4)); };
 
     let page = await open();
-    // 1. Counted on 2026-12-24 in software: Millbrook Market 13,444 before the walls were cut at their joints and 466 after, Greywatch Keep 5,101 and 851. Most of what is left is on objects and along edges.
+    // 1. Counted on 2026-12-24 in software: Millbrook Market 13,444 before the walls were cut at their joints and 466 after, Greywatch Keep 5,101 and 851. Most of what is left is on objects and along edges. With the detailed surfaces and 125 more objects on the market (2026-12-31) it is 819 and 1,106.
     for (const [name, dist, most] of [['millbrook-market', 0.6, 1200], ['greywatch-keep', 0.6, 1600]]) {
       await load(page, name, fs.readFileSync(path.join(mapsDir, name + '.json')));
       const got = await page.evaluate((k) => { const L = Spike.world.levels[Spike.state.level].L; return window.__flicker({ level: Spike.state.level, pitch: 0.5, dist: Math.max(L.width, L.height) * k }); }, dist);
       check(name + ': walls hold still while zooming (' + got + ' pixels go back and forth, at most ' + most + ')', got <= most);
     }
-    const cuts = await page.evaluate(() => Spike.shaderPatches()['wall-cuts']);
-    check('the shader patch that keeps the wall picture in place compiled and applied every needle (' + JSON.stringify(cuts) + ')', !!cuts && cuts.compiles > 0 && cuts.applied === cuts.expected * cuts.compiles);
+    // Greywatch Keep has walls of stone blocks. Parchment draws the plain wall picture instead, which a patch of its own keeps in place.
+    const patched = (name) => page.evaluate((k) => Spike.shaderPatches()[k], name), whole = (c) => !!c && c.compiles > 0 && c.applied === c.expected * c.compiles, stone = await patched('surface-blocks');
+    check('the shader patch that draws the stone blocks of the walls compiled and applied every needle (' + JSON.stringify(stone) + ')', whole(stone));
     // no two pieces of wall share any space, measured on what the page draws: this holds for doors and windows too
     const shared = await page.evaluate(() => {
       const lv = Spike.world.levels[0], im = lv.group.children.find((c) => c.isInstancedMesh && c.material === lv.wallMat), a = im.instanceMatrix.array, box = []; let bad = 0;
@@ -63,6 +64,10 @@ const map = (levels) => JSON.stringify({ schemaVersion: 2, id: 'm', name: 'Stead
       return { pieces: box.length, bad };
     });
     check('no two of the ' + shared.pieces + ' pieces of wall on Greywatch Keep share any space (' + shared.bad + ' do)', shared.pieces > 100 && shared.bad === 0);
+
+    const style = (id) => page.evaluate((v) => { localStorage.setItem('gridwalk.style', v); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', storageArea: localStorage })); window.__step(3); }, JSON.stringify(id));
+    await style('parchment'); const cuts = await patched('wall-cuts'); await style('tactical');
+    check('with Parchment the shader patch that keeps the wall picture in place compiled and applied every needle (' + JSON.stringify(cuts) + ')', whole(cuts));
 
     // 2. A big map with nothing on it that lies on other flat parts.
     const flat = []; for (let i = 0; i < 6; i++) flat.push(put('hatch', 6 + i * 14, 8), put('pit', 6 + i * 14, 24), put('trapdoor', 6 + i * 14, 40), put('pit', 9 + i * 14, 56), put('deep_water', 6 + i * 14, 70));

@@ -1,4 +1,4 @@
-// The new look's soft light round flames and lamps, and how much of a lamp's light reaches a square.
+// The soft light round flames and lamps, and how much of a lamp's light reaches a square.
 // Part of the Bird's-eye page (src/birdseye/).
 import * as THREE from "three";
 import { S } from "./context.js";
@@ -55,20 +55,20 @@ function inSight(nav: Loose, g: Glow, x: number, y: number, z: number, ex: numbe
   }
   return true;
 }
-/** How many glows look for the eye in one frame, at most. A level with more takes turns. */
+/** How many glows look for the eye in one frame, at most. A level with more takes turns, but one that has not looked yet never waits: the player photo is one frame. */
 const LOOKS = 400;
-/** Each frame: how much of every glow the eye sees. Three rays, so that a glow comes round a corner bit by bit. By daylight and from above it is fainter. */
+/** Each frame: how much of every glow the eye sees. Three rays, so that a glow comes round a corner bit by bit. While the lift plays it is there at once, so that the lift ends on the picture that stays. By daylight and from above it is fainter. */
 export function glowFrame() {
   const walk = S.state.mode === "walk", fog = scene.fog as THREE.FogExp2 | null;
   for (const lv of S.world.levels) {
     const g: Glow | null = lv.glow; if (!g || !lv.group.visible) continue;
     const p = lv.group.position, ex = camera.position.x - p.x, ey = camera.position.y - p.y, ez = camera.position.z - p.z, n = g.at.length / 4, a = g.seen.array, base = walk ? (lv.open ? 0.35 : 0.62) : 0.45;
-    for (let k = 0; k < Math.min(n, LOOKS); k++) {
+    for (let k = 0; k < n && (k < LOOKS || a[g.next] < 0); k++) {
       const i = g.next; g.next = (i + 1) % n;
       const x = g.at[i * 4], y = g.at[i * 4 + 1], z = g.at[i * 4 + 2], D = Math.hypot(ex - x, ez - z) || 1, sx = (ez - z) / D * 0.2, sz = (x - ex) / D * 0.2;
       let see = 0; for (const s of [0, 1, -1]) if (inSight(lv.nav, g, x + s * sx, Math.min(y, WALL_H - 0.02), z + s * sz, ex, ey, ez)) see++; else if (!s) break; // the flame itself is out of sight
       const want = see / 3 * base * (fog ? Math.exp(-((fog.density * D) ** 2)) : 1);
-      a[i] = a[i] < 0 || FX.reduced || n > LOOKS ? want : a[i] + (want - a[i]) * 0.2;
+      a[i] = a[i] < 0 || FX.reduced || S.lifting || n > LOOKS ? want : a[i] + (want - a[i]) * 0.2;
     }
     g.seen.needsUpdate = true;
   }

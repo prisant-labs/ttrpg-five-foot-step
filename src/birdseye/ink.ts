@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { S } from "./context.js";
 import { WALL_H } from "./data.js";
 import { camera, renderer, scene } from "./renderer.js";
-import { FX, INK_MARK, LOOK, mix, tex } from "./materials.js";
+import { INK_MARK, LOOK, mix, tex } from "./materials.js";
 import { drawScene } from "./postfx.js";
 import { platform } from "../platform/index.js";
 import type { PrefKey } from "../platform/types.js";
@@ -17,9 +17,11 @@ import type { PrefKey } from "../platform/types.js";
 export const PARCHMENT: Dict = { dungeon: "e6dbc133291f", ship: "dfe0cf27313a", town: "e9dcbc3a2c1c", village: "ecdfc03d2b18", city: "e2d8c22f2a26", dwarven: "ddd0b62e241c", elven: "e3e2c42a3324", cavern: "ddd0b62e241c", icecave: "e3e9ea26323a", grotto: "dfe3c827332a", mine: "ddd0b62e241c", sewer: "e6dbc133291f", crypt: "e6dbc133291f", castle: "e6dbc133291f", temple: "e6dbc133291f", tavern: "e9dcbc3a2c1c", tower: "e4dccb2d2638", arena: "e2d8c22f2a26", forest: "e3e2c42a3324", jungle: "e3e2c42a3324", swamp: "dcdcc02c3226", desert: "efe2bd4a361c", tundra: "e8ecea2a343c", mountain: "e2ddcf33302b", volcanic: "e0d4c23a2420", farmland: "e9dcbc3a2c1c", graveyard: "dcdccc2a2c2a", road: "e3e2c42a3324", river: "e3e2c42a3324", ruins: "e3e2c42a3324", warcamp: "e9dcbc3a2c1c", coast: "e9e3c82f3a40", island: "e9e3c82f3a40", lair: "ead9b9492f2b", manor: "e9dcbc3a2c1c", cove: "dfe0cf27313a", sky_island: "e3e2c42a3324", giants_hall: "ddd0b62e241c", fey_glade: "e3e2c42a3324", prison: "e6dbc133291f", lighthouse: "e9e3c82f3a40", sunken: "dce5d8294444" }, PARCHMENT_DEFAULT = "e9dfc6" + "33291f"; // paper then ink, each setting's pair from legacy/01-model.js; any other setting gets the 2D style's own fallback (tests/viewer-parchment.test.ts keeps the table in step)
 function styleNow() { try { return JSON.parse(platform.prefs.get("gridwalk.style")!); } catch (e) { return null; } }
 export const INK: Dict = { style: styleNow(), force: new URLSearchParams(location.search).get("ink"), ok: renderer.capabilities.isWebGL2 || !!renderer.extensions.get("WEBGL_depth_texture"), rt: null, pass: null, v: new THREE.Vector3(), papers: new Map(), bg: new THREE.Color(), size: new THREE.Vector2(), sw: 1, applied: false, world: null, pairFor: null, wallTone: 0.3 }; // ?ink=1 or ?ink=0 overrides the style (tests); never stored
-/** Is the editor's Parchment style chosen? Its pictures are drawn from today's surfaces, also with the new look on. */
+/** Is the editor's Parchment style chosen? */
 const parchment = () => (INK.force != null ? INK.force !== "0" : INK.style === "parchment");
-LOOK.want = () => FX.look && !parchment();
+/** Parchment draws from the plain surfaces: the grain and joints of the detailed ones would be ink lines all over. True when the levels on show were built for the other kind of style. */
+export function wrongSurfaces() { return LOOK.detailed === parchment(); }
+LOOK.detailed = !parchment();
 export function inkOn() { return INK.ok && !!S.world && S.state.mode !== "walk" && parchment(); }
 export function inkPair() { const id = S.world && S.world.map.settingId, p = (Object.hasOwn(PARCHMENT, id) && PARCHMENT[id]) || PARCHMENT_DEFAULT; return ["#" + p.slice(0, 6), "#" + p.slice(6)]; }
 platform.prefs.onChangedElsewhere((key) => { if (key === "gridwalk.style" || key === null) INK.style = styleNow(); }); // the editor's Style changed in another tab

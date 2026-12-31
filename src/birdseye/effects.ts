@@ -37,16 +37,16 @@ function aoTextures() {
   // forceSinglePass: since the three.js upgrade a see-through two-sided material is drawn twice (back faces, then front) unless it says otherwise, and a flat black decal gains nothing from that (#341)
   const DECAL = (t?: Loose): THREE.MeshBasicMaterialParameters => ({ map: t, color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mm = (t?: Loose) => offsetMat(new THREE.MeshBasicMaterial(DECAL(t)));
-  const lit = (m: Loose) => { const l = offsetMat(m); l.vertexColors = true; return l; }; // the new look: each corner of a patch says how dark it is there
+  const lit = (m: Loose) => { const l = offsetMat(m); l.vertexColors = true; return l; }; // with the detailed surfaces: each corner of a patch says how dark it is there
   const e = mk(edge), b = mk(blob); aoTex = { edge: mm(e), blob: mm(b), edgeLit: lit(new THREE.MeshBasicMaterial(DECAL(e))), blobLit: lit(new THREE.MeshBasicMaterial(DECAL(b))) };
   return aoTex;
 }
-/** With the new look the patches know where the lamps are: none lies under a lamp or a flame, whose own light would fill it, and near a lamp that can see the square the others are fainter. They are also a little lighter everywhere. */
+/** With the detailed surfaces (LOOK in materials.ts) the patches know where the lamps are: none lies under a lamp or a flame, whose own light would fill it, and near a lamp that can see the square the others are fainter. They are also a little lighter everywhere. */
 const SOFT = 0.8, FILL = 0.75;
-export function buildAO(L?: Loose, edges?: Loose, fresh = false) {
+export function buildAO(L?: Loose, edges?: Loose, detailed = false) {
   const grp = new THREE.Group(), w = L.width, h = L.height, D = 0.62, VH = 0.8, Y = 0.006, off = T / 2 + 0.004, M = aoTextures();
   const flo: Loose = [], uvf: Loose = [], wal: Loose = [], uvw: Loose = [], blo: Loose = [], uvb: Loose = [], shf: Loose = [], shw: Loose = [], shb: Loose = [];
-  const lit = fresh ? litSquares(L, edges) : null, shade = (x: number, y: number) => SOFT * (1 - FILL * Math.min(1, 1.4 * lit![y * w + x]));
+  const lit = detailed ? litSquares(L, edges) : null, shade = (x: number, y: number) => SOFT * (1 - FILL * Math.min(1, 1.4 * lit![y * w + x]));
   /** How dark a corner of square (x, y) is, on the side of the square (nx, ny): halfway between the two where no wall is between them, so that the shade runs on from square to square. */
   const half = (x: number, y: number, nx: number, ny: number) => { const s = shade(x, y); return !cellOf(L, nx, ny) || edges.has(Math.max(x, nx) + "," + Math.max(y, ny) + "," + (nx === x ? "n" : "w")) ? s : (s + shade(nx, ny)) / 2; };
   const shaded = (list: Loose, a: number, b: number, c: number, d: number) => { for (const v of [a, b, c, a, c, d]) list.push(1, 1, 1, v); };
@@ -62,7 +62,7 @@ export function buildAO(L?: Loose, edges?: Loose, fresh = false) {
     if (walled(x + 1, y, "w")) { quad(flo, uvf, [x + 1, Y, y, 0, 0], [x + 1, Y, y + 1, 1, 0], [x + 1 - D, Y, y + 1, 1, 1], [x + 1 - D, Y, y, 0, 1]); quad(wal, uvw, [x + 1 - off, 0, y, 0, 0], [x + 1 - off, 0, y + 1, 1, 0], [x + 1 - off, VH, y + 1, 1, 1], [x + 1 - off, VH, y, 0, 1]); }
   }
   for (const o of L.objects) {
-    const t = o.typeId; if (HAZARDS.has(t) || CONNECTORS.has(t) || FLOATING.has(t) || !(BLOCKS.has(t) || (TALL[t] || 0) >= 0.25) || (fresh && LIGHTS[t])) continue;
+    const t = o.typeId; if (HAZARDS.has(t) || CONNECTORS.has(t) || FLOATING.has(t) || !(BLOCKS.has(t) || (TALL[t] || 0) >= 0.25) || (detailed && LIGHTS[t])) continue;
     const [ew, eh] = effSize(o), cx = o.x + ew / 2 + 0.03, cz = o.y + eh / 2 + 0.03, pad = BLOCKS.has(t) ? 0.3 : -0.1, hx = ew / 2 + pad, hz = eh / 2 + pad, yy = Y + 0.002;
     if (lit) { const at = (x: number, y: number) => (cellOf(L, x, y) ? shade(x, y) : SOFT), x1 = o.x + ew - 1, y1 = o.y + eh - 1; shaded(shb, at(o.x, o.y), at(x1, o.y), at(x1, y1), at(o.x, y1)); }
     quad(blo, uvb, [cx - hx, yy, cz - hz, 0, 0], [cx + hx, yy, cz - hz, 1, 0], [cx + hx, yy, cz + hz, 1, 1], [cx - hx, yy, cz + hz, 0, 1]);
@@ -203,13 +203,12 @@ export function updateFX(t?: Loose) {
 }
 export function setFX(k?: Loose, on?: Loose) {
   FX[k] = !!on; try { platform.prefs.set(("gridwalk.b3d." + (k === "ao" ? "shadows" : k)) as PrefKey, on ? "1" : "0"); } catch (e) { /* storage blocked: the choice lasts for this visit */ }
-  if (k === "look") { syncFX(); return; } // the next frame builds the map anew (frame.ts)
   if (k === "light") { if (S.world) applyBake(S.state.mode === "walk"); syncFX(); return; }
   if (S.world) for (const lv of S.world.levels) { if (k === "ao") lv.ao.visible = FX.ao; else if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; } }
   syncFX();
 }
 export function syncFX() {
-  $("bAO").setAttribute("aria-pressed", String(FX.ao)); $("bFX").setAttribute("aria-pressed", String(FX.particles)); $("bLT").setAttribute("aria-pressed", String(FX.light)); $("bLK").setAttribute("aria-pressed", String(FX.look));
+  $("bAO").setAttribute("aria-pressed", String(FX.ao)); $("bFX").setAttribute("aria-pressed", String(FX.particles)); $("bLT").setAttribute("aria-pressed", String(FX.light));
   $("bFX").title = FX.reduced ? "Particles hold still because Reduce motion is on" : "Embers and smoke above fires, and dust motes in the light";
 }
 /** Reduce motion went on or off while the page was open, by the system or by the editor's setting (standees.ts). On also ends a rise or a way back that is playing. */
