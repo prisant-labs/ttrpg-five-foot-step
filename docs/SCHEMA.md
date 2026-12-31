@@ -407,6 +407,7 @@ To change the form, raise the number after `map=` and keep reading the old one.
 | density | sparse, normal, busy | Thins out or adds to the dressing after the layout is made |
 | hazards | none, normal, many | Removes or adds hazards after the layout is made |
 | allConnectors | true | Sample maps only: make sure every connector type appears |
+| openRooms | true | Moves furniture that closes off a room, or leaves it out. The editor asks for it for new maps. Left out, a seed gives the map it always gave |
 
 Same setting, seed and options always give the same map. `density` and `hazards` are applied on top of the finished layout, so at "normal" they change nothing and a seed made before they existed still gives its old map.
 

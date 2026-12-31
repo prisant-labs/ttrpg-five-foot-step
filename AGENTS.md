@@ -64,6 +64,7 @@ src/core/history.ts      undo and redo as before/after ops
 src/core/generators.ts   seeded map generators and sample maps
 src/core/index.ts        re-exports the core, types.ts and nav.ts: normally the tests' door
 src/core/types.ts        the shared types of the data core; nav.ts holds buildNav and canStand
+src/core/open-rooms.ts   moves furniture that closes off a room on a new map; maps from a v=4 link depend on it, so its result is frozen
 src/core/shapes.ts       what shape a finished level has, and which maps Choose a shape shows (#405)
 src/editor/editor.ts     tools, selection, clipboard, levels, prebuilt stamping  (was legacy/03-editor.js)
 src/editor/render2d.ts   Canvas 2D: icons (ICONS), floor patterns, Tactical / Parchment / Painted styles
@@ -78,6 +79,7 @@ src/editor/print-dialog.ts  the Print at one inch a square dialog; its caller ha
 src/editor/earlier-maps.ts  the rules for keeping earlier maps: which maps get a record, and when the autosave slot may be given to another map
 src/editor/home-dialog.ts  Home: the kept maps as picture cards, New map, Open a file and the samples; ui.ts hands it every way to open a map
 src/editor/shape-finder.ts  the twelve maps by shape in the New map window (#405)
+src/editor/seeds.ts      the random seed of a new map, and which seeds get open rooms
 src/editor/tv-mode.ts    TV mode: the bank-card step, and one level full screen at one square to one inch, always the Player copy (issue #39)
 src/editor/types.ts      the shared types of the editor modules
 src/editor/main.ts       the page's entry: window.Gridwalk and the call to start(), runs last

@@ -253,6 +253,6 @@ describe("stranded floors: share links", () => {
     expect(link("3", "dungeon", "gridwalk", 30, 2)).toBe(true);
   });
   it("still warns on every older or unknown version", () => {
-    for (const v of ["0", "1", "4"]) for (const levels of [1, 2]) expect(link(v, "dungeon", "gridwalk", 30, levels), v).toBe(false);
+    for (const v of ["0", "1", "5"]) for (const levels of [1, 2]) expect(link(v, "dungeon", "gridwalk", 30, levels), v).toBe(false);
   });
 });

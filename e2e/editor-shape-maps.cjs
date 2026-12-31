@@ -10,7 +10,7 @@ const { WIDE, faults } = require('./text-fit.cjs');
 const OUT = path.join(__dirname, 'out');
 const HUB = /^([3-9]|\d\d) ways into an? \d+ by \d+ room(, and (a secret door|\d+ secret doors))?$/;
 const LONG = /^\d+ squares of walking to the farthest room(, past (1 locked door|\d+ locked doors))?$/;
-const SEED = /^[abcdefghjkmnpqrstuvwxyz23456789]{8}$/;
+const SEED = /^[abcdefghjkmnpqrstuvwxyz23456789]{9}$/;
 
 let failed = 0;
 const report = (name, ok, detail) => {
@@ -206,19 +206,12 @@ const report = (name, ok, detail) => {
     const narrow = (await status()).replace(/\u00a0/g, ' ');
     report('6. Where furniture is not the trouble, the advice does not blame it', (await cards()).length === 0 && narrow === 'No map of this shape was found at this size. Try a larger map.', narrow);
     await page.keyboard.press('Escape'); await closed();
-    // Busy objects on a large map: furniture closes off a room on nearly every one, so the search gives up soon and says what helps.
+    // Busy objects on a large map used to close off a room on nearly every one, so the search found nothing. New maps keep their rooms open.
     await newMapWindow();
     await page.fill('#new-width', '60'); await page.fill('#new-height', '60'); await page.selectOption('#new-density', 'busy');
-    const madeBefore = await page.evaluate(() => window.made);
     await shaped('hub');
-    const tried = (await page.evaluate(() => window.made)) - madeBefore, advice = (await status()).replace(/\u00a0/g, ' ');
-    report('6. Busy objects on a large map: the search stops after 100 maps and names fewer objects', tried === 100 && (await cards()).length === 0
-      && advice === 'Furniture closes off a room on most maps of this size, so no map was found. Try fewer objects or a smaller map.', { tried, advice });
-    await page.setViewportSize({ width: 390, height: 844 });
-    const narrowPlain = await page.evaluate(faults, '.shape-finds'), extra = await page.addStyleTag({ content: WIDE });
-    const narrowWide = await page.evaluate(faults, '.shape-finds');
-    await extra.evaluate((e) => e.remove()); await extra.dispose();
-    report('6. That sentence leaves no word alone on a phone, also in wide letters', narrowPlain.length === 0 && narrowWide.length === 0, narrowPlain.concat(narrowWide).slice(0, 4));
+    const large = (await cards()).length;
+    report('6. Busy objects on a large map: twelve maps are found', large === 12 && /^Twelve maps found/.test(await status()), { large, says: await status() });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.keyboard.press('Escape'); await closed();
 
