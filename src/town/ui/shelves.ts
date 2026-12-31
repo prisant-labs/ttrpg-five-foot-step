@@ -35,7 +35,7 @@ function head(id: string, name: string, count: number, mark: IconName, refill: (
 export const foldAll = (ids: () => string[], refill: () => void) => h('span', { class: 'foldall' }, h('button', { type: 'button', class: 'more', 'data-do': 'open-all', onclick: () => { for (const id of ids()) S.open.add(id); refill() } }, 'Open\u00a0all'), h('button', { type: 'button', class: 'more', 'data-do': 'close-all', onclick: () => { for (const id of ids()) S.open.delete(id); refill() } }, 'Close\u00a0all'))
 
 // ---- objects -----------------------------------------------------------------------------------------------------------
-export const PICKS: Record<SettingId, string[]> = {
+const PICKS: Record<SettingId, string[]> = {
   town: ['well', 'signpost', 'bench', 'washing-line', 'woodpile', 'haystack', 'handcart', 'barrels'],
   village: ['stall', 'long-stall', 'wagon', 'crates', 'sacks', 'market-cross', 'trough', 'coop'],
   city: ['lamp', 'fountain', 'statue', 'notice-board', 'stocks', 'tent', 'stage', 'sentry-box'],

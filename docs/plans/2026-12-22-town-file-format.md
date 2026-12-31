@@ -1,12 +1,12 @@
 # The town file: what to settle before anyone can save a town
 
-**Status on 2026-12-28: the rules are accepted, two of them are on hold, and the code follows some of them.** The owner accepted the recommendations on 2026-12-22 and held two back until the shape of the one editor is known: battle maps inside the town file (point 4), and a list of their own for towns ("Keeping a town automatically"). Version 1 is not frozen.
+**Status on 2026-12-31: the rules are accepted, two of them are on hold, and the code follows some of them.** The owner accepted the recommendations on 2026-12-22 and held two back until the shape of the one editor is known: battle maps inside the town file (point 4), and a list of their own for towns ("Keeping a town automatically"). Version 1 is not frozen.
 
 The town editor's page uses this format today. It is a beta that nothing links to. It keeps towns in the browser and saves them as files, and an older build of it is on the public Labs page, which warns that a town saved there might not open later. The format can change freely until a release lets a game master save a town. After that, every saved town must keep opening. This document says what must be right before that day, and what the code does already.
 
 ## The recommendation in short
 
-| Point | Recommendation | In the code on 2026-12-28 |
+| Point | Recommendation | In the code on 2026-12-31 |
 |---|---|---|
 | 1. Things from a newer version | Keep them. A written table says which changes an older copy cannot take. | Only unknown fields of an entry are kept |
 | 2. Secret things | Put `secret` into version 1. A Player copy holds only what a written list names. | Not built |
@@ -16,7 +16,7 @@ The town editor's page uses this format today. It is a beta that nothing links t
 | 6. Units | Keep feet, with the origin at the top left corner. | Built, not yet written into `docs/SCHEMA.md` |
 | 7. Ids | Never give an id twice, also after saving and opening again. | Built, with one small gap that point 7 names |
 | 8. Version and migrations | Use one version number, a list of migrations, and a written rule for raising the number. | The number is there. The list is not, and nothing needs it yet |
-| 9. Looks after an update | Store which rules draw the water, the road curves and the trees. Allow straight roads. | Not built |
+| 9. Looks after an update | Store which rules draw the water, the road curves and the trees. Allow straight roads. | Straight roads and straight water are built. The number is not |
 | 10. Nine lists or one | Keep the nine lists, and export to another tool when one needs it. | Built |
 | Keeping automatically | Use the rules of Earlier maps, in a store of its own. **The separate list is on hold.** | Built, with a list of its own |
 
@@ -26,6 +26,8 @@ The format began as the prototype's. `src/town/core/document.ts` reads and write
 
 - A town has `format` (`five-foot-step-town`), `version` (1), `name`, `style` and `size` in feet.
 - It may have `nextId`, the counter of ids that point 7 describes. A town that the page made, and to which nobody has added anything, has none.
+- It may have `setting`, which says what sort of place it is: `town` (a common town), `village` (a merchant village) or `city`. It decides what the panels offer first, and never what is on the map. A town without it counts as a common town. A word that this version does not know is kept and counts as a common town too. The code never writes it for a town whose setting nobody chose. The beta of 2026-12-28 opens a town with a setting, and drops the setting when it saves the town.
+- A road or a water stroke may have `straight: true`. Its points are then joined by straight lines with sharp corners. One without it is the smooth curve that it always was.
 - It has nine lists: roads, waters, buildings, woods, fields, walls, objects, names and trace pictures.
 - Every entry has an `id` that no other entry in the file has. Each entry is on its own line of the file.
 - The order inside a list is part of the format, and it must be kept. Later water strokes, woods and clearings act on earlier ones.
@@ -225,18 +227,20 @@ The counter is part of the undo step, so that Undo gives back exactly the town b
 - A road's points become a smooth curve, and widths blend where two roads meet end to end.
 - Trees, chimneys, shrubs and footpaths are worked out from ids and positions.
 
-A later change to any of this code would change every saved town. The prototype's notes also leave straight roads and sharp corners undecided. Today a clicked road is still one curve through its points, and it can bow far from a straight line.
+A later change to any of this code would change every saved town.
+
+Straight roads and sharp corners were undecided in the prototype. Since 2026-12-31 a road or a water stroke with `"straight": true` runs straight from point to point and has sharp corners. A road without it is drawn by the same code as before, to the last number. The version stayed 1, because this is an optional field. The beta of 2026-12-28 opens such a town, keeps the field, and draws the road as a curve.
 
 **Recommendation.**
 
 - Store a number, `detail`, that says which rules drew the water, the roads and the small things. Keep the old rules for old towns.
-- Decide about straight roads before version 1. Allow `"straight": true` on a road, and keep the curve as the normal road.
+- Allow `"straight": true` on a road, and keep the curve as the normal road. (Built.)
 
 A copy that meets a higher `detail` than it knows keeps the number. It draws with its newest rules and says that the town may look different.
 
 The draft stores the generator's version for the same reason as `detail`.
 
-**Why.** Battle maps promise that an old seed keeps its map. A town that a game master has described to players should not change either. A shore that moves can put a house in the water. A road with sharp corners cannot be saved until the file can say so.
+**Why.** Battle maps promise that an old seed keeps its map. A town that a game master has described to players should not change either. A shore that moves can put a house in the water.
 
 **What a game master notices.** A town looks the same next year. A road can have sharp corners where the game master wants them.
 
@@ -320,7 +324,7 @@ The owner accepted these recommendations on 2026-12-22, after the advisor had lo
 The largest comes first. None of these waits for an answer, except the last.
 
 1. Point 1: words, limits, fields and lists from a newer version. The checks, the drawing and the handles must each cope with a word they do not know.
-2. Point 9: the `detail` number, and straight roads.
+2. Point 9: the `detail` number.
 3. Point 2: `secret` and the `notes` list in the file. The switch and the Player copy can come later.
 4. Point 5: a file whose trace picture is missing opens with an empty frame.
 5. Point 6 and point 8: the units and the rule for the version number, written into `docs/SCHEMA.md`.

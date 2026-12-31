@@ -300,7 +300,7 @@ async function tools(size) {
   await edit('change its colour', () => page.locator('#card [data-value="2"]').click(), (d) => d.objects[1].colour === 2)
   await edit('change its size with the slider', () => slide(page.locator('#card input[type=range]'), 'ArrowRight'))
   await F(() => FiveFootTown.town.fit())
-  ok('the map now lists what is on it', (await page.locator('#objResults h3').first().innerText()).toLowerCase() === 'already on this map')
+  ok('the map now lists what is on it', (await page.locator('#objResults .fold').first().innerText()).replace(/\s+/g, ' ').trim() === 'Already on this map 2', await page.locator('#objResults .fold').first().innerText())
 
   // ---- measure and erase
   await tool('t'); { const t = await text(); await drag([200, 300], [500, 300]); const out = await page.locator('#measureOut').innerText(); ok('measure reads about 300 ft', /(299|300|301) ft · 60 squares/.test(out), out); await drag([700, 300], [760, 300], { key: 'Shift' }); ok('Shift measures a radius', /radius/.test(await page.locator('#measureOut').innerText())); await tool('Escape'); ok('Escape clears the line', !(await state()).measure); ok('measuring changes nothing', (await text()) === t) }
@@ -713,7 +713,7 @@ async function joins() {
   // Home shows the inn with its picture, and a starter layout made in its place gets one of the longer seeds and takes nothing away
   await there.click('#btnFile'); await there.click('#btnHome'); await card(inn).waitFor(); ok('Home shows the map of the inn once, with a drawn picture', await card(inn).count() === 1 && await until(() => card(inn).locator('canvas, img').first().evaluate((e) => { if (e.tagName === 'IMG') return e.complete && e.naturalWidth > 0; const d = e.getContext('2d').getImageData(0, 0, e.width, e.height).data, colours = new Set(); for (let i = 0; i < d.length; i += 40) colours.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return colours.size > 5 })))
   await there.screenshot({ path: `${SHOTS}/town-battle-home.png` }); await there.keyboard.press('Escape'); await there.waitForFunction(() => document.getElementById('modalRoot').hidden); await there.locator('#rail-map').click(); ok('the map panel shows no seed for the inn', await there.inputValue('#gen-seed') === '')
-  await there.locator('#mapProps button', { hasText: 'Generate starter layout' }).click(); await wait(400); const seed = await G(() => Gridwalk.Editor.state.map.seed); ok('a starter layout in its place gets a seed of eight letters and digits', /^[a-hjkmnp-z2-9]{8}$/.test(seed ?? ''), seed); await there.click('#btnUndo'); await wait(); ok('and Undo gives the inn back', await now() === made)
+  await there.locator('#mapProps button', { hasText: 'Generate starter layout' }).click(); await wait(400); const seed = await G(() => Gridwalk.Editor.state.map.seed); ok('a starter layout in its place gets a seed of nine letters and digits', /^[a-hjkmnp-z2-9]{9}$/.test(seed ?? ''), seed); await there.click('#btnUndo'); await wait(); ok('and Undo gives the inn back', await now() === made)
   await ctx.close()
 }
 
