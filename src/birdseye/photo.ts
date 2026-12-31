@@ -63,11 +63,16 @@ function restoreWorld() {
   if (dmWorld) { swapRoot(dmWorld); dmWorld = null; }
   if (S.world) S.flameSink = S.world.levels[S.world.levels.length - 1].flames;
 }
-function resetDiorama() {
-  restoreWorld(); stopFlight();
-  if (shot) shot = null;
+/** Lets go of the player's world, but not of the Player copy: the next photo builds it anew. */
+export function dropPhotoWorld() {
+  restoreWorld();
   if (photoWorld) releaseLevels(photoWorld.levels);
-  photoWorld = null; playerMap = null; sourceReason = editorOnly; S.rawCapture = null;
+  photoWorld = null;
+}
+function resetDiorama() {
+  dropPhotoWorld(); stopFlight();
+  if (shot) shot = null;
+  playerMap = null; sourceReason = editorOnly; S.rawCapture = null;
 }
 S.resetDiorama = resetDiorama;
 function copyPivot(dest?: Loose, src?: Loose) {
@@ -91,7 +96,7 @@ function preparePhoto() {
       copyPivot(d.pivot, src.pivot);
       if (d.pivot.userData.twin && src.pivot.userData.twin) copyPivot(d.pivot.userData.twin, src.pivot.userData.twin);
     }
-    lv.ao.visible = FX.ao;
+    lv.ao.visible = FX.ao; lv.glow?.seen.array.fill(-1); // a photo is one frame: each glow looks for the camera anew instead of drifting there from the last photo's
     if (lv.parts) { lv.parts.group.visible = FX.particles; lv.parts.at = null; }
   }
   shot.level = state.level; shot.pending = false;

@@ -68,6 +68,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
 - Bird's-eye models, soft shadows, embers, smoke, moving water and lava, and light pools.
+- Detailed stone, wood and plaster in Bird's-eye, and a soft glow round flames and lamps **(not released yet)**. The Parchment style keeps its plain surfaces, also when you walk.
 - The rise from the map into Bird's-eye.
 - The Parchment ink view in Bird's-eye, from [#189 (inked Bird's-eye map)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/189).
 - Fly through and Photo in Bird's-eye, from [#171 (room tours and miniature photos)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/171).

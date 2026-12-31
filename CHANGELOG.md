@@ -12,10 +12,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- **Bird's-eye has a new look.** Stone walls, slabs, cobbles, planks, plaster, ceilings and doors now have edges, grain and dark joints instead of a flat pattern. Slabs still line up with the squares, and your map keeps its colours. Flames and lamps have a soft glow. The walls of a ship are boards, as in Walk. Before, Bird's-eye drew them as bricks. The Parchment style looks as it did.
+- **Shadows in Bird's-eye make more sense.** There is no longer a dark patch on the floor under a torch, a brazier or another light. The other soft shadows are lighter, most of all where a lamp shines on them.
+- **A fuller Millbrook Market.** The sample map of the Bird's-eye page has 125 more objects in its streets: stalls, carts, sacks, barrels, banners and seats. You find it in the list of samples when you open the Bird's-eye page by its own address. The sample of the same name in the editor did not change.
 - New random seeds have nine letters and digits. They had eight. This is how the editor tells a new seed from an old one.
 
 ### For developers
 
+- `src/birdseye/surfaces.ts` works out stones and boards for each pixel from its place on the level, and `src/birdseye/glow.ts` draws the glow. `LOOK.detailed` in `materials.ts` says which surfaces the levels are built with. Parchment uses the plain ones, so when the Style changes on an open page, `relook` builds the levels again. The Bird's-eye page's script grew by 19 KB (7 KB with gzip), and the 16 Bird's-eye reference pictures were drawn anew, except the two with ink. `tests/birdseye-market.test.ts` checks the sample map.
 - `openRooms` is a new generator option (`src/core/open-rooms.ts`). Without it, every seed gives the map it always gave, and the fingerprints do not change. The editor asks for it for new maps (`src/editor/seeds.ts`), and a link to a map that it changed carries `v=4`. An editor from before this version opens such a link with its warning that the map may differ.
 
 ## [0.10.1] - 2026-12-30
