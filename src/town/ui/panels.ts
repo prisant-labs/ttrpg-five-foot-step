@@ -35,6 +35,10 @@ const cards = <K extends string>(entries: [kind: K, name: string, picture: Kid, 
 const wideCards = <K extends string>(entries: [kind: K, name: string, feet: string, picture: Kid, note: string][], current: string, onPick: (kind: K) => void) => h('div', { class: 'wide' }, entries.map(([id, name, feet, pic, note]) => h('button', { type: 'button', class: 'wcard' + (id === current ? ' on' : ''), 'aria-pressed': id === current ? 'true' : 'false', 'data-kind': id, onclick: () => onPick(id) }, pic, h('b', {}, name, h('small', { text: feet })), h('span', { text: note }))))
 const widthRow = (kind: T.RoadKind) => slider('Width', { min: T.ROADS[kind].min, max: T.ROADS[kind].max, value: S.opts.roadWidth[kind] ?? T.ROADS[kind].width, unit: ' ft', name: 'width', commit: (v) => { S.opts.roadWidth[kind] = v; A.render() } })
 
+/** Curved or straight, for the next line of this tool. The key stands beside it, because a switch that is used in the middle of a road is worth a key. */
+const lineRow = (tool: 'road' | 'water') => h('div', { class: 'lines' }, choices('two', [['curved', 'Curved', icon('curved')], ['straight', 'Straight', icon('straight')]], S.opts.straight[tool] ? 'straight' : 'curved', (v) => A.setStraight(v === 'straight'), 'Curved or straight'), h('kbd', { text: 'C', title: 'Press C to switch between curved and straight' }))
+const HOW_STRAIGHT = 'Drag for one straight stretch. For corners, click point by point and press Enter.'
+
 const ROAD_WORDS = { path: 'Trodden earth, wide enough for one person on foot.', lane: 'Packed earth with wheel ruts, wide enough for one cart.', street: 'Cobbles between two stone kerbs, for the middle of a town.', highway: 'A broad gravel road where two wagons can pass each other.' }
 const WATER_WORDS = { brook: 'A thin run of water that a child could jump.', stream: 'Knee deep, with room for a plank bridge.', river: 'A river that needs a bridge or a ford.', wide: 'A great river that boats work on.' }
 
@@ -44,13 +48,13 @@ const panel: Record<ToolId, () => Kid[]> = {
 
   road: () => {
     const o = S.opts
-    return [sec(title('road'), how('Drag to draw a road. You can also click point by point and press Enter.')),
+    return [sec(title('road'), how(o.straight.road ? HOW_STRAIGHT : 'Drag to draw a road. You can also click point by point and press Enter.'), lineRow('road')),
       sec(wideCards(T.ROAD_ORDER.map((k): [T.RoadKind, string, string, Kid, string] => [k, T.ROADS[k].name, `${T.ROADS[k].width} ft wide`, sample('roads', k), ROAD_WORDS[k]]), o.road, (k) => pick({ road: k }))),
       sec(widthRow(o.road), hint('An end that comes close to another road joins it. A ring marks the join while you draw.'))]
   },
   water: () => {
     const o = S.opts
-    return [sec(title('water'), how(o.waterOp === 'add' ? 'Drag to draw water. You can also click point by point and press Enter.' : 'Drag across water to turn it back into land.'), h('div', { style: 'margin-top:8px' }, choices('two', [['add', 'Add water'], ['erase', 'Take water away']], o.waterOp, (v) => pick({ waterOp: v }), 'Add or take away'))),
+    return [sec(title('water'), how(o.waterOp === 'erase' ? 'Drag across water to turn it back into land.' : o.straight.water ? HOW_STRAIGHT : 'Drag to draw water. You can also click point by point and press Enter.'), h('div', { style: 'margin-top:8px' }, choices('two', [['add', 'Add water'], ['erase', 'Take water away']], o.waterOp, (v) => pick({ waterOp: v }), 'Add or take away')), lineRow('water')),
       sec(wideCards(T.WATER_ORDER.map((k): [T.WaterKind, string, string, Kid, string] => [k, T.WATERS[k].name, `${T.WATERS[k].width} ft wide`, sample('waters', k), WATER_WORDS[k]]), o.water, (k) => pick({ water: k }))),
       sec(slider('Width', { min: 4, max: 160, value: o.waterWidth ?? T.WATERS[o.water].width, unit: ' ft', name: 'width', commit: (v) => { o.waterWidth = v; A.render() } }), hint('Strokes that touch become one body of water. A stroke that closes on itself makes a lake.'))]
   },

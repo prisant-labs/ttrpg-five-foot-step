@@ -12,14 +12,15 @@ const path = (c: Ctx, l: Point[], close?: boolean) => { c.beginPath(); l.forEach
 const thin = (p: Point[], d: number) => { const out = [p[0]]; for (const q of p) if (Math.hypot(q[0] - out.at(-1)![0], q[1] - out.at(-1)![1]) >= d) out.push(q); if (out.at(-1) !== p.at(-1)) out.push(p.at(-1)!); return out }
 export function drawDraft(c: Ctx, d: Draft, scene: Scene, view: DrawView, st: Style) {
   const K = st.DRAFT, rect = rectOf(view, 30); c.save(); toWorldSpace(c, view); c.lineCap = c.lineJoin = 'round'
-  const line = d.points ? (d.points.length < 2 ? d.points : d.done || d.clicked ? roundLine(d.points, 4) : evenly(thin(d.points, 3), 4)) : null
+  if (d.points && d.straight) { c.lineJoin = 'miter'; c.miterLimit = 2.1 }
+  const line = d.points ? (d.points.length < 2 || d.straight ? d.points : d.done || d.clicked ? roundLine(d.points, 4) : evenly(thin(d.points, 3), 4)) : null
   if (d.kind === 'road' && line) {
     const w = d.width ?? ROADS[d.road].width; path(c, line); c.strokeStyle = K.edge(d.road); c.lineWidth = w + 2; c.stroke(); c.strokeStyle = K.body(d.road); c.lineWidth = w; c.stroke(); const p = K.pattern?.(c, d.road, view); if (p) { c.strokeStyle = p; c.stroke() }
   } else if (d.kind === 'water' && line) {
     const w = d.width, wet = !scene.water.empty
     if (d.op === 'erase') { c.globalAlpha = .82; path(c, line); c.strokeStyle = K.land; c.lineWidth = w; c.stroke() } else {
       // no bank is drawn where there is water already, so the new water runs into the old from the first moment
-      const loop = d.closed || !d.done ? loopOf(d.points, w) : null, out = (deep: number) => { if (!wet) return; c.beginPath(); c.save(); ringsPath(c, scene.water.ringsAt(deep), rect); c.rect(rect[0] - 40, rect[1] - 40, rect[2] - rect[0] + 80, rect[3] - rect[1] + 80); c.restore(); c.clip('evenodd') }
+      const loop = d.closed || !d.done ? loopOf(d.points, w, d.straight) : null, out = (deep: number) => { if (!wet) return; c.beginPath(); c.save(); ringsPath(c, scene.water.ringsAt(deep), rect); c.rect(rect[0] - 40, rect[1] - 40, rect[2] - rect[0] + 80, rect[3] - rect[1] + 80); c.restore(); c.clip('evenodd') }
       c.save(); out(0); for (const [col, m] of [[K.sand, 9], [K.bank, 3.4]] as [string, number][]) { path(c, line); c.strokeStyle = col; c.lineWidth = w + m; c.stroke(); if (loop) { path(c, loop, true); c.stroke() } } c.restore()
       c.save(); out(3.4); path(c, line); c.strokeStyle = c.fillStyle = K.water; c.lineWidth = w; c.stroke(); if (loop) { path(c, loop, true); c.fill() } c.restore()
     }

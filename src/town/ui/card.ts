@@ -10,6 +10,9 @@ export const button = (label: string, onclick: (e: MouseEvent) => void, attrs: A
 export const choices = <V extends string | number>(cls: string, list: [value: V, text: string, ...Kid[]][], current: V, onPick: (value: V) => void, label: string) => h('div', { class: 'choices ' + cls, role: 'group', 'aria-label': label }, list.map(([value, text, ...kids]) => h('button', { type: 'button', class: 'choice' + (value === current ? ' on' : ''), 'aria-pressed': value === current ? 'true' : 'false', 'data-value': value, onclick: () => onPick(value) }, ...kids, h('span', { text }))))
 const row = (label: string, ...kids: Kid[]) => h('div', { class: 'row' }, h('span', { class: 'lab', text: label }), ...kids)
 
+/** Curved or straight, for a road or water that is there. A curve is the town file's own way, so it is written as nothing at all. */
+const lineChoice = (now: boolean, set: (straight: true | undefined) => void) => row('Line', choices('two', [['curved', 'Curved'], ['straight', 'Straight']], now ? 'straight' : 'curved', (v) => { if ((v === 'straight') !== now) set(v === 'straight' || undefined) }, 'Curved or straight'))
+
 let held: { cancel(): void } | null = null     // the slider that the hand holds
 export const sliderHeld = () => !!held
 /** Escape while a slider is held: the old value comes back and nothing is changed. */
@@ -89,7 +92,7 @@ export function card(): HTMLElement | null {
     if (S.details) {
       const strokes = () => itemsOf().flatMap((q) => q.list === 'waters' ? [q.item] : []), widest = Math.max(...strokes().map((w) => w.width))
       const scaled = (v: number) => strokes().map((w) => ({ list: 'waters' as const, item: { ...w, width: Math.max(2, Math.round(w.width * v / widest)) } }))
-      body.append(locked ? '' : slider('Width', { min: 4, max: 160, value: widest, unit: ' ft', preview: (v) => A.town.drag(scaled(v)), commit: (v) => { store.edit('Change the width of the water', (e) => scaled(v).forEach((q) => e.put('waters', q.item))); A.town.drop() } }), locked ? '' : common(lockBtn()))
+      body.append(locked ? '' : lineChoice(strokes().every((w) => w.straight), (on) => store.edit(on ? 'Make the water straight' : 'Make the water curved', (e) => strokes().forEach(({ straight, ...w }) => { void straight; e.put('waters', on ? { ...w, straight: on } : w) }))), locked ? '' : slider('Width', { min: 4, max: 160, value: widest, unit: ' ft', preview: (v) => A.town.drag(scaled(v)), commit: (v) => { store.edit('Change the width of the water', (e) => scaled(v).forEach((q) => e.put('waters', q.item))); A.town.drop() } }), locked ? '' : common(lockBtn()))
     }
     return body
   }
@@ -144,6 +147,7 @@ export function card(): HTMLElement | null {
     if (!o.locked) body.append(row('Kind', choices('two', T.ROAD_ORDER.map((k): [T.RoadKind, string] => [k, T.ROADS[k].name]), o.kind, (k) => store.edit('Change the kind of road', (e) => { const n: T.Road = { ...e.get('roads', id)!, kind: k }; delete n.width; e.put('roads', n) }), 'Kind of road')))
     const crossing = T.buildScene(store.doc).crossings.find((c) => c.road === id)
     if (crossing && !o.locked) { const now: T.CrossingChoice = o.crossing ?? (crossing.kind === 'ford' ? 'ford' : 'bridge'); body.append(row('At water', choices('two', [['bridge', 'Bridge'], ['ford', 'Ford']], now, (v) => change('Change the crossing', { crossing: v }), 'Crossing'))) }
+    if (!o.locked) body.append(lineChoice(!!o.straight, (straight) => change(straight ? 'Make the road straight' : 'Make the road curved', { straight })))
     body.append(common(unlock, !o.locked && dup(), !o.locked && del()), more())
     if (S.details) {
       const spec = T.ROADS[o.kind], w = o.width ?? spec.width

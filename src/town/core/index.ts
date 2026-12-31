@@ -8,6 +8,7 @@ export { frameOf, handlesFor, handleAt, startHandle, turnedTo, withoutPoint, wit
 export * from './edits'
 export { snapToRoad, roadWidth } from './roads'
 export { roundLine } from './geometry'
+export { drawnLine } from './straight'
 export { buildScene, hitAt, traceAt, inBox, centreOfItem, heightOf } from './scene'
 
 // The types of the document, its entries, shapes and handles, and of what the modules above work out from them.

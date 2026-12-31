@@ -64,7 +64,7 @@ const CHECK: Record<ListName, (o: Unchecked) => string | null> = {
 
 /** A switch that is neither on nor off, such as the text "no", is off, and a trace picture's name that is no text is no name. Nobody loses a town over one. */
 function tidied(list: ListName, o: Unchecked): Unchecked {
-  const odd = ['locked', 'closed', 'hidden'].filter((k) => Object.hasOwn(o, k) && typeof o[k] !== 'boolean')
+  const odd = ['locked', 'closed', 'hidden', 'straight'].filter((k) => Object.hasOwn(o, k) && typeof o[k] !== 'boolean')
   if (list === 'traces' && Object.hasOwn(o, 'name') && typeof o.name !== 'string') odd.push('name')
   return odd.length ? Object.fromEntries(Object.entries(o).filter(([k]) => !odd.includes(k))) : o
 }

@@ -102,11 +102,15 @@ function takeHandle(hd: T.Handle, p: Spot) {
 // ---- strokes and shapes ------------------------------------------------------------------------------------------------
 const waterWidth = () => S.opts.waterWidth ?? T.WATERS[S.opts.water].width
 const roadWidth = () => S.opts.roadWidth[S.opts.road] ?? T.ROADS[S.opts.road].width
+/** Is the line in the hand a straight one? */
+const straight = () => (S.tool === 'road' || S.tool === 'water') && S.opts.straight[S.tool]
+/** The switch between curved and straight. A line that is being clicked point by point stays in the hand and shows its new look at once. */
+export function setStraight(on = !straight()) { if (S.tool !== 'road' && S.tool !== 'water') return; S.opts.straight = { ...S.opts.straight, [S.tool]: on }; if (S.stroke) showStroke(); A.render() }
 function draftFor(points: T.Point[]): Draft | null {
-  const o = S.opts
+  const o = S.opts, look = straight() ? { straight: true } : {}
   const clicked = !!S.stroke     // clicked points get the line they will have when it is finished; a drag is tidied at the end
-  if (S.tool === 'road') return { kind: 'road', road: o.road, width: roadWidth(), points, clicked }
-  if (S.tool === 'water') return { kind: 'water', op: o.waterOp, width: waterWidth(), points, clicked }
+  if (S.tool === 'road') return { kind: 'road', road: o.road, width: roadWidth(), points, clicked, ...look }
+  if (S.tool === 'water') return { kind: 'water', op: o.waterOp, width: waterWidth(), points, clicked, ...look }
   return null
 }
 function shapeDraft(shape: T.Shape | null) { if (!shape) return A.town.draft(null); A.town.draft(S.tool === 'field' ? { kind: 'field', shape, crop: S.opts.crop } : { kind: 'wood', shape, op: S.opts.woodOp }) }
@@ -133,11 +137,11 @@ function commitLine(points: T.Point[], clicked: boolean) {
   A.town.draft(null)
   if (points.length < 2) return
   if (S.tool === 'road') {
-    const entry = T.newRoad(points, S.opts.road, store.doc.roads, { width: S.opts.roadWidth[S.opts.road], reach: 10, clicked })
+    const entry = T.newRoad(points, S.opts.road, store.doc.roads, { width: S.opts.roadWidth[S.opts.road], reach: 10, clicked, straight: straight() })
     if (!entry) return toast('That road is too short to keep.')
     addThing('Draw a ' + T.ROADS[S.opts.road].name.toLowerCase(), 'roads', 'road', entry)
   } else {
-    const entry = T.newWater(points, waterWidth(), S.opts.waterOp, { clicked })
+    const entry = T.newWater(points, waterWidth(), S.opts.waterOp, { clicked, straight: straight() })
     if (!entry) return toast('That stroke is too short to keep.')
     addThing(S.opts.waterOp === 'add' ? 'Draw water' : 'Take water away', 'waters', 'water', entry)
   }
@@ -267,7 +271,7 @@ function follow(p: Spot, e: MouseEvent) {
     case 'place': showGhost(p, e.altKey); break
     case 'stroke': {
       if (!D.free && dist(p, D.start) < 6) return
-      D.free = true; const q = tenths(feet(p)); if (dist(px(...D.points.at(-1)!), p) >= 3) D.points.push(q); if (D.points.length > 1) A.town.draft(draftFor(D.points)); A.redraw(); break
+      D.free = true; const q = tenths(feet(p)); if (straight()) D.points = [D.points[0], q]; else if (dist(px(...D.points.at(-1)!), p) >= 3) D.points.push(q); if (D.points.length > 1) A.town.draft(draftFor(D.points)); A.redraw(); break
     }
     case 'area': {
       // a freehand loop may end where it began: what makes it a drag and not a click is how far it went
@@ -331,7 +335,7 @@ function done(d: Hand, p: Spot, e: PointerEvent) {
       S.naming = false; select([{ list: 'names', id }])
       setTimeout(() => { const i = document.querySelector<HTMLInputElement>('#card input[aria-label="Name"]'); i?.focus(); i?.select() }, 0); break
     }
-    case 'stroke': if (d.free) commitLine(d.points, false); else clickPoint(d.start, false); break
+    case 'stroke': if (d.free) commitLine(d.points, straight()); else clickPoint(d.start, false); break
     case 'point': if (dist(p, d.start) < 8) clickPoint(p, !!d.poly); break
     case 'area': {
       const still = d.shape === 'free' ? !d.went : dist(p, d.start) < DRAG_AFTER
@@ -455,7 +459,7 @@ export function drawOver(c: Ctx, v: DrawView): void {
   }
   const line = S.stroke ? (S.stroke.hover ? S.stroke.points.concat([S.stroke.hover]) : S.stroke.points) : D?.kind === 'stroke' && D.free ? D.points : null
   if (S.stroke) {
-    path(c, (S.stroke.poly || line!.length < 3 ? line! : T.roundLine(line!, 4)).map((q) => px(...q)), false); trace2(c, [5, 5])
+    path(c, (S.stroke.poly || line!.length < 3 || straight() ? line! : T.roundLine(line!, 4)).map((q) => px(...q)), false); trace2(c, [5, 5])
     for (const [i, q] of S.stroke.points.entries()) { const [x, y] = px(...q); c.beginPath(); c.arc(x, y, S.stroke.poly && i === 0 && S.stroke.points.length > 2 ? 8 : 4.5, 0, Math.PI * 2); c.fillStyle = '#fff'; c.strokeStyle = '#0d3b42'; c.lineWidth = 1.5; c.fill(); c.stroke() }
   }
   if (S.tool === 'road') {

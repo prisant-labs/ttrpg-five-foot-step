@@ -3,8 +3,9 @@ import { BUILDINGS, WOODS } from './kinds'
 import { OBJECTS } from './catalog'
 import { roadWidth, roadFrom } from './roads'
 import { waterFrom } from './water'
-import { roundLine, nearest, boundsOf, growBox, round1, tidyAngle, tidyLine, lineLength, deg, corners, rad } from './geometry'
+import { nearest, boundsOf, growBox, round1, tidyAngle, tidyLine, lineLength, deg, corners, rad } from './geometry'
 import { moveShape, longSide } from './shapes'
+import { drawnLine } from './straight'
 import type { Sized } from './geometry'
 import type { Store } from './store'
 import type { Box, Building, BuildingKind, Crop, DoorSide, Field, FieldEdge, ListName, ObjectKind, Point, Rect, Road, Roof, Shape, TownDocument, TownEntry, TownLists, TownName, TownObject, Trace, Wall, WallKind, Wood, WoodMix } from './types'
@@ -12,7 +13,7 @@ type Placing = { x: number; y: number; angle: number; length: number; depth: num
 
 export interface NearRoad { id: string; x: number; y: number; d: number; angle: number }
 const lines = new WeakMap<Road, { line: Point[]; box: Box; hw: number }>()
-const lineFor = (r: Road) => { let l = lines.get(r); if (!l) { const line = roundLine(r.line, 6); lines.set(r, l = { line, box: boundsOf(line), hw: roadWidth(r) / 2 }) } return l }
+const lineFor = (r: Road) => { let l = lines.get(r); if (!l) { const line = drawnLine(r, 6); lines.set(r, l = { line, box: boundsOf(line), hw: roadWidth(r) / 2 }) } return l }
 /** The nearest road to a point: { id, x, y, d } with d the feet to its edge, or null when none is within `reach`. */
 export function nearestRoad(doc: TownDocument, x: number, y: number, reach = 110): NearRoad | null {
   let best = null as NearRoad | null

@@ -7,7 +7,7 @@ import { render as renderPanel, TOOLS } from './ui/panels'
 import type { ToolId } from './ui/app'
 import { createTownView } from './draw'
 import { townPlatform } from '../platform/town'
-import { drawOver, wireStage, cancelStroke, finishStroke, popStroke, unpopStroke, measureText, coords, pointerAt, hideGhost, refreshGhost, busy, holding } from './ui/stage'
+import { drawOver, wireStage, cancelStroke, finishStroke, popStroke, unpopStroke, measureText, coords, pointerAt, hideGhost, refreshGhost, setStraight, busy, holding } from './ui/stage'
 import { addFile, picturesWeigh, picked, LARGE } from './ui/trace'
 import { sliderHeld, cancelSlider } from './ui/card'
 import { crop } from './ui/thumbs'
@@ -69,8 +69,8 @@ function renameTown() {
 
 const KEYS: Record<ToolId, [key: string | null, does: string][]> = {
   select: [['Click', 'select'], ['Drag', 'move, or draw a box'], ['Delete', 'remove'], ['R', 'turn']],
-  road: [['Drag', 'draw'], ['Click', 'point by point'], ['Enter', 'finish'], ['Esc', 'cancel']],
-  water: [['Drag', 'draw'], ['Click', 'point by point'], ['Enter', 'finish'], ['Esc', 'cancel']],
+  road: [['Drag', 'draw'], ['Click', 'point by point'], ['Enter', 'finish'], ['C', 'curved or straight'], ['Esc', 'cancel']],
+  water: [['Drag', 'draw'], ['Click', 'point by point'], ['Enter', 'finish'], ['C', 'curved or straight'], ['Esc', 'cancel']],
   building: [['Click', 'place'], ['Drag', 'move what is there'], ['Alt', 'place as it is'], ['R', 'turn']],
   woods: [['Drag', 'paint or draw'], ['Esc', 'step back']], field: [['Drag', 'draw'], ['Click', 'select a field'], ['Esc', 'step back']],
   objects: [['Click', 'place'], ['Drag', 'move what is there'], ['R', 'turn']],
@@ -143,6 +143,7 @@ function keydown(e: KeyboardEvent) {
   const tool = (Object.keys(TOOLS) as ToolId[]).find((id) => TOOLS[id].key && TOOLS[id].key.toLowerCase() === lk)
   if (tool) { setTool(tool); return e.preventDefault() }
   if (lk === 'g') toggleGrid()
+  else if (lk === 'c') { if (S.tool !== 'road' && S.tool !== 'water') return; if (!e.repeat) setStraight() }
   else if (k === '0') fit()
   else if (k === '+' || k === '=') zoom(1.3)
   else if (k === '-' || k === '_') zoom(1 / 1.3)
@@ -168,7 +169,7 @@ async function boot() {
   const stage = $('stage'), canvas = $<HTMLCanvasElement>('map'), size = (): [number, number, number] => [stage.clientWidth, stage.clientHeight, devicePixelRatio || 1]
   const town = A.town = createTownView(canvas, { doc: store.doc, style: store.doc.style, dpr: devicePixelRatio || 1 })
   town.resize(...size()); town.fit(12)
-  A.setTool = setTool; A.render = render; A.redraw = () => town.redraw(); A.cancelStroke = cancelStroke; A.measureText = measureText; A.strokeChanged = renderTop; A.refreshGhost = refreshGhost
+  A.setTool = setTool; A.render = render; A.redraw = () => town.redraw(); A.cancelStroke = cancelStroke; A.measureText = measureText; A.strokeChanged = renderTop; A.refreshGhost = refreshGhost; A.setStraight = setStraight
   town.onDraw = drawOver
   town.onError = (e) => { console.error(e); toast('The map could not be drawn. Undo the last step, or save and reload.') }
   new ResizeObserver(() => { if (stage.clientWidth) town.resize(...size()) }).observe(stage)

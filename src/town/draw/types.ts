@@ -123,7 +123,7 @@ export type Draft =
   | ({ kind: 'wall'; wall: WallKind } & DraftLine)
   | { kind: 'field'; shape: Shape | null; crop: Crop; points?: undefined }
   | { kind: 'wood'; shape: Shape | null; op: 'add' | 'erase'; points?: undefined }
-interface DraftLine { points: Point[]; clicked?: boolean; done?: boolean }
+interface DraftLine { points: Point[]; straight?: boolean; clicked?: boolean; done?: boolean }
 
 /** A name as it is drawn: a small picture with its place on the map (x, y in feet) and the CSS pixels from there to its corner. */
 export interface NamePicture { id: string; of?: string; text: string; x: number; y: number; dx: number; dy: number; w: number; h: number; cv: OffscreenCanvas }

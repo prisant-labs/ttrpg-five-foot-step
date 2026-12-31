@@ -12,6 +12,7 @@ import { stamp, put, pixelPattern, overlay } from './stamp'
 import { makePen } from './pen'
 import { DRAW } from './objects'
 import type { BuiltBuilding, FieldPart, FieldSpan, ObjectModel, Scene, Tree } from '../core/scene'
+import { mitre } from '../core/straight'
 import type { Crossing, RoadModel } from '../core/roads'
 import type { Box, Crop, Point, Roof, Steps } from '../core/types'
 import type { Crown, Ctx, DraftLook, DrawView, Layer, Lettering, LineRun, Path, Rgb, Standing, StylePen } from './types'
@@ -94,7 +95,7 @@ function* paintRoads(c: Ctx, scene: Scene, view: DrawView, rect: Box): Steps<voi
     yield
   }
 }
-function scribbleRoad(c: Ctx, r: RoadModel, scene: Scene, view: DrawView, rect: Box) { c.beginPath(); const s = view.scale; for (const [k, o] of [[0, -.7], [1, -.42], [2, -.14], [3, .14], [4, .42], [5, .7]]) along(r.side(o * r.hw * .55, false).length ? [{ line: r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * o * r.half[i], p[1] + (b[0] - a[0]) / l * o * r.half[i]] }) }] : [], Math.max(3.4, 8 / s), rect, (x, y, a, n) => { if (cellHash(n, k, 41) > .62 || r.hidden(x, y, true)) return; const q = Math.max(.7, P(view, 2.2)), t = cellHash(n, k, 42) * TAU; c.moveTo(x + Math.cos(t) * q, y + Math.sin(t) * q); c.arc(x, y, q, t, t + 2.4) }); c.lineWidth = P(view, .7); c.strokeStyle = INKA(.4); c.stroke() }
+function scribbleRoad(c: Ctx, r: RoadModel, scene: Scene, view: DrawView, rect: Box) { c.beginPath(); const s = view.scale; for (const [k, o] of [[0, -.7], [1, -.42], [2, -.14], [3, .14], [4, .42], [5, .7]]) along(r.side(o * r.hw * .55, false).length ? [{ line: mitre(r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * o * r.half[i], p[1] + (b[0] - a[0]) / l * o * r.half[i]] }), r.line, (i) => o * r.half[i], r.corners) }] : [], Math.max(3.4, 8 / s), rect, (x, y, a, n) => { if (cellHash(n, k, 41) > .62 || r.hidden(x, y, true)) return; const q = Math.max(.7, P(view, 2.2)), t = cellHash(n, k, 42) * TAU; c.moveTo(x + Math.cos(t) * q, y + Math.sin(t) * q); c.arc(x, y, q, t, t + 2.4) }); c.lineWidth = P(view, .7); c.strokeStyle = INKA(.4); c.stroke() }
 function paintPaths(c: Ctx, scene: Scene, view: DrawView, rect: Box) { if (view.scale < 1.1) return; c.lineCap = 'round'; c.lineWidth = P(view, .8); c.strokeStyle = INKA(.5); c.setLineDash([P(view, 5), P(view, 3.4)]); for (const p of scene.paths) { if (!p.pts || !inRectBox(p.box, rect)) continue; const B = band(p.pts, p.pts.map(() => p.w * .5)); for (const l of [B.left, B.right]) { c.beginPath(); trace(c, l); c.stroke() } } c.setLineDash([]) }
 function* paintSquares(c: Ctx, scene: Scene, view: DrawView, rect: Box): Steps<void> {
   for (const q of scene.squares) {
@@ -106,7 +107,7 @@ function* paintSquares(c: Ctx, scene: Scene, view: DrawView, rect: Box): Steps<v
   }
 }
 function paintCrossing(c: Ctx, x: Crossing, scene: Scene, view: DrawView, rect: Box) {
-  const B = band(x.line, x.half, x.kind === 'stone' ? .8 : .2), n = x.line.length, r = stream('ink:x:' + x.id); c.lineJoin = 'round'; c.lineCap = 'round'
+  const B = band(x.line, x.half, x.kind === 'stone' ? .8 : .2, x.corners), n = x.line.length, r = stream('ink:x:' + x.id); c.lineJoin = 'round'; c.lineCap = 'round'
   if (x.kind === 'ford') {   // the road goes on under the water: its edges dotted, stones beside it
     c.save(); ringsPath(c, scene.water.ringsAt(P(view, 1.4)), rect); c.clip('evenodd'); poly(c, B.ring); c.fillStyle = rgb(CLEAR, .5); c.fill(); c.setLineDash([P(view, 2), P(view, 4)]); c.lineWidth = P(view, 1.3); c.strokeStyle = INK; for (const l of [B.left, B.right]) { c.beginPath(); trace(c, l); c.stroke() } c.setLineDash([])
     c.beginPath(); for (let i = 1; i < n; i += 2) { const [px, py] = B.left[i], q = .8 + r() * .5; c.moveTo(px + q, py); c.ellipse(px, py, q, q * .7, r() * 3, 0, TAU) } c.fillStyle = rgb(STONE); c.fill(); c.lineWidth = P(view, 1); c.stroke()
@@ -115,7 +116,7 @@ function paintCrossing(c: Ctx, x: Crossing, scene: Scene, view: DrawView, rect: 
   if (x.kind === 'stone') { const pad = (x.length - x.water) / 2, na = Math.max(1, Math.round(x.water / 15)); for (let i = 1; i < na; i++) { const k = clamp(Math.round((pad + x.water * i / na) / x.length * (n - 1)), 0, n - 1); for (const [q, w] of [[B.left[k], B.right[k]], [B.right[k], B.left[k]]]) { const l = Math.hypot(q[0] - w[0], q[1] - w[1]) || 1, nx = (q[0] - w[0]) / l, ny = (q[1] - w[1]) / l; poly(c, [[q[0] - ny * 2.2, q[1] + nx * 2.2], [q[0] + ny * 2.2, q[1] - nx * 2.2], [q[0] + nx * 3.4, q[1] + ny * 3.4]]); c.fillStyle = rgb(STONE); c.fill(); c.lineWidth = P(view, 1.2); c.strokeStyle = INK; c.stroke() } } }
   poly(c, B.ring); c.fillStyle = rgb(x.kind === 'stone' ? STONE : washed(PAPER, PIG.ochre, .5)); c.fill()
   c.beginPath(); for (let i = 1; i < n; i += x.kind === 'stone' ? 2 : 1) { c.moveTo(...B.left[i]); c.lineTo(...B.right[i]) } c.lineWidth = P(view, x.kind === 'stone' ? .6 : .8); c.strokeStyle = INKA(x.kind === 'stone' ? .35 : .6); c.stroke()
-  for (const l of [B.left, B.right]) { c.beginPath(); trace(c, l); c.lineWidth = P(view, 2.6); c.strokeStyle = INK; c.stroke() } const I = band(x.line, x.half, -Math.max(.7, P(view, 3))); c.lineWidth = P(view, .8); c.strokeStyle = INKA(.8); for (const l of [I.left, I.right]) { c.beginPath(); trace(c, l); c.stroke() }
+  for (const l of [B.left, B.right]) { c.beginPath(); trace(c, l); c.lineWidth = P(view, 2.6); c.strokeStyle = INK; c.stroke() } const I = band(x.line, x.half, -Math.max(.7, P(view, 3)), x.corners); c.lineWidth = P(view, .8); c.strokeStyle = INKA(.8); for (const l of [I.left, I.right]) { c.beginPath(); trace(c, l); c.stroke() }
 }
 function* paintWalls(c: Ctx, scene: Standing, view: DrawView, rect: Box): Steps<void> {
   for (const w of scene.walls) {

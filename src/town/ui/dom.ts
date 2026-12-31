@@ -44,6 +44,7 @@ const PATHS = {
   lock: 'M3.500 7.500h9v6.500h-9zM5 7.500V5a3 3 0 0 1 6 0v2.500', unlock: 'M3.500 7.500h9v6.500h-9zM5 7.500V5a3 3 0 0 1 5.900-.8',
   up: 'M8 13V3M4 7l4-4 4 4', down: 'M8 3v10M4 9l4 4 4-4', bin: 'M3 4.500h10M6 4.500V3h4v1.500M4.500 4.500l.6 9.500h5.800l.6-9.500',
   rect: 'M2 3.500h12v9H2z', poly: 'M2 6l5-4 7 3.500-2 8.500-8-1.500z', circle: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', free: 'M3 9C1 5 5 1.500 8 3s6 0 6.500 3.500-2 7-5.500 7S4.500 12 3 9z', brushstroke: 'M2 12c2-6 4 2 6-3s3-3 6-5',
+  curved: 'M2 13C2 5.500 14 10.500 14 3', straight: 'M2 13L5.500 4l4 6L14 3',
 }
 export type IconName = keyof typeof PATHS
 export function icon(name: IconName): SVGSVGElement {

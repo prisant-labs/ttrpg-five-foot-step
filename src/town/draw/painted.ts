@@ -8,7 +8,7 @@ import { drawRoof, drawDoor, drawGlow, rubble } from './painted-roofs'
 import { paintTrees } from './painted-trees'
 import { drawMarks } from './painted-marks'
 import { makeLayer, castAll, applyShadows, shadowLayers, shadowOnRoof, REACH } from './painted-shadow'
-import { toWorldSpace, rectOf, inRectBox, ringsPath, ringsLine, linePath, addLine, cells, roadShape, along, band, sorted } from './lay'
+import { toWorldSpace, rectOf, inRectBox, ringsPath, ringsLine, linePath, addLine, cells, roadShape, jointTip, along, band, sorted } from './lay'
 import { contours } from '../core/grid'
 import { makePen } from './pen'
 import { DRAW } from './objects'
@@ -130,7 +130,7 @@ function* paintRoads(c: Ctx, scene: Scene, view: DrawView, rect: Box): Steps<voi
     for (const e of ['start', 'end'] as const) { const o = r.ends[e]; if (!o || o.kind === r.kind) continue; const q = R.byId.get(o.with)!; if (q.level > r.level) continue; const L = e === 'end' ? r.line : r.line.slice().reverse(), H = e === 'end' ? r.half : r.half.slice().reverse(), n = L.length, K = Math.min(12, n - 1); c.lineCap = 'butt'; for (let i = 0; i < K; i++) { const p = L[n - 2 - i], w = L[n - 1 - i]; if (!inRectBox([Math.min(p[0], w[0]) - 20, Math.min(p[1], w[1]) - 20, Math.max(p[0], w[0]) + 20, Math.max(p[1], w[1]) + 20], rect)) continue; c.globalAlpha = 1 - smoothstep(0, 1, (i + .5) / K); c.lineWidth = H[n - 1 - i] * 2; c.beginPath(); c.moveTo(...p); c.lineTo(...w); c.strokeStyle = rgb(BODY[q.kind]); c.stroke(); c.strokeStyle = surface(c, q.kind, view); c.stroke() } c.globalAlpha = 1
       // the rounded end of this road lies on the other one: lay that one's surface over it again
       const back = q.ends.start?.with !== r.id, J = Math.ceil(r.hw / 2) + 3, M = (back ? q.line.slice().reverse() : q.line).slice(0, J), Q = (back ? q.half.slice().reverse() : q.half).slice(0, J)
-      if (inRectBox(growBox(boundsOf(M), 24), rect)) { polyPath(c, band(M, Q, .9).ring); c.fillStyle = rgb(EDGE[q.kind]); c.fill(); polyPath(c, band(M, Q).ring); c.fillStyle = rgb(BODY[q.kind]); c.fill(); c.fillStyle = surface(c, q.kind, view); c.fill() }
+      if (inRectBox(growBox(boundsOf(M), 24), rect)) { polyPath(c, band(M, Q, .9).ring); c.fillStyle = rgb(EDGE[q.kind]); c.fill(); polyPath(c, band(M, Q).ring); c.fillStyle = rgb(BODY[q.kind]); c.fill(); c.fillStyle = surface(c, q.kind, view); c.fill(); const tip = jointTip(r, e); if (tip) { polyPath(c, tip); c.fillStyle = rgb(BODY[q.kind]); c.fill(); c.fillStyle = surface(c, q.kind, view); c.fill() } }
       c.lineCap = 'round' }
     yield
   }
@@ -164,15 +164,15 @@ function paintFord(c: Ctx, x: Crossing, scene: Scene, view: DrawView, rect: Box)
   const s = view.scale, r = stream('ford:' + x.id)
   c.save(); ringsPath(c, scene.water.ringsAt(.3), rect); c.clip('evenodd'); c.lineCap = 'butt'; c.lineJoin = 'round'
   for (const [col, w] of [['rgba(190,226,214,.3)', 9], [rgb([176, 160, 118], .8), 0], ['rgba(206,192,146,.6)', -2.6], ['rgba(140,204,192,.4)', 3]] as [string, number][]) { lineOf(c, x.line); c.strokeStyle = col; c.lineWidth = x.hw * 2 + w; c.stroke() }
-  const B = band(x.line, x.half), n = x.line.length
+  const B = band(x.line, x.half, 0, x.corners), n = x.line.length
   for (let i = 0; i < x.length * x.hw * .3; i++) { const k = Math.floor(r() * n), t = r(), [ax, ay] = B.left[k], [bx, by] = B.right[k]; c.fillStyle = rgb(mul([160, 150, 128], .7 + r() * .5), .8); c.beginPath(); c.ellipse(lerp(ax, bx, t), lerp(ay, by, t), .5 + r() * .9, .4 + r() * .5, r() * 3, 0, TAU); c.fill() }
-  const up = band(x.line, x.half, 1.4), side = Math.sin(x.flow) * (up.left[n >> 1][1] - x.y) + Math.cos(x.flow) * (up.left[n >> 1][0] - x.x) < 0 ? up.left : up.right
+  const up = band(x.line, x.half, 1.4, x.corners), side = Math.sin(x.flow) * (up.left[n >> 1][1] - x.y) + Math.cos(x.flow) * (up.left[n >> 1][0] - x.x) < 0 ? up.left : up.right
   c.strokeStyle = 'rgba(244,252,246,.6)'; c.lineWidth = Math.max(.35, .8 / s); c.lineCap = 'round'; c.beginPath(); for (let i = 0; i < 12; i++) { const p = (side === up.left ? up.right : up.left)[Math.floor(r() * n)], l = 2 + r() * 4; c.moveTo(p[0], p[1]); c.lineTo(p[0] + Math.cos(x.flow) * l, p[1] + Math.sin(x.flow) * l) } c.stroke()
   for (let i = 1; i < n; i += 3) { const [px, py] = side[i], w = 1.1 + r() * .5; c.fillStyle = 'rgba(30,50,60,.35)'; c.beginPath(); c.ellipse(px + .4, py + .5, w, w * .75, 0, 0, TAU); c.fill(); c.fillStyle = rgb([146, 142, 130]); c.beginPath(); c.ellipse(px, py, w, w * .75, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,248,226,.5)'; c.beginPath(); c.ellipse(px - .3, py - .3, w * .5, w * .3, 0, 0, TAU); c.fill() }
   c.restore()
 }
 function paintBridge(c: Ctx, x: Crossing, scene: Scene, view: DrawView) {
-  const s = view.scale, r = stream('bridge:' + x.id), B = band(x.line, x.half, x.kind === 'stone' ? .9 : .3), n = x.line.length, at = (u: number) => { const k = clamp(Math.round(u / x.length * (n - 1)), 0, n - 1); return { p: x.line[k], l: B.left[k], r: B.right[k] } }
+  const s = view.scale, r = stream('bridge:' + x.id), B = band(x.line, x.half, x.kind === 'stone' ? .9 : .3, x.corners), n = x.line.length, at = (u: number) => { const k = clamp(Math.round(u / x.length * (n - 1)), 0, n - 1); return { p: x.line[k], l: B.left[k], r: B.right[k] } }
   const dn = (e: { p: Point; l: Point }) => (e.l[0] - e.p[0]) * Math.cos(x.flow) + (e.l[1] - e.p[1]) * Math.sin(x.flow) > 0, foam = (px: number, py: number, k: number) => { for (let i = 0; i < k; i++) { c.fillStyle = `rgba(252,253,248,${(.4 + r() * .45).toFixed(2)})`; const d = r() * 8, o = (r() - .5) * 4; disc(c, px + Math.cos(x.flow) * d - Math.sin(x.flow) * o, py + Math.sin(x.flow) * d + Math.cos(x.flow) * o, .3 + r() * .6) } }
   c.lineJoin = 'round'; c.lineCap = 'butt'; const pad = (x.length - x.water) / 2
   if (x.kind === 'stone') {
@@ -181,7 +181,7 @@ function paintBridge(c: Ctx, x: Crossing, scene: Scene, view: DrawView) {
     for (let i = 0; i < na; i++) { const e = at(pad + x.water * (i + .5) / na), q = dn(e) ? e.l : e.r; c.fillStyle = 'rgba(10,30,42,.5)'; c.beginPath(); c.ellipse(q[0], q[1], x.water / na * .36, 2.4, Math.atan2(e.l[0] - e.r[0], -(e.l[1] - e.r[1])), 0, TAU); c.fill() }
     polyPath(c, B.ring); c.fillStyle = rgb([164, 156, 138]); c.fill(); c.strokeStyle = 'rgba(30,24,20,.65)'; c.lineWidth = Math.max(.5, 1 / s); c.stroke()
     lineOf(c, x.line); c.lineWidth = x.hw * 2 - 1.2; c.strokeStyle = rgb(BODY.street); c.stroke(); c.strokeStyle = pavingPattern(c, view, hex('#bdb297'), 'bridge'); c.stroke()
-    const P = band(x.line, x.half, -.1); for (const e of [P.left, P.right]) { lineOf(c, e); c.strokeStyle = 'rgba(40,32,28,.55)'; c.lineWidth = 2.1; c.stroke(); c.strokeStyle = rgb([190, 182, 162]); c.lineWidth = 1.5; c.stroke(); c.save(); c.translate(LIGHT.x * .35, LIGHT.y * .35); c.strokeStyle = 'rgba(255,248,222,.55)'; c.lineWidth = .4; c.stroke(); c.restore(); if (s > 2) { c.strokeStyle = 'rgba(40,30,26,.5)'; c.lineWidth = .25; c.beginPath(); for (let i = 1; i < e.length - 1; i += 2) { const [ax, ay] = e[i], a = Math.atan2(e[i + 1][1] - ay, e[i + 1][0] - ax); c.moveTo(ax - Math.sin(a) * .7, ay + Math.cos(a) * .7); c.lineTo(ax + Math.sin(a) * .7, ay - Math.cos(a) * .7) } c.stroke() } }
+    const P = band(x.line, x.half, -.1, x.corners); for (const e of [P.left, P.right]) { lineOf(c, e); c.strokeStyle = 'rgba(40,32,28,.55)'; c.lineWidth = 2.1; c.stroke(); c.strokeStyle = rgb([190, 182, 162]); c.lineWidth = 1.5; c.stroke(); c.save(); c.translate(LIGHT.x * .35, LIGHT.y * .35); c.strokeStyle = 'rgba(255,248,222,.55)'; c.lineWidth = .4; c.stroke(); c.restore(); if (s > 2) { c.strokeStyle = 'rgba(40,30,26,.5)'; c.lineWidth = .25; c.beginPath(); for (let i = 1; i < e.length - 1; i += 2) { const [ax, ay] = e[i], a = Math.atan2(e[i + 1][1] - ay, e[i + 1][0] - ax); c.moveTo(ax - Math.sin(a) * .7, ay + Math.cos(a) * .7); c.lineTo(ax + Math.sin(a) * .7, ay - Math.cos(a) * .7) } c.stroke() } }
     for (const q of [B.left[0], B.right[0], B.left.at(-1)!, B.right.at(-1)!]) { c.fillStyle = 'rgba(40,32,28,.5)'; disc(c, q[0] + .3, q[1] + .4, 1.6); c.fillStyle = rgb([198, 190, 170]); disc(c, q[0], q[1], 1.4) }
     return
   }

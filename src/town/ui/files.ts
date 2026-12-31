@@ -30,6 +30,6 @@ export function openFile(file: OpenedFile): void {
 }
 
 export function openKeys(): void {
-  const rows = [['Select, Measure, Erase', 'V, T, X'], ['Road, Water, Building, Woods, Field', '1 to 5'], ['Objects, Trace', 'O, I'], ['Turn what is selected', 'R'], ['Undo, redo', 'Ctrl+Z, Ctrl+Y'], ['Copy, paste, duplicate', 'Ctrl+C, V, D'], ['Delete', 'Delete'], ['Move by 1 foot, or 10', 'Arrows, Shift+Arrows'], ['Grid', 'G'], ['Zoom, fit', '+, -, 0'], ['Finish a road or shape', 'Enter'], ['Step back', 'Escape'], ['Save to a file, open a file', 'Ctrl+S, Ctrl+O']]
+  const rows = [['Select, Measure, Erase', 'V, T, X'], ['Road, Water, Building, Woods, Field', '1 to 5'], ['Objects, Trace', 'O, I'], ['Turn what is selected', 'R'], ['Undo, redo', 'Ctrl+Z, Ctrl+Y'], ['Copy, paste, duplicate', 'Ctrl+C, V, D'], ['Delete', 'Delete'], ['Move by 1 foot, or 10', 'Arrows, Shift+Arrows'], ['Grid', 'G'], ['Zoom, fit', '+, -, 0'], ['Finish a road or shape', 'Enter'], ['Curved or straight, for roads and water', 'C'], ['Step back', 'Escape'], ['Save to a file, open a file', 'Ctrl+S, Ctrl+O']]
   openModal('Keys', h('ul', {}, rows.map(([a, b]) => h('li', {}, a + ': ', h('strong', { text: b })))), h('div', { class: 'foot' }, button('Close', closeModal, { class: 'primary' })))
 }

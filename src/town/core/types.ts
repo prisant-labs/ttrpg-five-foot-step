@@ -38,8 +38,9 @@ export interface Rect { x: number; y: number; length: number; depth: number; ang
 // ---- the entries of each list ------------------------------------------------------------------------------------------
 // `locked`, `closed` and `hidden` are switches: only `true` turns one on. loadTown takes out anything else but true and false, and never refuses a town for it.
 // The interface writes `locked`, and moveItems and removeItems pass a locked thing over.
-export interface Road { id: string; kind: RoadKind; line: Point[]; width?: number; crossing?: CrossingChoice; locked?: boolean }
-export interface WaterStroke { id: string; op: "add" | "erase"; line: Point[]; width: number; closed?: boolean; locked?: boolean }
+// `straight` is a switch too: the line runs straight from point to point, with sharp corners. Without it, the line is a curve through its points.
+export interface Road { id: string; kind: RoadKind; line: Point[]; straight?: boolean; width?: number; crossing?: CrossingChoice; locked?: boolean }
+export interface WaterStroke { id: string; op: "add" | "erase"; line: Point[]; straight?: boolean; width: number; closed?: boolean; locked?: boolean }
 export interface Building { id: string; kind: BuildingKind; x: number; y: number; length: number; depth: number; angle: number; roof: Roof; storeys: number; door: DoorSide; locked?: boolean }
 export interface Wood { id: string; shape: Shape; op: "add" | "erase"; conifer: number; locked?: boolean }
 export interface Field { id: string; shape: Shape; crop: Crop; edge: FieldEdge; rows: number; locked?: boolean }

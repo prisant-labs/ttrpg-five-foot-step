@@ -11,7 +11,8 @@
 // nobody asked for: small ones, and long thin ones that are narrower than the water beside them; (5) measure every spot's true distance to that outline, which gives smooth depth with no lines inside.
 import { hypot } from './exact'
 import { makeGrid, copyGrid, stampLine, stampFill, contours, sample, blocks, FAR } from './grid'
-import { drain, boundsOf, roundLine, evenly, signedArea, inPoly, crossAt, polyArea, lineLength, nearest, tidyLine, clickedLine, boxesTouch, growBox } from './geometry'
+import { drain, boundsOf, evenly, signedArea, inPoly, crossAt, polyArea, lineLength, nearest, tidyLine, clickedLine, boxesTouch, growBox } from './geometry'
+import { cornerLine, cornersIn, drawnLine, nooksOf, tipsOf } from './straight'
 import type { Grid, GridBlock } from './grid'
 import type { Box, Point, Steps, WaterStroke } from './types'
 
@@ -22,13 +23,13 @@ const SCRAP = 420               // a piece of land smaller than this many square
 export const THIN = [14, 24]    // an island narrower than the water beside it is filled too; never one wider than the second number, always one narrower than the first
 const MARGIN = 70               // the grid goes this far past the edge of the map, so a river runs off it cleanly
 
-/** The line of a stroke as it is drawn: rounded, points about 4 feet apart. */
-export const strokeLine = (w: { line: Point[] }): Point[] => w.line.length < 2 ? w.line : roundLine(w.line, 4)
+/** The line of a stroke as it is drawn: rounded, or straight from corner to corner, with points about 4 feet apart. */
+export const strokeLine = (w: { line: Point[]; straight?: boolean }): Point[] => w.line.length < 2 ? w.line : drawnLine(w, 4)
 
-/** Does a stroke close on itself? Looks for the place where the hand came back to where it had been. Returns the loop's points, or null. */
-export function loopOf(line: Point[], width: number): Point[] | null {
+/** Does a stroke close on itself? Looks for the place where the hand came back to where it had been. Returns the loop's points, or null. The loop of a straight stroke keeps its corners. */
+export function loopOf(line: Point[], width: number, straight = false): Point[] | null {
   if (line.length < 4) return null
-  const p = evenly(line, 6), n = p.length, total = lineLength(line), near = Math.max(14, width * .75, Math.min(60, total * .05))
+  const p = straight ? cornerLine(line, 6) : evenly(line, 6), n = p.length, total = lineLength(line), near = Math.max(14, width * .75, Math.min(60, total * .05))
   let best = null as [number, number] | null
   // a crossing: the outermost loop, from its first pass to its last
   for (let i = 0; i + 2 < n && !best; i++) for (let j = n - 2; j > i + 2; j--) if (crossAt(p[i], p[i + 1], p[j], p[j + 1])) { best = [i, j + 1]; break }
@@ -44,13 +45,15 @@ export function loopOf(line: Point[], width: number): Point[] | null {
 }
 
 /** Makes the entry for a finished stroke of the hand: tidied, and marked as a lake when it closes on itself. With `clicked`, every point stays where it was clicked. */
-export function waterFrom(points: Point[], width: number, op: WaterStroke['op'] = 'add', { clicked = false }: { clicked?: boolean } = {}): Omit<WaterStroke, 'id'> {
-  const line = clicked ? clickedLine(points) : tidyLine(points, Math.min(2, width * .06), 4), closed = op === 'add' && !!loopOf(points, width)
-  return { op, line, width, ...(closed ? { closed: true } : {}) }
+export function waterFrom(points: Point[], width: number, op: WaterStroke['op'] = 'add', { clicked = false, straight = false }: { clicked?: boolean; straight?: boolean } = {}): Omit<WaterStroke, 'id'> {
+  const line = clicked ? clickedLine(points) : tidyLine(points, Math.min(2, width * .06), 4), closed = op === 'add' && !!loopOf(points, width, straight), a = line[0], z = line.at(-1)!
+  // a straight lake that all but closes gets its last corner where it began, so that this corner is as sharp as the others
+  if (straight && closed && line.length > 3 && hypot(a[0] - z[0], a[1] - z[1]) < Math.max(8, width / 2)) line[line.length - 1] = [...a]
+  return { op, line, ...(straight ? { straight } : {}), width, ...(closed ? { closed: true } : {}) }
 }
 
 /** A stroke as it is joined: its rounded line, half its width, the box it can change, and the ring of a lake. */
-export interface Stroke { id: string; op: WaterStroke['op']; hw: number; line: Point[]; box: Box; loop: Point[] | null }
+export interface Stroke { id: string; op: WaterStroke['op']; hw: number; line: Point[]; box: Box; loop: Point[] | null; /** The sharp corners of a straight stroke: their tips, and the bank inside them. */ tips?: [Point, Point][]; nooks?: ReturnType<typeof nooksOf> }
 /** One body of water: its outer ring, the islands in it, and the ids of the strokes that made it. */
 export interface WaterBody { id: string; outer: Point[]; islands: Point[][]; box: Box; area: number; strokes: string[] }
 export interface WaterModel {
@@ -80,9 +83,10 @@ const EMPTY: WaterModel = { empty: true, bodies: [], rings: [], strokes: [], blo
 function* build(waters: WaterStroke[], size: Point): Steps<WaterModel> {
   if (!waters.some((w) => w.op === 'add')) return EMPTY
   const box: Box = [-MARGIN, -MARGIN, size[0] + MARGIN, size[1] + MARGIN]
-  const strokes: Stroke[] = waters.map((w) => { const line = strokeLine(w), hw = w.width / 2; return { id: w.id, op: w.op, hw, line, box: growBox(boundsOf(line), hw + CLOSE + BANK), loop: w.closed ? loopOf(line, w.width) || line : null } })
+  const strokes: Stroke[] = waters.map((w) => { const line = strokeLine(w), hw = w.width / 2, bends = w.straight ? cornersIn(line, w.closed) : []; return { id: w.id, op: w.op, hw, line, box: growBox(boundsOf(line), hw * (bends.length ? 2.1 : 1) + CLOSE + BANK), loop: w.closed ? loopOf(line, w.width, w.straight) || line : null, ...(bends.length ? { tips: tipsOf(line, hw, bends), nooks: nooksOf(line, hw, bends) } : {}) } })
   const add = strokes.filter((s) => s.op === 'add'), cut = strokes.filter((s) => s.op === 'erase'), reach = CLOSE + 5
-  const put = (g: Grid, s: Stroke, far = reach) => { stampLine(g, s.line, s.hw, far); if (s.loop) stampFill(g, s.loop, far) }
+  const band = (g: Grid, s: Stroke, far: number) => { stampLine(g, s.line, s.hw, far); s.tips?.forEach((t) => stampLine(g, t, [s.hw, 0], far)) }
+  const put = (g: Grid, s: Stroke, far = reach) => { band(g, s, far); if (s.loop) stampFill(g, s.loop, far) }
 
   // (1) everything added, without the erasing
   const all = makeGrid(box); for (const s of add) { put(all, s, THIN[1] / 2 + 1); yield }   // (far enough out to measure how wide an island is)
@@ -90,6 +94,7 @@ function* build(waters: WaterStroke[], size: Point): Steps<WaterModel> {
   const grown = contours(all, CLOSE), rim = makeGrid(box); yield
   for (const r of grown) for (let i = 0; i < r.length; i += 400) { stampLine(rim, i + 401 >= r.length ? r.slice(i).concat([r[0]]) : r.slice(i, i + 401), 0, CLOSE + 4); yield }
   const u = copyGrid(all); for (let k = 0; k < u.v.length; k++) if (all.v[k] < CLOSE) { const d = CLOSE - rim.v[k]; if (d < u.v[k]) u.v[k] = d }
+  for (const s of add) if (s.nooks) sharpNooks(u, all, s, add)
   yield
   // (3) the erasing, in order: water drawn after it comes back
   if (cut.length) {
@@ -97,7 +102,7 @@ function* build(waters: WaterStroke[], size: Point): Steps<WaterModel> {
     for (const s of strokes) {
       yield
       if (s.op === 'add') { put(seq, s); continue }
-      const e = makeGrid(box); stampLine(e, s.line, s.hw, reach); stampLine(gone, s.line, s.hw, reach)
+      const e = makeGrid(box); band(e, s, reach); band(gone, s, reach)
       for (let k = 0; k < e.v.length; k++) if (e.v[k] < reach && -e.v[k] > seq.v[k]) seq.v[k] = -e.v[k]
     }
     for (let k = 0; k < u.v.length; k++) if (gone.v[k] < reach) u.v[k] = Math.min(seq.v[k], Math.max(u.v[k], -gone.v[k]))
@@ -137,6 +142,14 @@ function* build(waters: WaterStroke[], size: Point): Steps<WaterModel> {
     /** The outlines at a depth in feet (below 0: that far out on the bank). */
     ringsAt(depth: number) { if (!levels.has(depth)) levels.set(depth, contours(dist, -depth)); return levels.get(depth)! },
     blocks: squares.map((b) => { let h = ''; for (const s of add) if (boxesTouch(b.box, s.box)) h += '|' + s.id + s.hw; return { ...b, sig: b.sig + h } }),
+  }
+}
+/** Closing the gaps also rounds the bank inside a corner. A straight stroke gets that corner back, unless other water is so near that the gap should close. */
+function sharpNooks(u: Grid, all: Grid, s: Stroke, add: Stroke[]) {
+  const { x0, y0, w, h, cell } = u
+  for (const { x, y, tan } of s.nooks!) {
+    const far = Math.min(40, CLOSE * tan + 3); if (add.some((o) => o !== s && nearest(o.line, x, y).d - o.hw < CLOSE * 2 + far)) continue
+    for (let j = Math.max(0, Math.ceil((y - far - y0) / cell)); j <= Math.min(h - 1, Math.floor((y + far - y0) / cell)); j++) for (let i = Math.max(0, Math.ceil((x - far - x0) / cell)); i <= Math.min(w - 1, Math.floor((x + far - x0) / cell)); i++) if (hypot(x0 + i * cell - x, y0 + j * cell - y) < far) u.v[j * w + i] = all.v[j * w + i]
   }
 }
 /** Half the width of a piece of land at its widest: the greatest distance to the water that any spot inside the ring has. */

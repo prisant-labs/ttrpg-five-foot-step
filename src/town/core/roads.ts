@@ -4,9 +4,11 @@
 // two roads meet, and the stretches where a line drawn along the road (a kerb, a rut) must stop because another road's surface is there.
 import { hypot } from './exact'
 import { ROADS } from './kinds'
-import { drain, roundLine, evenly, tidyLine, clickedLine, tidyPoint, nearest, lineLength, boundsOf, growBox, boxesTouch, smoothstep, lerp, hashNumbers } from './geometry'
+import { drain, roundLine, evenly, tidyLine, clickedLine, tidyPoint, nearest, lineLength, boundsOf, growBox, joinBox, boxesTouch, smoothstep, lerp, hashNumbers } from './geometry'
 import { makeGrid, stampLine, FAR } from './grid'
+import { cornerBetween, cornersIn, drawnLine, inTip, mitre, tipsOf } from './straight'
 import type { Grid } from './grid'
+import type { Corner } from './straight'
 import type { WaterModel } from './water'
 import type { Box, Point, Road, RoadKind, Steps } from './types'
 
@@ -21,22 +23,22 @@ export function snapToRoad(roads: Road[], x: number, y: number, reach = 10, skip
   let best = null as Snap | null
   for (const r of roads) {
     if (r.id === skip) continue
-    const line = roundLine(r.line, 4), hw = roadWidth(r) / 2, b = growBox(boundsOf(line), hw + reach); if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue
+    const line = drawnLine(r, 4), hw = roadWidth(r) / 2, b = growBox(boundsOf(line), hw + reach); if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue
     for (const [at, e] of [['start', line[0]], ['end', line.at(-1)]] as [Snap['at'], Point][]) { const d = hypot(e[0] - x, e[1] - y); if (d < hw + reach && (!best || d - 6 < best.d)) best = { road: r.id, at, x: e[0], y: e[1], d: d - 6 } }
     const n = nearest(line, x, y); if (n.d < hw + reach && (!best || n.d < best.d)) best = { road: r.id, at: 'side', x: n.x, y: n.y, d: n.d }
   }
   return best
 }
 /** The entry for a finished stroke of the hand: tidied, with both ends joined to a road that is near. `clicked` says that the points were clicked one by
- *  one; then none of them moves, except an end that joins a road. */
-export function roadFrom(points: Point[], kind: RoadKind, roads: Road[] = [], { width, reach = 10, clicked = false }: { width?: number; reach?: number; clicked?: boolean } = {}): Omit<Road, 'id'> | null {
+ *  one; then none of them moves, except an end that joins a road. `straight` keeps the line straight between them. */
+export function roadFrom(points: Point[], kind: RoadKind, roads: Road[] = [], { width, reach = 10, clicked = false, straight = false }: { width?: number; reach?: number; clicked?: boolean; straight?: boolean } = {}): Omit<Road, 'id'> | null {
   let line = clicked ? clickedLine(points) : tidyLine(points, 1.2, 5)
   if (line.length < 2) return null
   const a = snapToRoad(roads, ...line[0], reach), b = snapToRoad(roads, ...line.at(-1)!, reach)
   // points of the stroke that lie on the other road's surface, just before the join, are dropped, so the join does not hook
   const drop = (s: Snap | null, fromStart: boolean) => { if (!s) return; const o = roads.find((r) => r.id === s.road)!, hw = roadWidth(o) / 2 + 4; if (clicked) { line[fromStart ? 0 : line.length - 1] = [s.x, s.y]; return } while (line.length > 2) { const p = fromStart ? line[0] : line.at(-1)!; if (hypot(p[0] - s.x, p[1] - s.y) > hw) break; if (fromStart) line.shift(); else line.pop() } if (fromStart) line.unshift([s.x, s.y]); else line.push([s.x, s.y]) }
   drop(a, true); drop(b, false)
-  line = clicked ? clickedLine(line) : line.map(tidyPoint); return line.length < 2 || lineLength(line) < 8 ? null : { kind, line, ...(width && width !== ROADS[kind].width ? { width } : {}) }
+  line = clicked ? clickedLine(line) : line.map(tidyPoint); return line.length < 2 || lineLength(line) < 8 ? null : { kind, line, ...(straight ? { straight } : {}), ...(width && width !== ROADS[kind].width ? { width } : {}) }
 }
 
 export interface Run { line: Point[]; s: number }
@@ -62,6 +64,9 @@ export interface RoadModel {
   hidden(x: number, y: number, mouths: boolean): boolean
   side(off: number, mouths: boolean): Run[]
   sides?: Map<string, Run[]>
+  /** The sharp corners of a straight road, also the one with a road that its end meets. A road of curves has none. */
+  corners?: Corner[]
+  tips?: [Point, Point][]
   parts: RoadPart[]
 }
 export interface RoadNet {
@@ -77,14 +82,16 @@ export const buildRoads = (list: Road[], size: Point): RoadNet => drain(roadStep
 export function* roadSteps(list: Road[], size: Point): Steps<RoadNet> { const key = size.join('x'); let per = memo.get(list); if (!per) memo.set(list, per = new Map()); if (!per.has(key)) per.set(key, yield* build(list, size)); return per.get(key)! }
 
 function* build(list: Road[], size: Point): Steps<RoadNet> {
-  const roads = list.map((r, n) => { const width = roadWidth(r), line = roundLine(r.line, STEP); return { id: r.id, kind: r.kind, src: r, n, width, hw: width / 2, rank: ROADS[r.kind].rank, line, ends: { start: null, end: null } } as object as RoadModel })
-  const used = new Set<string>()
+  const roads = list.map((r, n) => { const width = roadWidth(r), line = drawnLine(r, STEP); return { id: r.id, kind: r.kind, src: r, n, width, hw: width / 2, rank: ROADS[r.kind].rank, line, ends: { start: null, end: null } } as object as RoadModel })
+  const used = new Set<string>(), met: { A: RoadModel; ea: 'start' | 'end'; B: RoadModel; eb: 'start' | 'end' }[] = []
   // two roads that run on into one another at their ends are rounded as one line, so the join does not kink, and their widths run into one another
   for (let i = 0; i < roads.length; i++) for (let j = i + 1; j < roads.length; j++) for (const ea of ['start', 'end'] as const) for (const eb of ['start', 'end'] as const) {
     const A = roads[i], B = roads[j], pa = ea === 'end' ? A.src.line.at(-1)! : A.src.line[0], pb = eb === 'end' ? B.src.line.at(-1)! : B.src.line[0]
     if (used.has(A.id + ea) || used.has(B.id + eb) || hypot(pa[0] - pb[0], pa[1] - pb[1]) > 3) continue
     used.add(A.id + ea); used.add(B.id + eb)
     const mean = (A.width + B.width) / 2; A.ends[ea] = { with: B.id, width: mean, kind: B.kind }; B.ends[eb] = { with: A.id, width: mean, kind: A.kind }
+    // a straight road keeps its line, and so does whatever it meets there: the two make a corner
+    if (A.src.straight || B.src.straight) { if (hypot(pa[0] - pb[0], pa[1] - pb[1]) < .5) met.push({ A, ea, B, eb }); continue }
     const first = ea === 'end' ? A.src.line : A.src.line.slice().reverse(), second = eb === 'start' ? B.src.line : B.src.line.slice().reverse()
     const k = 3, tailA = first.slice(-k - 1), headB = second.slice(0, k + 1), joint = roundLine(tailA.concat(headB.slice(1)), STEP), at = first.at(-1)!
     let m = 0, bd = Infinity; joint.forEach((p, q) => { const d = hypot(p[0] - at[0], p[1] - at[1]); if (d < bd) { bd = d; m = q } })
@@ -92,12 +99,16 @@ function* build(list: Road[], size: Point): Steps<RoadNet> {
     const blend = (R: RoadModel, end: 'start' | 'end', part: Point[]) => { const L = end === 'end' ? R.line : R.line.slice().reverse(), q = part[0]; let c = 0, cd = Infinity; L.forEach((p, z) => { const d = hypot(p[0] - q[0], p[1] - q[1]); if (d < cd) { cd = d; c = z } }); const out = evenly(L.slice(0, c).concat(part), STEP); R.line = end === 'end' ? out : out.reverse() }
     blend(A, ea, joint.slice(0, m + 1)); blend(B, eb, joint.slice(m).reverse())
   }
+  for (const r of roads) if (r.src.straight) r.corners = cornersIn(r.line)
+  for (const { A, ea, B, eb } of met) { const c = cornerBetween(A.line, ea === 'end', B.line, eb === 'end'); if (c) for (const [R, own] of [[A, c.mine], [B, c.other]] as [RoadModel, Corner][]) { R.corners ??= []; if (own.i) R.corners.push(own); else R.corners.unshift(own) } }
   yield
   for (const r of roads) {
     const n = r.line.length, K = Math.min(Math.round(TAPER / STEP), n - 1)
     r.length = lineLength(r.line); r.box = boundsOf(r.line)
     r.half = new Array<number>(n).fill(r.hw)
     for (let i = 0; i <= K; i++) { if (r.ends.start) r.half[i] = Math.min(9e9, lerp(r.ends.start.width / 2, r.half[i], smoothstep(0, 1, i / K))); if (r.ends.end) r.half[n - 1 - i] = lerp(r.ends.end.width / 2, r.half[n - 1 - i], smoothstep(0, 1, i / K)) }
+    if (!r.corners?.length) { delete r.corners; continue }
+    r.tips = tipsOf(r.line, (i) => r.half[i], r.corners); r.box = joinBox(r.box, tipBox(r.tips, r.hw))
   }
   // which surface lies on top: a road that ends on another goes under it; where both run on, the greater kind covers the lesser
   const under = roads.map(() => new Set<number>()), near = roads.map((): RoadModel[] => [])
@@ -117,27 +128,29 @@ function* build(list: Road[], size: Point): Steps<RoadNet> {
   // the stretches where a line along the road shows: `over` leaves out what another road's surface covers, `kerb` also what lies in the mouth of a side road
   for (const r of roads) {
     const others = near[r.n]
-    r.hidden = (x, y, mouths) => { for (const o of others) { if ((!mouths && o.level < r.level) || r.ends.start?.with === o.id || r.ends.end?.with === o.id) continue; if (x < o.box[0] - o.hw || x > o.box[2] + o.hw || y < o.box[1] - o.hw || y > o.box[3] + o.hw) continue; if (nearest(o.line, x, y).d < o.hw - (mouths ? .4 : 0)) return true } return false }
-    r.side = (off, mouths) => { const key = off + (mouths ? 'm' : ''); r.sides ??= new Map(); if (!r.sides.has(key)) r.sides.set(key, openRuns(beside(r, off), r, mouths, near[r.n].length > 0)); return r.sides.get(key)! }
+    r.hidden = (x, y, mouths) => { for (const o of others) { if ((!mouths && o.level < r.level) || r.ends.start?.with === o.id || r.ends.end?.with === o.id) continue; if (x < o.box[0] - o.hw || x > o.box[2] + o.hw || y < o.box[1] - o.hw || y > o.box[3] + o.hw) continue; if (nearest(o.line, x, y).d < o.hw - (mouths ? .4 : 0) || o.tips && inTip(o.tips, o.hw, x, y)) return true } return false }
+    r.side = (off, mouths) => { const key = off + (mouths ? 'm' : ''); r.sides ??= new Map(); if (!r.sides.has(key)) r.sides.set(key, openRuns(mitre(beside(r, off), r.line, (i) => asideBy(r, off, i), r.corners), r, mouths, near[r.n].length > 0)); return r.sides.get(key)! }
     // the road in stretches of about 60 feet, each with a fingerprint of all that its picture depends on, so that an edit redraws one stretch and not the whole road
     r.parts = []
     for (let i = 0, k = 0; i < r.line.length - 1; i += 30, k++) {
-      const line = r.line.slice(i, i + 31), box = growBox(boundsOf(line), r.hw + 2), met = others.filter((o) => boxesTouch(box, growBox(o.box, o.hw + 2)))
-      const by = met.map((o) => o.id + (o.level < r.level ? '<' : '>') + o.width + hashNumbers(o.line.filter((p) => Math.abs(p[0] - (box[0] + box[2]) / 2) < 90 + o.hw && Math.abs(p[1] - (box[1] + box[3]) / 2) < 90 + o.hw)))
+      const line = r.line.slice(i, i + 31), tips = r.tips?.filter((_, q) => r.corners![q].i >= i && r.corners![q].i <= i + 30), box = growBox(tips?.length ? joinBox(boundsOf(line), tipBox(tips, r.hw)) : boundsOf(line), r.hw + 2), met = others.filter((o) => boxesTouch(box, growBox(o.box, o.hw + 2)))
+      const by = met.map((o) => o.id + (o.level < r.level ? '<' : '>') + o.width + hashNumbers(o.line.filter((p) => Math.abs(p[0] - (box[0] + box[2]) / 2) < 90 + o.hw && Math.abs(p[1] - (box[1] + box[3]) / 2) < 90 + o.hw)) + (o.tips ? 'c' + hashNumbers(o.tips) : ''))
       // (the set stones of a highway are also picked by the road's place in the list, which changes when an earlier road is deleted)
-      r.parts.push({ id: r.id + '/' + k, box, sig: [r.kind, r.width, hashNumbers([line, r.half.slice(i, i + 31)]), i === 0 ? r.ends.start?.kind + 's' : '', i + 31 >= r.line.length ? r.ends.end?.kind + 'e' : '', r.kind === 'highway' ? 'n' + r.n : '', ...by].join(',') })
+      r.parts.push({ id: r.id + '/' + k, box, sig: [r.kind, r.width, hashNumbers([line, r.half.slice(i, i + 31)]), i === 0 ? r.ends.start?.kind + 's' : '', i + 31 >= r.line.length ? r.ends.end?.kind + 'e' : '', r.kind === 'highway' ? 'n' + r.n : '', ...(r.corners ? ['c' + hashNumbers(r.corners.filter((c) => c.i >= i && c.i <= i + 30).map((c) => [c.a, c.b]))] : []), ...by].join(',') })
     }
     yield
   }
   // how far every spot is from the nearest road's edge, for trees, stones and tufts that keep off the roads
   let grid = null as Grid | null
-  if (roads.length) { grid = makeGrid([-40, -40, size[0] + 40, size[1] + 40]); for (const r of roads) { stampLine(grid, r.line, r.half, 26); yield } }
+  if (roads.length) { grid = makeGrid([-40, -40, size[0] + 40, size[1] + 40]); for (const r of roads) { stampLine(grid, r.line, r.half, 26); r.tips?.forEach((t, k) => stampLine(grid!, t, [r.half[r.corners![k].i], 0], 26)); yield } }
   return { roads, order, grid, byId: new Map(roads.map((r) => [r.id, r])) }
 }
 /** A line along a road: a kerb keeps its distance from the edge where the road narrows, a rut keeps its share of the width. */
+const asideBy = (r: RoadModel, off: number, i: number) => Math.abs(off) > r.hw * .6 ? Math.sign(off) * (r.half[i] - (r.hw - Math.abs(off))) : off * r.half[i] / r.hw
+/** The box that takes in the tips of corners once it is grown by half the width of the road. */
+const tipBox = (tips: [Point, Point][], hw: number): Box => boundsOf(tips.map(([v, t]): Point => { const l = hypot(t[0] - v[0], t[1] - v[1]) || 1, q = Math.max(0, l - hw) / l; return [v[0] + (t[0] - v[0]) * q, v[1] + (t[1] - v[1]) * q] }))
 function beside(r: RoadModel, off: number): Point[] {
-  const g = Math.sign(off), kerb = Math.abs(off) > r.hw * .6
-  return r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = kerb ? g * (r.half[i] - (r.hw - Math.abs(off))) : off * r.half[i] / r.hw; return [p[0] - (b[1] - a[1]) / l * w, p[1] + (b[0] - a[0]) / l * w] })
+  return r.line.map((p, i): Point => { const a = r.line[Math.max(0, i - 1)], b = r.line[Math.min(r.line.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = asideBy(r, off, i); return [p[0] - (b[1] - a[1]) / l * w, p[1] + (b[0] - a[0]) / l * w] })
 }
 /** Cuts a line into the runs that show: [{ line, s }] with `s` the feet along the road where the run starts, so that a dashed line keeps its rhythm. */
 function openRuns(line: Point[], r: RoadModel, mouths: boolean, busy: boolean): Run[] {
@@ -151,7 +164,7 @@ function openRuns(line: Point[], r: RoadModel, mouths: boolean, busy: boolean): 
   return out
 }
 
-export interface Crossing { id: string; road: string; kind: 'stone' | 'timber' | 'ford' | 'landing'; line: Point[]; half: number[]; hw: number; length: number; water: number; x: number; y: number; flow: number; box: Box; sig: string }
+export interface Crossing { id: string; road: string; kind: 'stone' | 'timber' | 'ford' | 'landing'; line: Point[]; half: number[]; hw: number; length: number; water: number; x: number; y: number; flow: number; box: Box; sig: string; /** The sharp corners that lie on it, numbered from its own first point. */ corners?: Corner[] }
 /** Where roads meet water. Each is { id, road, kind: 'stone' | 'timber' | 'ford' | 'landing', line, half, length, water } with `line` the middle of the deck, from bank to bank and a little on to the land. */
 export function buildCrossings(roads: RoadNet, water: WaterModel): Crossing[] {
   if (water.empty) return []
@@ -169,8 +182,8 @@ export function buildCrossings(roads: RoadNet, water: WaterModel): Crossing[] {
       for (let z = 0; z < 14 && p > 0 && !dry(p); z++) p--; for (let z = 0; z < 14 && q < n - 1 && !dry(q); z++) q++
       p = Math.max(0, p - pad); q = Math.min(n - 1, q + pad)
       const line = r.line.slice(p, q + 1); if (line.length < 2) return
-      const mid = r.line[(i0 + i1) >> 1]
-      out.push({ id: `${r.id}:x${k}`, road: r.id, kind, line, half: r.half.slice(p, q + 1), hw: r.hw, length: lineLength(line), water: feet, x: mid[0], y: mid[1], flow: water.flow(mid[0], mid[1]) ?? 0, box: growBox(boundsOf(line), r.hw + 6), sig: `${kind}${hashNumbers([line, r.half.slice(p, q + 1)])}${(water.flow(mid[0], mid[1]) ?? 0).toFixed(3)}` })
+      const mid = r.line[(i0 + i1) >> 1], own = r.corners?.filter((c) => c.i > p && c.i < q).map((c) => ({ ...c, i: c.i - p }))
+      out.push({ id: `${r.id}:x${k}`, road: r.id, kind, line, half: r.half.slice(p, q + 1), hw: r.hw, length: lineLength(line), water: feet, x: mid[0], y: mid[1], flow: water.flow(mid[0], mid[1]) ?? 0, box: growBox(boundsOf(line), r.hw * (own?.length ? 2.1 : 1) + 6), ...(own?.length ? { corners: own } : {}), sig: `${kind}${hashNumbers([line, r.half.slice(p, q + 1)])}${(water.flow(mid[0], mid[1]) ?? 0).toFixed(3)}` })
     })
   }
   return out

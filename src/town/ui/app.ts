@@ -14,6 +14,8 @@ export interface Pick { list: T.ListName; id: string }
 export type Item = { [L in T.ListName]: { list: L; id: string; item: T.TownLists[L] } }[T.ListName]
 /** What the next stroke or click makes. */
 export interface Options {
+  /** Does the next road, and the next stroke of water, run straight from point to point? Each has its own switch: a town with straight streets still has winding brooks. */
+  straight: { road: boolean; water: boolean }
   road: T.RoadKind; roadWidth: Partial<Record<T.RoadKind, number>>; water: T.WaterKind; waterOp: 'add' | 'erase'; waterWidth?: number
   building: T.BuildingKind; roof: Exclude<T.Roof, 'none'> | ''; woods: T.WoodMix; woodShape: T.Shape['type']; woodOp: 'add' | 'erase'; brush: number
   fieldShape: T.AreaShape['type']; crop: T.Crop; edge: T.FieldEdge
@@ -43,7 +45,7 @@ interface State {
 }
 export const S: State = {
   tool: 'select', sel: [],
-  opts: { road: 'lane', roadWidth: {}, water: 'stream', waterOp: 'add', building: 'cottage', roof: '', woods: 'mixed', woodShape: 'brush', woodOp: 'add', brush: 40, fieldShape: 'rect', crop: 'wheat', edge: 'none', object: 'stall' },
+  opts: { straight: { road: false, water: false }, road: 'lane', roadWidth: {}, water: 'stream', waterOp: 'add', building: 'cottage', roof: '', woods: 'mixed', woodShape: 'brush', woodOp: 'add', brush: 40, fieldShape: 'rect', crop: 'wheat', edge: 'none', object: 'stall' },
   grid: false, details: false, search: '', open: new Set(), allOnMap: false, placeSearch: '', setting: 'town',
   stroke: null, measure: null, trueSize: null, naming: false, fresh: null, dirty: false, hover: null, space: false,
 }
@@ -54,9 +56,9 @@ function forgiving(raw: T.Store): T.Store {
 }
 export const store = forgiving(T.createStore(larkweir()))
 /** What the modules ask of one another without importing one another. main.ts fills it in when the page starts. */
-interface Actions { town: TownView; setTool(id: ToolId): void; render(): void; redraw(): void; strokeChanged(): void; refreshGhost(): void; cancelStroke(): void; measureText(): string; /** Takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in. */ finish(): void; /** Makes the battle map of a building and says where it is. */ battleMap(b: T.Building): void }
+interface Actions { town: TownView; setTool(id: ToolId): void; render(): void; redraw(): void; strokeChanged(): void; refreshGhost(): void; /** Sets whether the next line of the Road or Water tool is straight, or turns it over. */ setStraight(on?: boolean): void; cancelStroke(): void; measureText(): string; /** Takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in. */ finish(): void; /** Makes the battle map of a building and says where it is. */ battleMap(b: T.Building): void }
 const nothing = () => {}
-export const A: Actions = { town: null as unknown as TownView, setTool: nothing, render: nothing, redraw: nothing, strokeChanged: nothing, refreshGhost: nothing, cancelStroke: nothing, measureText: () => '', finish: nothing, battleMap: nothing }
+export const A: Actions = { town: null as unknown as TownView, setTool: nothing, render: nothing, redraw: nothing, strokeChanged: nothing, refreshGhost: nothing, setStraight: nothing, cancelStroke: nothing, measureText: () => '', finish: nothing, battleMap: nothing }
 
 // ---- selection ---------------------------------------------------------------------------------------------------------
 export const itemsOf = (sel: Pick[] = S.sel): Item[] => sel.flatMap(({ list, id }) => { const item = (store.doc[list] as T.TownEntry[]).find((o) => o.id === id); return item ? [{ list, id, item } as Item] : [] })
