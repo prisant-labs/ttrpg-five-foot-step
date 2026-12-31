@@ -40,7 +40,7 @@ function grainTexture() {
     data[i * 4] = byte(dx * 1.6); data[i * 4 + 1] = byte(dy * 1.6); data[i * 4 + 2] = byte(high[i] * 0.8); data[i * 4 + 3] = byte(blotch[i] * 0.9);
   }
   grain = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.minFilter = THREE.LinearMipmapLinearFilter; grain.magFilter = THREE.LinearFilter;
-  grain.generateMipmaps = true; grain.anisotropy = 8; grain.needsUpdate = true; return grain;
+  grain.generateMipmaps = true; grain.needsUpdate = true; return grain;
 }
 
 const VERT_HEAD = `
@@ -74,8 +74,9 @@ uniform sampler2D sfGrain; uniform vec3 sfA; uniform vec3 sfC;
 varying vec2 vSf; varying vec3 vSfT; varying vec3 vSfB; flat varying vec3 vSfId;
 vec2 sfW; vec2 sfDx; vec2 sfDy; // how much of the surface one pixel covers, along and across
 float sfHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-/** The grain at p, scale times as fine. The sizes come from sfDx and sfDy and not from p, because p jumps from stone to stone and the card would take the jump for distance. */
-vec4 sfTex(vec2 p, vec2 scale) { return textureGrad(sfGrain, p * scale, sfDx * scale, sfDy * scale) * 2.0 - 1.0; }
+/** The grain at p, scale times as fine. Which of the picture's sizes to read is worked out here, from sfDx and sfDy: p jumps from stone to stone, and the card would take the jump for distance.
+    It is one plain read. Reads that the card sharpens for slanted surfaces look the same here, and without a graphics card they made a frame take up to 1.7 times as long (2026-12-31). */
+vec4 sfTex(vec2 p, vec2 scale) { vec2 dx = sfDx * scale, dy = sfDy * scale; return textureLod(sfGrain, p * scale, 8.0 + 0.5 * log2(max(sqrt(dot(dx, dx) * dot(dy, dy)), 1e-9))) * 2.0 - 1.0; }
 /** One direction of a stone that is size long: 1 on it and 0 in the joint, gap to each side. slope: how the edge falls away, over bevel. */
 float sfRun(float x, float size, float gap, float bevel, float w, out float slope) {
   float near = min(x, size - x) - gap, far = smoothstep(0.3, 0.9, w / size);
@@ -111,7 +112,7 @@ void sfJoint(float on, vec2 edge, float strength, vec3 col) { sfCol = mix(col, s
 void sfSurface() {
   sfDx = dFdx(vSf); sfDy = dFdy(vSf); sfW = vec2(length(vec2(sfDx.x, sfDy.x)), length(vec2(sfDx.y, sfDy.y)));
   vec2 p = vSf, e = vec2(0.0); float on = 1.0, sx, sy;
-  vec2 wob = sfTex(p, vec2(0.6)).ab * 0.004; // no edge is quite straight
+  vec2 wob = vec2(0.0); if (max(sfW.x, sfW.y) < 0.012) wob = sfTex(p, vec2(0.6)).ab * (0.004 - 0.33 * max(sfW.x, sfW.y)); // no edge is quite straight. Farther away the bend is less than a pixel, so it fades out and costs nothing
 #if SF_KIND == 1
   float row = vSfId.y > 0.5 ? 0.0 : floor((p.y + wob.y) / 0.25); vec2 q = vec2(p.x + wob.x + (mod(row, 2.0) < 0.5 ? 0.0 : 0.25), p.y + wob.y - row * 0.25);
   float col = floor(q.x / 0.5); q.x -= col * 0.5;
