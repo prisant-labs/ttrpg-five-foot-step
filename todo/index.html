@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="doc-kind" content="decision-walkthrough">
+<title>Five Foot Step: to do and review</title>
+<meta name="description" content="What the maker of Five Foot Step still has to try, review and decide.">
+<style>
+:root{--ink:#101518;--panel:#182024;--raised:#212b30;--line:#303c42;--text:#ebe5d5;--muted:#a3b0b3;--brass:#d9a84a;--brass-ink:#1b1404;--signal:#43d9e8;
+--display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:120px}
+body{margin:0;background:var(--ink);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:break-word}
+main,header,.bar>div{max-width:860px;margin:0 auto;padding-left:20px;padding-right:20px}
+header{padding-top:36px;padding-bottom:20px}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.25;margin:0;text-wrap:balance}
+h1{font-size:34px}h2{font-size:24px;display:inline}h3{font-size:19px}
+p{margin:8px 0 0;text-wrap:pretty}li{text-wrap:pretty}
+a{color:var(--brass)}a:hover{color:var(--text)}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px;border-radius:4px}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:7px 14px;min-height:42px}
+button:hover{border-color:var(--muted)}
+button[aria-pressed=true]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);font-weight:600}
+.bar{position:sticky;top:0;z-index:2;background:var(--ink);border-bottom:1px solid var(--line)}
+.bar>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:10px;padding-bottom:10px}
+#count{margin:0 auto 0 0;font-weight:600}
+#copy{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);font-weight:600}
+#said{color:var(--brass);width:100%;margin:0}#said:empty{display:none}
+#out{display:none;width:100%;min-height:160px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:20px}
+summary{cursor:pointer;padding:6px 0}
+summary .left{color:var(--muted);margin-left:8px;white-space:nowrap}
+.gnote,.meta,.quiet{color:var(--muted)}
+.meta{margin-top:2px;font-size:14.5px}
+ol,.list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:14px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.item.done h3{color:var(--muted)}
+.ask{margin:8px 0 0;padding-left:20px}
+.links{display:flex;flex-wrap:wrap;gap:4px 20px}.links a{padding:6px 0}
+.answer{margin-top:12px;display:grid;gap:10px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+label span{display:block;color:var(--muted);font-size:14.5px}
+textarea{width:100%;background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 11px;resize:vertical;min-height:44px}
+[hidden]{display:none!important}
+footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:600px){main,header,.bar>div{padding-left:14px;padding-right:14px}h1{font-size:28px}.item{padding:14px}.bar button{flex:1 1 auto;padding:7px 8px}#count,.bar button{flex:1 0 40%;white-space:nowrap}#open,#phone{order:1}#said,#out{order:2}}
+</style>
+</head>
+<body>
+<header>
+<h1>To do and review</h1>
+<p>Everything in Five Foot Step that waits for its maker to try, review or decide. Start with the first five. The rest can wait.</p>
+<p class="gnote">Written by Claude, updated on December 31, 2026. Your ticks and notes stay in this browser and are sent nowhere. When you are ready, press Copy my answers and paste them to Claude.</p>
+<p class="gnote">Some items need files that are only on your computer. 3 more items are in the private copy only.</p>
+</header>
+<div class="bar"><div>
+<p id="count" role="status"></p>
+<button type="button" id="open" aria-pressed="false">Only open ones</button>
+<button type="button" id="phone" aria-pressed="false">Works on a phone</button>
+<button type="button" id="copy">Copy my answers</button>
+<p id="said" role="status"></p><textarea id="out" readonly aria-label="Your answers as text"></textarea>
+</div></div>
+<main>
+<details id="g-first" open><summary><h2>Start here</h2><span class="left"></span></summary>
+<p class="gnote">These move the project forward the most. They are in the order I suggest.</p>
+<ul class="list">
+<li class="item" id="new-look" data-kind="decide" data-on="computer">
+<h3>Walk through the new Bird’s-eye look</h3>
+<p class="meta">Computer, about 10 minutes</p>
+<p>Go through the keep and the fuller market. Press N to switch between the new look and today’s look, and watch for flicker while you move.</p>
+<p><b>Why it matters.</b> If you like it, it can go into the next release together with the dungeon repair.</p>
+<ul class="ask"><li>May the new look go into the app?</li><li>Do you want the fuller market too?</li></ul>
+<p class="quiet"><b>Without an answer:</b> It stays a trial on your computer.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Walk through the new Bird’s-eye look"><button type="button" aria-pressed="false" data-v="Keep it">Keep it</button><button type="button" aria-pressed="false" data-v="Change it">Change it</button><button type="button" aria-pressed="false" data-v="Drop it">Drop it</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="town-builder" data-kind="try" data-on="computer">
+<h3>Try the Town builder</h3>
+<p class="meta">Computer, about 20 minutes</p>
+<p>Choose File, then New town, and click one of the twelve towns. Draw a road and put two buildings beside it. Click an inn and choose Make a battle map. Open the battle map editor and pick the inn under Earlier maps. Draw a fence in its yard, close everything and open it again.</p>
+<p><b>Why it matters.</b> The Town builder’s first release waits for your notes.</p>
+<ul class="ask"><li>Is everything still there after you open it again?</li><li>Should a road be able to have sharp corners, or only curves?</li><li>Is the Setting button in the left column the right place for it?</li><li>What must be in the first version?</li></ul>
+<p class="links"><a href="../labs/town-builder/town/" target="_blank" rel="noopener">Open the Town builder</a><a href="../labs/town-builder/" target="_blank" rel="noopener">Open its battle map editor</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Try the Town builder"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="town-trial" data-kind="decide" data-on="computer">
+<h3>See one of your towns in Living Maps</h3>
+<p class="meta">Computer, about 10 minutes</p>
+<p>Compare From above with the picture on the right. Then choose Walk, go into Reeve’s Hall, and try Dusk and Rain. Grey blocks stand in for things that Living Maps cannot draw yet.</p>
+<p><b>Why it matters.</b> It shows whether bringing towns into Living Maps is worth planning.</p>
+<ul class="ask"><li>Does your town look good enough there to show your players?</li><li>What do you miss most: fields, squares, walls or market stalls?</li></ul>
+<p class="quiet"><b>Without an answer:</b> Nothing more is built.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="See one of your towns in Living Maps"><button type="button" aria-pressed="false" data-v="Good enough">Good enough</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button><button type="button" aria-pressed="false" data-v="Not for me">Not for me</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="two-apps" data-kind="try" data-on="computer">
+<h3>Answer the eight questions about the two apps</h3>
+<p class="meta">Computer, about 15 minutes</p>
+<p>They ask how Five Foot Step and Living Maps should fit together. Look at the town trial first, because it helps with several of them. The page has its own copy button.</p>
+<p><b>Why it matters.</b> Nothing more that joins the two apps is built before this.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Answer the eight questions about the two apps"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="next-release" data-kind="decide" data-on="any">
+<h3>Choose when the next version comes out</h3>
+<p class="meta">Phone or computer, about 1 minute</p>
+<p>One repair is finished and waits for a release: furniture no longer closes off rooms in new Dungeons.</p>
+<p><b>I suggest:</b> Judge the new Bird’s-eye look first, so that both can go out together. I will still ask you before the release itself.</p>
+<p class="quiet"><b>Without an answer:</b> The website stays at version 0.10.1.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Choose when the next version comes out"><button type="button" aria-pressed="false" data-v="After the new look">After the new look</button><button type="button" aria-pressed="false" data-v="The repair now">The repair now</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-issues"><summary><h2>Tests only you can do</h2><span class="left"></span></summary>
+<p class="gnote">Most of them close an open issue on GitHub, or part of one. They need your own phone, printer, screen or eyes.</p>
+<ul class="list">
+<li class="item" id="links-phone" data-kind="try" data-on="phone">
+<h3>Open a players’ link on your phone</h3>
+<p class="meta">Your phone, about 5 minutes</p>
+<p>Draw a small map with a secret door, a note and a hidden trap. Choose Share, copy the link for players and open it on your phone.</p>
+<ul class="ask"><li>Does anything secret show?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81" target="_blank" rel="noopener">Issue 81 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Open a players’ link on your phone"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="twelve" data-kind="try" data-on="any">
+<h3>Judge the twelve dungeons by shape</h3>
+<p class="meta">Phone or computer, about 5 minutes</p>
+<p>Choose New map, then Dungeon, then “Choose a shape…”. Try a thin map too, such as 30 by 10, because long walks look most alike there.</p>
+<ul class="ask"><li>Do the twelve pictures differ enough?</li><li>Do you see at once why each one fits?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/405" target="_blank" rel="noopener">Issue 405 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Judge the twelve dungeons by shape"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="tv" data-kind="try" data-on="table">
+<h3>Measure TV mode</h3>
+<p class="meta">Your own equipment, about 10 minutes</p>
+<p>On the screen you use at the table, choose File, then TV mode. Match the outline to a real bank card and measure one square. It should be one inch. Then put a miniature on it.</p>
+<ul class="ask"><li>What did you measure, on which screen and in which browser?</li><li>Secrets are always hidden, and creatures start switched off. Is that right for your table?</li><li>When the browser itself ends full screen, the editor with its secrets shows at once. Is that all right? I suggest keeping it, because a black screen would make Escape take two steps.</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/39" target="_blank" rel="noopener">Issue 39 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Measure TV mode"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="ruler" data-kind="try" data-on="table">
+<h3>Measure a one-inch print</h3>
+<p class="meta">Your own equipment, about 10 minutes</p>
+<p>Choose File, then Print at one inch a square. Print one page at 100 percent or “actual size”, and measure a square. It should be one inch.</p>
+<ul class="ask"><li>What did you measure, with which printer and browser?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/33" target="_blank" rel="noopener">Issue 33 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Measure a one-inch print"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="print-paper" data-kind="try" data-on="table">
+<h3>Print one map in the Print style</h3>
+<p class="meta">Your own equipment, about 5 minutes</p>
+<p>You said on December 15 that this look still needs work, so name what bothers you.</p>
+<ul class="ask"><li>Which printer and paper did you use, and what was hard to read?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/34" target="_blank" rel="noopener">Issue 34 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Print one map in the Print style"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="mat" data-kind="try" data-on="table">
+<h3>Lay a mat sheet beside your real mat</h3>
+<p class="meta">Your own equipment, about 5 minutes</p>
+<p>Print one page of the mat sheet and lay it beside the mat.</p>
+<ul class="ask"><li>Can you find the same square on both?</li><li>What still needs to be better?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/35" target="_blank" rel="noopener">Issue 35 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Lay a mat sheet beside your real mat"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="handouts" data-kind="try" data-on="any">
+<h3>Check that a creature’s secret name stays secret</h3>
+<p class="meta">Phone or computer, about 5 minutes</p>
+<p>Name a goblin “Vault combination 4729”. Export a Player copy with Creatures ticked, and try both choices under “Creatures you named”. Do the same in File, Print creature standees. No 4729 may appear.</p>
+<ul class="ask"><li>Did 4729 appear anywhere?</li><li>“Show a number” is chosen at the start. Is that right for your table? I suggest keeping it.</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/175" target="_blank" rel="noopener">Issue 175 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Check that a creature’s secret name stays secret"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="parchment-be" data-kind="try" data-on="computer">
+<h3>Look at Parchment in Bird’s-eye</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Choose Parchment, then open Bird’s-eye on maps with sand, grass, torches and lava. This is one part of the larger play-test of the editor.</p>
+<ul class="ask"><li>Is the sand background right?</li><li>Is the grass too pale, or the torch light too faint?</li><li>Should lava glow?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/32" target="_blank" rel="noopener">Issue 32 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Look at Parchment in Bird’s-eye"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="tablet" data-kind="try" data-on="table">
+<h3>Use the editor on a real tablet</h3>
+<p class="meta">Your own equipment, about 10 minutes</p>
+<p>Move and zoom with two fingers while you hold a prebuilt: nothing should be placed. Place a door with one finger. Look around in Walk with one finger. So far this was only tested with imitated fingers.</p>
+<ul class="ask"><li>Does it feel right?</li><li>A selection box that starts close above a selected object can turn it instead. Is the round handle’s reach right, or should it be shorter?</li></ul>
+<p class="links"><a href="../" target="_blank" rel="noopener">Open the editor</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Use the editor on a real tablet"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-pages"><summary><h2>Pages and prototypes to review</h2><span class="left"></span></summary>
+<p class="gnote">Most of these pages ask their own questions. Copy your answers there, or write them here.</p>
+<ul class="list">
+<li class="item" id="worlds" data-kind="try" data-on="any">
+<h3>Three ideas for building worlds</h3>
+<p class="meta">Phone or computer, about 10 minutes</p>
+<p>One market at three moments, dungeons by shape, and a framed picture with its map. The dungeons are already built. Nothing else on it is built until you answer.</p>
+<p class="links"><a href="../labs/world-building-ideas/" target="_blank" rel="noopener">Open the page</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Three ideas for building worlds"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="styles" data-kind="try" data-on="any">
+<h3>Map styles</h3>
+<p class="meta">Phone or computer, about 10 minutes</p>
+<p>One inn and one town in every style, with six questions.</p>
+<p class="links"><a href="../labs/map-styles/" target="_blank" rel="noopener">Open the page</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Map styles"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="one-editor" data-kind="try" data-on="computer">
+<h3>One editor, three ways</h3>
+<p class="meta">Computer, about 10 minutes</p>
+<p>Three ways to bring world, region, town and battle maps into one app. Take the trip in each, then answer five questions.</p>
+<p class="links"><a href="../labs/one-editor/round-1.html" target="_blank" rel="noopener">Open the page</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="One editor, three ways"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="atlas-layout" data-kind="decide" data-on="computer">
+<h3>Atlas, the wider editor layout</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Choose Atlas at the top of the page. A mock-up would show the Town builder and the battle map editor in that style, on your computer only.</p>
+<ul class="ask"><li>Is this the layout you remember?</li><li>Do you want the mock-up?</li></ul>
+<p class="quiet"><b>Without an answer:</b> Nothing is made.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Atlas, the wider editor layout"><button type="button" aria-pressed="false" data-v="Make a mock-up">Make a mock-up</button><button type="button" aria-pressed="false" data-v="No mock-up">No mock-up</button><button type="button" aria-pressed="false" data-v="Not the one I meant">Not the one I meant</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="grid-layout" data-kind="try" data-on="computer">
+<h3>The battle map editor in the Town builder’s layout</h3>
+<p class="meta">Computer, about 15 minutes</p>
+<p>Make one real map in it. Then answer the four questions on the comparison page. Save to a file anything you want to keep.</p>
+<ul class="ask"><li>May the map’s setting leave the top bar?</li></ul>
+<p class="links"><a href="../labs/grid-layout/" target="_blank" rel="noopener">Open the trial editor</a><a href="../labs/grid-layout-round/round-1.html" target="_blank" rel="noopener">Open the comparison</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="The battle map editor in the Town builder’s layout"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="region" data-kind="try" data-on="computer">
+<h3>Region map with real towns</h3>
+<p class="meta">Computer, about 10 minutes</p>
+<p>Double-click Wrenbridge or Pennyfold to go into its town, and press Escape to come back. Then choose Make and get a new region.</p>
+<ul class="ask"><li>Should a locked place keep its town when you make a new region? I suggest yes.</li><li>Should a town be able to have both a sea and a river? I suggest yes.</li></ul>
+<p class="links"><a href="../labs/region-with-towns/round-3.html" target="_blank" rel="noopener">Open round 3</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Region map with real towns"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="world" data-kind="decide" data-on="computer">
+<h3>The world atlas</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Press “Show me Larkweir” and go from the world down to the inn. Which way should a map open?</p>
+<p><b>I suggest:</b> Fly and dissolve.</p>
+<p class="quiet"><b>Without an answer:</b> It stays open.</p>
+<p class="links"><a href="../labs/world-atlas/round-1.html" target="_blank" rel="noopener">Open round 1</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="The world atlas"><button type="button" aria-pressed="false" data-v="Fly and dissolve">Fly and dissolve</button><button type="button" aria-pressed="false" data-v="Rise like a card">Rise like a card</button><button type="button" aria-pressed="false" data-v="Plain cut">Plain cut</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="gen-towns" data-kind="try" data-on="any">
+<h3>Towns made for you</h3>
+<p class="meta">Phone or computer, about 5 minutes</p>
+<p>Pick a size, a reason and the water, then press “Draw 24 towns”. Note the word and the choices of any town that looks wrong.</p>
+<ul class="ask"><li>Do they look good enough to build on?</li></ul>
+<p class="links"><a href="../labs/town-generator/round-1.html" target="_blank" rel="noopener">Open the generator</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Towns made for you"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="trees" data-kind="decide" data-on="any">
+<h3>New evergreen trees and roofs</h3>
+<p class="meta">Phone or computer, about 2 minutes</p>
+<p>Compare the old and the new drawings. Do you want to keep the new ones?</p>
+<p class="quiet"><b>Without an answer:</b> The new ones stay in the prototype.</p>
+<p class="links"><a href="../labs/town-art/compare.html" target="_blank" rel="noopener">Open the comparison</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="New evergreen trees and roofs"><button type="button" aria-pressed="false" data-v="Keep the new">Keep the new</button><button type="button" aria-pressed="false" data-v="Keep the old">Keep the old</button><button type="button" aria-pressed="false" data-v="Not sure">Not sure</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="print-look" data-kind="try" data-on="computer">
+<h3>Print look</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Six questions about creature figures, gravel, pits, secret doors and walls.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Print look"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="objects" data-kind="try" data-on="computer">
+<h3>Objects before and after</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Six drawings, such as the portcullis on Parchment, the warhorse and the giant’s hearth.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Objects before and after"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="be-above" data-kind="try" data-on="computer">
+<h3>Bird’s-eye from above, six questions</h3>
+<p class="meta">Computer, about 10 minutes</p>
+<p>Leaning figures, figures behind walls, marble, the wall around the sea, the yard below a tower, and towers seen from the yard.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Bird’s-eye from above, six questions"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="accounts-screens" data-kind="try" data-on="any">
+<h3>Account screens</h3>
+<p class="meta">Phone or computer, about 5 minutes</p>
+<p>A pretend account, to see how signing in could look. There is no hurry.</p>
+<p class="links"><a href="../labs/account-screens/round-1.html" target="_blank" rel="noopener">Open round 1</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Account screens"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-shipped"><summary><h2>Try what is already on the website</h2><span class="left"></span></summary>
+<p class="gnote">Everything here is released. Tell me what feels wrong.</p>
+<ul class="list">
+<li class="item" id="floors-move" data-kind="try" data-on="any">
+<h3>Repaired floors in Bird’s-eye</h3>
+<p class="meta">Phone or computer</p>
+<p>Open a map with cobbles, stone slabs or wood planks. Move the camera slowly, from above and in Walk.</p>
+<ul class="ask"><li>Do the joints between the stones shimmer?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Repaired floors in Bird’s-eye"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="secret-fence" data-kind="try" data-on="any">
+<h3>A secret door in a fence</h3>
+<p class="meta">Phone or computer</p>
+<p>Draw a fenced yard with a secret door in the fence, and export a Player copy. The door should look like more fence. In tight places it can still show, so check a copy before you share it.</p>
+<div class="answer"><div class="opts" role="group" aria-label="A secret door in a fence"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="gates" data-kind="try" data-on="any">
+<h3>Fences and gates</h3>
+<p class="meta">Phone or computer</p>
+<p>Choose Wall, then Fence, and draw a yard. Choose Door, then Gate, and click a side of the fence. Click the gate again to open it.</p>
+<ul class="ask"><li>Does a gate look like a gate at the size you use?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Fences and gates"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="colours" data-kind="try" data-on="any">
+<h3>Colours of objects</h3>
+<p class="meta">Phone or computer</p>
+<p>Choose Objects and pick a table, a banner or a statue. The pictures at the bottom of the panel set its look.</p>
+<ul class="ask"><li>Are these the colours you want?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Colours of objects"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="rubble" data-kind="try" data-on="any">
+<h3>Rubble and leaves</h3>
+<p class="meta">Phone or computer</p>
+<p>Choose Objects, then Scatter. Then dress a room as Abandoned.</p>
+<ul class="ask"><li>Is it too much, or too little?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Rubble and leaves"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="dress" data-kind="try" data-on="any">
+<h3>Dress a room</h3>
+<p class="meta">Phone or computer</p>
+<p>Choose Objects, then Dress a room. Pick a theme and click a room. Press R for another arrangement.</p>
+<ul class="ask"><li>Would you run these rooms?</li><li>Which theme looks wrong, and is Normal the right amount?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Dress a room"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="area" data-kind="try" data-on="any">
+<h3>Select an area</h3>
+<p class="meta">Phone or computer</p>
+<p>Choose Select, then Area. Mark a room, drag it away and turn it with R. Save it as a prebuilt and stamp it on another map.</p>
+<ul class="ask"><li>Is the message at the top clear?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Select an area"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="packs" data-kind="try" data-on="any">
+<h3>Tower, castle keep and crypt rooms</h3>
+<p class="meta">Phone or computer</p>
+<p>In Prebuilts, search for wizard, keep and crypt. Place the rooms and walk through them.</p>
+<ul class="ask"><li>Would you use them at the table?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Tower, castle keep and crypt rooms"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="prebuilt-file" data-kind="try" data-on="any">
+<h3>Your own prebuilts as a file</h3>
+<p class="meta">Phone or computer</p>
+<p>Under My prebuilts, choose Save all to a file. Then bring it back with Add from a file.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Your own prebuilts as a file"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="home" data-kind="try" data-on="any">
+<h3>Home and your kept maps</h3>
+<p class="meta">Phone or computer</p>
+<p>Make two maps, then choose File, Home. Both should be there as pictures. Save one to a file, open the file and change something: there should still be one card.</p>
+<ul class="ask"><li>Does anything feel wrong?</li><li>Should Home open first once you have maps? Today the setting picker does.</li><li>Should a replaced map be kept without asking, as it is now?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Home and your kept maps"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="edits-stay" data-kind="try" data-on="any">
+<h3>Edits that stay</h3>
+<p class="meta">Phone or computer</p>
+<p>Put a creature on a map and close the tab within a second. Open the editor and choose Continue: the creature should be there. Then rename a creature and press Ctrl+S before you leave the field. Do Ctrl+S in Walk too.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Edits that stay"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="pins" data-kind="try" data-on="any">
+<h3>Pins in Bird’s-eye</h3>
+<p class="meta">Phone or computer</p>
+<p>Open a map with NPCs and treasure, such as Greywatch Keep, and choose Bird’s-eye.</p>
+<ul class="ask"><li>Do the pins help you find what the walls hide?</li><li>Are they too large, or too many?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Pins in Bird’s-eye"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="creatures" data-kind="try" data-on="any">
+<h3>Creatures you can tell apart</h3>
+<p class="meta">Phone or computer</p>
+<p>Put five hobgoblins side by side. Then place three adult dragons in black, green and gold, a knight, and an imp beside a bat and a stirge. Look at them in each map style.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Creatures you can tell apart"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="undo-levels" data-kind="try" data-on="any">
+<h3>Several floors, and Undo across them</h3>
+<p class="meta">Phone or computer</p>
+<p>Make a few maps with two or three levels and check that you can reach every floor. Draw on level 1, go to level 2 and press Undo. The editor should take you back and say so.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Several floors, and Undo across them"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="be-keys" data-kind="try" data-on="computer">
+<h3>Bird’s-eye keys and photos</h3>
+<p class="meta">Computer</p>
+<p>Press Refresh, then O and P: soft shadows and particles should switch. Then use New tab, change the map in the editor, and choose Photo in the other tab. It should ask you to open the view again.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Bird’s-eye keys and photos"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="small-things" data-kind="try" data-on="any">
+<h3>Setting picker and zoom buttons</h3>
+<p class="meta">Phone or computer</p>
+<p>Pick a setting and look at the small Blank canvas row. Try the zoom buttons at the lower right, and make the window narrow.</p>
+<ul class="ask"><li>Is the Blank canvas row what you meant?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Setting picker and zoom buttons"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="checklists" data-kind="try" data-on="computer">
+<h3>Two older checklists, only if you want them</h3>
+<p class="meta">Computer</p>
+<p>The 0.6.0 list has 42 items and the 0.7.0 list has 16. Some may be out of date.</p>
+<p class="links"><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/blob/main/docs/releases/v0.6.0.md#play-test-checklist-for-the-owner" target="_blank" rel="noopener">0.6.0 checklist</a><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/blob/main/docs/releases/v0.7.0.md#release-checklist-for-the-owner" target="_blank" rel="noopener">0.7.0 checklist</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Two older checklists, only if you want them"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-editor"><summary><h2>Decide: the battle map editor</h2><span class="left"></span></summary>
+<p class="gnote">None of these holds anything up. Without an answer, things stay as each question says.</p>
+<ul class="list">
+<li class="item" id="d-hatch" data-kind="decide" data-on="any">
+<h3>Should a hatch under a rug disappear everywhere?</h3>
+<p>It still shows a thin dark edge on the TV, in the one-inch print and in an exported picture.</p>
+<p><b>I suggest:</b> Yes, with the rule that the players’ link already uses.</p>
+<p class="quiet"><b>Without an answer:</b> The edge stays.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should a hatch under a rug disappear everywhere?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-under" data-kind="decide" data-on="any">
+<h3>Is the rule for covered pieces right?</h3>
+<p>The players’ mat sheet and the Bird’s-eye Photo go by whole squares. They also leave out a piece that still shows a little, such as a chest under a chair.</p>
+<p><b>I suggest:</b> Yes, because a finer rule could one day give away a hidden piece.</p>
+<p class="quiet"><b>Without an answer:</b> The rule stays.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Is the rule for covered pieces right?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-shrunk" data-kind="decide" data-on="any">
+<h3>Should shrunken pieces stay inside their squares?</h3>
+<p>Eleven kinds, such as a cart or a catapult, draw over the next square when you make them smaller. Only maps with such a piece would look different.</p>
+<p><b>I suggest:</b> Yes. It is a small job.</p>
+<p class="quiet"><b>Without an answer:</b> It stays as it is.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should shrunken pieces stay inside their squares?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-rugs" data-kind="decide" data-on="any">
+<h3>Should rugs always lie under the furniture?</h3>
+<p>This covers every flat floor piece on the map. A map with a rug on top of a table would look different.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> Pieces are drawn in the order you placed them.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should rugs always lie under the furniture?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-fence-names" data-kind="decide" data-on="any">
+<h3>Should the older Fence and Hedge objects get other names?</h3>
+<p>They stand in the library beside the newer fences that you draw along the lines.</p>
+<p class="quiet"><b>Without an answer:</b> Both keep their names.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should the older Fence and Hedge objects get other names?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-message" data-kind="decide" data-on="any">
+<h3>Should long messages start further to the right?</h3>
+<p>A long message covers part of Select, Measure and Erase for up to nine seconds.</p>
+<p><b>I suggest:</b> Yes, in the next version.</p>
+<p class="quiet"><b>Without an answer:</b> It stays, and a click removes it.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should long messages start further to the right?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-stamp" data-kind="decide" data-on="any">
+<h3>Should a prebuilt say what it replaces?</h3>
+<p>Today it removes creatures and stairs under it without a word.</p>
+<p><b>I suggest:</b> Yes, as an area already does.</p>
+<p class="quiet"><b>Without an answer:</b> It stays silent, and Undo brings them back.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should a prebuilt say what it replaces?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-pasted" data-kind="decide" data-on="any">
+<h3>Should the editor keep pasted maps for good?</h3>
+<p>A pasted map that you never edit can leave Home once you have ten newer unedited maps. Nothing can bring it back.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> The rule stays.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should the editor keep pasted maps for good?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-foreign" data-kind="decide" data-on="any">
+<h3>Should the editor say when a file holds details it does not know?</h3>
+<p>A map file from another program can hold such details. Today they are dropped without a word.</p>
+<p><b>I suggest:</b> Yes, in one short line.</p>
+<p class="quiet"><b>Without an answer:</b> They are dropped silently.</p>
+<p class="links"><a href="https://github.com/prisant-labs/ttrpg-five-foot-step/issues/346" target="_blank" rel="noopener">Issue 346 on GitHub</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Should the editor say when a file holds details it does not know?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-mat-player" data-kind="decide" data-on="any">
+<h3>Should Print mat sheet start on the Player copy?</h3>
+<p>The one-inch print already does. The mat sheet starts on your own copy, with notes and trap numbers.</p>
+<p><b>I suggest:</b> Yes, for the same reason.</p>
+<p class="quiet"><b>Without an answer:</b> It starts on your own copy.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should Print mat sheet start on the Player copy?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-crypt" data-kind="decide" data-on="any">
+<h3>Should the plain Dungeon setting list the crypt pieces?</h3>
+<p><b>I suggest:</b> Yes, because dungeons often hold a tomb.</p>
+<p class="quiet"><b>Without an answer:</b> They stay further down in the list.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should the plain Dungeon setting list the crypt pieces?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-tabs" data-kind="decide" data-on="any">
+<h3>May one rare fault wait?</h3>
+<p>When the browser’s storage fails while the same map is open in two tabs, an edit can be lost. A full repair would be a job of its own.</p>
+<p><b>I suggest:</b> Yes, accept it for now.</p>
+<p class="quiet"><b>Without an answer:</b> It stays, and the editor says that it cannot save.</p>
+<div class="answer"><div class="opts" role="group" aria-label="May one rare fault wait?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-locked" data-kind="decide" data-on="any">
+<h3>Should a Player copy hide that a door is locked?</h3>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> It shows, as today.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should a Player copy hide that a door is locked?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-number" data-kind="decide" data-on="any">
+<h3>Should a creature you named keep its handout number for good?</h3>
+<p>That changes how maps are saved.</p>
+<p><b>I suggest:</b> No, wait with it.</p>
+<p class="quiet"><b>Without an answer:</b> A message tells you when the number changes.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should a creature you named keep its handout number for good?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-lone" data-kind="decide" data-on="any">
+<h3>How should a secret door without walls beside it look to players?</h3>
+<p>It stands between two floors.</p>
+<p class="quiet"><b>Without an answer:</b> It is a lone wall, with the warning.</p>
+<div class="answer"><div class="opts" role="group" aria-label="How should a secret door without walls beside it look to players?"><button type="button" aria-pressed="false" data-v="Lone wall, with a warning">Lone wall, with a warning</button><button type="button" aria-pressed="false" data-v="Leave the way open">Leave the way open</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-levels" data-kind="decide" data-on="any">
+<h3>Should the lower floors of new castles and manors get other names?</h3>
+<p>Their “upper” floors lie below the ground floor. New maps could call them Cellar and Vault, and keep the stairs.</p>
+<p><b>I suggest:</b> Yes, for new maps.</p>
+<p class="quiet"><b>Without an answer:</b> It stays, and the guide names it.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should the lower floors of new castles and manors get other names?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-enter" data-kind="decide" data-on="any">
+<h3>Should Enter end the typing of a name?</h3>
+<p>Today the next tool key is typed into the name.</p>
+<p><b>I suggest:</b> Yes, with a guard so that Backspace cannot delete the creature.</p>
+<p class="quiet"><b>Without an answer:</b> It stays.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should Enter end the typing of a name?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-agents" data-kind="decide" data-on="any">
+<h3>May the project instructions list the files of two newer features?</h3>
+<p>They are the area select and Dress a room, with one line for each file in AGENTS.md.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> Agents find them in the architecture page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="May the project instructions list the files of two newer features?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-views"><summary><h2>Decide: Walk and Bird’s-eye</h2><span class="left"></span></summary>
+<p class="gnote">None of these holds anything up.</p>
+<ul class="list">
+<li class="item" id="d-blotches" data-kind="decide" data-on="any">
+<h3>May the dark blotches on 22 floors stay hidden?</h3>
+<p>An old mistake hides them in Bird’s-eye. They make water, tile and marble look dirty. Grass is a matter of taste.</p>
+<p><b>I suggest:</b> Yes, leave them hidden.</p>
+<p class="quiet"><b>Without an answer:</b> They stay hidden.</p>
+<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
+<div class="answer"><div class="opts" role="group" aria-label="May the dark blotches on 22 floors stay hidden?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-north" data-kind="decide" data-on="any">
+<h3>Should Bird’s-eye open with north at the far side?</h3>
+<p>Today it opens turned well away from your map.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> It stays turned.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should Bird’s-eye open with north at the far side?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-sea" data-kind="decide" data-on="any">
+<h3>Should more settings hear the sea in Walk?</h3>
+<p>Coast and Pirate cove do. Sunken ruins, the closed floors of Lighthouse and the lower decks of Ship do not.</p>
+<p><b>I suggest:</b> Yes for Sunken ruins and Lighthouse, a quiet sea below decks, and no change for Lonely island.</p>
+<p class="quiet"><b>Without an answer:</b> It stays.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should more settings hear the sea in Walk?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-secret-walk" data-kind="decide" data-on="any">
+<h3>Which key should open a secret door in Walk?</h3>
+<p>Today only G, which goes through walls, gets you past one.</p>
+<p><b>I suggest:</b> F, without a message, so that players who watch learn nothing.</p>
+<p class="quiet"><b>Without an answer:</b> The guide says that G is the way.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Which key should open a secret door in Walk?"><button type="button" aria-pressed="false" data-v="F">F</button><button type="button" aria-pressed="false" data-v="E">E</button><button type="button" aria-pressed="false" data-v="Leave it at G">Leave it at G</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-undo-walk" data-kind="decide" data-on="any">
+<h3>Should Walk tell you when Undo changes another level?</h3>
+<p><b>I suggest:</b> Yes, in a few words.</p>
+<p class="quiet"><b>Without an answer:</b> Nothing shows.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should Walk tell you when Undo changes another level?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-town"><summary><h2>Decide: the Town builder</h2><span class="left"></span></summary>
+<p class="gnote">These are easier after you have tried it.</p>
+<ul class="list">
+<li class="item" id="d-wall" data-kind="decide" data-on="any">
+<h3>Must a Wall tool be in the first version?</h3>
+<p>Only a generated town can have a town wall today, which you can then change or copy.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> There is no Wall tool.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Must a Wall tool be in the first version?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-carry" data-kind="decide" data-on="any">
+<h3>Should a saved town carry the battle maps of its buildings?</h3>
+<p>Today your changes to the inn’s map do not travel to another computer with the town.</p>
+<p><b>I suggest:</b> Yes, but only the maps you changed.</p>
+<p class="quiet"><b>Without an answer:</b> The town file holds no battle maps.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should a saved town carry the battle maps of its buildings?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-direct" data-kind="decide" data-on="any">
+<h3>May the town page open a building’s battle map directly?</h3>
+<p>Today you pick it from Earlier maps.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> You pick it from Earlier maps.</p>
+<div class="answer"><div class="opts" role="group" aria-label="May the town page open a building’s battle map directly?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-limit" data-kind="decide" data-on="any">
+<h3>Should maps of town buildings have a limit of their own?</h3>
+<p>They count among the ten newest unedited maps, so they can push out a map that you generated.</p>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> They count together.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should maps of town buildings have a limit of their own?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-old-town" data-kind="decide" data-on="any">
+<h3>May the older town editor leave Labs?</h3>
+<p>Towns that somebody saved in it could then no longer be opened there.</p>
+<p><b>I suggest:</b> Yes, after you have saved any town you want to a file.</p>
+<p class="quiet"><b>Without an answer:</b> Labs keeps both.</p>
+<div class="answer"><div class="opts" role="group" aria-label="May the older town editor leave Labs?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<details id="g-later"><summary><h2>Decide: later</h2><span class="left"></span></summary>
+<p class="gnote">These wait until accounts or a larger map editor go into the app.</p>
+<ul class="list">
+<li class="item" id="d-acc-deleted" data-kind="decide" data-on="any">
+<h3>What should the next person see on a shared computer?</h3>
+<p>Somebody signed out there and later deleted their account at home.</p>
+<p><b>I suggest:</b> One line, “This computer still holds 3 maps of a deleted account”, with Show and Remove.</p>
+<p class="quiet"><b>Without an answer:</b> It is planned that way.</p>
+<div class="answer"><div class="opts" role="group" aria-label="What should the next person see on a shared computer?"><button type="button" aria-pressed="false" data-v="As suggested">As suggested</button><button type="button" aria-pressed="false" data-v="Something else">Something else</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="d-acc-hide" data-kind="decide" data-on="any">
+<h3>Should Earlier maps hide a person’s maps after they sign out?</h3>
+<p><b>I suggest:</b> Yes.</p>
+<p class="quiet"><b>Without an answer:</b> Nothing is built.</p>
+<div class="answer"><div class="opts" role="group" aria-label="Should Earlier maps hide a person’s maps after they sign out?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+</ul></details>
+<footer><p>To make a map, open <a href="../">the editor</a>. See also <a href="../labs/">Labs</a> and <a href="../history/">the history of the project</a>.</p>
+<p><button type="button" id="clear">Clear my ticks and notes</button></p></footer>
+</main>
+<script>
+(() => {
+  const KEY = 'ffs-todo'
+  const $ = (s, r = document) => r.querySelector(s)
+  const items = [...document.querySelectorAll('.item')]
+  let saved = {}, kept = true
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object' && !Array.isArray(s)) saved = s } catch (e) { /* start fresh */ }
+  const get = (id) => (saved[id] && typeof saved[id] === 'object' ? saved[id] : {})
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); kept = true } catch (e) { kept = false } }
+  const only = { open: false, phone: false }
+  function paint() {
+    for (const el of items) {
+      const a = get(el.id).a
+      el.classList.toggle('done', !!a)
+      el.querySelectorAll('.opts button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === a)))
+    }
+    const done = items.filter((el) => get(el.id).a).length
+    $('#count').textContent = done + ' of ' + items.length + ' finished'
+    document.querySelectorAll('details').forEach((d) => {
+      const all = [...d.querySelectorAll('.item')]
+      $('.left', d).textContent = all.filter((el) => !get(el.id).a).length + ' open'
+    })
+    if (!kept) $('#said').textContent = 'This browser cannot keep your answers. Copy them before you close the page.'
+  }
+  // Filtering runs only when a filter is pressed, so an item never vanishes under the finger that ticked it.
+  function filter() {
+    for (const el of items) el.hidden = (only.open && !!get(el.id).a) || (only.phone && !['any', 'phone'].includes(el.dataset.on))
+    document.querySelectorAll('details').forEach((d) => { d.hidden = ![...d.querySelectorAll('.item')].some((el) => !el.hidden) })
+  }
+  for (const k of ['open', 'phone']) $('#' + k).addEventListener('click', (e) => { only[k] = !only[k]; e.currentTarget.setAttribute('aria-pressed', String(only[k])); filter() })
+  for (const el of items) {
+    const note = $('textarea', el)
+    note.value = get(el.id).n || ''
+    note.addEventListener('input', () => { saved[el.id] = { ...get(el.id), n: note.value }; store(); paint() })
+    $('.opts', el).addEventListener('click', (e) => {
+      const b = e.target.closest('button')
+      if (!b) return
+      const now = get(el.id)
+      saved[el.id] = { ...now, a: now.a === b.dataset.v ? '' : b.dataset.v }
+      store(); paint()
+    })
+  }
+  function text() {
+    const lines = ['My answers from the Five Foot Step to-do page (list of December 31, 2026)', '']
+    for (const el of items) {
+      const { a, n } = get(el.id)
+      if (!a && !(n || '').trim()) continue
+      lines.push('- ' + $('h3', el).textContent + ' [' + el.id + ']: ' + (a || 'no answer yet'))
+      if ((n || '').trim()) lines.push('  Notes: ' + n.trim().replace(/\n/g, '\n  '))
+    }
+    return lines.length > 2 ? lines.join('\n') : ''
+  }
+  $('#copy').addEventListener('click', async () => {
+    const t = text()
+    if (!t) { $('#said').textContent = 'You have not answered anything yet.'; return }
+    try { await navigator.clipboard.writeText(t); $('#said').textContent = 'Copied. Paste it to Claude.' }
+    catch (e) { const o = $('#out'); o.style.display = 'block'; o.value = t; o.focus(); o.select(); $('#said').textContent = 'The browser did not copy. Copy the text below yourself.' }
+  })
+  $('#clear').addEventListener('click', () => {
+    if (!confirm('Clear every tick and note on this page? This cannot be undone.')) return
+    saved = {}; store(); items.forEach((el) => { $('textarea', el).value = '' }); paint(); filter()
+  })
+  paint()
+  const target = location.hash && document.getElementById(location.hash.slice(1))
+  if (target) { const d = target.closest('details'); if (d) d.open = true; target.scrollIntoView() }
+})()
+</script>
+</body>
+</html>

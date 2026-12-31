@@ -1,10 +1,11 @@
 # Five Foot Step Labs
 
-This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-step/labs/: earlier versions of the editor, prototypes and work in progress. It also holds the history page at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It shares no history with `main`, and it is never merged into `main`.
+This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-step/labs/: earlier versions of the editor, prototypes and work in progress. It also holds the history page at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. The to-do page at https://projects.prisantlabs.com/ttrpg-five-foot-step/todo/ is here too. The branch shares no history with `main`, and it is never merged into `main`.
 
 | Path | What it is |
 |---|---|
 | `history/` | What the website serves at `/history/`: how the project was built, release by release. It is build output too |
+| `todo/` | What the website serves at `/todo/`: what the owner still has to try, review and decide. It is one page, made by a script on the owner's computer, so do not edit it by hand |
 | `tools/history/` | The text and the script behind the history page. [Its README](tools/history/README.md) says how to add a release |
 | `site/` | What the website serves at `/labs/`. It is build output, so do not edit it by hand |
 | `tools/catalog.mjs` | The list of entries, with their text, dates and pages |
