@@ -68,6 +68,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
 - Bird's-eye models, soft shadows, embers, smoke, moving water and lava, and light pools.
+- Detailed stone, wood and plaster in Bird's-eye, and a soft glow round flames and lamps **(not released yet)**. The Parchment style keeps its plain surfaces, also when you walk.
 - The rise from the map into Bird's-eye.
 - The Parchment ink view in Bird's-eye, from [#189 (inked Bird's-eye map)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/189).
 - Fly through and Photo in Bird's-eye, from [#171 (room tours and miniature photos)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/171).
@@ -115,7 +116,7 @@ The **Pick a setting** dialog opens when the editor starts. It also opens from F
   - For a long walk, every room can be reached without a secret door, no secret door shortens the walk, and furniture does not make it much longer.
   - No offered map has a room that furniture closes off. A room counts as closed off when nobody can get in, or when furniture cuts off more than half of the squares that a person could stand on.
   - No two pictures share more than 60 percent of their floor, under any turn or mirroring.
-  - When fewer than twelve maps fit, the window shows those and says so. With Busy objects on a large map, most maps have a closed-off room, so the window often finds none and asks for fewer objects.
+  - When fewer than twelve maps fit, the window shows those and says so.
 - **Or open.** "Continue" reopens the map you worked on last, when this browser has one. If you have removed that map in another tab, it says so. "Earlier maps…" opens [Home](#home), when this browser keeps any maps. "Open a sample map…" lists the sample maps. "Load a file" opens a saved map.
 
 On a window 900 px wide or narrower, or taller than it is wide, the dialog is one column. "Or open" comes first, then the settings, then the options of the chosen setting. Create map stays in view at the bottom.
@@ -290,7 +291,7 @@ By keyboard: press V, go back from the map to the switch with Shift+Tab, and cho
 
 ### Undo and redo
 
-Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. They also work while a drop-down list in the side panel has the keyboard. In a text field they undo your typing, as usual. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
+Every edit is an undo step: Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes. The keys work in the Map view and in Walk, but not in Bird's-eye. They also work while a drop-down list or a tick box in the side panel has the keyboard. In a text field they undo your typing, as usual. A whole brush stroke, a stamped prebuilt or a generated layout is one step. The editor keeps the last 400 steps.
 
 Pressed while the mouse button is still down, Undo and Redo only call off a Room, Wall, Erase or Brush rectangle drag. They do the same to a stroke, a move, a turn or a resize that has already changed the map. No step is undone or redone.
 
@@ -581,7 +582,7 @@ Every setting has a generator. The same setting, seed and options always give th
 
 | Option | Choices | Effect |
 |---|---|---|
-| Seed | Any text. A seed of more than 64 characters does not fit in a short link. | The same seed gives the same map. A blank seed picks a random one of eight letters and digits **(new in v0.10.0)**. |
+| Seed | Any text. A seed of more than 64 characters does not fit in a short link. | The same seed gives the same map. A blank seed picks a random one of nine letters and digits. |
 | Levels | The choices in the table above | How many levels to make. |
 | Size | 5 to 100 squares each way | The size of each level. The ship ignores it. |
 | Objects | Sparse, Normal, Busy | Thins out or adds to the dressing after the layout is made. |
@@ -595,6 +596,18 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 - **Generate starter layout** in the rail's Map panel. It replaces every level in one undo step. **New seed** picks another seed.
 
 ### Guarantees and repairs
+
+**Open rooms** (new after v0.10.1). On a new map, furniture does not close off a room. A piece in the way moves to a free square of the same room. When there is no good square, ordinary furniture is left out, and a chest or another piece worth keeping goes to the nearest room. A room counts as closed when nobody can get in, or when more than half of it, or a part of six squares or more, cannot be reached. A room behind a locked or secret door is closed on purpose and stays so. Trees and rocks may still close off a glade in the open, and a palisade or a chasm still bars the way. A few crowded rooms stay closed, because only their main piece is in the way and has nowhere to go.
+
+Old maps stay as they were:
+
+| What you do | What you get |
+|---|---|
+| Open a saved map, or a link from before | The same map as before. |
+| Type a seed that an earlier version chose (eight letters and digits, or a number of up to six digits) | The same map as before. |
+| Type a word or another seed of your own | The same map as before, unless a room on it was closed. Then a few pieces have moved or are left out. |
+| **Generate starter layout** on an older map, with its own seed | The map as it was made. A map from a file counts as old when a room on it is still closed off. |
+
 
 Every generated map gets exactly one player start. Small maps that used to break a rule are repaired after generation **(new in v0.6.0)**. That repair changed some seeds, which the changelog lists under "Seeds changed".
 

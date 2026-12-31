@@ -9,6 +9,8 @@ import type { PrefKey } from "../platform/types.js";
 /* Effects: soft contact shadows and particles, each switchable with a button (the bar is hidden inside the editor, so the keys O and P do the same). Preferences are browser settings (URL ?shadows=0 or ?particles=0 wins over the saved choice). */
 function pref(k?: Loose, d?: Loose) { const q = new URLSearchParams(location.search).get(k); if (q != null) return q !== "0"; try { const v = platform.prefs.get(("gridwalk.b3d." + k) as PrefKey); if (v != null) return v === "1"; } catch (e) { /* storage blocked: use the default */ } return d; }
 export const FX: Dict = { ao: pref("shadows", true), particles: pref("particles", true), light: pref("light", true), reduced: false };
+/** detailed: levels are built with the detailed surfaces, the glow round flames and the shadows that know the lamps (surfaces.ts, glow.ts). Parchment draws from the plain ones (ink.ts). */
+export const LOOK = { detailed: true };
 export const motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 // The editor keeps its Reduce motion setting in browser storage ("on", "off", or absent to follow the system) and this page shares its origin, so read it from there.
 export function motionReduced() { let own = null; try { own = JSON.parse(platform.prefs.get("gridwalk.reduceMotion")!); } catch (e) { /* storage blocked or unreadable: follow the system */ } return own === "on" ? true : own === "off" ? false : !!(motionQuery && motionQuery.matches); }
@@ -60,10 +62,11 @@ export function moving(m?: Loose, kind?: Loose) {
   };
   return m;
 }
-function rgb(h?: Loose) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+/** The three parts of "#rrggbb", or of the "rgb(r,g,b)" that mix() gives, so that a mixed colour can be mixed again. */
+function rgb(h?: Loose): number[] { return h[0] !== "#" ? h.match(/\d+/g).map(Number) : [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 export function mix(a?: Loose, b?: Loose, t?: Loose) { const p = rgb(a), q = rgb(b); return "rgb(" + p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(",") + ")"; }
 export function prng(seed?: Loose) { let s = seed | 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 1000003) / 1000003; }; }
-/** Procedural textures, drawn to a canvas. kind picks the pattern, a and b are its two colours. */
+/** Procedural textures, drawn to a canvas. kind picks the pattern, a and b are its two colours. "plain" is "noise" without the blotches of b: one colour with a fine grain, for the floors that have no pattern. Its name is as long as "noise", because the length seeds the grain. */
 const texCache = new Map();
 export function tex(kind?: Loose, a?: Loose, b?: Loose, repX?: Loose, repY?: Loose) {
   const key = [kind, a, b, repX, repY].join("|"); let t = texCache.get(key);
@@ -75,7 +78,7 @@ export function tex(kind?: Loose, a?: Loose, b?: Loose, repX?: Loose, repY?: Loo
   else if (kind === "planks") { for (let i = 0; i < 8; i++) { c.fillStyle = mix(a, b, r() * 0.45); c.fillRect(0, i * 16, S, 15); c.fillStyle = "rgba(0,0,0,.3)"; c.fillRect((r() * S) | 0, i * 16, 2, 15); } }
   else if (kind === "cobble") { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = mix(a, b, r() * 0.45); c.beginPath(); c.ellipse(x * 16 + 8 + r() * 3, y * 16 + 8 + r() * 3, 6.5, 6, r() * 3, 0, 7); c.fill(); } }
   else if (kind === "timber") { c.fillStyle = a; c.fillRect(0, 0, S, S); c.fillStyle = b; c.fillRect(0, 0, S, 9); c.fillRect(0, S - 10, S, 10); c.fillRect(0, 0, 9, S); c.fillRect(S - 9, 0, 9, S); c.fillRect(59, 0, 10, S); }
-  else { c.fillStyle = a; c.fillRect(0, 0, S, S); for (let i = 0; i < 260; i++) { c.fillStyle = mix(a, b, r()); c.globalAlpha = 0.5; const s = 2 + r() * 7; c.fillRect(r() * S, r() * S, s, s); } c.globalAlpha = 1; }
+  else { c.fillStyle = a; c.fillRect(0, 0, S, S); for (let i = 0; i < 260; i++) { const shade = r(); c.fillStyle = kind === "plain" ? a : mix(a, b, shade); c.globalAlpha = 0.5; const s = 2 + r() * 7; c.fillRect(r() * S, r() * S, s, s); } c.globalAlpha = 1; }
   const d = c.getImageData(0, 0, S, S), p = d.data; for (let i = 0; i < p.length; i += 4) { const n = (r() - 0.5) * 16; p[i] += n; p[i + 1] += n; p[i + 2] += n; } c.putImageData(d, 0, 0);
   t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX || 1, repY || 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(key, t); return t;
 }

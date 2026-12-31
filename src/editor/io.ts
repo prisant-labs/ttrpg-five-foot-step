@@ -997,8 +997,19 @@ function showSharedMap(res: LinkOpened, kept: boolean, keepOpenMap?: boolean) {
   if ("map" in res) { if (res.warnings.length) UI.toast(res.warnings.slice(0, 3).join(" "), "warn"); }
   else if (!res.versionMatches) UI.toast("This link was made with an older version of the generator, so the map may differ from what the sender saw.", "warn");
 }
+/** While the mat sheet window draws, no other window opens, so a question asked then would be lost, and the address is cleared already. True when it is
+    drawing: then() runs once the drawing has ended, well or not, and its window is closed. */
+function waitForDrawing(then: () => void): boolean {
+  const root = document.getElementById("modalRoot")!, drawing = () => !!root.querySelector(".mat-dialog[data-drawing]");
+  if (!drawing()) return false;
+  const watch = new window.MutationObserver(() => { if (!drawing()) { watch.disconnect(); then(); } });
+  watch.observe(root, { subtree: true, childList: true, attributeFilter: ["data-drawing"] });
+  return true;
+}
 /** Ask before a link replaces a map the browser could not keep. */
 function askToOpenLink(res: LinkOpened, keepOpenMap?: boolean) {
+  const last = stillLast();
+  if (waitForDrawing(() => { if (last()) askToOpenLink(res, keepOpenMap); })) return;
   closeLinkQuestion = UI.askToReplace("The shared map", "Open anyway", () => openSharedLink(res, keepOpenMap, true));
 }
 /** How many links have arrived in the open tab, and how many of them read well. Only the last link counts, but a damaged one takes back no "Open it". */
@@ -1023,10 +1034,17 @@ function openArrived(res: LinkRead) {
   if (!res.ok) { UI.toast("Could not open that link: " + res.reason + ".", "error"); return; }
   goodArrivals++;
   if (closeLinkQuestion) closeLinkQuestion(); // an earlier link that was answered can have asked again while this one was being read
+  offerLink(res, stillLast());
+}
+/** Ask whether to open a link that reads well. last: false once a later link has arrived. */
+function offerLink(res: LinkOpened, last: () => boolean) {
+  // What becomes of the open map is decided when the question can be shown, which during a mat sheet is later.
+  const later = () => { if (last()) offerLink(res, last); };
+  if (waitForDrawing(later)) return;
   // A map that was just created, loaded or restored is clean, so it was never autosaved. Write it now (the untouched start-up map is the one exception: it is blank, and writing it would replace a real earlier autosave).
   const keep = !(Editor.state.map === startupMap && !IO.isDirty());
   if (keep && IO.autosaveFailing()) { askToOpenLink(res, keep); return; } // already known, so do not promise a copy first
-  IO.whenSafe(() => { const fate = IO.openMapFate(); closeLinkQuestion = UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep), false, stillLast());
+  IO.whenSafe(() => { if (waitForDrawing(later)) return; const fate = IO.openMapFate(); closeLinkQuestion = UI.confirmBox("Open the shared map?", "It replaces the map you have open" + (fate === "kept" ? ". Yours stays in this browser: to go back to it, choose File, then\u00a0Home." : fate === "unchanged" ? ", which you have not changed." : ". Save yours to a file first if you want to keep it."), "Open it", () => openSharedLink(res, keep)); }, () => askToOpenLink(res, keep), false, last);
 }
 let startupMap: GridMap | null = null; // the blank map start() makes when nothing else was opened or restored
 /** Read the map link the page was opened with. Nothing of the editor is set up yet, so meanwhile nothing can be edited, replaced or saved, and no window

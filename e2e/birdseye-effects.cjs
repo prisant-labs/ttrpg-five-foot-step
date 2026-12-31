@@ -193,7 +193,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
     fs.mkdirSync(path.join(root, 'test', 'out'), { recursive: true }); fs.writeFileSync(path.join(root, 'test', 'out', 'liquids.json'), JSON.stringify(liq));
     page = await open('/?embed=1'); await page.setInputFiles('#file', path.join(root, 'test', 'out', 'liquids.json')); await page.waitForTimeout(1500);
     const fl = await page.evaluate(() => Spike.fx.floors());
-    check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'still');
+    check('water, shallows and swamp floors move, and stone does not (' + JSON.stringify(fl) + ')', fl.water === 'moving-water' && fl.shallows === 'moving-shallows' && fl.swamp === 'moving-swamp' && fl.stone === 'surface-slabs');
     await page.context().close();
   }
   { // V-4, shader patches: water, shallows, swamp, lava and torch smoke are each a string replacement into a three.js shader chunk. patchChunk (src/birdseye/shaderpatch.ts) throws when a needle is missing,
@@ -681,17 +681,34 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       for (const [yaw, pitch, dist] of [[-0.7, 0.9, 26], [1.6, 0.55, 14]]) { await aim(A.pg, yaw, pitch, dist); await aim(B.pg, yaw, pitch, dist); const x = await shot(A.pg), y = await shot(B.pg);
         check('after Parchment then Tactical the frame is main\'s own, byte for byte (yaw ' + yaw + ', ink was on before: ' + was + ')', was && x.equals(y)); }
       await A.ctx.close(); await B.ctx.close(); }
-    // 3. Walk keeps today's look: ink goes off in Walk, the frame equals the Tactical page's, and Tab back to the overview brings the ink back.
-    { const A = await inkOpen({ raw: '"parchment"', manual: true }), B = await inkOpen({ raw: '"tactical"', manual: true });
-      for (const P of [A, B]) { await P.pg.evaluate(() => Spike.setMode('walk')); await step(P.pg, 4); }
-      const x = await shot(A.pg), y = await shot(B.pg), off = !(await A.pg.evaluate(() => Spike.ink.on));
-      check('in Walk with Parchment, ink is off and the frame equals the Tactical page\'s, byte for byte', off && x.equals(y));
+    { // the Style changes on a page that the editor opened, with a door that the walker opened: the levels are built again from the other surfaces, and the door, the walker, the creatures and the Player copy stay
+      const pay = JSON.parse(fs.readFileSync(path.join(root, 'test', 'out', 'creatures.handoff.json'), 'utf8')), m = JSON.parse(pay.json); pay.lift = undefined; pay.level = 0;
+      const L = m.levels[0], y = L.cells.findIndex((line) => line[1] && line[2]); m.levels[0].edges = L.edges.filter((e) => !(e.x === 2 && e.y === y && e.side === 'w')).concat({ x: 2, y, side: 'w', type: 'door', state: 'closed', variant: 'wood' });
+      const json = JSON.stringify(m); for (const lv of m.levels) lv.objects = lv.objects.filter((o) => !pay.creatures[o.typeId]); // the Player copy holds no creature
+      const hand = JSON.stringify({ ...pay, json, player: JSON.stringify(m), playerRule: 2 }), A = await inkOpen({ raw: '"parchment"', manual: true, hand }), B = await inkOpen({ raw: '"tactical"', manual: true, hand });
+      const door = (pg) => pg.evaluate((k) => { const d = Spike.world.levels[0].doors.get(k); return [d.e.state, d.open, Spike.stand.info().length, Spike.stand.levels()[0] ? Spike.stand.levels()[0].types.length : 0].join(); }, '2,' + y + ',w');
+      const openDoor = (pg) => pg.evaluate((y) => { Spike.state.level = 0; Spike.setMode('walk'); Object.assign(Spike.state.P, { x: 1.4, z: y + 0.5, a: 0, pitch: 0 }); Spike.interact(); }, y);
+      const photo = async (pg) => { await pg.evaluate(() => { Spike.photo.observeRaw(true); Spike.photo.take(); window.__step(2); }); await pg.waitForFunction(() => Spike.photo.raw || Spike.photo.reason, null, { timeout: 30000, polling: 100 }); return pg.evaluate(() => ({ raw: Spike.photo.raw, reason: Spike.photo.reason })); };
+      for (const P of [A, B]) { await openDoor(P.pg); await step(P.pg, 4); }
+      const before = await door(A.pg), plain = await A.pg.evaluate(() => !Spike.world.levels[0].glow && Spike.fx.floors().stone !== 'surface-slabs');
+      await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', storageArea: localStorage })); }); await step(A.pg, 4);
+      const after = await door(A.pg), at = await A.pg.evaluate(() => [Spike.state.mode, Spike.state.P.x, Spike.state.P.z].join()), want = 'walk,1.4,' + (y + 0.5);
+      check('a Style change while walking keeps the open door, the creatures and the walker (' + [before, after, at].join(' | ') + ')', plain && before === after && /^open,1,/.test(after) && at === want);
+      { const x = await shot(A.pg), z = await shot(B.pg); check('and the frame equals that of a page that opened in Tactical, byte for byte', x.equals(z)); }
+      for (const P of [A, B]) await aim(P.pg, -0.7, 0.9, 20);
+      const p = await photo(A.pg), q = await photo(B.pg); check('and the player photo still works and is the same picture (' + (p.reason || 'no refusal') + ')', !!p.raw && p.raw === q.raw);
+      await A.ctx.close(); await B.ctx.close(); }
+    // 3. Parchment keeps the plain surfaces, in Walk too: ink goes off in Walk, and Tab back to the overview brings the ink back.
+    { const A = await inkOpen({ raw: '"parchment"', manual: true });
+      await A.pg.evaluate(() => Spike.setMode('walk')); await step(A.pg, 4);
+      const off = !(await A.pg.evaluate(() => Spike.ink.on)), own = await A.pg.evaluate(() => Object.keys(Spike.shaderPatches()).filter((k) => k.startsWith('surface-')).length);
+      check('in Walk with Parchment, ink is off and no detailed surface was compiled (' + own + ')', off && own === 0);
       check('the offscreen picture is released while ink is off', (await A.pg.evaluate(() => Spike.ink.target)) === null);
-      await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); await B.ctx.close(); }
+      await A.pg.evaluate(() => Spike.setMode('over')); await step(A.pg, 4); check('back in the overview, ink is on again', await A.pg.evaluate(() => Spike.ink.on)); await A.ctx.close(); }
     // 4. The draw-call guard with ink on: the every-object map draws at most LIMIT calls with Parchment, and exactly one more than with Tactical (the full-screen pass). LIMIT is the one of section 4.
-    { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on })); await I.ctx.close(); }
+    { const out = {}; for (const [name, raw] of [['parchment', '"parchment"'], ['tactical', '"tactical"']]) { const I = await inkOpen({ raw, motion: 'no-preference', json: false }); await I.pg.setInputFiles('#file', path.join(root, 'test', 'out', 'every-object.json')); await I.pg.waitForTimeout(2500); out[name] = await I.pg.evaluate(() => ({ calls: Spike.info().calls, on: Spike.ink.on, glows: Spike.world.levels.filter((lv) => lv.glow && lv.group.visible).length })); await I.ctx.close(); }
       check('the every-object map with Parchment draws in at most ' + LIMIT + ' calls (now ' + out.parchment.calls + ', ' + out.tactical.calls + ' with Tactical)', out.parchment.on && !out.tactical.on && out.parchment.calls <= LIMIT);
-      check('ink adds exactly one draw call (' + out.parchment.calls + ' against ' + out.tactical.calls + ')', out.parchment.calls === out.tactical.calls + 1); }
+      check('ink adds exactly one draw call, and the glows that Parchment leaves out take one for each level with flames (' + out.parchment.calls + ' against ' + out.tactical.calls + ' with ' + out.tactical.glows + ' of glow)', out.parchment.glows === 0 && out.tactical.glows > 0 && out.parchment.calls === out.tactical.calls - out.tactical.glows + 1); }
     // 5. The offscreen picture: one sample, a 24-bit depth texture, the drawing buffer's size, and the right size again after a resize and at device pixel ratio 2.
     { const size = (pg) => pg.evaluate(() => { const c = document.getElementById('gl'), t = Spike.ink.target; return { t, w: c.width, h: c.height, uint: THREE.UnsignedIntType }; });
       const I = await inkOpen({ raw: '"parchment"', manual: true }); let s = await size(I.pg);
@@ -733,7 +750,8 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       await A.ctx.close(); }
     // 6c. A star map lies closer to the floor than the ink pass can tell apart from the distance where a map of 30 by 30 squares opens, so its material says that it is no floor (noWash in materials.ts). Wherever
     // Tactical shows its blue field, Parchment has to show blue too, not the floor wash, also under the see-through shadow and embers of the brazier that stands on it. (Drawn in software, some floor shows through
-    // the field in every style. Asking Tactical first leaves those places out.) The marks must not reach the page's own canvas, which stays opaque in both styles.
+    // the field in every style. Asking Tactical first leaves those places out.)
+    // The field's blue lies 45 above its red since three.js 0.188, whose sky light shines a little on every surface, and lay 52 above it before; the grey floor's lies about 5 above. The marks must not reach the page's own canvas, which stays opaque in both styles.
     { const m = JSON.parse(FIX), L = m.levels[0], put = (id, typeId, x, y, w, h) => ({ id, typeId, x, y, rotation: 0, w, h, props: { locked: false, trapDC: null, label: '', linkedLevelId: null, linkedObjectId: null } });
       Object.assign(L, { width: 30, height: 30, edges: [], cells: Array.from({ length: 30 }, () => Array.from({ length: 30 }, () => ({ terrainId: 'stone', passable: true, difficult: false, note: '' }))) });
       L.objects = [put('obj_star_1', 'star_map', 9, 13, 4, 4), put('obj_star_2', 'star_map', 15, 13, 4, 4), put('obj_star_rug', 'rug', 15, 13, 2, 3), put('obj_star_fire', 'brazier', 11, 15, 1, 1)];
@@ -742,7 +760,7 @@ let failed = 0; const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL 
       const dist = await A.pg.evaluate(() => Spike.state.dist), P = await probe(A.pg, pts), aP = await alpha();
       if (process.env.FFS_E2E_SHOTS) { fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true }); await A.pg.screenshot({ path: path.join(__dirname, 'out', 'birdseye-ink-star-map.png') }); }
       await A.pg.evaluate(() => { localStorage.setItem('gridwalk.style', '"tactical"'); window.dispatchEvent(new StorageEvent('storage', { key: 'gridwalk.style', newValue: '"tactical"', storageArea: localStorage })); window.__step(3); });
-      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 45 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
+      const T = await probe(A.pg, pts), aT = await alpha(), blue = T.w.map((c, i) => (c[2] > c[0] + 35 ? i : -1)).filter((i) => i >= 0), washed = blue.filter((i) => lum(P.w[i]) > 135);
       check('with ink a star map keeps its blue field at the distance where a map of 30 by 30 squares opens (' + dist.toFixed(1) + '): ' + washed.length + ' of its ' + blue.length + ' blue points are washed pale', Math.abs(dist - 34.5) < 0.01 && blue.length > 500 && washed.length < blue.length * 0.05, washed.slice(0, 5).map((i) => P.w[i]));
       check('the page\'s own canvas stays opaque with a star map on show (least alpha ' + aP + ' with Parchment, ' + aT + ' with Tactical)', aP === 255 && aT === 255);
       await A.ctx.close(); }

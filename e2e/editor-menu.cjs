@@ -1473,7 +1473,7 @@ let viewer3d = STUB_3D;
   check('the walker uses it, and this browser keeps it', (await G(() => Gridwalk.Raycaster.debug().mouse)) === 'drag' && (await G(() => localStorage.getItem('gridwalk.fpMouse'))) === '"drag"');
   check('the mouse mode is no undo step, and the saved map does not carry it', (await G(() => Gridwalk.History.sizes().undo)) === undo0 && !(await G(() => /fpMouse/.test(Gridwalk.IO.toJSON(Gridwalk.Editor.state.map)))));
   check('the click leaves no button with focus, so the keys reach the walker', await G(() => !document.activeElement || document.activeElement === document.body || document.activeElement === document.getElementById('cv')));
-  check('the prompt in the view says to hold and drag', /Hold the mouse button/.test(await page.locator('#fpMouse').innerText()));
+  check('the prompt in the view says to drag', /Drag on the view/.test(await page.locator('#fpMouse').innerText()));
   check('the line at the bottom drops M (nothing to free in Hold and drag)', !/\bM\b/.test(await page.locator('#fpHelp').innerText()), await page.locator('#fpHelp').innerText());
 
   // WASD still walks after the click: hold S, then W (the dungeon sample starts facing a door, so one of them may be blocked).

@@ -20,7 +20,7 @@ export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Ra
   | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
   | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
   | "FencesCore" | "VariantsCore" | "DressCore" | "DressTool" | "DressPanel"
-  | "MapLinkCore" | "SearchWordsCore" | "ShapesCore" | "ShapeFinder";
+  | "MapLinkCore" | "SearchWordsCore" | "ShapesCore" | "ShapeFinder" | "OpenRoomsCore" | "Seeds";
 type SectionRole = Role | "Main";
 
 interface RoleInfo { role: Role; module: string; label: string; core: boolean }
@@ -64,6 +64,8 @@ export const ROLES: RoleInfo[] = [
   { role: "SearchWordsCore", module: "src/core/search-words", label: "core/search-words", core: true },
   { role: "ShapesCore", module: "src/core/shapes", label: "core/shapes", core: true },
   { role: "ShapeFinder", module: "src/editor/shape-finder", label: "editor/shape-finder", core: false },
+  { role: "OpenRoomsCore", module: "src/core/open-rooms", label: "core/open-rooms", core: true },
+  { role: "Seeds", module: "src/editor/seeds", label: "editor/seeds", core: false },
 ];
 const MAIN_MODULE = "src/editor/main";
 const EXTS = [".js", ".ts"];

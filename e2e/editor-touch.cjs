@@ -159,6 +159,76 @@ async function upright(t) {
   check('upright: a second finger during a Brush stroke takes it back', started && unchanged(m, was), { started, m });
 }
 
+/** Walk on a phone held upright (issue #301): the words in the view stay inside it, no line holds one word alone, and the page never scrolls sideways.
+    Verdana stands in for the wider letters of other machines. `t` is a tablet() of the run below, at a phone's size. */
+async function phoneWalk({ page, G, until, tap, viewport }) {
+  const at = 'on a screen ' + viewport.width + ' pixels wide, ';
+  await G(() => Gridwalk.Editor.setMap(Gridwalk.Generators.sample('dungeon')));
+  await page.keyboard.press('Shift');
+  if (await G(() => !document.getElementById('modalRoot').hidden)) await page.keyboard.press('Escape');
+  await tap('#btnViewFp');
+  await until(() => Gridwalk.Editor.state.mode === 'fp');
+  /** The element's words as they are drawn: whether they stay in the view, and how many words the last line holds. */
+  const read = (id) => G((id) => {
+    const el = document.getElementById(id), view = document.getElementById('fpWrap').getBoundingClientRect(), box = el.getBoundingClientRect(), blocks = [];
+    let inside = !el.hidden && box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom, lone = false;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const lines = new Map();
+      for (const m of n.textContent.matchAll(/[^ \u00a0]+/g)) {
+        const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+        const w = r.getBoundingClientRect(), y = Math.round(w.top / 4);
+        if (w.left < view.left || w.right > view.right) inside = false;
+        lines.set(y, (lines.get(y) || 0) + 1);
+      }
+      if (lines.size > 1 && lines.get(Math.max(...lines.keys())) < 2) lone = true;
+      blocks.push(n.textContent);
+    }
+    return { inside, lone, text: blocks.join(' | ').replace(/\u00a0/g, ' '), box: [Math.round(box.left), Math.round(box.right)], view: [Math.round(view.left), Math.round(view.right)], page: document.documentElement.scrollWidth };
+  }, id);
+  const fits = (s) => s.inside && !s.lone && s.page <= viewport.width;
+  for (const font of ['', 'Verdana']) {
+    if (font) await page.addStyleTag({ content: '* { font-family: ' + font + ' !important; }' });
+    const with_ = font ? ' with ' + font : '';
+    await G(() => Gridwalk.Raycaster.setMouseMode('drag'));
+    await until(() => !document.getElementById('fpMouse').hidden);
+    let s = await read('fpMouse');
+    check(at + 'the Walk hint speaks of a drag, not of a mouse, and stays in the view' + with_, fits(s) && /^Drag on the view to look around \|/.test(s.text) && !/mouse/i.test(s.text), s);
+    s = await read('fpHelp');
+    check(at + 'the line of keys in Walk stays in the view' + with_, fits(s), s);
+    await page.keyboard.press('m'); // the longest of the messages
+    await until(() => !document.getElementById('fpPrompt').hidden);
+    s = await read('fpPrompt');
+    check(at + 'a long message in Walk stays in the view' + with_, fits(s) && /Hold and drag is on/.test(s.text), s);
+    const clear = await G(() => document.getElementById('fpPrompt').getBoundingClientRect().bottom <= document.getElementById('fpHelp').getBoundingClientRect().top);
+    check(at + 'that message does not cover the line of keys' + with_, clear);
+    // The warning at a trap goes away at the next frame unless a step set it, so it is filled and read in one go.
+    const warning = await G(() => {
+      const el = document.getElementById('fpAlert'), view = document.getElementById('fpWrap').getBoundingClientRect();
+      el.textContent = 'Poisoned needle in the lock of the old chest  \u00b7  DC 15  \u00b7  hazard'; el.hidden = false;
+      const b = el.getBoundingClientRect();
+      return { inside: b.left >= view.left && b.right <= view.right, page: document.documentElement.scrollWidth };
+    });
+    check(at + 'a long warning in Walk stays in the view' + with_, warning.inside && warning.page <= viewport.width, warning);
+    // A level's name can be one long word. The next frame writes these lines again, so each is filled and read in one go.
+    const name = await G(() => ['fpPrompt', 'fpAlert', 'fpTop'].map((id) => {
+      const el = document.getElementById(id), view = document.getElementById('fpWrap').getBoundingClientRect();
+      el.textContent = 'E  Trapdoor to Schwarzwasserkatakombenuntergeschossgewoelbe'; el.hidden = false;
+      const range = document.createRange(); range.selectNodeContents(el);
+      const words = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+      return { id, inside: Math.min(words.left, box.left) >= view.left && Math.max(words.right, box.right) <= view.right + 0.5, page: document.documentElement.scrollWidth };
+    }));
+    check(at + 'a level name of one long word breaks and stays in the view' + with_, name.every((n) => n.inside && n.page <= viewport.width), name);
+    await G(() => Gridwalk.Raycaster.setMouseMode('lock'));
+    s = await read('fpMouse');
+    check(at + 'the hint of Mouse lock stays in the view' + with_, fits(s) && /^Click the view to look around with the mouse \|/.test(s.text), s);
+    await until(() => document.getElementById('fpPrompt').hidden);
+  }
+  await G(() => Gridwalk.Raycaster.setMouseMode('drag'));
+  await page.screenshot({ path: 'e2e/out/x-touch-walk-' + viewport.width + '.png' });
+  await tap('#btnView2d');
+}
+
 (async () => {
   // Not forced onto software drawing: the checks read the map and the view, not pixels, and a graphics card keeps the run short.
   // A computer without one still gets a WebGL context from --enable-unsafe-swiftshader. Chromium without any WebGL fails here, so a
@@ -1063,6 +1133,7 @@ async function upright(t) {
 
     /* ---- 7. The same tablet held upright ---- */
     await upright(await tablet({ width: 820, height: 1180 }));
+    for (const width of [390, 320]) await phoneWalk(await tablet({ width, height: 844 }));
     if (cdp) await pagePinch(await tablet({ width: 1180, height: 820 }));
     if (cdp) await swipes(await tablet({ width: 1180, height: 820 }));
 

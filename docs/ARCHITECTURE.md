@@ -53,7 +53,7 @@ The website puts each part at its own address:
 |---|---|
 | `/` | The editor |
 | `/next/` | A short page that sends visitors to the editor |
-| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js 0.187 inside its script |
+| `/birdseye/` | The Bird's-eye viewer, built by Vite from `src/birdseye/`, with three.js 0.188 inside its script |
 | `/prototypes/spike3d/` | A redirect to `/birdseye/` that keeps the query string |
 | `/prototypes/style-lab/` | The Style Lab |
 
@@ -111,11 +111,11 @@ The reasons come from [HISTORY.md](HISTORY.md).
 | Part | Technology | Version in `package.json` |
 |---|---|---|
 | Editor | TypeScript, Canvas 2D, Web Audio. No libraries at run time. | Not applicable |
-| Bird's-eye on the current three.js | three | `^0.187.0` |
-| Build | Vite, TypeScript, Node scripts | `^8.4.4`, `^7.1.2` |
+| Bird's-eye on the current three.js | three | `^0.188.0` |
+| Build | Vite, TypeScript, Node scripts | `^8.4.6`, `^7.1.2` |
 | Unit tests | Vitest, fast-check | `^5.1.2`, `^5.0.1` |
 | Browser tests | Playwright, pixelmatch, pngjs | `^1.66.1`, `^8.0.0`, `^7.0.0` |
-| Checks | dependency-cruiser, oxlint, knip, rolldown | `18.9.1`, `1.98.0`, `6.57.0`, `1.5.1` (pinned) |
+| Checks | dependency-cruiser, oxlint, knip, rolldown | `18.9.1`, `1.99.0`, `6.58.0`, `1.6.0` (pinned) |
 | Runtime for tools | Node 22 (`.nvmrc`); `engines` allows 20.19 or later | Not applicable |
 | License | AGPL-3.0-or-later | Not applicable |
 
@@ -138,7 +138,7 @@ The editor does not display its version yet.
 | Bird's-eye source | 4,137 lines in 29 files |
 | Built editor | `assets/index-*.js` 802,564 bytes, `assets/platform-*.js` 11,645, `index.html` 79,756 (limits in `size-budget.json`) |
 | Whole `dist/` | 3,359,736 bytes raw, 606,495 gzip, against a total limit of 3,733,136 raw (measured on 2026-12-28) |
-| Unit tests | 2,208 tests in 75 files, all passing (2026-12-28) |
+| Unit tests | 2,235 tests in 77 files, all passing (2026-12-29) |
 | Browser scripts | 50 in the editor suite (`e2e/run-suite.cjs`), plus the Bird's-eye scripts (`e2e/run-birdseye.cjs`) |
 | Compared screenshots | 18 editor views, and 16 Bird's-eye pictures |
 
@@ -190,7 +190,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/tables/catalog.ts` (R1.9 X2) | 412 | 36,869 | `CATALOG` | The object catalog, and the helpers that write its rows (`entry`, `bb`, `flat`, `cr`, `door`). |
 | `src/core/library.ts` (was `01b-library.js`) | 216 | 31,985 | `Library` | Prebuilt rooms and scenes, and their recipe language. |
 | `src/core/history.ts` (was `02-history.js`) | 166 | 8,879 | `createHistory`, `History` | Undo and redo as ops. |
-| `src/core/generators.ts` (was `06-generators.js`) | 1,918 | 163,407 | `Generators` | Seeded generators, sample maps, share links. |
+| `src/core/generators.ts` (was `06-generators.js`) | 1,946 | 165,742 | `Generators` | Seeded generators, sample maps, share links. |
 | `src/core/area.ts` | 236 | 19,594 | `cutArea`, `stampArea`, `moveArea`, `eraseArea`, `turnPiece` | A rectangle of a level: cut out, turned, moved, erased and stamped as ops (#43). |
 | `src/core/personal.ts` | 287 | 23,381 | The names on its export line | The DM's own prebuilts, their stored form, and the library of them (#43). |
 | `src/core/dress.ts` | 661 | 41,032 | `roomAt`, `dressRoom`, `scatterDecor`, `DRESS_THEMES` and others | What Dress a room and Scatter put where (#40), with the themes and the scatter kinds as data. |
@@ -198,6 +198,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/variants.ts` | 56 | 4,078 | `VARIANTS`, `variantsOf`, `variantOf`, `repaint` | The colours and materials a few objects can have (#47): the lists, the look of one object, and drawing with other colours in a palette. The map, Walk and Bird's-eye all use it. |
 | `src/core/map-link.ts` | 593 | 46,963 | `encodeMapLink`, `decodeMapLink`, `linkPlayerCopy`, `coveredPieces`, `withoutCovered`, `SEE_THROUGH`, `RESIZED`, `playerLighting`, `packMap`, `unpackMap`, `isMapLink`, `mapLinksSupported`, and the `MAP_LINK_` limits | The share link that carries a whole map (#81): its compact form, the players' copy, and the checks on a link from a stranger. |
 | `src/core/search-words.ts` | 28 | 2,010 | `SEARCH_WORDS` | Words that a game master may type for a piece or a room whose name, tooltip and setting do not hold them (#46). The two searches of the library read it, and it is shown nowhere. |
+| `src/core/open-rooms.ts` | 239 | 16,810 | `openShutRooms` | Moves furniture that closes off a room on a new map, or leaves it out. It draws no random number. |
 | `src/core/shapes.ts` | 282 | 18,317 | `measureShape`, `fitsShape`, `shapePick`, `openWays`, `layoutOf`, `layoutOverlap` and others | Twelve maps by shape (#405): reads a finished level, says whether it has a shape, and chooses the maps to show. It changes nothing. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 13, 49 | 10,480, 342, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
@@ -213,6 +214,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/editor/tv-mode.ts` (issue #39) | 318 | 24,912 | `openTvMode` and the arithmetic its tests read | TV mode: the card step, and one level at one square to one inch. It draws only what `playerView()` gives it, straight from `drawTile()`. A move keeps the picture and draws only the strips that came into view. It holds its own level and place, and its caller hands it the window, the question before it, the keys, full screen and the stored scale. |
 | `src/editor/earlier-maps.ts` | 589 | 41,398 | `Keeper`, `createKeeper` | Which maps the browser keeps, and when the autosave slot may be given to another map. It touches no `document` or `window`, so Vitest runs it. |
 | `src/editor/home-dialog.ts` | 170 | 12,616 | `openHome` | Home: the kept maps as picture cards with Remove, New map, Open a file and the sample maps. It replaces no map itself: `ui.ts` hands it every way to open one. |
+| `src/editor/seeds.ts` | 41 | 2,573 | `randomSeed`, `wantsOpenRooms`, `OLD_SEED` | The random seed of a new map, and which seeds get open rooms. |
 | `src/editor/shape-finder.ts` | 181 | 10,262 | `shapeFinder` | The view in the New map window that searches fresh random seeds in short slices and draws each picture with its mark. It keeps nothing. |
 | `src/editor/area-tool.ts` | 350 | 25,315 | `createAreaTool`, `overhang`, `roomFor`, `nameList`, `squares` | The Select tool's Area half (#43): marks, moves, turns, copies, cuts, pastes and duplicates an area, each in one undo step. It touches no page element, so Vitest runs it. |
 | `src/editor/dress-tool.ts` | 182 | 12,871 | `createDressTool` | Dress a room, Another arrangement and Scatter (#40): what a click, a stroke and R do, each in one undo step, and the messages. It touches no page element, so Vitest runs it. |
@@ -645,7 +647,9 @@ v=3&s=dungeon&seed=old%20keep&w=30&h=30&l=1&d=normal&z=normal
 
 `decodeLink` ignores unknown keys, so an older build can read a newer link. It fails on a duplicate key, a missing key or bad encoding. A refused link is read again without the marks that an app put at its end, and that reading counts only when the value of `s`, `d` or `z` is then at the end. A link in the editor's own key order that stops short is reported as damaged or incomplete, and so is one with a broken percent code. With the keys in another order, a number that was cut short cannot be told from a whole one.
 
-`GENERATOR_VERSION` rides in every link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
+`openShutRooms` (`src/core/open-rooms.ts`) runs last, after every random draw, and only with the option `openRooms`. The editor asks for it for new maps; `src/editor/seeds.ts` says when. Such a link carries `v=4` (`OPEN_ROOMS_VERSION`), and every other link keeps `v=3`. Where the option changes nothing, `recoverLink` and `simplestParams` give the plain link. What the option makes of a seed is as frozen as the seed itself, because the link holds nothing else.
+
+`GENERATOR_VERSION` rides in every plain link as `v`. Bump it only when an existing seed is meant to give a different map. A version 2 link warns only when the stranded-floor repair (#174) changed its map.
 
 A second kind of link, `map=1....`, carries the map itself and not the generator's inputs. It is described under `src/core/map-link.ts` in section 3.
 
@@ -776,9 +780,11 @@ Two things stay where they are. The first is the page's view parameters on `loca
 
 ## 9. The Bird's-eye bridge
 
-The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.187 (`three`). The 23 modules are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
+The Bird's-eye viewer is `birdseye/index.html`, a second Vite page whose script is built from the modules in `src/birdseye/` and imports three.js 0.188 (`three`). The modules (31 on 2026-12-31) are TypeScript since R1.8 BE3: `src/birdseye/types.ts` holds the shared types, most parameters of the lifted code are typed `Loose` (an alias of `any`), and with the types stripped each file is the same program as before (`npm run check:types-only`). It makes no outside request.
 
 **Walls and depth.** `src/birdseye/walls.ts` decides where each piece of wall ends at a joint, so that no two pieces share any space. Pieces that overlap have faces in exactly the same plane, and those flicker while the DM zooms, whatever the depth buffer does. The pieces of a level are one instanced mesh, and a small shader patch keeps the wall picture in the place it had before the pieces were cut. In the overview, `fitNear` in `src/birdseye/frame.ts` moves the camera's near plane out on every map, so that flat things a few thousandths of a cell apart stay in order at far zoom. In the stacked overview, `fitUnder` in `src/birdseye/standees.ts` scales a tall creature down so that it stays below a floor that shows above it.
+
+**Surfaces and glow.** `src/birdseye/surfaces.ts` patches the materials of floors, walls, ceilings and door leaves. The shader works out for each pixel which stone or board it lies on, from its place on the level, so no picture repeats and no seam shows where two pieces of wall meet. Everything in it is softened to the size of a pixel, or it would crawl when the camera moves: joints, grain, and the line where two stones of different tone meet. `src/birdseye/glow.ts` draws the glow round flames and tells `buildAO` in `effects.ts` how brightly each square is lit, so that no soft shadow lies under a lamp. `LOOK.detailed` in `materials.ts` says which surfaces the levels on show were built with. Parchment is drawn from the plain pictures of `tex()`, because its ink outlines every bend. When the Style changes while the page is open, `frame.ts` calls `relook` in `build.ts`: it builds the levels again and keeps the view, the walker, open doors, the creatures and the Player copy. The player photo builds its levels with the same `buildLevel`, from the Player copy alone.
 
 The page has an add-on seam, `src/birdseye/postfx.ts`, for three.js's post-processing passes. It is off by default: the frame loop makes the plain `renderer.render(scene, camera)` call, no `EffectComposer` exists, and nothing extra is downloaded. Turned on, the scene is drawn through an `EffectComposer` with a `RenderPass` and an `OutputPass`, loaded by a dynamic `import()` of `three/addons/postprocessing/` the first time, which Vite builds as separate chunks in `dist/assets/`. Turn it on with `Spike.postfx.set(true)` in a test or with `?postfx=1` on the page's address; it is never map data and never saved in localStorage. The Parchment ink pass and Photo mode draw without it. The `RenderPass` goes through `renderer.render`, so the page's `shadowMap.render` override runs inside it unchanged. With the seam on, `renderer.info.render` describes only the composer's last draw, so the on-screen draw and triangle counts are not meaningful then. `prototypes/spike3d/index.html` is a redirect to it that keeps the query string. The editor has opened `birdseye/index.html` itself since R1.9 X8 (moving the editor's Bird's-eye address), so only old links use the redirect.
 

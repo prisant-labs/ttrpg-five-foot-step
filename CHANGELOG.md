@@ -4,8 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- **New maps keep the way into their rooms clear.** On a generated map, a barrel, a chest or another piece often closed off a room, most of all in a large Dungeon with **Busy** objects. On a new map, such a piece now stands somewhere else, nearly always in the same room. Where there is no good place for it, ordinary furniture is left out. Stairs, traps, doors and set pieces are never left out. A few rooms with very little space can still be closed.
+- **Choose a shape** now finds twelve maps also on a large Dungeon with **Busy** objects, where it often found none.
+- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move or are left out. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was.
+
+### Changed
+
+- **Bird's-eye has a new look.** Stone walls, slabs, cobbles, planks, plaster, ceilings and doors now have edges, grain and dark joints instead of a flat pattern. Slabs still line up with the squares, and your map keeps its colours. Flames and lamps have a soft glow. The walls of a ship are boards, as in Walk. Before, Bird's-eye drew them as bricks. The Parchment style looks as it did.
+- **Shadows in Bird's-eye make more sense.** There is no longer a dark patch on the floor under a torch, a brazier or another light. The other soft shadows are lighter, most of all where a lamp shines on them.
+- **A fuller Millbrook Market.** The sample map of the Bird's-eye page has 125 more objects in its streets: stalls, carts, sacks, barrels, banners and seats. You find it in the list of samples when you open the Bird's-eye page by its own address. The sample of the same name in the editor did not change.
+- New random seeds have nine letters and digits. They had eight. This is how the editor tells a new seed from an old one.
+
 ### For developers
 
+- `src/birdseye/surfaces.ts` works out stones and boards for each pixel from its place on the level, and `src/birdseye/glow.ts` draws the glow. `LOOK.detailed` in `materials.ts` says which surfaces the levels are built with. Parchment uses the plain ones, so when the Style changes on an open page, `relook` builds the levels again. The Bird's-eye page's script grew by 19 KB (7 KB with gzip), and the 16 Bird's-eye reference pictures were drawn anew, except the two with ink. `tests/birdseye-market.test.ts` checks the sample map.
+- `openRooms` is a new generator option (`src/core/open-rooms.ts`). Without it, every seed gives the map it always gave, and the fingerprints do not change. The editor asks for it for new maps (`src/editor/seeds.ts`), and a link to a map that it changed carries `v=4`. An editor from before this version opens such a link with its warning that the map may differ.
 - The data code of the town editor is in `src/town/core/`, as TypeScript. Only the town editor's own page uses it. Its tests are in `tests/town/`. The file format is a proposal in `docs/plans/2026-12-22-town-file-format.md`, not approved.
 - The town editor has a page of its own, `town/index.html`, as a beta. Nothing links to it, and `scripts/build-site.mjs` leaves it out of the website. It keeps towns in its own browser store, and the battle map editor's files did not change by one byte.
 - The town generator is in `src/town/generate/`. The same seed and choices give the same town in every browser. Only the town editor's page uses it, in a worker that loads when its New town window opens. Its tests make and check 2,000 towns.
@@ -24,6 +39,50 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - In the town editor, a building, an object or a name can no longer be placed or moved off the map, where nothing shows it. It stops at the edge.
 - An id in a town is never given twice, also after saving and opening again (`nextId` in `src/town/core/store.ts`). A field that is painted as a brush stroke is refused, because it could not be drawn, and only `true` locks, hides or closes a thing.
 - A battle map file that is opened in the town editor gets a message that says where to open it. Of several files that are dropped together, the town opens, and text can be dragged into a box.
+
+## [0.10.1] - 2026-12-30
+
+This release repairs small faults, most of them on a phone and in Bird's-eye.
+
+**Highlights**
+
+- **Walk and Bird's-eye on a phone.** In Walk, the hint and the messages stay on the screen. Bird's-eye opens with the whole floor in view when you hold the phone upright.
+- **Cobbles, stone slabs and wood planks** show their pattern again in Bird's-eye. Rooms with these floors look brighter.
+- **Water in Bird's-eye** is a little paler, because it now catches light from the sky.
+- **Links.** Opening the same link again no longer fills Home with copies, and a link that arrives while a mat sheet is being drawn is no longer lost.
+- **Undo** also works right after you click a tick box in the panel.
+- Maps you have saved do not change, and every share link and every seed still gives the same map.
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
+
+### Added
+
+- The website has a history page, at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It tells how Five Foot Step was built, release by release: the need, what you could do afterwards, and how it works.
+
+### Changed
+
+- **Water in Bird's-eye looks a little paler.** Smooth surfaces now catch some light from the sky, so deep water shines, most of all when you look across it from low down. Other surfaces change very slightly. It comes with a new version of the 3D library that draws Bird's-eye. The map view, Walk and your saved maps stay the same (#415).
+
+### Fixed
+
+- **Cobbles, stone slabs and wood planks in Bird's-eye** show their pattern again. A mistake with colours had painted cobbles in the colour of the gaps between them, and made slabs and planks too dark. These three floors now have the colour that they have on your map, so rooms with them look brighter. The other floors stay as they were (#426).
+- **Walk on a phone.** The hint and the messages stay on the screen, and the page no longer scrolls sideways. The hint now says to drag on the view, which is right for a mouse and for a finger (#420).
+- **Bird's-eye on a phone** held upright opens with all of the floor of the level in view, also when a room stands near a corner of the map. Until you move or zoom the view, it also follows when you go to another level or turn the phone (#420).
+- **Copy JSON says that it copied.** The button reads **Copied** for two seconds, as **Copy link** does in the Share window. On a phone, the message at the bottom lies under the window (#423).
+- **Two quick clicks on a copy button.** Only the answer to your last click counts now. Before, the Share window could show the message of the older click (#423).
+- **Undo works from a tick box.** Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z now work while a tick box in the panel, such as **Locked**, has the keyboard (#423).
+- **The Map panel matches your new map.** After **New map**, or after you open a short link to a generated map, **Objects** and **Hazards** show what that map was made with. **Generate starter layout** with the same seed then gives the same map (#423).
+- **A level that you add during a climb stays on screen.** In Bird's-eye, the map no longer jumps to the walker's level when you add or duplicate a level during a climb, or bring a deleted level back with **Undo**. The walker goes back to the foot of the stairs (#423).
+- **The same link opened again** no longer adds another card to **Home**. The new card takes the place of the one from before, unless you had changed, renamed or noted anything on that map. A changed map keeps its own card (#422).
+- **A link that arrives while a mat sheet is being drawn** is no longer lost. The editor asks about it when the drawing has ended (#422).
+
+### For developers
+
+- `rgb()` in `src/birdseye/materials.ts` also reads the `rgb(r,g,b)` that `mix()` gives. The new kind `plain` of `tex()` keeps the 22 floors without a pattern pixel for pixel as they were. `tests/birdseye-floor-colours.test.ts` fails on any colour that a canvas cannot read (#426).
+- `fitOpening` in `src/birdseye/view.ts` chooses the opening view of Bird's-eye on a window that is narrower than it is high. The far plane of the overview moves out only where a large map needs it, and the wheel and the pinch go out at least as far as the opening view (#420).
+- The memory that Bird's-eye seemed to keep after many visits is held by the browser tool that measured it, not by the editor. `docs/TESTING.md` says how to measure it.
+- Six libraries are up to date: `three` and its types 0.188, `vite` 8.4.6, `rolldown` 1.6.0, `oxlint` 1.99.0 and `knip` 6.58.0. `three` 0.188 gives hemisphere lights a specular part (`getHemisphereLightRadiance`), which changes all 16 Bird's-eye reference pictures. With that one shader line off, all 16 equal the old ones. The star-map check of `e2e/birdseye-effects.cjs` now asks for a blue 35 levels above red, not 45 (#415).
+- The publish workflow also adds `/history/` from the `labs` branch, whose `tools/history/README.md` says how to add a release to the page.
 
 ## [0.10.0] - 2026-12-28
 
@@ -1013,7 +1072,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...v0.8.0
