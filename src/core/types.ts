@@ -59,9 +59,13 @@ export interface HistoryApi { onApply: ((op: Op) => void) | null; onScreen: (() 
 export type Density = "sparse" | "normal" | "busy";
 export type HazardLevel = "none" | "normal" | "many";
 /** density and hazards are laid over the finished layout; left at "normal" they change nothing, so old seeds keep their maps. */
-export interface GenOptions { levels?: number; width?: number; height?: number; allConnectors?: boolean; density?: Density; hazards?: HazardLevel }
+export interface GenOptions { levels?: number; width?: number; height?: number; allConnectors?: boolean; density?: Density; hazards?: HazardLevel;
+  /** Move furniture that closes off a room out of the way (open-rooms.ts). Left out, a seed gives the map it always gave; the editor asks for it for new maps. */
+  openRooms?: boolean }
 /** Everything a share link carries: the setting, the seed and the generator options. Width and height are the size of level 1, from 5 to 100. */
-export interface LinkParams { settingId: string; seed: string; width: number; height: number; levels: number; density: Density; hazards: HazardLevel }
+export interface LinkParams { settingId: string; seed: string; width: number; height: number; levels: number; density: Density; hazards: HazardLevel;
+  /** True for a map made with openRooms, which the link says with its version. Absent otherwise. */
+  openRooms?: boolean }
 export type LinkDecoded = { ok: true; params: LinkParams; versionMatches: boolean } | { ok: false; reason: string };
 /** A row of Generators.SAMPLES. */
 export interface SampleMap { id: string; name: string; blurb: string; settingId: string; seed: string; opts: GenOptions }
@@ -78,6 +82,12 @@ export interface GeneratorsApi {
   wallOffEmpty(level: Level): void;
   /** Bumped when an intended change alters what an existing seed generates. A link made under another number still opens, with a warning. */
   GENERATOR_VERSION: number;
+  /** The version in a link to a map made with openRooms. */
+  OPEN_ROOMS_VERSION: number;
+  /** True when furniture from the generator closes off a room of this map in a way that openRooms repairs, so the map was made without it. */
+  hasShutRooms(map: GridMap): boolean;
+  /** These params, without openRooms where both give the same map. */
+  simplestParams(params: LinkParams): LinkParams;
   /** Catalog ids the stranded-floor repair never removes, on top of the kinds it always keeps. */
   KEPT_PIECES: readonly string[];
   /** A plain-language reason these params cannot go in a link, or null when they can. */

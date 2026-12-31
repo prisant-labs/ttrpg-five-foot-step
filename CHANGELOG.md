@@ -4,6 +4,35 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- **New maps keep the way into their rooms clear.** On a generated map, a barrel, a chest or another piece often closed off a room, most of all in a large Dungeon with **Busy** objects. On a new map, such a piece now stands somewhere else, nearly always in the same room. Where there is no good place for it, ordinary furniture is left out. Stairs, traps, doors and set pieces are never left out. A few rooms with very little space can still be closed.
+- **Choose a shape** now finds twelve maps also on a large Dungeon with **Busy** objects, where it often found none.
+- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move or are left out. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was.
+
+### Changed
+
+- New random seeds have nine letters and digits. They had eight. This is how the editor tells a new seed from an old one.
+
+### For developers
+
+- `openRooms` is a new generator option (`src/core/open-rooms.ts`). Without it, every seed gives the map it always gave, and the fingerprints do not change. The editor asks for it for new maps (`src/editor/seeds.ts`), and a link to a map that it changed carries `v=4`. An editor from before this version opens such a link with its warning that the map may differ.
+
+## [0.10.1] - 2026-12-30
+
+This release repairs small faults, most of them on a phone and in Bird's-eye.
+
+**Highlights**
+
+- **Walk and Bird's-eye on a phone.** In Walk, the hint and the messages stay on the screen. Bird's-eye opens with the whole floor in view when you hold the phone upright.
+- **Cobbles, stone slabs and wood planks** show their pattern again in Bird's-eye. Rooms with these floors look brighter.
+- **Water in Bird's-eye** is a little paler, because it now catches light from the sky.
+- **Links.** Opening the same link again no longer fills Home with copies, and a link that arrives while a mat sheet is being drawn is no longer lost.
+- **Undo** also works right after you click a tick box in the panel.
+- Maps you have saved do not change, and every share link and every seed still gives the same map.
+
+Reload any Five Foot Step tab that is still open from before, so that all your tabs run this version.
+
 ### Added
 
 - The website has a history page, at https://projects.prisantlabs.com/ttrpg-five-foot-step/history/. It tells how Five Foot Step was built, release by release: the need, what you could do afterwards, and how it works.
@@ -1021,7 +1050,8 @@ The first numbered release of Five Foot Step. It covers everything built so far:
 - The CI job is named `build-and-test`.
 - [docs/RELEASING.md](docs/RELEASING.md): how versions are numbered, how this changelog is written, and how a release is cut and published.
 
-[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/prisant-labs/ttrpg-five-foot-step/compare/v0.7.1...v0.8.0
