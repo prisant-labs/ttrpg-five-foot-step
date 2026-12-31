@@ -5,7 +5,7 @@
 // Dates are Pacific days, as in CHANGELOG.md. `published` is the time GitHub gives for the release, in UTC.
 // This file is public. Keep out anything that is not already public in the repository, on the website or on Labs.
 
-export const updated = "2026-12-30";
+export const updated = "2026-12-31";
 export const start = "2026-11-29";
 
 // Pull requests merged into main on each Pacific day. The README has the command that counts them.
@@ -13,7 +13,7 @@ export const merges = {
   "2026-12-06": 1, "2026-12-07": 14, "2026-12-08": 8, "2026-12-09": 8, "2026-12-10": 10, "2026-12-11": 16, "2026-12-12": 22,
   "2026-12-13": 19, "2026-12-14": 20, "2026-12-15": 16, "2026-12-18": 8, "2026-12-19": 10, "2026-12-20": 18, "2026-12-21": 43,
   "2026-12-22": 12, "2026-12-23": 11, "2026-12-24": 29, "2026-12-25": 14, "2026-12-26": 10, "2026-12-27": 9, "2026-12-28": 12,
-  "2026-12-29": 6, "2026-12-30": 1,
+  "2026-12-29": 6, "2026-12-30": 2, "2026-12-31": 3,
 };
 
 // Days on the calendar that mark something other than a release.
@@ -346,6 +346,30 @@ export const releases = [
         out: "It is on Labs to try. It is not in the editor.", see: [["Try it", "labs/town-builder"]] },
     ],
   },
+  {
+    v: "0.11.0", published: "2026-12-31T23:32:53Z", prs: 4, labs: "v0.11.0",
+    title: "A new look in 3D, and rooms you can get into",
+    need: "Stone and wood looked flat in the 3D view, and lamps had dark patches under them. On a large new dungeon, a barrel or a chest often stood in the only way into a room.",
+    could: [
+      "See each stone, slab and plank in Bird’s-eye, with a soft glow round flames and lamps.",
+      "Walk through a market full of stalls, carts, sacks and banners.",
+      "Make a new dungeon and get into its rooms.",
+    ],
+    tech: "The browser works out every stone and board while it draws, from the place of each point on the map. So the detail needs no picture files, and the download grew by about 7 KB.",
+    detail: [
+      "On four processor threads and without a graphics card, the first version took up to 73 percent more time for a picture. The released one takes at most 7 percent more ([#430](pr)).",
+      "A new map moves furniture that closes off a room, or leaves it out. Old maps and links stay the same, and only a word typed as a seed can give a slightly different map ([#428](pr)).",
+    ],
+    picture: { alt: "A market in 3D, with worked cobblestones, striped stalls, rugs, clay jars and sacks", caption: "Millbrook Market again, with the new stones and 125 more objects." },
+    sessions: [
+      { when: "December 28 to 30", name: "One room, three ways", aim: "Find out which kind of 3D picture the owner likes best.",
+        out: "Detailed surfaces won in all six places.", see: [["The change that followed", "pr/430"]] },
+      { when: "December 30", name: "Rooms that stay open", aim: "Stop furniture from closing off rooms on new maps, without changing old ones.",
+        out: "In a test of 432 new dungeons, 41 percent had a closed room before. None has one now.", see: [["The change", "pr/428"]] },
+      { when: "December 30 to 31", name: "The new look", aim: "Build it as a trial with a switch, so the owner could compare both looks while walking.",
+        out: "The owner said yes to the look and to the fuller market.", see: [["The change", "pr/430"]] },
+    ],
+  },
 ];
 
 export const dropped = [
@@ -370,6 +394,6 @@ export const technology = [
 ];
 
 export const today = [
-  "Version 0.10.1 is the one on the website. Towns, regions and worlds are prototypes on [Labs](../labs/), and no release includes them. Accounts and a desktop app are plans that nobody has approved.",
+  "Version 0.11.0 is the one on the website. Towns, regions and worlds are prototypes on [Labs](../labs/), and no release includes them. Accounts and a desktop app are plans that nobody has approved.",
   "Most tests are run by scripts, not by people. The two ways to print from 0.6.0 were released as betas, before anyone had tried them on real paper.",
 ];

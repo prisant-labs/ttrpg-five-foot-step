@@ -38,6 +38,7 @@ summary .left{color:var(--muted);margin-left:8px;white-space:nowrap}
 ol,.list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:14px}
 .item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .item.done h3{color:var(--muted)}
+.past{border-bottom:1px solid var(--line);padding:0 0 14px}
 .ask{margin:8px 0 0;padding-left:20px}
 .links{display:flex;flex-wrap:wrap;gap:4px 20px}.links a{padding:6px 0}
 .answer{margin-top:12px;display:grid;gap:10px}
@@ -52,8 +53,8 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <body>
 <header>
 <h1>To do and review</h1>
-<p>Everything in Five Foot Step that waits for its maker to try, review or decide. Start with the first five. The rest can wait.</p>
-<p class="gnote">Written by Claude, updated on December 31, 2026. Your ticks and notes stay in this browser and are sent nowhere. When you are ready, press Copy my answers and paste them to Claude.</p>
+<p>Everything in Five Foot Step that waits for its maker to try, review or decide. Start with the first three. The rest can wait.</p>
+<p class="gnote">Written by Claude, updated on December 31, 2026, late in the afternoon. Your ticks and notes stay in this browser and are sent nowhere. When you are ready, press Copy my answers and paste them to Claude.</p>
 <p class="gnote">Some items need files that are only on your computer. 3 more items are in the private copy only.</p>
 </header>
 <div class="bar"><div>
@@ -67,54 +68,33 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <details id="g-first" open><summary><h2>Start here</h2><span class="left"></span></summary>
 <p class="gnote">These move the project forward the most. They are in the order I suggest.</p>
 <ul class="list">
-<li class="item" id="new-look" data-kind="decide" data-on="computer">
-<h3>Walk through the new Bird’s-eye look</h3>
-<p class="meta">Computer, about 10 minutes</p>
-<p>Go through the keep and the fuller market. Press N to switch between the new look and today’s look, and watch for flicker while you move.</p>
-<p><b>Why it matters.</b> If you like it, it can go into the next release together with the dungeon repair.</p>
-<ul class="ask"><li>May the new look go into the app?</li><li>Do you want the fuller market too?</li></ul>
-<p class="quiet"><b>Without an answer:</b> It stays a trial on your computer.</p>
-<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
-<div class="answer"><div class="opts" role="group" aria-label="Walk through the new Bird’s-eye look"><button type="button" aria-pressed="false" data-v="Keep it">Keep it</button><button type="button" aria-pressed="false" data-v="Change it">Change it</button><button type="button" aria-pressed="false" data-v="Drop it">Drop it</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
-<li class="item" id="town-builder" data-kind="try" data-on="computer">
-<h3>Try the Town builder</h3>
-<p class="meta">Computer, about 20 minutes</p>
-<p>Choose File, then New town, and click one of the twelve towns. Draw a road and put two buildings beside it. Click an inn and choose Make a battle map. Open the battle map editor and pick the inn under Earlier maps. Draw a fence in its yard, close everything and open it again.</p>
-<p><b>Why it matters.</b> The Town builder’s first release waits for your notes.</p>
-<ul class="ask"><li>Is everything still there after you open it again?</li><li>Should a road be able to have sharp corners, or only curves?</li><li>Is the Setting button in the left column the right place for it?</li><li>What must be in the first version?</li></ul>
-<p class="links"><a href="../labs/town-builder/town/" target="_blank" rel="noopener">Open the Town builder</a><a href="../labs/town-builder/" target="_blank" rel="noopener">Open its battle map editor</a></p>
-<div class="answer"><div class="opts" role="group" aria-label="Try the Town builder"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
-<li class="item" id="town-trial" data-kind="decide" data-on="computer">
-<h3>See one of your towns in Living Maps</h3>
-<p class="meta">Computer, about 10 minutes</p>
-<p>Compare From above with the picture on the right. Then choose Walk, go into Reeve’s Hall, and try Dusk and Rain. Grey blocks stand in for things that Living Maps cannot draw yet.</p>
-<p><b>Why it matters.</b> It shows whether bringing towns into Living Maps is worth planning.</p>
-<ul class="ask"><li>Does your town look good enough there to show your players?</li><li>What do you miss most: fields, squares, walls or market stalls?</li></ul>
-<p class="quiet"><b>Without an answer:</b> Nothing more is built.</p>
-<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
-<div class="answer"><div class="opts" role="group" aria-label="See one of your towns in Living Maps"><button type="button" aria-pressed="false" data-v="Good enough">Good enough</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button><button type="button" aria-pressed="false" data-v="Not for me">Not for me</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
-<li class="item" id="two-apps" data-kind="try" data-on="computer">
-<h3>Answer the eight questions about the two apps</h3>
+<li class="item" id="two-apps-2" data-kind="try" data-on="computer">
+<h3>Finish the questions about the two apps</h3>
 <p class="meta">Computer, about 15 minutes</p>
-<p>They ask how Five Foot Step and Living Maps should fit together. Look at the town trial first, because it helps with several of them. The page has its own copy button.</p>
+<p>Claude answered your notes on the page itself, next to each question. Questions 1, 3, 6, 7 and 8 still need you. The page has its own copy button.</p>
 <p><b>Why it matters.</b> Nothing more that joins the two apps is built before this.</p>
 <p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
-<div class="answer"><div class="opts" role="group" aria-label="Answer the eight questions about the two apps"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<div class="answer"><div class="opts" role="group" aria-label="Finish the questions about the two apps"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
 <label><span>Notes</span><textarea rows="1"></textarea></label></div>
 </li>
-<li class="item" id="next-release" data-kind="decide" data-on="any">
-<h3>Choose when the next version comes out</h3>
-<p class="meta">Phone or computer, about 1 minute</p>
-<p>One repair is finished and waits for a release: furniture no longer closes off rooms in new Dungeons.</p>
-<p><b>I suggest:</b> Judge the new Bird’s-eye look first, so that both can go out together. I will still ask you before the release itself.</p>
-<p class="quiet"><b>Without an answer:</b> The website stays at version 0.10.1.</p>
-<div class="answer"><div class="opts" role="group" aria-label="Choose when the next version comes out"><button type="button" aria-pressed="false" data-v="After the new look">After the new look</button><button type="button" aria-pressed="false" data-v="The repair now">The repair now</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
+<li class="item" id="style-names" data-kind="decide" data-on="any">
+<h3>Name the two styles called Painted</h3>
+<p class="meta">Phone or computer, about 2 minutes</p>
+<p>Battle maps will offer both, so each needs its own name. The battle map’s one has strong colours and dark outlines. The town’s one has soft colours and long shadows. A name should fit a crypt as well as a village.</p>
+<ul class="ask"><li>For the battle map’s: Vivid, Bold, Textured, Tabletop, Torchlit or Classic?</li><li>For the town’s: Natural, Soft light, Landscape, Gouache, Countryside or Sunlit?</li></ul>
+<p><b>I suggest:</b> Vivid for the battle map’s, and Natural for the town’s.</p>
+<p class="quiet"><b>Without an answer:</b> Both stay Painted until the second one reaches battle maps.</p>
+<p class="links"><a href="../labs/map-styles/" target="_blank" rel="noopener">See both styles</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Name the two styles called Painted"><button type="button" aria-pressed="false" data-v="Vivid and Natural">Vivid and Natural</button><button type="button" aria-pressed="false" data-v="Other names">Other names</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="town-left" data-kind="try" data-on="computer">
+<h3>Check that a town is still there after you close it</h3>
+<p class="meta">Computer, about 5 minutes</p>
+<p>Change a town, close the tab and open the Town builder again. Do the same with the battle map of one building.</p>
+<ul class="ask"><li>Was the town as you left it?</li><li>Were your changes to the building still there?</li></ul>
+<p class="links"><a href="../labs/town-builder/" target="_blank" rel="noopener">Open the Town builder</a></p>
+<div class="answer"><div class="opts" role="group" aria-label="Check that a town is still there after you close it"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
 <label><span>Notes</span><textarea rows="1"></textarea></label></div>
 </li>
 </ul></details>
@@ -214,32 +194,6 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <div class="answer"><div class="opts" role="group" aria-label="Three ideas for building worlds"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
 <label><span>Notes</span><textarea rows="1"></textarea></label></div>
 </li>
-<li class="item" id="styles" data-kind="try" data-on="any">
-<h3>Map styles</h3>
-<p class="meta">Phone or computer, about 10 minutes</p>
-<p>One inn and one town in every style, with six questions.</p>
-<p class="links"><a href="../labs/map-styles/" target="_blank" rel="noopener">Open the page</a></p>
-<div class="answer"><div class="opts" role="group" aria-label="Map styles"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
-<li class="item" id="one-editor" data-kind="try" data-on="computer">
-<h3>One editor, three ways</h3>
-<p class="meta">Computer, about 10 minutes</p>
-<p>Three ways to bring world, region, town and battle maps into one app. Take the trip in each, then answer five questions.</p>
-<p class="links"><a href="../labs/one-editor/round-1.html" target="_blank" rel="noopener">Open the page</a></p>
-<div class="answer"><div class="opts" role="group" aria-label="One editor, three ways"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
-<li class="item" id="atlas-layout" data-kind="decide" data-on="computer">
-<h3>Atlas, the wider editor layout</h3>
-<p class="meta">Computer, about 5 minutes</p>
-<p>Choose Atlas at the top of the page. A mock-up would show the Town builder and the battle map editor in that style, on your computer only.</p>
-<ul class="ask"><li>Is this the layout you remember?</li><li>Do you want the mock-up?</li></ul>
-<p class="quiet"><b>Without an answer:</b> Nothing is made.</p>
-<p class="quiet">This one is on your computer. Open it from the private copy of this page.</p>
-<div class="answer"><div class="opts" role="group" aria-label="Atlas, the wider editor layout"><button type="button" aria-pressed="false" data-v="Make a mock-up">Make a mock-up</button><button type="button" aria-pressed="false" data-v="No mock-up">No mock-up</button><button type="button" aria-pressed="false" data-v="Not the one I meant">Not the one I meant</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
 <li class="item" id="grid-layout" data-kind="try" data-on="computer">
 <h3>The battle map editor in the Town builder’s layout</h3>
 <p class="meta">Computer, about 15 minutes</p>
@@ -322,6 +276,22 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <details id="g-shipped"><summary><h2>Try what is already on the website</h2><span class="left"></span></summary>
 <p class="gnote">Everything here is released. Tell me what feels wrong.</p>
 <ul class="list">
+<li class="item" id="look-0110" data-kind="try" data-on="any">
+<h3>The new look in Bird’s-eye</h3>
+<p class="meta">Phone or computer</p>
+<p>Open one of your own maps, choose Bird’s-eye and then walk. Nobody has tried it on a weak laptop or a real phone yet.</p>
+<ul class="ask"><li>Is it still smooth on your slowest computer?</li><li>Is any floor too bright?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="The new look in Bird’s-eye"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
+<li class="item" id="rooms-0110" data-kind="try" data-on="any">
+<h3>Dungeons you can get into</h3>
+<p class="meta">Phone or computer</p>
+<p>Make a large Dungeon with Busy objects and look at the ways into its rooms.</p>
+<ul class="ask"><li>Is any room still closed off by furniture?</li></ul>
+<div class="answer"><div class="opts" role="group" aria-label="Dungeons you can get into"><button type="button" aria-pressed="false" data-v="Done">Done</button></div>
+<label><span>Notes</span><textarea rows="1"></textarea></label></div>
+</li>
 <li class="item" id="floors-move" data-kind="try" data-on="any">
 <h3>Repaired floors in Bird’s-eye</h3>
 <p class="meta">Phone or computer</p>
@@ -655,14 +625,6 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <div class="answer"><div class="opts" role="group" aria-label="Must a Wall tool be in the first version?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
 <label><span>Notes</span><textarea rows="1"></textarea></label></div>
 </li>
-<li class="item" id="d-carry" data-kind="decide" data-on="any">
-<h3>Should a saved town carry the battle maps of its buildings?</h3>
-<p>Today your changes to the inn’s map do not travel to another computer with the town.</p>
-<p><b>I suggest:</b> Yes, but only the maps you changed.</p>
-<p class="quiet"><b>Without an answer:</b> The town file holds no battle maps.</p>
-<div class="answer"><div class="opts" role="group" aria-label="Should a saved town carry the battle maps of its buildings?"><button type="button" aria-pressed="false" data-v="Yes">Yes</button><button type="button" aria-pressed="false" data-v="No">No</button><button type="button" aria-pressed="false" data-v="Not yet">Not yet</button></div>
-<label><span>Notes</span><textarea rows="1"></textarea></label></div>
-</li>
 <li class="item" id="d-direct" data-kind="decide" data-on="any">
 <h3>May the town page open a building’s battle map directly?</h3>
 <p>Today you pick it from Earlier maps.</p>
@@ -707,6 +669,22 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
 <label><span>Notes</span><textarea rows="1"></textarea></label></div>
 </li>
 </ul></details>
+<details id="finished"><summary><h2>Recently finished</h2><span class="left">12 settled</span></summary>
+<p class="gnote">Nothing to do here. These left the list because you answered them.</p>
+<ul class="list">
+<li class="past"><h3>Map styles</h3><p class="meta">December 31</p><p>You want them all. Battle maps get three more and towns get three more. Ink and wash becomes Inkwash.</p></li>
+<li class="past"><h3>Version 0.11.0</h3><p class="meta">December 31</p><p>You said yes, and it is on the website.</p></li>
+<li class="past"><h3>One editor, three ways</h3><p class="meta">December 31</p><p>You like all three ways and want them as a setting. A mock-up that tries this is being made.</p></li>
+<li class="past"><h3>What the one editor saves</h3><p class="meta">December 31</p><p>Every map is saved alone and links to the others, and a map may stand alone. So a town file holds no battle maps.</p></li>
+<li class="past"><h3>Three of the eight questions</h3><p class="meta">December 31</p><p>Each town has one home in Five Foot Step. Both apps get one word list. The choice of a backend stays open.</p></li>
+<li class="past"><h3>Atlas, the wider layout</h3><p class="meta">December 31</p><p>The mock-up of one window takes its place.</p></li>
+<li class="past"><h3>Your notes on the Town builder</h3><p class="meta">December 31</p><p>You tried it and wrote down what you like and miss. The repairs are being built now.</p></li>
+<li class="past"><h3>The new Bird’s-eye look and the fuller market</h3><p class="meta">December 31</p><p>You said yes to both, and they are in version 0.11.0.</p></li>
+<li class="past"><h3>A trial of your town in Living Maps</h3><p class="meta">December 31</p><p>You looked at it and called it awesome. What comes of it depends on the questions above.</p></li>
+<li class="past"><h3>The dungeon rooms repair</h3><p class="meta">December 30</p><p>You accepted that a few typed seeds give a slightly different map. It is in version 0.11.0.</p></li>
+<li class="past"><h3>The 3D picture test</h3><p class="meta">December 30</p><p>You picked the detailed surfaces in all six places, and the new Bird’s-eye look came from that.</p></li>
+<li class="past"><h3>Version 0.10.1</h3><p class="meta">December 30</p><p>You said yes, and it is on the website.</p></li>
+</ul></details>
 <footer><p>To make a map, open <a href="../">the editor</a>. See also <a href="../labs/">Labs</a> and <a href="../history/">the history of the project</a>.</p>
 <p><button type="button" id="clear">Clear my ticks and notes</button></p></footer>
 </main>
@@ -728,7 +706,7 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
     }
     const done = items.filter((el) => get(el.id).a).length
     $('#count').textContent = done + ' of ' + items.length + ' finished'
-    document.querySelectorAll('details').forEach((d) => {
+    document.querySelectorAll('details[id^=g-]').forEach((d) => {
       const all = [...d.querySelectorAll('.item')]
       $('.left', d).textContent = all.filter((el) => !get(el.id).a).length + ' open'
     })
@@ -737,7 +715,7 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
   // Filtering runs only when a filter is pressed, so an item never vanishes under the finger that ticked it.
   function filter() {
     for (const el of items) el.hidden = (only.open && !!get(el.id).a) || (only.phone && !['any', 'phone'].includes(el.dataset.on))
-    document.querySelectorAll('details').forEach((d) => { d.hidden = ![...d.querySelectorAll('.item')].some((el) => !el.hidden) })
+    document.querySelectorAll('details[id^=g-]').forEach((d) => { d.hidden = ![...d.querySelectorAll('.item')].some((el) => !el.hidden) })
   }
   for (const k of ['open', 'phone']) $('#' + k).addEventListener('click', (e) => { only[k] = !only[k]; e.currentTarget.setAttribute('aria-pressed', String(only[k])); filter() })
   for (const el of items) {
@@ -753,7 +731,7 @@ footer{color:var(--muted);margin-top:44px;padding-bottom:64px;border-top:1px sol
     })
   }
   function text() {
-    const lines = ['My answers from the Five Foot Step to-do page (list of December 31, 2026)', '']
+    const lines = ['My answers from the Five Foot Step to-do page (list of December 31, 2026, late in the afternoon)', '']
     for (const el of items) {
       const { a, n } = get(el.id)
       if (!a && !(n || '').trim()) continue

@@ -27,6 +27,8 @@ export const sections = [
     title: "Released versions",
     note: "Each one is the whole site as that release published it. The preview was never released.",
     entries: [
+      { id: "v0.11.0", from: "build:v0.11.0", date: "2026-12-31", name: "0.11.0", text: "A new look for Bird’s-eye, with worked stone and wood and a glow round flames, and new dungeons in which furniture does not close off the rooms.",
+        pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.10.1", from: "build:v0.10.1", date: "2026-12-30", name: "0.10.1", text: "Small repairs, most of them on a phone and in Bird’s-eye, where cobbles, slabs and planks show their pattern again.",
         pages: [["index.html", "Open the editor"], ["birdseye/index.html", "Bird’s-eye"]] },
       { id: "v0.10.0", from: "build:v0.10.0", date: "2026-12-28", name: "0.10.0", text: "Any map as a link, for players or another game master, twelve dungeons to choose from by shape, and four packs of pieces and rooms.",
