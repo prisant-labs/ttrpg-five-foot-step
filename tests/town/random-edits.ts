@@ -93,6 +93,7 @@ export function randomEdit(core: typeof Core, store: Store, r: () => number): st
         e.set("style", pick(["painted", "ink", "storybook"] as const));
         if (chance(0.5)) e.set("name", "Town " + int(0, 999));
         if (chance(0.15)) e.set("size", [int(core.MIN_SIZE, 1800), int(core.MIN_SIZE, 1200)]);
+        if (chance(0.3)) e.set("setting", pick(["town", "village", "city"]));
       }),
     crossing: () => {
       if (!doc().roads.length) return;

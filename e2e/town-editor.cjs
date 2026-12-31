@@ -10,7 +10,7 @@
 //      Then what a second tester found on 2026-12-23: double clicks, a road half drawn, pictures that stayed blank, the ten that stay, the keyboard's place.
 //   5. No line of text on the screen ends in a single leftover word, in every panel, card and dialog, at three window sizes.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
-// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, joins, making, found, words).
+// TOWN_SHOTS names a folder for the screenshots (default e2e/out). TOWN_ONLY runs the parts whose name matches this pattern (tools, keeping, mishaps, battle, joins, panels, making, found, words).
 // TOWN_PART does the same for the pieces of mishaps and found, and TOWN_TIMES=1 prints how long each piece took.
 // TOWN_WIDE=1 makes every letter a little wider and turns off the browser's own tidying of last lines, as a computer with other letters might. It is stricter
 // than what anybody sees, so it is not part of a normal run.
@@ -360,7 +360,7 @@ async function tools(size) {
   await F(() => FiveFootTown.town.fit())
 
   // ---- the setting and the style
-  await page.click('[data-tool="setting"]'); await page.locator('.wcard[data-kind="city"]').click()
+  await page.click('[data-tool="setting"]'); await edit('choose the setting City', () => page.locator('.wcard[data-kind="city"]').click(), (d) => d.setting === 'city')
   await edit('rename the town', () => setNumber(page.locator('#townName'), 'Larkford'), (d) => d.name === 'Larkford')
   ok('the path shows the new name', (await page.locator('#pathTown').innerText()) === 'Larkford')
   await edit('change the size of the map', () => page.locator('#mapSize').selectOption('2000x1400'), (d) => d.size[0] === 2000)
@@ -411,6 +411,65 @@ async function storeChecks(page) {
   const order = (v) => JSON.stringify(v, (_, o) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).sort()) : o)
   const done = await page.evaluate(() => townStoreChecks()); ok('the store has checks', done.length >= 6)
   for (const c of done) ok('the town store ' + c.title, order(c.got) === order(c.expect), c.got)
+}
+
+/** The panels that were made clearer after the owner had tried the town builder: straight lines, the setting, folding lists, roofs, places, and the card on top. */
+async function panels() {
+  const ctx = await context(), page = await tab(ctx), { F, doc, state, settle, click, stroke, edit, tool, reselect, card, shot } = hands(page), on = (q) => page.locator(q).getAttribute('aria-pressed').then((v) => v === 'true')
+  const drawn = () => page.waitForFunction(() => [...document.querySelectorAll('#left canvas')].every((c) => c.dataset.drawn))
+  /** The pictures of a list as numbers, to see whether they changed or differ from one another. */
+  const pictures = async (q) => { await drawn(); return page.locator(q).evaluateAll((l) => l.map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.reduce((a, v) => (a * 31 + v) >>> 0, 7))) }
+  const folds = () => page.locator('.fold').evaluateAll((l) => l.map((b) => b.getAttribute('aria-expanded') === 'true')), all = async (v) => { const f = await folds(); return f.length > 2 && f.every((x) => x === v) }
+  await settle(); await emptyTown(page); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'New town'); await F(() => FiveFootTown.town.fit())
+
+  // ---- curved or straight
+  await tool('1'); await page.locator('.wcard[data-kind="street"]').click(); ok('a road is curved at first', await on('.lines [data-value="curved"]'))
+  await tool('c'); ok('C switches to straight', await on('.lines [data-value="straight"]'))
+  await edit('a drag makes one straight stretch', () => stroke([[150, 500], [500, 380], [900, 500]]), (d) => d.roads.at(-1).straight === true && d.roads.at(-1).line.length === 2 ? true : d.roads.at(-1))
+  await edit('clicks make corners', async () => { await click(200, 150); await click(500, 150); await click(500, 300); await page.keyboard.press('Enter') }, (d) => d.roads.at(-1).straight === true && d.roads.at(-1).line.length === 3 ? true : d.roads.at(-1))
+  await tool('2'); ok('water has a switch of its own', await on('.lines [data-value="curved"]')); await page.click('.lines [data-value="straight"]')
+  await edit('straight water', () => stroke([[150, 700], [600, 640], [1000, 700]]), (d) => d.waters.at(-1).straight === true && d.waters.at(-1).line.length === 2 ? true : d.waters.at(-1))
+  await tool('1'); await tool('c'); ok('C switches back', await on('.lines [data-value="curved"]')); await edit('a curved road says nothing about it', () => stroke([[700, 150], [900, 250], [1200, 200]]), (d) => !('straight' in d.roads.at(-1)))
+  await tool('v'); await click(500, 225); ok('a click on the straight street selects it', (await state()).sel[0]?.list === 'roads', (await state()).sel)
+  await edit('a straight road becomes a curved one on its card', () => page.locator('#card [aria-label="Curved or straight"] [data-value="curved"]').click(), (d) => !d.roads[1].straight); await shot('straight')
+
+  // ---- the setting: kept with the town, and what it changes
+  await page.click('[data-tool="setting"]'); { const p = await pictures('.wcard canvas'); ok('the three settings have three pictures', new Set(p).size === 3, p) }
+  { const n = await F(() => FiveFootTown.store.canUndo); await page.click('.wcard[data-kind="town"]'); ok('a click on the setting that is already on is no step', (await F(() => FiveFootTown.store.canUndo)) === n) }
+  await tool('o'); const names = () => page.locator('.fold[data-group="picks"] + .inside .card').evaluateAll((l) => l.map((b) => b.dataset.kind).join()), before = await names()
+  await page.click('[data-tool="setting"]'); await edit('choose City', () => page.click('.wcard[data-kind="city"]'), (d) => d.setting === 'city')
+  await tool('o'); ok('a city has other picks', (await names()) !== before && (await names()).includes('lamp'), await names())
+  await tool('3'); await page.click('.card[data-kind="cottage"]'); await edit('a new building in a city gets slate', () => click(300, 420), (d) => d.buildings.at(-1).roof === 'slate')
+  await kept(page); await page.reload(); await ready(page); await F(() => FiveFootTown.town.fit()); await page.click('[data-tool="setting"]'); ok('the setting is there after a reload', await on('.wcard[data-kind="city"]'))
+
+  // ---- roofs
+  await tool('3'); { const p = await pictures('.roofs canvas'); ok('every roof has a picture of its own', new Set(p).size === 4 && p.length === 5, p) } // as usual is slate in a city
+  for (const style of ['painted', 'ink', 'storybook']) {
+    await F((s) => FiveFootTown.store.edit('style', (e) => e.set('style', s)), style); const seen = {}
+    for (const roof of ['tile', 'slate', 'shingle', 'thatch']) { await page.click(`[aria-label="Roof"] [data-value="${roof}"]`); seen[roof] = await pictures('.cards .card canvas') }
+    const kinds = await page.locator('.cards .card').evaluateAll((l) => l.map((b) => b.dataset.kind)), same = kinds.filter((k, i) => new Set(Object.values(seen).map((p) => p[i])).size !== (k === 'tower' || k === 'ruin' ? 1 : 4))
+    ok(style + ': the pictures of the buildings show the chosen roof', !same.length && kinds.length === 14, same); ok(style + ': every roof looks different', new Set(await pictures('.roofs canvas')).size === 4)
+  }
+  ok('every building says how large it is', (await page.locator('.cards .card small').allInnerTexts()).every((t) => /^\d+ × \d+\sft$/.test(t))); await edit('a building gets the chosen roof', () => click(700, 420), (d) => d.buildings.at(-1).roof === 'thatch')
+  await page.click('[aria-label="Roof"] [data-value=""]')
+
+  // ---- the lists of objects
+  await page.reload(); await ready(page); await fileMenu(page, 'Open the sample'); await page.waitForFunction(() => FiveFootTown.store.doc.name === 'Larkweir'); await settle(); await tool('o')
+  await page.click('[data-do="close-all"]'); ok('Close all closes every list', await page.locator('#objResults .card').count() === 0); await page.click('[data-do="open-all"]'); ok('Open all opens every list', await all(true))
+  { const other = await page.locator('.fold[data-group="other"] + .inside .card').evaluateAll((l) => l.map((b) => b.dataset.kind)); ok('the picks of the other settings are offered too', other.length === 16 && other.includes('fountain') && other.includes('stall'), other) }
+  ok('every list has a mark and a number', await page.locator('.fold').evaluateAll((l) => l.every((b) => b.querySelector('svg') && +b.querySelector('small').textContent > 0)))
+  { const b = page.locator('.fold[data-group="here"]'); await b.focus(); await page.keyboard.press('Enter'); ok('a list folds with the keyboard, which stays on it', (await b.getAttribute('aria-expanded')) === 'false' && await b.evaluate((e) => e === document.activeElement)) }
+
+  // ---- places, and the card on top
+  await page.click('[data-tool="places"]'); await page.click('[data-do="close-all"]'); ok('the lists of places fold', (await page.locator('#placeResults [data-id]').count()) === 0); await page.click('[data-do="open-all"]')
+  { const row = page.locator('#placeResults button', { hasText: 'Reeve' }).first(), y = (await row.boundingBox()).y; await page.locator('#panelMain').evaluate((e) => { e.scrollTop += 180 }); const y1 = (await row.boundingBox()).y; ok('the list scrolls', y1 < y); await row.click()
+    const y2 = (await page.locator('#placeResults button', { hasText: 'Reeve' }).first().boundingBox()).y, c = await page.locator('#panelCard #card').boundingBox(), m = await page.locator('#left').boundingBox()
+    ok('the card of the selected thing is at the top of the panel', c && c.y - m.y < 4, c); ok('the name that was clicked stays under the pointer', Math.abs(y2 - y1) < 2, [y1, y2]); await shot('card-on-top') }
+  await page.locator('#placeKind').selectOption('Shop'); { const l = await page.locator('#placeResults [data-id] small').allInnerTexts(); ok('one kind only', l.length > 1 && l.every((t) => t === 'Shop'), l) }
+  await page.locator('#placeKind').selectOption(''); await page.click('[data-value="pictures"]'); { const p = await pictures('#placeResults canvas'); ok('every place has a picture', p.length > 30 && new Set(p).size > p.length * .9, [p.length, new Set(p).size]) }
+  { const inn = '#placeResults [data-id="heron-and-hook"] canvas', a = await pictures(inn); await F(() => FiveFootTown.store.edit('roof', (e) => e.put('buildings', { ...e.get('buildings', 'heron-and-hook'), roof: 'thatch' }))); const b = await pictures(inn); await page.keyboard.press('Control+z'); const c = await pictures(inn); ok('the picture of a place follows the map', a[0] !== b[0] && a[0] === c[0]) }
+  await page.locator('#placeResults [data-id="heron-and-hook"]').click(); ok('a picture goes to its place too', (await state()).sel[0]?.id === 'heron-and-hook'); await shot('places-pictures')
+  await tool('v'); ok('in the Select tool the card is in the panel itself', (await page.locator('#panelMain #card').count()) === 1 && (await page.locator('#panelCard').innerText()) === ''); await ctx.close()
 }
 
 async function keeping() {
@@ -852,11 +911,15 @@ async function words(size) {
   await tool('2'); await page.click('[data-value="erase"]'); await look('take water away'); await page.click('[data-value="add"]')
   await tool('4'); for (const s of ['rect', 'poly', 'circle', 'free']) { await page.click(`.choice[data-value="${s}"]`); await look('woods ' + s) }
   await tool('5'); for (const s of ['poly', 'circle', 'free', 'rect']) { await page.click(`.choice[data-value="${s}"]`); await look('field ' + s) }
-  await tool('o'); for (const g of await page.locator('.fold').all()) await g.click(); await look('all objects'); await page.click('#allOnMap'); await look('all on this map')
+  await tool('o'); await page.click('[data-do="open-all"]'); await look('all objects'); await page.click('#allOnMap'); await look('all on this map')
   // a picked card has heavier letters, so each one is looked at while it is picked
   for (const id of await F(() => Object.keys(FiveFootTown.T.OBJECTS))) { await page.locator(`#objResults .card[data-kind="${id}"]`).last().click(); for (const r of await F((s) => findRunts(s), COPY)) ok(`${at}, picked ${id}: no leftover word`, false, r) }
   for (const word of ['zzzz qqqq', 'a', 'barn', 'hedge', 'bridge', 'field', 'house', 'water', 'wood', 'road', 'shop', 'fence', 'wall', 'garden']) { await page.fill('#objSearch', word); await look('search ' + word) }
-  await page.fill('#objSearch', ''); await page.click('[data-tool="places"]'); await look('places'); await page.fill('#placeSearch', 'nothing like this'); await look('no such place'); await page.fill('#placeSearch', ''); await page.click('[data-tool="setting"]'); await look('setting')
+  await page.fill('#objSearch', ''); await page.click('[data-tool="places"]'); await look('places'); await page.click('[data-value="pictures"]'); await look('places as pictures'); await page.locator('#placeKind').selectOption('Lane'); await look('only the lanes'); await page.locator('#placeKind').selectOption(''); await page.click('[data-value="list"]'); await page.click('[data-do="close-all"]'); await look('places, closed'); await page.click('[data-do="open-all"]'); await page.fill('#placeSearch', 'nothing like this'); await look('no such place'); await page.fill('#placeSearch', ''); await page.click('[data-tool="setting"]'); await look('setting')
+  // the line under the roofs says something else for every roof, and more in Ink and wash and in a city
+  for (const setting of ['town', 'city']) for (const style of ['ink', 'painted']) { await F(([setting, style]) => FiveFootTown.store.edit('x', (e) => { e.set('setting', setting); e.set('style', style) }), [setting, style]); await tool('3'); for (const roof of ['tile', 'slate', 'shingle', 'thatch', '']) { await page.click(`[aria-label="Roof"] [data-value="${roof}"]`); await look(`roof ${roof || 'as usual'}, ${style}, ${setting}`) } }
+  await F(() => FiveFootTown.store.edit('x', (e) => { e.set('setting', 'town'); e.set('style', 'painted') }))
+  for (const setting of ['village', 'city', 'town']) { await F((s) => FiveFootTown.store.edit('x', (e) => e.set('setting', s)), setting); await tool('o'); await look('objects, ' + setting) }
   const some = await F(() => { const d = FiveFootTown.store.doc, first = new Map(); for (const l of ['buildings', 'objects', 'roads', 'waters', 'fields', 'woods', 'walls']) for (const o of d[l]) { const k = l + (l === 'buildings' ? o.kind : l === 'fields' ? o.shape.type : ''); if (!first.has(k)) first.set(k, [l, o.id]) } return [...first.values()] })
   for (const [list, id] of some) { await pickIn(list, id); await look('card ' + id); await page.locator('#card .more').click(); await look('details ' + id) }
   await page.locator('#card').getByRole('button', { name: 'Lock', exact: true }).click(); await look('locked'); await page.keyboard.press('Control+z')
@@ -887,7 +950,7 @@ async function words(size) {
 ;(async () => {
   browser = await E2E.launch(); fs.mkdirSync(SHOTS, { recursive: true })
   try {
-    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['joins', joins], ['making', making], ['found', found], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
+    for (const [name, run] of [['tools', () => tools(SIZES[0])], ['keeping', keeping], ['mishaps', mishaps], ['battle', battle], ['joins', joins], ['panels', panels], ['making', making], ['found', found], ...SIZES.map((s) => ['words ' + s.join('x'), () => words(s)])]) {
       if (!ONLY.test(name)) continue
       const before = failed, t = Date.now()
       try { await run() } catch (e) { ok(name + ' ran to its end', false, e.message.split('\n').slice(0, 5).join(' ') + ' ' + (e.stack.match(/town-editor\.cjs:\d+/g) || []).slice(0, 3)) }

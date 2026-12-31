@@ -1,7 +1,7 @@
 // The map under the hand: what the mouse does with each tool, and the marks drawn over the map (grid, outlines, handles, the stroke being drawn).
 import * as T from '../core'
 import { $, toast } from './dom'
-import { S, store, A, select, selectHit, itemsOf, one, remove } from './app'
+import { S, store, A, select, selectHit, itemsOf, one, remove, roofNow } from './app'
 import { picked } from './trace'
 import { fingers } from './fingers'
 import type { Item, Pick } from './app'
@@ -180,7 +180,7 @@ const onMap = ([x, y]: T.Point): T.Point => { const [w, h] = store.doc.size; ret
 function entryAt(p: Spot, alt: boolean): Item {
   // beside the map it goes to the nearest place on it, and the picture under the pointer shows that
   const [x, y] = onMap(feet(p)), id = 'ghost'
-  if (S.tool === 'building') return { list: 'buildings', id, item: { id, ...T.newBuilding(store.doc, S.opts.building, x, y, { free: alt, roof: S.opts.roof || undefined }) } }
+  if (S.tool === 'building') return { list: 'buildings', id, item: { id, ...T.newBuilding(store.doc, S.opts.building, x, y, { free: alt, roof: roofNow() }) } }
   return { list: 'objects', id, item: { id, ...T.newObject(S.opts.object!, x, y, { angle: S.opts.objectAngle ?? 0 }) } }
 }
 function showGhost(p: Spot, alt = false) { ghost = entryAt(p, alt); A.town.drag([held(ghost)]) }

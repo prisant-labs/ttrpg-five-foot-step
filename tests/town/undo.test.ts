@@ -30,6 +30,22 @@ describe("undo and redo over random edits", () => {
   });
 });
 
+describe("the setting of a town", () => {
+  it("is a step of its own, and undo gives back a town without one", () => {
+    const s = core.createStore(core.newTown()), before = core.saveTown(s.doc);
+    s.edit("city", (e) => e.set("setting", "city"));
+    const after = core.saveTown(s.doc);
+    expect(JSON.parse(after).setting).toBe("city");
+    s.undo();
+    expect(core.saveTown(s.doc)).toBe(before);
+    s.redo();
+    expect(core.saveTown(s.doc)).toBe(after);
+    expect(s.edit("again", (e) => e.set("setting", "city"))).toBe(s.doc);
+    s.undo();
+    expect(s.canUndo).toBeNull();
+  });
+});
+
 describe("a step that is joined to the one before it", () => {
   /** A town with one cottage, and a way to move it east. */
   function cottage(limit?: number) {

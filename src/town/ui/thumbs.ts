@@ -6,21 +6,22 @@ import { drawThumb, drawTown } from '../draw'
 import type { Kinds } from '../draw'
 
 type Draw = (canvas: HTMLCanvasElement) => void
-const cache = new Map<string, HTMLCanvasElement>(), queue: { el: HTMLCanvasElement; key: string; draw: Draw }[] = []
+const cache = new Map<string, { src: HTMLCanvasElement; sig: string }>(), queue: { el: HTMLCanvasElement; key: string; draw: Draw; sig: string }[] = []
 let busy = false
-function paint(el: HTMLCanvasElement, key: string, draw: Draw) {
-  let src = cache.get(key)
-  if (!src) { src = document.createElement('canvas'); src.width = el.width; src.height = el.height; draw(src); cache.set(key, src) }
+function paint(el: HTMLCanvasElement, key: string, draw: Draw, sig: string) {
+  const had = cache.get(key); let src = had?.src
+  if (!src || had!.sig !== sig) { src = document.createElement('canvas'); src.width = el.width; src.height = el.height; draw(src); cache.set(key, { src, sig }) }
   el.getContext('2d')!.drawImage(src, 0, 0, el.width, el.height); el.dataset.drawn = '1'
 }
 function work() {
   const end = performance.now() + 10
-  while (queue.length && performance.now() < end) { const q = queue.shift()!; if (q.el.isConnected) paint(q.el, q.key, q.draw) }
+  while (queue.length && performance.now() < end) { const q = queue.shift()!; if (q.el.isConnected) paint(q.el, q.key, q.draw, q.sig) }
   if (queue.length) setTimeout(work, 0); else busy = false
 }
-function lazy(w: number, hh: number, key: string, draw: Draw) {
+/** A picture that is drawn when there is time. `sig` stands for what is in it, when that can change: a new one takes the place of the old picture. */
+export function lazy(w: number, hh: number, key: string, draw: Draw, sig = '') {
   const el = h('canvas', { width: w, height: hh })
-  if (cache.has(key)) paint(el, key, draw); else { queue.push({ el, key, draw }); if (!busy) { busy = true; setTimeout(work, 0) } }
+  if (cache.get(key)?.sig === sig) paint(el, key, draw, sig); else { queue.push({ el, key, draw, sig }); if (!busy) { busy = true; setTimeout(work, 0) } }
   return el
 }
 export const thumb = (list: keyof Kinds, kind: string, size = 156, style: T.StyleId = store.doc.style) => lazy(size, size, `${style}|${list}|${kind}|${size}`, (c) => { drawThumb(c, list, kind as Kinds[typeof list], style) })

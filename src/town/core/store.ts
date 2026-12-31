@@ -7,7 +7,7 @@
 // A document is never changed in place: store.doc is a new object after every step, and lists and entries that did not change are the same objects
 // as before. The drawing code relies on this to know what it can keep.
 import { LISTS } from './kinds'
-import { entryProblem, nameFits, newTown, sizeFits } from './document'
+import { entryProblem, nameFits, newTown, settingFits, sizeFits } from './document'
 import type { ListName, TownDocument, TownEntry, TownLists, TownName, TownSettings } from './types'
 
 /** One change of a step. before null = added at index `at`; after null = removed from it. With `key` it is the town's name, style or size, or its counter of ids. */
@@ -114,7 +114,7 @@ export function createStore(start: TownDocument = newTown(), { limit = 300 }: { 
       },
       put<L extends ListName>(list: L, o: TownLists[L]) { const i = at(list, o.id); if (i < 0) throw new Error(`${label}: there is no ${o.id} in ${list}`); check(list, o); const before = cur[list][i] as TownLists[L]; if (before === o || JSON.stringify(before) === JSON.stringify(o)) return before; run({ list, at: i, before, after: freeze(o) }); return o },
       remove: drop,
-      set(key: keyof TownSettings, value: unknown) { if (!['name', 'style', 'size'].includes(key)) throw new Error('A town has no ' + key); if ((key === 'name' && !nameFits(value)) || (key === 'size' && !sizeFits(value))) throw new Error(`${label}: the town's ${key} is not usable`); if (JSON.stringify(cur[key]) !== JSON.stringify(value)) run({ key, before: cur[key], after: freeze(value) }) },
+      set(key: keyof TownSettings, value: unknown) { if (!['name', 'style', 'size', 'setting'].includes(key)) throw new Error('A town has no ' + key); if ((key === 'name' && !nameFits(value)) || (key === 'size' && !sizeFits(value)) || (key === 'setting' && !settingFits(value))) throw new Error(`${label}: the town's ${key} is not usable`); if (JSON.stringify(cur[key]) !== JSON.stringify(value)) run({ key, before: cur[key], after: freeze(value) }) },
     })
     // a name that this step adds, or gives to another thing, must belong to a thing that is there. A name does not count as a thing.
     for (const ch of changes) {

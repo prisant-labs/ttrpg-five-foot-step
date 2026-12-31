@@ -221,6 +221,20 @@ describe("saving and loading", () => {
     expect(saveTown(loadTown(spoiled((d) => { d.weather = "rain"; })))).not.toContain("weather");
   });
 
+  it("keeps the setting of a town, also a word that this version does not know, and writes none for a town that has none", () => {
+    for (const setting of ["village", "city", "harbour"]) {
+      const text = spoiled((d) => { d.setting = setting; });
+      expect(loadTown(text).setting).toBe(setting);
+      expect(JSON.parse(saveTown(loadTown(text))).setting).toBe(setting);
+    }
+    expect(loadTown(saveTown(newTown())).setting).toBeUndefined();
+    expect(saveTown(newTown())).not.toContain('"setting"');
+  });
+
+  it("opens a town whose setting is damaged as a town that has none", () => {
+    for (const setting of [7, "", null, ["city"], "x".repeat(41)]) expect("setting" in loadTown(spoiled((d) => { d.setting = setting; }))).toBe(false);
+  });
+
   it("opens a town with a style it does not know in the painted style", () => {
     expect(loadTown(spoiled((d) => { d.style = "neon"; })).style).toBe("painted");
   });

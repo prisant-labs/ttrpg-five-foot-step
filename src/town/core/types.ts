@@ -71,6 +71,9 @@ export interface TownSettings {
   style: StyleId;
   /** [width, height] in feet. */
   size: Point;
+  /** What sort of place it is: 'town', 'village' or 'city'. It decides what the panels offer first, and never what is on the map. A town without it is a
+   *  common town, and so is one with a word that this version does not know. That word is kept. */
+  setting?: string;
 }
 /** `nextId` is the number that the next new id gets. It only goes up, so that an id is never given twice, also after saving and opening again. A town
  *  that nobody has added to or removed from yet, such as a new or a generated one, has none, and the store then begins after the highest id in it. */

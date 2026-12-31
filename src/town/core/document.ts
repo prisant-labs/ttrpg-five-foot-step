@@ -19,7 +19,7 @@ export function newTown({ name = 'New town', size = [1400, 1000] }: { name?: str
 
 /** The file's text. The lists are always in the same order and every entry sits on its own line, so two versions can be compared. */
 export function saveTown(doc: TownDocument): string {
-  const head = { format: FORMAT, version: VERSION, name: doc.name, style: doc.style, size: doc.size, ...(doc.nextId === undefined ? {} : { nextId: doc.nextId }) }
+  const head = { format: FORMAT, version: VERSION, name: doc.name, style: doc.style, size: doc.size, ...(doc.setting === undefined ? {} : { setting: doc.setting }), ...(doc.nextId === undefined ? {} : { nextId: doc.nextId }) }
   const parts = Object.entries(head).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
   for (const l of LISTS) parts.push(`  ${JSON.stringify(l)}: [${doc[l].length ? '\n' + (doc[l] as TownEntry[]).map((o) => '    ' + JSON.stringify(o)).join(',\n') + '\n  ' : ''}]`)
   return '{\n' + parts.join(',\n') + '\n}\n'
@@ -37,6 +37,8 @@ const within = (v: unknown, lo: number, hi: number): boolean => num(v) && v >= l
 // What the town's own name and size must be. store.set() asks the same, so the store takes no setting that a file would be refused for.
 export const nameFits = (v: unknown): v is string => typeof v === 'string'
 export const sizeFits = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && within(v[0], MIN_SIZE, MAX_SIZE) && within(v[1], MIN_SIZE, MAX_SIZE)
+
+export const settingFits = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 40
 
 export function shapeProblem(s: Unchecked | null | undefined): string | null {
   if (!s || typeof s !== 'object') return 'has no shape'
@@ -79,7 +81,7 @@ export function loadTown(text: string): TownDocument {
   if ((d.version as number) > VERSION) fail('This town was saved by a newer version of Five Foot Step. Update the app and open it again. Nothing was changed.')
   if (!nameFits(d.name)) fail('This town file has no name in it, so part of it is missing. Nothing was changed.')
   if (!sizeFits(d.size)) fail('This town file does not give a usable size for the map. Nothing was changed.')
-  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size], ...(Number.isInteger(d.nextId) && within(d.nextId, 1, MOST_IDS) ? { nextId: d.nextId } : {}) } as TownDocument
+  const out = { format: FORMAT, version: VERSION, name: d.name, style: STYLES.some((s) => s.id === d.style) ? d.style : 'painted', size: [...d.size], ...(settingFits(d.setting) ? { setting: d.setting } : {}), ...(Number.isInteger(d.nextId) && within(d.nextId, 1, MOST_IDS) ? { nextId: d.nextId } : {}) } as TownDocument
   const seen = new Set<string>()
   for (const l of LISTS) {
     if (!Array.isArray(d[l])) fail(`This town file is missing its list of ${l === 'traces' ? 'trace pictures' : l}, so part of it is lost. Nothing was changed.`)

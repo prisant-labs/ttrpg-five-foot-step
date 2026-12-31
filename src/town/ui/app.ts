@@ -24,7 +24,9 @@ export interface Options {
 }
 interface State {
   tool: ToolId; sel: Pick[]; opts: Options
-  grid: boolean; details: boolean; search: string; open: Set<string>; allOnMap: boolean; placeSearch: string; setting: SettingId
+  grid: boolean; details: boolean; search: string; open: Set<string>; allOnMap: boolean; placeSearch: string
+  /** Places shows only this kind of thing (empty: every kind), and as pictures or as a list. */
+  placeKind: string; placePictures: boolean
   /** The object in the hand before a search that found nothing. */
   lastObject?: string
   /** A road, water or shape while it is laid point by point. */
@@ -46,7 +48,7 @@ interface State {
 export const S: State = {
   tool: 'select', sel: [],
   opts: { straight: { road: false, water: false }, road: 'lane', roadWidth: {}, water: 'stream', waterOp: 'add', building: 'cottage', roof: '', woods: 'mixed', woodShape: 'brush', woodOp: 'add', brush: 40, fieldShape: 'rect', crop: 'wheat', edge: 'none', object: 'stall' },
-  grid: false, details: false, search: '', open: new Set(), allOnMap: false, placeSearch: '', setting: 'town',
+  grid: false, details: false, search: '', open: new Set(['here', 'picks', 'all', 'p-places', 'p-roads', 'p-water', 'p-land', 'p-names']), allOnMap: false, placeSearch: '', placeKind: '', placePictures: false,
   stroke: null, measure: null, trueSize: null, naming: false, fresh: null, dirty: false, hover: null, space: false,
 }
 /** The store refuses an edit that a town file could not hold, such as a field two miles long. Nothing has changed then, and the page says so. */
@@ -59,6 +61,13 @@ export const store = forgiving(T.createStore(larkweir()))
 interface Actions { town: TownView; setTool(id: ToolId): void; render(): void; redraw(): void; strokeChanged(): void; refreshGhost(): void; /** Sets whether the next line of the Road or Water tool is straight, or turns it over. */ setStraight(on?: boolean): void; cancelStroke(): void; measureText(): string; /** Takes over what is half done: a road that is being laid point by point, and what stands in a box that is being typed in. */ finish(): void; /** Makes the battle map of a building and says where it is. */ battleMap(b: T.Building): void }
 const nothing = () => {}
 export const A: Actions = { town: null as unknown as TownView, setTool: nothing, render: nothing, redraw: nothing, strokeChanged: nothing, refreshGhost: nothing, setStraight: nothing, cancelStroke: nothing, measureText: () => '', finish: nothing, battleMap: nothing }
+
+// ---- the setting ---------------------------------------------------------------------------------------------------------
+const SETTING_IDS: SettingId[] = ['town', 'village', 'city']
+/** What sort of place the town is. */
+export const settingNow = (): SettingId => SETTING_IDS.find((k) => k === store.doc.setting) ?? 'town'
+/** The roof that a new building gets: the one that was picked, or else the usual one, which is slate in a city. Undefined leaves each kind its own. */
+export const roofNow = (): T.Roof | undefined => S.opts.roof || (settingNow() === 'city' ? 'slate' : undefined)
 
 // ---- selection ---------------------------------------------------------------------------------------------------------
 export const itemsOf = (sel: Pick[] = S.sel): Item[] => sel.flatMap(({ list, id }) => { const item = (store.doc[list] as T.TownEntry[]).find((o) => o.id === id); return item ? [{ list, id, item } as Item] : [] })
