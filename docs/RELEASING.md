@@ -169,7 +169,7 @@ The GitHub Pages environment accepts deploys from `main` only, so the workflow c
 
 The public site should show a released version, so that "the live site runs vX.Y.Z" is always a true sentence. The publish workflow builds the editor from the latest GitHub release, whatever `main` holds.
 
-The Labs pages at `/labs/` are the exception to "released versions only". They hold earlier versions, prototypes and unreleased work, come from the `labs` branch, and may be republished between releases with the owner's yes. The README of that branch says how to add an entry, such as a new release. The history page at `/history/` comes from the same branch and follows the same rule. Add each new release to it as well.
+The Labs pages at `/labs/` are the exception to "released versions only". They hold earlier versions, prototypes and unreleased work, come from the `labs` branch, and may be republished between releases with the owner's yes. The README of that branch says how to add an entry, such as a new release. The history page at `/history/` comes from the same branch and follows the same rule. Add each new release to it as well. The to-do page at `/todo/` also comes from that branch and follows the same rule.
 
 A fix that cannot wait gets a patch release. A patch release takes the same seven steps and only a few minutes.
 
