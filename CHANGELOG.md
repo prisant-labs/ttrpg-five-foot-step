@@ -19,7 +19,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### For developers
 
-- `src/birdseye/surfaces.ts` works out stones and boards for each pixel from its place on the level, and `src/birdseye/glow.ts` draws the glow. `LOOK.detailed` in `materials.ts` says which surfaces the levels are built with. Parchment uses the plain ones, so when the Style changes on an open page, `relook` builds the levels again. The Bird's-eye page's script grew by 18 KB (6 KB with gzip), and the 16 Bird's-eye reference pictures were drawn anew, except the two with ink. `tests/birdseye-market.test.ts` checks the sample map.
+- `src/birdseye/surfaces.ts` works out stones and boards for each pixel from its place on the level, and `src/birdseye/glow.ts` draws the glow. `LOOK.detailed` in `materials.ts` says which surfaces the levels are built with. Parchment uses the plain ones, so when the Style changes on an open page, `relook` builds the levels again. The Bird's-eye page's script grew by 19 KB (7 KB with gzip), and the 16 Bird's-eye reference pictures were drawn anew, except the two with ink. `tests/birdseye-market.test.ts` checks the sample map.
 - `openRooms` is a new generator option (`src/core/open-rooms.ts`). Without it, every seed gives the map it always gave, and the fingerprints do not change. The editor asks for it for new maps (`src/editor/seeds.ts`), and a link to a map that it changed carries `v=4`. An editor from before this version opens such a link with its warning that the map may differ.
 
 ## [0.10.1] - 2026-12-30
