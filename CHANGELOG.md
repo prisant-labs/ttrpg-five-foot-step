@@ -8,7 +8,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - **New maps keep the way into their rooms clear.** On a generated map, a barrel, a chest or another piece often closed off a room, most of all in a large Dungeon with **Busy** objects. On a new map, such a piece now stands somewhere else, nearly always in the same room. Where there is no good place for it, ordinary furniture is left out. Stairs, traps, doors and set pieces are never left out. A few rooms with very little space can still be closed.
 - **Choose a shape** now finds twelve maps also on a large Dungeon with **Busy** objects, where it often found none.
-- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was.
+- **Your old maps, links and seeds.** Saved maps do not change, and every link you have already sent opens the same map. A seed that the editor chose for you before this version still gives the same map when you type it. A word that you chose yourself as a seed gives the same map too, unless furniture closed off a room on that map: then a few pieces move or are left out. **Generate starter layout** on such an older map, with its own seed, keeps the map as it was.
 
 ### Changed
 
