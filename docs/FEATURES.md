@@ -8,7 +8,7 @@ This document says what Five Foot Step does today, for a reader who has not used
 
 - **Part 1** is a summary that stands on its own.
 - **Part 2** is the detailed breakdown, one section per area.
-- A feature marked **(new in v0.6.0)** arrived in release v0.6.0, on 2026-12-15. One marked **(new in v0.8.0)** arrived in release v0.8.0, on 2026-12-25. One marked **(new in v0.9.0)** arrived in release v0.9.0, on 2026-12-26. One marked **(new in v0.10.0)** arrived in release v0.10.0, on 2026-12-28. A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
+- A feature marked **(new in v0.6.0)** arrived in release v0.6.0, on 2026-12-15. One marked **(new in v0.8.0)** arrived in release v0.8.0, on 2026-12-25. One marked **(new in v0.9.0)** arrived in release v0.9.0, on 2026-12-26. One marked **(new in v0.10.0)** arrived in release v0.10.0, on 2026-12-28. One marked **(new in v0.11.0)** arrived in release v0.11.0, on 2026-12-31. A feature marked **(unreleased)** is merged to `main` but is not in a tagged release yet. The website is published by hand, so the live site may not show it.
 - Facts here were read from the code at the snapshot commit. Where a fact comes from another document, the text says so. The last section lists what was checked and what was not.
 - Content totals appear only in the dated table in Part 1, because content is still being added.
 
@@ -68,7 +68,7 @@ These shipped in release v0.6.0 on 2026-12-15. Each is described in Part 2.
 - The turn arrow beside an object you just placed.
 - Sound in Walk, hinged doors, rippling water and sharper High detail textures.
 - Bird's-eye models, soft shadows, embers, smoke, moving water and lava, and light pools.
-- Detailed stone, wood and plaster in Bird's-eye, and a soft glow round flames and lamps **(not released yet)**. The Parchment style keeps its plain surfaces, also when you walk.
+- Detailed stone, wood and plaster in Bird's-eye, and a soft glow round flames and lamps **(new in v0.11.0)**. The Parchment style keeps its plain surfaces, also when you walk.
 - The rise from the map into Bird's-eye.
 - The Parchment ink view in Bird's-eye, from [#189 (inked Bird's-eye map)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/189).
 - Fly through and Photo in Bird's-eye, from [#171 (room tours and miniature photos)](https://github.com/prisant-labs/ttrpg-five-foot-step/pull/171).
@@ -597,7 +597,7 @@ At Normal, the Objects and Hazards options change nothing. That is why an old se
 
 ### Guarantees and repairs
 
-**Open rooms** (new after v0.10.1). On a new map, furniture does not close off a room. A piece in the way moves to a free square of the same room. When there is no good square, ordinary furniture is left out, and a chest or another piece worth keeping goes to the nearest room. A room counts as closed when nobody can get in, or when more than half of it, or a part of six squares or more, cannot be reached. A room behind a locked or secret door is closed on purpose and stays so. Trees and rocks may still close off a glade in the open, and a palisade or a chasm still bars the way. A few crowded rooms stay closed, because only their main piece is in the way and has nowhere to go.
+**Open rooms** (new in v0.11.0). On a new map, furniture does not close off a room. A piece in the way moves to a free square of the same room. When there is no good square, ordinary furniture is left out, and a chest or another piece worth keeping goes to the nearest room. A room counts as closed when nobody can get in, or when more than half of it, or a part of six squares or more, cannot be reached. A room behind a locked or secret door is closed on purpose and stays so. Trees and rocks may still close off a glade in the open, and a palisade or a chasm still bars the way. A few crowded rooms stay closed, because only their main piece is in the way and has nowhere to go.
 
 Old maps stay as they were:
 
