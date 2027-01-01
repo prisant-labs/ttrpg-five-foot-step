@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Foot Step: the quick tour</title>
+<meta name="description" content="Draw a battle map, look at it from above, then walk through it. The best things to try, in a few minutes.">
+<meta property="og:title" content="Five Foot Step: the quick tour">
+<meta property="og:description" content="Draw a battle map, look at it from above, then walk through it.">
+<meta property="og:image" content="https://projects.prisantlabs.com/ttrpg-five-foot-step/quick/pictures/village-above.webp">
+<style>
+:root{--felt:#16332f;--deep:#0f2623;--line:#3b5c55;--text:#f3eedd;--soft:#bccbc2;--brass:#e6b450;--on:#1d1503;
+--display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--body:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--felt);color:var(--text);font:17px/1.55 var(--body)}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,7vw,76px);letter-spacing:-.015em}
+h2{font-size:clamp(29px,4vw,44px)}h3{font-size:25px}
+p{margin:0;text-wrap:pretty;max-width:62ch}img{display:block;width:100%;height:auto}
+a{color:var(--brass);text-underline-offset:3px}a:hover{color:var(--text)}
+:focus-visible{outline:3px solid #7fe3e0;outline-offset:3px;border-radius:4px}
+.soft{color:var(--soft)}
+header{padding:44px 0 26px;display:grid;grid-template-columns:1fr auto;gap:14px 40px;align-items:end}
+header p{font-size:20px;margin-top:12px}header .eng{align-self:end;padding-bottom:4px}
+.btn{display:inline-block;font:600 17px/1.2 var(--body);padding:13px 20px;border-radius:6px;border:2px solid var(--brass);background:var(--brass);color:var(--on);text-decoration:none;cursor:pointer}
+.btn:hover{background:#f3cb78;border-color:#f3cb78;color:var(--on)}
+.btn.plain{background:transparent;color:var(--text)}.btn.plain:hover{background:var(--deep);color:var(--text)}
+.stage{background:var(--deep);border:1px solid var(--line)}
+.stage .pic{aspect-ratio:3/2;max-height:66vh;width:100%;overflow:hidden}
+.stage img{width:100%;height:100%;object-fit:cover}.stage img[hidden]{display:none}
+.views{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.views button{font:600 17px/1.25 var(--body);color:var(--soft);background:transparent;border:0;padding:15px 8px;cursor:pointer}
+.views button+button{border-left:1px solid var(--line)}
+.views button:hover{color:var(--text)}.views button[aria-pressed=true]{background:var(--brass);color:var(--on)}
+.views button:focus-visible{outline-offset:-4px}
+.go{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;margin-top:20px}
+.phone{margin-top:16px;color:var(--soft)}
+.roll{margin:72px 0 0;padding:34px 36px;background:var(--brass);color:var(--on);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px 40px;align-items:center}
+.roll .btn{background:var(--on);border-color:var(--on);color:#fbf1d8}.roll .btn:hover{background:#3a2c0c;border-color:#3a2c0c;color:#fff}
+.roll .btn.plain{background:transparent;color:var(--on)}.roll .btn.plain:hover{background:#f3cb78}
+.roll p{margin-top:8px}.roll output{display:block;font:600 24px/1.25 var(--display);min-height:30px}.acts{display:flex;gap:12px;flex-wrap:wrap}
+.roll :focus-visible{outline-color:var(--on)}
+section{margin-top:88px}section>p{margin-top:12px;font-size:19px}
+.zoom{list-style:none;margin:34px 0 0;padding:0;display:grid;gap:54px}
+.zoom li{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px 38px;align-items:center}
+.zoom .pic{display:block;border:1px solid var(--line)}.zoom .pic:hover{border-color:var(--brass)}
+.zoom img{aspect-ratio:3/2;object-fit:cover}
+.zoom p{margin:10px 0 18px}
+.scale{display:block;margin-bottom:16px;font-size:16px;color:var(--soft)}
+.scale i{display:block;height:9px;max-width:230px;margin-bottom:6px;border:1px solid var(--text);background:linear-gradient(90deg,var(--text) 0 25%,transparent 0 50%,var(--text) 0 75%,transparent 0)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:28px}
+.three img{aspect-ratio:3/2;object-fit:cover}.three figure{margin:0}.three figcaption{padding:9px 2px 0;color:var(--soft)}
+.more{margin:22px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 46px}
+.more a{font:600 22px/1.25 var(--display)}.more p{margin-top:5px;color:var(--soft)}
+.nerds{margin-top:92px;background:#eef3f1;color:#18211f;background-image:linear-gradient(#d3dedb 1px,transparent 1px),linear-gradient(90deg,#d3dedb 1px,transparent 1px);background-size:28px 28px;padding:58px 0 64px}
+.nerds p{margin:14px 0 24px;font-size:19px}.nerds .in{background:#eef3f1;display:inline-block;padding:20px 26px 26px;margin-left:-26px}
+.nerds .btn{background:#18211f;border-color:#18211f;color:#fff}
+footer{padding:28px 0 46px;color:var(--soft);font-size:16px}
+@media(max-width:760px){body{font-size:16.5px}.wrap{padding:0 16px}header{grid-template-columns:1fr;padding:28px 0 20px}header p{font-size:18px}
+.stage{margin:0 -16px;border-width:1px 0}.stage .pic{aspect-ratio:1/1}.views button{padding:15px 4px;font-size:16px}
+.roll{grid-template-columns:1fr;margin:52px -16px 0;padding:26px 16px 28px}section{margin-top:64px}.zoom{gap:46px}.zoom li{grid-template-columns:1fr}
+.three{grid-template-columns:1fr;gap:16px}.more{grid-template-columns:1fr}.nerds .in{margin-left:-16px;padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Five Foot Step</h1><p>Draw a battle map for game night, look at it from above, then walk through it at eye level.</p></div>
+  <p class="eng"><a href="how-it-works.html">Engineers, start here</a></p>
+</header>
+
+<div class="stage">
+  <div class="pic" id="pics">
+    <img src="pictures/village-map.webp" width="976" height="710" alt="A village market drawn as a flat battle map, with timber houses and striped stalls" hidden>
+    <img src="pictures/village-above.webp" width="1200" height="800" alt="The same village in 3D, seen from above">
+    <img src="pictures/village-inside.webp" width="1100" height="835" alt="The same village at eye level, standing beside a market stall on the cobbles" hidden>
+  </div>
+  <div class="views" role="group" aria-label="Three views of one village">
+    <button type="button" aria-pressed="false">Map</button><button type="button" aria-pressed="true">Bird’s-eye</button><button type="button" aria-pressed="false">Walk</button>
+  </div>
+</div>
+<div class="go"><a class="btn" href="../#v=4&amp;s=village&amp;seed=lanterns&amp;w=30&amp;h=22&amp;l=1&amp;d=normal&amp;z=normal">Open this village</a>
+<p>Then press <b>Walk</b> at the top. Move with W, A, S and D, and open doors with E.</p></div>
+<p class="phone">The editor wants a computer. On a phone, try <a href="../birdseye/">Bird’s-eye</a> and turn a dungeon with your finger.</p>
+
+<div class="roll">
+  <div><h2>Roll for a map</h2><p>Everyone gets a different one. Send your link to a friend, and they get exactly the same map, down to the last barrel.</p></div>
+  <div><output id="got" aria-live="polite"></output><div class="acts" style="margin-top:12px"><button class="btn" id="roll" type="button">Roll</button><a class="btn plain" id="open" hidden>Open it</a><button class="btn plain" id="copy" type="button" hidden>Copy link</button></div></div>
+</div>
+
+<section>
+  <h2>From a whole world down to one step</h2>
+  <p>The battle map editor is released. The three larger maps are prototypes that show where it could go.</p>
+  <ol class="zoom">
+    <li><a class="pic" href="../labs/world-atlas/round-1.html"><img loading="lazy" src="pictures/world.webp" width="1045" height="697" alt="A painted world map with four realms and named seas"></a>
+      <div><span class="scale"><i></i>1,800 miles wide</span><h3>A world</h3><p>Choose <b>Show me Larkweir</b> and fly down through its region and its town, all the way into the inn.</p><a class="btn" href="../labs/world-atlas/round-1.html">Open the world</a></div></li>
+    <li><a class="pic" href="../labs/region-with-towns/round-3.html"><img loading="lazy" src="pictures/region.webp" width="1100" height="729" alt="A region map with mountains, a river, woods and a coast"></a>
+      <div><span class="scale"><i></i>60 by 40 miles</span><h3>A region</h3><p>Raise mountains and lead rivers to the sea, or press <b>Make me a region</b> and get a new one.</p><a class="btn" href="../labs/region-with-towns/round-3.html">Open the region</a></div></li>
+    <li><a class="pic" href="../labs/town-builder/town/"><img loading="lazy" src="pictures/town.webp" width="1100" height="684" alt="A town beside a river, with a market square, fields and woods"></a>
+      <div><span class="scale"><i></i>One town</span><h3>A town</h3><p>Every building opens a battle map of its own. Start with <b>Show me the inn</b>.</p><a class="btn" href="../labs/town-builder/town/">Open the town</a></div></li>
+    <li><a class="pic" href="../"><img loading="lazy" src="pictures/village-map.webp" width="976" height="710" alt="A village market drawn as a battle map"></a>
+      <div><span class="scale"><i></i>150 by 110 feet</span><h3>A battle map</h3><p>This is the real editor. Pick one of 42 settings, draw rooms, drop in furniture and monsters, then print it at one inch a square.</p><a class="btn" href="../">Open the editor</a></div></li>
+    <li><a class="pic" href="../#v=4&amp;s=village&amp;seed=lanterns&amp;w=30&amp;h=22&amp;l=1&amp;d=normal&amp;z=normal"><img loading="lazy" src="pictures/village-inside.webp" width="1100" height="835" alt="Standing in the village market at eye level"></a>
+      <div><span class="scale"><i></i>5 feet, one square</span><h3>One step</h3><p>Press <b>Walk</b> on any map and you are standing in it. The name comes from the smallest move in the game.</p><a class="btn" href="../#v=4&amp;s=village&amp;seed=lanterns&amp;w=30&amp;h=22&amp;l=1&amp;d=normal&amp;z=normal">Open the village to walk it</a></div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>The one to pass round on a phone</h2>
+  <p><a href="../birdseye/">Bird’s-eye</a> has eight sample maps in the menu at the top. Drag to turn, pinch to zoom, and press <b>Fly</b> for a slow flight over the map.</p>
+  <div class="three">
+    <figure><img loading="lazy" src="pictures/ship.webp" width="1200" height="800" alt="A sailing ship in 3D, with cannons on the deck"><figcaption>The Gilded Gull</figcaption></figure>
+    <figure><img loading="lazy" src="pictures/forest.webp" width="1200" height="800" alt="A forest in 3D with a stream and a camp"><figcaption>Thornwood Hollow</figcaption></figure>
+    <figure><img loading="lazy" src="pictures/market.webp" width="1200" height="800" alt="A busy market square in 3D"><figcaption>Millbrook Market</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>If you have ten more minutes</h2>
+  <ul class="more">
+    <li><a href="../labs/heron-hook/start.html">Heron &amp; Hook</a><p>A short experiment in which a party enters an inn, you change its map, and they leave by the door you choose.</p></li>
+    <li><a href="../labs/map-styles/">One inn in every style</a><p>The same inn and the same town, drawn in each style the editor has or could have.</p></li>
+    <li><a href="../labs/gridwalk/">The very first version</a><p>One file made in a chat in early December. Open it beside today’s editor.</p></li>
+    <li><a href="../history/">How it got here</a><p>All 14 releases since December 7, each with the need behind it.</p></li>
+  </ul>
+</section>
+</div>
+
+<div class="nerds"><div class="wrap"><div class="in"><h2>How does it work?</h2><p>Move through a tiny first-person renderer, knock down its walls, and watch every edit arrive in the log.</p><a class="btn" href="how-it-works.html">Open the engineering tour</a></div></div></div>
+<div class="wrap"><footer>Everything here runs in your browser, and there is no account. Most of it is new, so things may break. <a href="../labs/">Every version and prototype</a> is on Labs, and the <a href="https://github.com/prisant-labs/ttrpg-five-foot-step">code is on GitHub</a>.</footer></div>
+
+<script>
+(function(){
+  var imgs=document.querySelectorAll('#pics img'),btns=document.querySelectorAll('.views button');
+  btns.forEach(function(b,i){b.onclick=function(){btns.forEach(function(o,j){o.setAttribute('aria-pressed',String(i===j));imgs[j].hidden=i!==j})}});
+  var S={dungeon:'Dungeon',village:'Village',city:'City',dwarven:'Dwarven halls',cavern:'Natural caverns',icecave:'Ice caverns',grotto:'Fungal grotto',mine:'Mine',sewer:'Sewers',crypt:'Crypt',castle:'Castle keep',temple:'Temple',tavern:'Tavern',tower:'Wizard’s tower',arena:'Arena',forest:'Deep forest',jungle:'Jungle',swamp:'Swamp',desert:'Desert',volcanic:'Volcanic waste',graveyard:'Graveyard',ruins:'Ancient ruins',warcamp:'War camp',island:'Lonely island',lair:'Dragon’s lair',manor:'Haunted manor',cove:'Pirate cove',sky_island:'Sky island',giants_hall:'Giant’s hall',fey_glade:'Fey glade',prison:'Prison',sunken:'Sunken ruins'};
+  var A=['brass','hollow','crooked','silver','sleepy','thirsty','lost','burning','quiet','seventh','velvet','rusty'],N=['lantern','goose','crown','kettle','raven','key','barrel','moon','badger','anvil','candle','oath'];
+  var pick=function(a){return a[Math.floor(Math.random()*a.length)]},ids=Object.keys(S),last='';
+  var got=document.getElementById('got'),open=document.getElementById('open'),copy=document.getElementById('copy');
+  document.getElementById('roll').onclick=function(){
+    var id;do{id=pick(ids)}while(id===last);last=id;
+    var seed=pick(A)+'-'+pick(N)+'-'+(1+Math.floor(Math.random()*999));
+    open.href='../#v=4&s='+id+'&seed='+seed+'&w=30&h=22&l=1&d=normal&z=normal';
+    got.textContent=S[id]+', “'+seed.replace(/-/g,' ')+'”';open.hidden=copy.hidden=false;copy.textContent='Copy link';this.textContent='Roll again';
+  };
+  copy.onclick=function(){var done=function(t){copy.textContent=t};
+    if(!navigator.clipboard)return done('Hold Open it to copy');
+    navigator.clipboard.writeText(open.href).then(function(){done('Copied')},function(){done('Hold Open it to copy')})};
+})();
+</script>
+</body>
+</html>

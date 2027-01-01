@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five Foot Step: how it works</title>
+<meta name="description" content="A visual tour for engineers: walls on lines, a software raycaster, edits as data, and maps that fit in a link.">
+<style>
+:root{--paper:#eef3f1;--grid:#d9e3e0;--ink:#18211f;--soft:#4d5b58;--line:#aebdb9;--white:#fff;--wall:#22302d;--ray:#0b7f8a;--door:#a2621b;--link:#6e4a00;
+--display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--body:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--code:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:17px/1.6 var(--body);background:var(--paper)}
+main,header,footer{max-width:1120px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.6vw,60px);letter-spacing:-.012em}h2{font-size:clamp(27px,3.4vw,38px)}h3{font-size:21px}
+p{margin:12px 0 0;max-width:68ch;text-wrap:pretty}a{color:var(--link);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--ray);outline-offset:3px;border-radius:3px}
+code,pre{font-family:var(--code);font-size:.88em}
+header{padding-top:30px}header h1{margin-top:22px}header p{font-size:20px}
+section{margin-top:84px}
+.demo{margin-top:30px;background:var(--white);border:1px solid var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr}
+.demo canvas{display:block;width:100%;height:auto;touch-action:none}
+#plan{cursor:pointer;border-right:1px solid var(--line)}#view{background:#1b2321;cursor:grab;outline-offset:-4px;image-rendering:auto}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+button{font:600 15.5px/1.2 var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:10px 13px;cursor:pointer;min-height:42px}
+button:hover:not(:disabled){border-color:var(--ink)}button:disabled{color:#7c8986;cursor:default}button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg{display:flex;gap:4px}.pad{display:flex;gap:4px}.pad button{min-width:46px;touch-action:none;user-select:none;-webkit-user-select:none}
+.log{border-top:1px solid var(--line);padding:12px 14px 14px;min-height:134px}.log b{font-weight:600}
+.log ol{list-style:none;margin:6px 0 0;padding:0;font:14px/1.6 var(--code);overflow-wrap:anywhere}.log li.undone{color:#7c8986;text-decoration:line-through}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:30px 40px;margin-top:28px}.pair svg{display:block;width:100%;height:auto;background:var(--white);border:1px solid var(--line)}
+figure{margin:0}figcaption{margin-top:10px;color:var(--soft);text-wrap:pretty}
+.fan{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:26px 34px;margin-top:28px;align-items:start}
+pre{margin:0;background:var(--ink);color:#e8f0ed;padding:18px 20px;overflow-x:auto;line-height:1.6;font-size:14px}
+.outs{display:grid;gap:14px;margin:0;padding:0;list-style:none}.outs li{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:center}.outs img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}.outs p{margin-top:3px}
+.flow{list-style:none;padding:0;margin:28px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:34px}
+.flow li{position:relative;background:var(--white);border:1px solid var(--line);padding:16px 16px 18px}.flow p{margin-top:5px;font-size:16px}
+.flow li+li::before{content:"";position:absolute;left:-28px;top:50%;width:17px;border-top:2px solid var(--ink)}.flow li+li::after{content:"";position:absolute;left:-16px;top:50%;margin-top:-5px;border:6px solid transparent;border-left-color:var(--ink);border-right:0}
+.link{margin-top:26px;background:var(--white);border:1px solid var(--line);padding:20px;display:flex;flex-wrap:wrap;gap:14px 20px}
+.link span{display:grid;gap:3px}.link code{font-size:18px;color:var(--ray);font-weight:600}.link small{font-size:15px;color:var(--soft)}
+.bars{margin:24px 0 0;padding:0;list-style:none;display:grid;gap:10px}.bars li{display:grid;grid-template-columns:290px minmax(0,1fr) 76px;gap:16px;align-items:center}.bars i{display:block;height:24px;background:var(--ray)}.bars .b i{background:var(--door)}.bars .c i{background:var(--wall)}.bars b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.proofs{margin:26px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:26px 44px}.proofs dt{font:600 21px/1.25 var(--display)}.proofs dd{margin:5px 0 0;text-wrap:pretty}
+ul.plain{margin:16px 0 0;padding-left:22px;max-width:68ch}ul.plain li{margin-top:8px;text-wrap:pretty}
+.graph{background-color:var(--white);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px}
+footer{margin-top:84px;padding-top:24px;padding-bottom:56px;border-top:1px solid var(--line);color:var(--soft)}footer p{margin-top:0}
+@media(max-width:820px){body{font-size:16.5px}main,header,footer{padding-left:16px;padding-right:16px}section{margin-top:64px}.two,.pair,.fan,.proofs{grid-template-columns:1fr}.demo{margin-left:-16px;margin-right:-16px;border-width:1px 0}#plan{border-right:0;border-top:1px solid var(--line);order:2}
+.flow{grid-template-columns:1fr;gap:28px}.flow li+li::before{left:24px;top:-24px;width:0;height:13px;border-top:0;border-left:2px solid var(--ink)}.flow li+li::after{left:19px;top:-12px;margin:0;border:6px solid transparent;border-top-color:var(--ink);border-bottom:0}
+.outs li{grid-template-columns:118px minmax(0,1fr);gap:14px}.bars li{grid-template-columns:minmax(0,1fr) auto;gap:3px 12px}.bars i{grid-row:2;grid-column:1/-1;height:16px}}
+</style>
+</head>
+<body>
+<header>
+  <a href="./">Back to the quick tour</a>
+  <h1>One map, drawn three ways, with no game engine</h1>
+  <p>Five Foot Step is a static page of TypeScript. Its editor uses no run-time libraries, and its first-person view needs no graphics card. Here is a small model of it that you can break.</p>
+</header>
+<main>
+<div class="demo" id="demo">
+  <div class="two">
+    <canvas id="plan" width="960" height="720" aria-label="Floor plan. Click a line between two squares to change it."></canvas>
+    <canvas id="view" width="480" height="360" tabindex="0" aria-label="First-person view. Use W, A, S, D or the arrow keys to move, and E for the door ahead."></canvas>
+  </div>
+  <div class="bar">
+    <div class="pad" role="group" aria-label="Move"><button type="button" data-k="ArrowLeft" aria-label="Turn left">↺</button><button type="button" data-k="ArrowUp" aria-label="Step forward">↑</button><button type="button" data-k="ArrowDown" aria-label="Step back">↓</button><button type="button" data-k="ArrowRight" aria-label="Turn right">↻</button></div>
+    <button type="button" id="door">Door ahead</button>
+    <button type="button" id="undo" disabled>Undo</button><button type="button" id="redo" disabled>Redo</button>
+    <div class="seg" role="group" aria-label="What to draw"><button type="button" data-s="1" aria-pressed="false">Floor</button><button type="button" data-s="2" aria-pressed="false">Add walls</button><button type="button" data-s="3" aria-pressed="true">Add light</button></div>
+  </div>
+  <div class="log"><b>Click any line on the plan</b> to turn it from nothing into a wall, a closed door, an open door, and back. <span id="ms"></span><ol id="ops"></ol></div>
+</div>
+<p>This model was written for this page, in about 150 lines. The editor’s own renderer adds textures, sprites, doors that swing, coloured light, sound and fog, but it rests on the same ideas.</p>
+
+<section>
+  <h2>A wall is a line, not a block</h2>
+  <p>Many grid games make a wall out of a solid square. On a battle map a square is five feet of floor that someone can stand on, so here a wall lies on the line between two squares.</p>
+  <div class="pair">
+    <figure><svg viewBox="0 0 360 240" role="img" aria-label="A six by four area with walls made of squares leaves eight squares of floor"><defs><pattern id="g" width="48" height="48" patternUnits="userSpaceOnUse" x="36" y="24"><path d="M48 0H0V48" fill="none" stroke="#aebdb9"/></pattern></defs><rect x="36" y="24" width="288" height="192" fill="#22302d"/><rect x="84" y="72" width="192" height="96" fill="#f7e9c8"/><rect x="36" y="24" width="288" height="192" fill="url(#g)"/><rect x="276" y="72" width="48" height="48" fill="#a2621b"/></svg><figcaption>Walls as squares: a six by four area keeps only 8 of its 24 squares, and the door takes up a square of its own.</figcaption></figure>
+    <figure><svg viewBox="0 0 360 240" role="img" aria-label="The same area with walls on lines keeps all twenty-four squares"><rect x="36" y="24" width="288" height="192" fill="#f7e9c8"/><rect x="36" y="24" width="288" height="192" fill="url(#g)"/><path d="M324 72V24H36V216H324V120" fill="none" stroke="#22302d" stroke-width="8" stroke-linecap="square"/><path d="M324 72V120" stroke="#a2621b" stroke-width="8"/></svg><figcaption>Walls as lines: all 24 squares stay floor. Each square stores only its north and west sides, so a wall is never stored twice.</figcaption></figure>
+  </div>
+  <p>The price is a harder raycaster. A ray cannot stop at the first solid square. It has to ask about every line that it crosses, and keep going through windows, bars and open doors.</p>
+</section>
+
+<section>
+  <h2>The map knows nothing about pictures</h2>
+  <p>A map is one plain JSON object. It holds squares, lines and objects, and no colours, meshes or pixels. Each view builds its own drawing from it. This one is shortened.</p>
+  <div class="fan">
+    <pre>{
+  "settingId": "village",
+  "seed": "lanterns",
+  "gridFeetPerCell": 5,
+  "levels": [{
+    "cells": [[{ "terrainId":
+                 "cobblestone" }, …]],
+    "edges": [{ "x": 20, "y": 7,
+                "side": "n",
+                "type": "door",
+                "state": "closed" }, …],
+    "objects": [{ "typeId": "altar",
+                  "x": 3, "y": 16,
+                  "rotation": 0 }, …]
+  }]
+}</pre>
+    <ul class="outs">
+      <li><img loading="lazy" src="pictures/village-map.webp" alt="The village as a flat map"><div><h3>Map</h3><p>Canvas 2D. An edit repaints only the rectangle it touched.</p></div></li>
+      <li><img loading="lazy" src="pictures/village-inside.webp" alt="The village at eye level"><div><h3>Walk</h3><p>A software raycaster that fills an array of pixels on the processor, one column of wall at a time.</p></div></li>
+      <li><img loading="lazy" src="pictures/village-above.webp" alt="The village in 3D"><div><h3>Bird’s-eye</h3><p>three.js and WebGL, on a page of its own. The editor hands it the map.</p></div></li>
+    </ul>
+  </div>
+  <p>All three pictures come from the same village. Its textures, icons, sprites and 3D models are drawn by code, so there are no art files to load.</p>
+</section>
+
+<section>
+  <h2>Every edit is a small record</h2>
+  <p>No tool changes the map directly. It builds a before-and-after record, called an op, and the history applies it. Undo applies the same record backwards.</p>
+  <ol class="flow">
+    <li><h3>You do something</h3><p>Draw a wall, or open a door while walking.</p></li>
+    <li><h3>A tool builds an op</h3><p>It says what was there before, and what is there after.</p></li>
+    <li><h3>History applies it</h3><p>Every edit comes through here, so Undo always works.</p></li>
+    <li><h3>The view redraws</h3><p>The op says what changed, so the rest stays as it is.</p></li>
+  </ol>
+  <p>That is why a door opened in Walk is also open on the flat map, and why Undo closes it in both. You can watch this in the log of the model above.</p>
+</section>
+
+<section>
+  <h2>A whole village in 60 characters</h2>
+  <p>Generators take every random choice from one seeded stream of numbers, so the same inputs build the same map on any computer. This link is the recipe, and the saved file of the same village is 66,383 characters.</p>
+  <div class="link graph">
+    <span><code>v=4</code><small>version of the rules</small></span><span><code>s=village</code><small>setting</small></span><span><code>seed=lanterns</code><small>any word</small></span><span><code>w=30</code><small>squares across</small></span><span><code>h=22</code><small>squares down</small></span><span><code>l=1</code><small>levels</small></span><span><code>d=normal</code><small>furniture</small></span><span><code>z=normal</code><small>hazards</small></span>
+  </div>
+  <p><a href="../#v=4&amp;s=village&amp;seed=lanterns&amp;w=30&amp;h=22&amp;l=1&amp;d=normal&amp;z=normal">Open it</a>, change one letter of the seed in the address, and load the page again. There is a catch: one extra random draw in old code would change every old map. Tests therefore pin the generators by fingerprint.</p>
+</section>
+
+<section>
+  <h2>Where the code went</h2>
+  <p>Version 0.11.0 has 26,805 lines of TypeScript in 82 files. Lines per part:</p>
+  <ul class="bars">
+    <li><span>Editor: tools, panels and dialogs</span><i style="width:100%"></i><b>8,468</b></li>
+    <li><span>Editor: drawing the flat map</span><i style="width:40.3%"></i><b>3,412</b></li>
+    <li><span>Editor: first person</span><i style="width:32.6%"></i><b>2,757</b></li>
+    <li class="b"><span>Core: map, history and generators</span><i style="width:78%"></i><b>6,608</b></li>
+    <li class="c"><span>Bird’s-eye</span><i style="width:53.9%"></i><b>4,567</b></li>
+    <li class="c"><span>The one door to the browser</span><i style="width:11.7%"></i><b>993</b></li>
+  </ul>
+  <p>The editor’s script is 290 KB compressed. Bird’s-eye adds 268 KB, which includes three.js, and loads only when you open it. Neither makes a request to another website.</p>
+</section>
+
+<section>
+  <h2>How it stays in one piece</h2>
+  <p>AI agents wrote most of the code to one game master’s direction, and 322 pull requests were merged in its first month. That pace only works if a machine can say no.</p>
+  <dl class="proofs">
+    <div><dt>2,250 unit tests</dt><dd>They include property tests, and a fuzzer that throws damaged share links at the decoder.</dd></div>
+    <div><dt>2,526 maps, 0 different</dt><dd>After a change to the core, one command builds 2,526 maps with the old code and the new code. They must match, ids included.</dd></div>
+    <div><dt>Frames compared byte for byte</dt><dd>At Normal detail, first person must draw exactly the picture that the main branch draws.</dd></div>
+    <div><dt>Three browser engines</dt><dd>Scripts use the editor in Chromium, Firefox and WebKit, and 34 screenshots are compared with approved ones.</dd></div>
+    <div><dt>Walls inside the code, too</dt><dd>The check fails if the editor touches storage, the clipboard or the address bar outside one folder.</dd></div>
+    <div><dt>A size limit as an alarm</dt><dd>The build fails when a file grows past its limit. Raising the limit takes a pull request that says why.</dd></div>
+  </dl>
+</section>
+
+<section>
+  <h2>What is still awkward</h2>
+  <ul class="plain">
+    <li>First person still draws on the main thread. Its drawing code no longer touches the page, so it could move to a worker, but nobody has moved it yet.</li>
+    <li>Four pairs of editor modules import each other. The check allows those and fails on any new pair.</li>
+    <li>Objects in first person are flat pictures that turn to face you, and only one level shows at a time.</li>
+    <li>Green tests do not prove that it feels right at a table. Opinions from people who try it are the missing test.</li>
+  </ul>
+</section>
+</main>
+<footer><p>The <a href="https://github.com/prisant-labs/ttrpg-five-foot-step">source is on GitHub</a> under the AGPL. Read more in the <a href="https://github.com/prisant-labs/ttrpg-five-foot-step/blob/main/docs/ARCHITECTURE.md">architecture document</a>, the <a href="https://github.com/prisant-labs/ttrpg-five-foot-step/blob/main/docs/FIRST-PERSON.md">first-person reference</a> and the <a href="../history/">project history</a>. Numbers on this page were measured on December 31, 2026.</p></footer>
+
+<script>
+// A small model of the editor: walls on lines, a raycaster, and edits as before-and-after records. Written for this page.
+(function(){
+  var W=8,H=6,map={},ops=[],at=0,stage=3,hover=null;                       // map: "x,y,n" or "x,y,w" -> 'wall' | 'door' | 'open'
+  var me={x:4.3,y:5.5,a:-1.72},keys={},TAU=Math.PI*2;
+  var add=function(s,k){s.split(' ').forEach(function(e){map[e]=k})};
+  add('3,0,w 3,1,w 3,3,w 3,4,w 3,5,w 0,3,n 1,3,n 5,0,w 5,2,w 5,3,n 6,3,n 7,3,n 5,4,w','wall');add('2,3,n 5,1,w','door');add('3,2,w','open');
+  // ---- edits: nothing else writes to the map
+  var put=function(k,v){if(v)map[k]=v;else delete map[k]};
+  function edit(k,v){ops.length=at;ops.push({edge:k,before:map[k]||null,after:v});put(k,v);at++;draw();log()}
+  function undo(){if(at){at--;put(ops[at].edge,ops[at].before);draw();log()}}
+  function redo(){if(at<ops.length){put(ops[at].edge,ops[at].after);at++;draw();log()}}
+  var NEXT={none:'wall',wall:'door',door:'open',open:null};
+  var toggle=function(k){edit(k,NEXT[map[k]||'none'])};
+  // ---- one ray: walk from line to line, and ask about each line it crosses
+  function cast(px,py,dx,dy){
+    var cx=Math.floor(px),cy=Math.floor(py),sx=dx>0?1:-1,sy=dy>0?1:-1,ix=Math.abs(1/dx),iy=Math.abs(1/dy);
+    var tx=(dx>0?cx+1-px:px-cx)*ix,ty=(dy>0?cy+1-py:py-cy)*iy,t,k,line,rim;
+    for(;;){
+      if(tx<ty){t=tx;tx+=ix;line=dx>0?cx+1:cx;k=line+','+cy+',w';rim=line<=0||line>=W;
+        if(rim||map[k]==='wall'||map[k]==='door')return{t:t,u:py+dy*t-cy,k:k,side:0,door:!rim&&map[k]==='door'};cx+=sx}
+      else{t=ty;ty+=iy;line=dy>0?cy+1:cy;k=cx+','+line+',n';rim=line<=0||line>=H;
+        if(rim||map[k]==='wall'||map[k]==='door')return{t:t,u:px+dx*t-cx,k:k,side:1,door:!rim&&map[k]==='door'};cy+=sy}
+    }
+  }
+  // ---- first person: one ray per column, pixels straight into an array
+  var view=document.getElementById('view'),vc=view.getContext('2d'),VW=view.width,VH=view.height,img=vc.createImageData(VW,VH),pix=new Uint32Array(img.data.buffer);
+  var FOV=Math.tan(0.6),F=VW/2/FOV,EYE=0.52,TALL=1.05,MID=VH/2,hits=[];
+  var rgb=function(r,g,b){return 0xff000000|(Math.min(255,b)<<16)|(Math.min(255,g)<<8)|Math.min(255,r)};
+  function renderView(){
+    var t0=performance.now(),ca=Math.cos(me.a),sa=Math.sin(me.a);hits=[];
+    for(var i=0;i<VW;i++){
+      var c=(2*i/VW-1)*FOV,dx=ca-sa*c,dy=sa+ca*c,h=cast(me.x,me.y,dx||1e-9,dy||1e-9),top=MID-F*(TALL-EYE)/h.t,bot=MID+F*EYE/h.t;
+      if(i%20===0)hits.push([me.x+dx*h.t,me.y+dy*h.t]);
+      for(var y=0;y<VH;y++){
+        var r,g,b,t,l,o=y*VW+i;
+        if(stage>1&&y>=top&&y<bot){
+          t=h.t;var v=(y-top)/(bot-top);
+          if(h.door){var p=h.u*5%1,fr=h.u<.07||h.u>.93||v<.07;r=150;g=92;b=42;if(fr){r=92;g=58;b=30}else if(p<.07){r=104;g=62;b=28}if(Math.abs(h.u-.8)<.03&&Math.abs(v-.55)<.022){r=236;g=196;b=96}}
+          else{var row=Math.floor(v*6),bu=(h.u*3+(row%2)*.5)%1,bv=v*6%1,m=bu<.05||bv<.09,n=((row*7+Math.floor(h.u*3+(row%2)*.5)*13)%5)*4;r=142+n;g=150+n;b=146+n;if(m){r=98;g=105;b=102}}
+          if(h.side){r*=.82;g*=.82;b*=.82}
+        }else if(y>MID){
+          t=F*EYE/(y-MID);var fx=me.x+dx*t,fy=me.y+dy*t,ax=fx-Math.floor(fx),ay=fy-Math.floor(fy),e=.018+t*.004;
+          if(fx<0||fy<0||fx>W||fy>H){r=38;g=50;b=47}else if(ax<e||ay<e||ax>1-e||ay>1-e){r=140;g=116;b=76}else{var k=(Math.floor(fx)+Math.floor(fy))%2?10:0;r=214-k;g=188-k;b=138-k}
+        }else{t=F*(TALL-EYE)/Math.max(1,MID-y);r=54;g=68;b=65}
+        if(stage>2){l=1.25/(1+t*t*.11);r=r*l*1.06;g=g*l;b=b*l*.86}
+        pix[o]=rgb(r|0,g|0,b|0);
+      }
+    }
+    vc.putImageData(img,0,0);return performance.now()-t0;
+  }
+  // ---- the plan
+  var plan=document.getElementById('plan'),pc=plan.getContext('2d'),C=108,OX=(960-W*C)/2,OY=(720-H*C)/2;
+  var ends=function(k){var p=k.split(','),x=+p[0],y=+p[1];return p[2]==='n'?[x,y,x+1,y]:[x,y,x,y+1]};
+  function seg(e,w,col,part){var a=part||[0,1];pc.beginPath();pc.lineWidth=w;pc.strokeStyle=col;pc.moveTo(OX+C*(e[0]+(e[2]-e[0])*a[0]),OY+C*(e[1]+(e[3]-e[1])*a[0]));pc.lineTo(OX+C*(e[0]+(e[2]-e[0])*a[1]),OY+C*(e[1]+(e[3]-e[1])*a[1]));pc.stroke()}
+  function renderPlan(){
+    pc.fillStyle='#fff';pc.fillRect(0,0,960,720);pc.fillStyle='#f7e9c8';pc.fillRect(OX,OY,W*C,H*C);pc.lineCap='butt';
+    for(var x=0;x<=W;x++)seg([x,0,x,H],1.5,'#d3c49c');for(var y=0;y<=H;y++)seg([0,y,W,y],1.5,'#d3c49c');
+    hits.forEach(function(h){seg([me.x,me.y,h[0],h[1]],2.5,'rgba(11,127,138,.5)')});
+    pc.lineCap='round';for(var k in map){var e=ends(k);if(map[k]==='wall')seg(e,13,'#22302d');else{seg(e,13,'#22302d',[0,.12]);seg(e,13,'#22302d',[.88,1]);if(map[k]==='door')seg(e,13,'#a2621b',[.2,.8])}}
+    seg([0,0,W,0],13,'#22302d');seg([0,H,W,H],13,'#22302d');seg([0,0,0,H],13,'#22302d');seg([W,0,W,H],13,'#22302d');
+    if(hover)seg(ends(hover),22,'rgba(11,127,138,.45)');
+    pc.save();pc.translate(OX+me.x*C,OY+me.y*C);pc.rotate(me.a);pc.fillStyle='#0b7f8a';pc.beginPath();pc.moveTo(30,0);pc.lineTo(-18,-19);pc.lineTo(-9,0);pc.lineTo(-18,19);pc.fill();pc.restore();
+  }
+  var ms=document.getElementById('ms');
+  function draw(){var t=renderView();renderPlan();ms.textContent='The last frame took '+(t<1?'under 1':Math.round(t))+' ms to draw on your processor.'}
+  function log(){
+    document.getElementById('undo').disabled=!at;document.getElementById('redo').disabled=at===ops.length;
+    var ol=document.getElementById('ops');ol.textContent='';
+    ops.map(function(o,i){return[o,i]}).slice(-4).forEach(function(q){var li=document.createElement('li');li.textContent=JSON.stringify(q[0]);if(q[1]>=at)li.className='undone';ol.appendChild(li)});
+  }
+  // ---- pointer on the plan: the nearest line between squares
+  function near(ev){
+    var b=plan.getBoundingClientRect(),x=((ev.clientX-b.left)*960/b.width-OX)/C,y=((ev.clientY-b.top)*720/b.height-OY)/C;
+    if(x<0||y<0||x>=W||y>=H)return null;
+    var rx=Math.round(x),ry=Math.round(y),ax=Math.abs(x-rx),ay=Math.abs(y-ry);
+    if(ax<=ay&&ax<.34&&rx>0&&rx<W)return rx+','+Math.floor(y)+',w';
+    if(ay<.34&&ry>0&&ry<H)return Math.floor(x)+','+ry+',n';
+    return null;
+  }
+  plan.style.touchAction='pan-y';
+  plan.onpointermove=function(e){if(e.pointerType==='touch')return;var h=near(e);if(h!==hover){hover=h;renderPlan()}};
+  plan.onpointerleave=function(){hover=null;renderPlan()};
+  plan.onclick=function(e){var k=near(e);if(k)toggle(k)};
+  // ---- moving: try each axis alone, so you slide along walls
+  var shut=function(k){return map[k]==='wall'||map[k]==='door'},R=.2;
+  function step(nx,ny){
+    var s=nx>me.x?1:-1,a=Math.floor(me.x+s*R),b=Math.floor(nx+s*R),l=Math.max(a,b);
+    if(nx>R&&nx<W-R&&(a===b||!(shut(l+','+Math.floor(me.y-R)+',w')||shut(l+','+Math.floor(me.y+R)+',w'))))me.x=nx;
+    s=ny>me.y?1:-1;a=Math.floor(me.y+s*R);b=Math.floor(ny+s*R);l=Math.max(a,b);
+    if(ny>R&&ny<H-R&&(a===b||!(shut(Math.floor(me.x-R)+','+l+',n')||shut(Math.floor(me.x+R)+','+l+',n'))))me.y=ny;
+  }
+  var raf=0,last=0;
+  function tick(now){
+    var dt=Math.min(.05,(now-last)/1000);last=now;
+    var f=(keys.ArrowUp||keys.w?1:0)-(keys.ArrowDown||keys.s?1:0),q=(keys.d?1:0)-(keys.a?1:0),t=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+    if(!f&&!q&&!t){raf=0;return}
+    me.a=(me.a+t*2.2*dt+TAU)%TAU;var c=Math.cos(me.a),s=Math.sin(me.a),v=2.2*dt;
+    if(f||q)step(me.x+(c*f-s*q)*v,me.y+(s*f+c*q)*v);
+    draw();raf=requestAnimationFrame(tick);
+  }
+  function hold(k,on){keys[k]=on;if(on&&!raf){last=performance.now();raf=requestAnimationFrame(tick)}}
+  function stop(){keys={}}
+  function door(){ // the first door within reach, open or shut, straight ahead
+    var c=Math.cos(me.a),s=Math.sin(me.a);
+    for(var t=0;t<2;t+=.02){var x=me.x+c*t,y=me.y+s*t,x2=x+c*.02,y2=y+s*.02,k=null;
+      if(Math.floor(x)!==Math.floor(x2))k=Math.max(Math.floor(x),Math.floor(x2))+','+Math.floor(y)+',w';else if(Math.floor(y)!==Math.floor(y2))k=Math.floor(x)+','+Math.max(Math.floor(y),Math.floor(y2))+',n';
+      if(k&&map[k]){if(map[k]!=='wall')edit(k,map[k]==='door'?'open':'door');return}}
+  }
+  var MOVE=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'];
+  view.onkeydown=function(e){if(e.ctrlKey||e.metaKey||e.altKey)return;var k=e.key.length===1?e.key.toLowerCase():e.key;if(MOVE.indexOf(k)>=0){e.preventDefault();hold(k,true)}else if(k==='e'&&!e.repeat)door()};
+  view.onkeyup=function(e){hold(e.key.length===1?e.key.toLowerCase():e.key,false)};view.onblur=stop;window.addEventListener('blur',stop);
+  var drag=null;view.style.touchAction='pan-y';
+  view.onpointerdown=function(e){drag=e.clientX;view.setPointerCapture(e.pointerId)};
+  view.onpointermove=function(e){if(drag===null)return;me.a=(me.a-(e.clientX-drag)*.006+TAU)%TAU;drag=e.clientX;draw()};
+  view.onpointerup=view.onpointercancel=function(){drag=null};
+  document.querySelectorAll('[data-k]').forEach(function(b){var k=b.dataset.k;
+    b.onpointerdown=function(e){e.preventDefault();b.setPointerCapture(e.pointerId);hold(k,true)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=function(){hold(k,false)};
+    b.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();hold(k,true)}};b.onkeyup=b.onblur=function(){hold(k,false)};b.oncontextmenu=function(e){e.preventDefault()}});
+  document.getElementById('undo').onclick=undo;document.getElementById('redo').onclick=redo;document.getElementById('door').onclick=door;
+  var ss=document.querySelectorAll('[data-s]');ss.forEach(function(b){b.onclick=function(){stage=+b.dataset.s;ss.forEach(function(o){o.setAttribute('aria-pressed',String(o===b))});draw()}});
+  draw();
+})();
+</script>
+</body>
+</html>

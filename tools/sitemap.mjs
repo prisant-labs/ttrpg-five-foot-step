@@ -43,6 +43,7 @@ const labs = () => `<div class="labs">${sections.map((s) => {
 
 const tree = [
   ...page("index.html", "The editor", "Draw a battle map, then look at it from above and walk through it."),
+  ...page("quick/index.html", "Quick tour", "The best things to try, for somebody who is new here.", left.has("quick/how-it-works.html") ? list([a("quick/how-it-works.html", "How it works, for engineers")]) : ""),
   ...page("birdseye/index.html", "Bird’s-eye", "The 3D view on its own, with eight sample maps."),
   ...page("todo/index.html", "To do and review", "What waits for a try, a review or a decision."),
   ...page("history/index.html", "History", "How the project was built, version by version."),
