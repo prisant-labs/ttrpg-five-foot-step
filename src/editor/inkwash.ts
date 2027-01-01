@@ -1,3 +1,4 @@
+import { getEdge } from "../core/model";
 import type { Edge, Level, Terrain } from "../core/types";
 import type { MapStyle } from "./types";
 
@@ -112,6 +113,82 @@ const floors: Record<string, string> = Object.assign(Object.create(null), {
 });
 const floor = (id: string) => floors[id] || "#e2bad4";
 
+// Only shorelines and roads carry ink. The other loose floors meet in colour alone.
+const loose = new Set(["water", "shallows", "swamp", "mud", "dirt", "sand", "cobblestone", "gravel",
+  "grass", "moss", "snow", "ice", "leaves", "straw", "ash", "farmland", "cave", "rubble", "basalt"]);
+const wet = (id: string) => id === "water" || id === "shallows";
+const rank = (id: string) => wet(id) ? 3 : id === "cobblestone" ? 2 : id === "dirt" ? 1 : 0;
+const dx = [0, 1, 0, -1], dy = [-1, 0, 1, 0];
+
+/** Each grid vertex owns the four half edges up to the next midpoints. No tracing
+    beyond the clip, and no dash phase inherited from a distant part of a path.
+    The kept picture already repaints 13 cells around an edit. We need just one. */
+function borders(c: Ctx, level: Level, x0: number, y0: number, x1: number, y1: number, px: number) {
+  const at = (x: number, y: number) => level.cells[y]?.[x]?.terrainId || "";
+  c.save(); c.lineCap = "round";
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // Clockwise from north. Each square is on the right of its ray.
+    const t = [at(x, y - 1), at(x, y), at(x - 1, y), at(x - 1, y - 1)];
+    if (t[0] === t[1] && t[1] === t[2] && t[2] === t[3]) continue;
+    const open = t.map((a, i) => {
+      const b = t[(i + 3) % 4];
+      return a !== b && loose.has(a) && loose.has(b)
+        && !getEdge(level, i === 3 ? x - 1 : x, i === 0 ? y - 1 : y, i % 2 ? "n" : "w");
+    });
+
+    function draw(i: number, turn: boolean) {
+      const j = (i + 1) % 4, a = t[i], b = t[(i + 3) % 4];
+      const bank = wet(a) !== wet(b), pen = bank ? 3 : Math.max(rank(a), rank(b));
+      const r = bank ? 0.49 : 0.41;
+      // Offset each end toward the water. The control point follows both offsets
+      // so the ripples bend inward around a pond and outward around an island.
+      function trace(d: number) {
+        c.beginPath();
+        c.moveTo(x + dx[i] * 0.5 + dx[j] * d, y + dy[i] * 0.5 + dy[j] * d);
+        if (!turn) { c.lineTo(x + dx[j] * d, y + dy[j] * d); return; }
+        c.lineTo(x + dx[i] * r + dx[j] * d, y + dy[i] * r + dy[j] * d);
+        c.quadraticCurveTo(x + (dx[i] + dx[j]) * d, y + (dy[i] + dy[j]) * d,
+          x + dx[j] * r + dx[i] * d, y + dy[j] * r + dy[i] * d);
+        c.lineTo(x + dx[j] * 0.5 + dx[i] * d, y + dy[j] * 0.5 + dy[i] * d);
+      }
+      if (turn) {
+        trace(0); c.lineTo(x, y); c.fillStyle = floor(b); c.fill();
+      }
+      if (!pen || (wet(a) && wet(b))) return;
+      const seed = h2(x, y, i + 40);
+      if (bank && px >= 14) {
+        for (const d of [0.12, 0.25]) {
+          trace(wet(a) ? d : -d);
+          c.setLineDash([0.25 + seed * 0.38, d * 1.2]); c.lineDashOffset = seed + d;
+          c.strokeStyle = d < 0.2 ? "rgba(40,84,116,.68)" : "rgba(40,84,116,.42)";
+          c.lineWidth = d < 0.2 ? 0.032 : 0.022; c.stroke();
+        }
+      }
+      trace(0);
+      c.setLineDash(pen === 1 ? [0.17, 0.09, 0.05, 0.09] : []); c.lineDashOffset = seed;
+      c.strokeStyle = bank ? INK : ink(pen === 2 ? 0.85 : 0.58);
+      c.lineWidth = bank ? 0.072 + seed * 0.021 : pen === 2 ? 0.046 : 0.032;
+      c.stroke();
+    }
+
+    // Round a lone corner, including a bite out of a larger area. At a diagonal
+    // contact take the two water corners first so the ponds stay separate.
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4, opposite = t[(i + 2) % 4];
+      if (!open[i] || !open[j]) continue;
+      const prev = t[(i + 3) % 4];
+      // At a junction (such as dirt and grass beside a pond), follow the
+      // higher-priority outline through the change of ground.
+      if (prev !== t[j] && rank(t[i]) <= Math.max(rank(prev), rank(t[j]))) continue;
+      if (rank(opposite) > rank(t[i]) && rank(opposite) > rank(t[j])) continue;
+      if (opposite === t[i] && (rank(t[i]) < rank(t[j]) || (rank(t[i]) === rank(t[j]) && i % 2))) continue;
+      draw(i, true); open[i] = open[j] = false;
+    }
+    for (let i = 0; i < 4; i++) if (open[i]) draw(i, false);
+  }
+  c.restore();
+}
+
 /** Return false for a floor that uses the editor's usual pen marks. */
 function marks(c: Ctx, level: Level, x: number, y: number, t: Terrain) {
   const a = h2(x, y, 1), b = h2(x, y, 2);
@@ -144,9 +221,9 @@ function marks(c: Ctx, level: Level, x: number, y: number, t: Terrain) {
       }
       break;
     case "water": case "shallows": {
-      // Broken concentric bank lines kept inside their own squares.
+      // Keep the original marks at the map boundary and beside empty space.
       const bank = (dx: number, dy: number) => {
-        if (level.cells[y + dy]?.[x + dx]?.terrainId === t.terrainId) return;
+        if (level.cells[y + dy]?.[x + dx]) return;
         for (const d of [0.04, 0.13, 0.24]) {
           const u = x + 0.5 + dx * (0.5 - d), v = y + 0.5 + dy * (0.5 - d), length = d < 0.1 ? 0.48 : 0.43 - d * b;
           c.moveTo(u - dy * length, v - dx * length); c.quadraticCurveTo(u + dx * (a - 0.5) * 0.09, v + dy * (a - 0.5) * 0.09, u + dy * length, v + dx * length);
@@ -248,5 +325,5 @@ function frame(c: Ctx, w: number, h: number, z: number, px: number) {
   for (let y = 0; y < h; y += 2) for (const x of [-10 * p, w + 6 * p]) c.fillRect(x, y, 4 * p, 1);
 }
 
-const Ink = { style, sides, colour, shape, body, crown, floor, marks, shadows, walls, frame };
+const Ink = { style, sides, colour, shape, body, crown, floor, borders, marks, shadows, walls, frame };
 export { Ink };

@@ -199,6 +199,24 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
         }
       });
     }
+    // Keep the clip inside the level. A pond and a road cross the clip too,
+    // so their dashes must start in the same place even on a partial draw.
+    let edgeEdits = 0;
+    for (const z of [32, 13.5]) for (const terrain of ['water', 'cobblestone', 'dirt']) {
+      const map = Model.makeMap({ settingId: 'village', width: 44, height: 40 }), L = map.levels[0];
+      for (let y = 0; y < L.height; y++) for (let x = 0; x < L.width; x++) {
+        L.cells[y][x] = Model.makeCell(y === 15 ? 'water' : y === 28 ? 'cobblestone' : 'grass');
+      }
+      for (const [step, y0, y1, id] of [['paint', 20, 20, terrain], ['widen', 21, 22, terrain], ['erase', 20, 22, 'grass']]) {
+        const c = kept(map, L, 0, 'inkwash', z, () => {
+          for (let y = y0; y <= y1; y++) for (let x = 19; x <= 24; x++) L.cells[y][x] = Model.makeCell(id);
+          return { dirty: { x0: 19, y0, x1: 24, y1 }, undo() {} }; // keep the edit for the next step
+        });
+        const d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL);
+        if (d.run > RUN_MAX['inkwash@' + z]) bad.push(step + ' ' + terrain + '@' + z + ': ' + d.run + ' at ' + d.at);
+        edgeEdits++;
+      }
+    }
     // The repro from the issue: village level 2, Tactical, 32 pixels a cell, move the counter one cell. The column at the repaint's left edge must match.
     const village = Generators.sample('village'), V = village.levels[1], counter = V.objects.find((o) => o.typeId === 'counter');
     let seam = null;
@@ -208,7 +226,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       let n = 0; for (let y = 0; y < c.H; y++) if (d.diff[y * c.W + col]) n++;
       seam = { col, n };
     }
-    return { edits, exact, longest, differing, bad, seam, orderEdits, orderBad, outside, painted };
+    return { edgeEdits, edits, exact, longest, differing, bad, seam, orderEdits, orderBad, outside, painted };
   }, [RUN_MAX, RUN_LEVEL, measure]);
   if (process.env.SEAM_MEASURE) { await measurements(browser, scan); return; }
   const r = await scan(null);
@@ -237,6 +255,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     return { n, bad };
   });
   check('a change to one of two walls or barred doors that meet, then Undo, leaves the same picture and the same save at 64 px a cell (' + undone.n + ' cases)', undone.n === 30 && undone.bad.length === 0, undone.bad.slice(0, 8).concat([undone.bad.length + ' differ']));
+  check('paint, widen and erase water, cobbles and dirt at both zooms (' + r.edgeEdits + ' edits)', r.edgeEdits === 18 && !r.bad.length, r.bad.slice(0, 8));
   check('no repaint leaves a line: in every sample map, five styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
   for (const [k, v] of Object.entries(r.longest)) console.log('  longest run ' + k + ': ' + v.run + ', ' + v.what);
   check('the issue repro (village level 2, Tactical, 32 px a cell, move the counter): the column at the repaint\'s left edge differs from a fresh draw in at most ' + SEAM_MAX + ' pixels', r.seam && r.seam.n <= SEAM_MAX, r.seam);

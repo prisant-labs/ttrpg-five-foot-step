@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
-- Choose Inkwash for bold ink walls, pale colour on old paper and short pen shadows. Friends have double blue rings, foes solid red and neutral creatures broken gold.
+- Choose Inkwash for bold ink walls, pale colour on old paper and short pen shadows. Ponds have rounded ink banks with ripples, cobbled paths have fine outlines and dirt paths have broken ones. Friends have double blue rings, foes solid red and neutral creatures broken gold.
 
 ### Changed
 

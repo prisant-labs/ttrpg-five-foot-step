@@ -2930,6 +2930,7 @@ const Render2D: Render2DSelf = (() => {
       }
       c.lineCap = "butt";
     }
+    if (IW) Ink.borders(c, level, x0, y0, x1, y1, z / dpr);
     // Walls and doors that meet at a corner overlap there, so the order they are drawn in shows. It is the order a saved map holds them in, whatever order edits left the list in: an Undo
     // puts an edge back at the end (issue 182).
     const edgesNear = level.edges.filter((e) => near(e.x, e.y, e.x + 1, e.y + 1, 1)).sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : 1));
