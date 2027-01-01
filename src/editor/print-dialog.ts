@@ -109,7 +109,7 @@ function openPrintDialog(kit: PrintDialogKit): void {
     Render2D.drawTile(cv.getContext("2d")!, scene, rect, labels() && z >= 16 * dpr);
   }
 
-  /* ---- the four looks, each a picture of this level ---- */
+  /* ---- the map looks, each a picture of this level ---- */
   const cards = Object.keys(Render2D.STYLES).map((id) => {
     const cv = h("canvas", { width: 200, height: 200, "aria-hidden": "true", style: "aspect-ratio:1" });
     const button = h("button", { type: "button", class: "setting-card compact", "data-style": id, onclick: () => { style = id; refresh(); } },

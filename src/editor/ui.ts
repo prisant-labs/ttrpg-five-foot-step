@@ -397,6 +397,7 @@ const UI: UISelf = (() => {
     parchment: "Ink on old paper with a hatched edge. Best for handouts.",
     painted: "Textured floors and soft shadows. Best on a screen.",
     print: "White paper, pale floors and black walls. Light pools are off.",
+    inkwash: "Bold ink walls and pale washes. Like an old survey map.",
   };
   const toolSvg = (id: ToolId) => '<svg class="i" viewBox="0 0 16 16"><path d="' + TOOL_ICONS[id] + '"/></svg>';
   /** "Shift+drag" becomes two key-caps joined by "+", then what it does. */
@@ -1049,7 +1050,7 @@ const UI: UISelf = (() => {
   const prebuiltsKit: PrebuiltsKit = { h, openModal, closeModal, confirmBox, toast, openTextDump, whyNoFile: (reason) => IO.whyNoFile(reason), changed: () => shelfChanged(),
     showMine: () => { libOpen.add(MINE); store.set("libOpen", [...libOpen]); },
     picture(pf: AnyPrebuilt, w: number, d: number) {
-      const st = S(), lv = MyPrebuilts.levelOf(pf), m = Render2D.STYLES[st.styleId]?.sketch ? 2 : 0; // Parchment draws a margin of a square
+      const st = S(), lv = MyPrebuilts.levelOf(pf), m = Render2D.STYLES[st.styleId]?.sketch ? 2 : 0; // Paper styles draw a margin of a square
       return Render2D.renderToCanvas({ settingId: st.map.settingId, gridFeetPerCell: GRID_FEET, levels: [lv] }, lv, clamp(Math.floor(Math.min(w / (lv.width + m), d / (lv.height + m))), 2, 64), { styleId: st.styleId, labels: false, showLight: false });
     } };
   const MINE = "pre:mine";

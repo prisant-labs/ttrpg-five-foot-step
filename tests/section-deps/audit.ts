@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parseAst } from "rolldown/parseAst";
 
-export type Role = "Model" | "Library" | "History" | "Editor" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO"
+export type Role = "Model" | "Library" | "History" | "Editor" | "Ink" | "Render2D" | "Raycaster" | "Generators" | "UI" | "IO"
   | "CoreIndex" | "CoreTypes" | "Nav" | "Catalog" | "Settings" | "Terrains"
   | "FpRender" | "FpShared" | "Sprites" | "PrintMap" | "PrintDialog" | "TvMode" | "EarlierMaps" | "HomeDialog" | "EditorTypes"
   | "AreaCore" | "PersonalCore" | "AreaTool" | "MyPrebuilts" | "PrebuiltsDialog"
@@ -30,6 +30,7 @@ export const ROLES: RoleInfo[] = [
   { role: "Library", module: "src/core/library", label: "01b-library", core: true },
   { role: "History", module: "src/core/history", label: "02-history", core: true },
   { role: "Editor", module: "src/editor/editor", label: "03-editor", core: false },
+  { role: "Ink", module: "src/editor/inkwash", label: "editor/inkwash", core: false },
   { role: "Render2D", module: "src/editor/render2d", label: "04-render2d", core: false },
   { role: "Raycaster", module: "src/editor/raycaster", label: "05-raycaster", core: false },
   { role: "Generators", module: "src/core/generators", label: "06-generators", core: true },

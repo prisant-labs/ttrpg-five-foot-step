@@ -89,12 +89,12 @@ function helpers() {
     const count = (start) => logs.filter((t) => t.startsWith(start)).length;
     const checks = [], add = (name, fn) => checks.push({ name, fn });
 
-    add('1. the picture export draws the rest of the map, in all four looks', async (name) => {
+    add('1. the picture export draws the rest of the map, in all five looks', async (name) => {
       const page = await fresh();
-      const r = await page.evaluate(() => Object.fromEntries(['tactical', 'parchment', 'painted', 'print'].map((look) => {
+      const r = await page.evaluate(() => Object.fromEntries(['tactical', 'parchment', 'painted', 'print', 'inkwash'].map((look) => {
         const map = T.map(), boxes = T.boxes(map.levels[0]), good = T.picture(map, look), a = T.data(good);
         T.breakIcon('table'); const bad = T.picture(map, look), calls = T.calls; T.mend('table'); Gridwalk.Render2D.kit.cache.clear();
-        const m = look === 'parchment' ? T.PX : 0;
+        const m = Gridwalk.Render2D.STYLES[look].sketch ? T.PX : 0;
         return [look, { calls, ...T.diff(a, T.data(bad), bad.width, boxes, T.PX, m, m) }];
       })));
       for (const look of Object.keys(r)) report(name + ': ' + look + ' differs only where the two tables stand', r[look].calls >= 2 && r[look].inside > 0 && r[look].outside === 0, r[look]);
@@ -107,7 +107,7 @@ function helpers() {
         const map = T.map(), L = map.levels[0], boxes = T.boxes(L);
         T.breakIcon('table'); const bad = T.picture(map, look); T.mend('table');
         for (const o of L.objects) if (o.typeId === 'table') o.typeId = 'no_such_object';
-        const want = T.picture(map, look), m = look === 'parchment' ? T.PX : 0;
+        const want = T.picture(map, look), m = Gridwalk.Render2D.STYLES[look].sketch ? T.PX : 0;
         return [look, T.diff(T.data(want), T.data(bad), bad.width, boxes, T.PX, m, m)];
       })));
       for (const look of Object.keys(r)) report(name + ': ' + look, r[look].inside === 0 && r[look].outside === 0, r[look]);
@@ -284,7 +284,7 @@ function helpers() {
         const { Model: M, Render2D: R } = Gridwalk, map = M.makeMap({ settingId: 'dungeon', width: 20, height: 20 }), L = map.levels[0], bad = [];
         const sizes = [[1, 20], [20, 1]]; for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) sizes.push([w, h]);
         let drawn = 0;
-        for (const e of M.CATALOG) if (e.placement !== 'edge') for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
+        for (const e of M.CATALOG) if (e.placement !== 'edge') for (const styleId of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
           // All sizes of a kind stand in one picture. Only when that throws is each size drawn by itself, to name it.
           const all = sizes.map(([w, h]) => Object.assign(M.makeObject(e.typeId, 0, 0), { w, h })), draw = (objects) => { L.objects = objects; R.renderToCanvas(map, L, 8, { styleId, showGrid: false, labels: false }); };
           try { draw(all); } catch (err) { for (const o of all) try { draw([o]); } catch (one) { bad.push(e.typeId + ' ' + o.w + 'x' + o.h + ' ' + styleId + ': ' + one.message.slice(0, 80)); } }

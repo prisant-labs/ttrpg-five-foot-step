@@ -217,8 +217,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     // 9. the flat map: two pieces of floor, a gap of three squares between them, and a campfire at the gap's edge whose light reaches across
     const flat = await G(() => {
       const { Model: M, Render2D } = Gridwalk, out = {};
-      for (const style of ['tactical', 'parchment', 'painted']) {
-        const map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40, m = style === 'parchment' ? 1 : 0;
+      for (const style of ['tactical', 'parchment', 'painted', 'inkwash']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: 9, height: 3 }), L = map.levels[0], z = 40, m = Render2D.STYLES[style].sketch ? 1 : 0;
         for (let y = 0; y < 3; y++) for (let x = 0; x < 9; x++) if (x < 3 || x > 5) L.cells[y][x] = M.makeCell('stone');
         L.lighting.openEdges = true;
         /** The pixels of the squares from column x, in the middle row, without the 8 pixels at their sides that a shadow of the floor's own things could reach. */
@@ -296,11 +296,11 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
       }
       return out;
     });
-    // And no floor square within that reach is left out: the second square from each end of a torch's light is lighter with the torch than without it.
+    // And no floor square within that reach is left out: the second square from each end of a torch's light changes colour with the torch than without it.
     const ends = await G(() => {
       const { Model: M, Render2D } = Gridwalk, r = M.CATALOG_BY_ID.torch.light.radius, size = 2 * Math.ceil(r) + 5, at = Math.ceil(r) + 2, z = 24, out = {};
-      for (const style of ['tactical', 'parchment', 'painted']) {
-        const map = M.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0], m = style === 'parchment' ? 1 : 0;
+      for (const style of ['tactical', 'parchment', 'painted', 'inkwash']) {
+        const map = M.makeMap({ settingId: 'dungeon', width: size, height: size }), L = map.levels[0], m = Render2D.STYLES[style].sketch ? 1 : 0;
         for (const row of L.cells) row.fill(M.makeCell('stone'));
         L.lighting.openEdges = true;
         const draw = (lit) => { L.objects = lit ? [M.makeObject('torch', at, at)] : []; return Render2D.renderToCanvas(map, L, z, { styleId: style, showGrid: false, labels: false }).getContext('2d'); };

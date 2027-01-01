@@ -70,6 +70,7 @@ const SCRIPTS = [
   'editor-library-rows.cjs',
   'site-smoke.cjs',
   'editor-print-look.cjs',
+  'editor-inkwash.cjs',
   'editor-small-repairs.cjs',
   'editor-print.cjs',
   'editor-mat-sheet.cjs',

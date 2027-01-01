@@ -21,13 +21,13 @@
 // deleted objects) at 13.5, 21.7, 32 and 64 px a cell, and at 47.3 with dpr 2. The longest runs are in Parchment: 27 px at 64 px a cell and 21 at 47.3, up to 97
 // levels. The two looked at (64 px) were on the level frame's ink lines, along one half-covered edge of a dark line, and read as the same line. Tactical, Painted and
 // Print stayed at 4 px or less in those edits. A repaint edge that cuts a big creature's token gives longer runs: with one Hill giant (1 x 1 to 6 x 6) and one painted floor square,
-// at 32, 47.3 and 64 px a cell, up to 8 px in Tactical and Painted, 13 in Print and 11 in Parchment. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted and Print by 2 levels at
+// at 32, 47.3 and 64 px a cell, up to 8 px in Tactical and Painted, 13 in Print and 11 in Parchment. Outside the repainted rectangle a whole-level draw itself changes a little after an edit: in Tactical, Painted, Print and Inkwash by 2 levels at
 // most, and in Parchment by up to 94 levels, in runs of 7 px or less of 16 levels or more. The cause was not traced. Repeated draws of one sheet differ by up to
 // 3 levels on a GPU canvas (RTX 3070 Ti) and not at all in software.
 // Creatures (#37) are drawn by the same repaint: the ring stroke and the cached figure of a token that straddles the edge of a repaint rectangle. The samples hold no
 // creature (the generators never place one), so one more map is built here: a room with tokens of every size standing close together, mixed sides, numbered. It runs
 // under the same RUN_MAX limits.
-// For every sample map, every level, Tactical, Parchment, Painted and Print, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
+// For every sample map, every level, Tactical, Parchment, Painted, Print and Inkwash, at 32 and 13.5 pixels a cell, it makes edits the way the editor does (moves
 // an object, paints a floor, each with the dirty rectangle the editor marks), each from a freshly drawn level, starting with the objects and cells
 // nearest the top left, where a repaint rectangle's edge falls on the level's own edge.
 // In Painted the floor types are filled in order of first appearance and overlap by a hair, so a paint that changes the order of the types a level
@@ -37,7 +37,7 @@ const path = require('path'), fs = require('fs');
 const SEAM_MAX = 16; // pixels: the issue repro's edge column may keep a stray pixel or two of scatter (1 after the fix); the seam was 608
 const RUN_LEVEL = 16; // grey levels: a pixel counts as differing at this much or more in any channel
 // pixels: the longest run of such pixels allowed along a row or column, per style and zoom (the fix: 0, 2, 15, 6, 0, 0; main: 736, 243, 161, 40, 573, 239)
-const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8, 'print@32': 8, 'print@13.5': 8 };
+const RUN_MAX = { 'tactical@32': 8, 'tactical@13.5': 8, 'parchment@32': 30, 'parchment@13.5': 12, 'painted@32': 8, 'painted@13.5': 8, 'print@32': 8, 'print@13.5': 8, 'inkwash@32': 8, 'inkwash@13.5': 8 };
 // Issue 182: numbers to record in docs/TESTING.md, not to gate on. SEAM_MEASURE=1 runs only this; a normal run does not.
 async function measurements(browser, scan) {
   const lit = await scan({}), dark = await scan({ noLight: true });
@@ -61,7 +61,7 @@ async function measurements(browser, scan) {
         put('table', 1, 1, 90); put('bed', 4, 1, 270); put('bookshelf', 7, 1, 90); put('barrel', 9, 1, 270); put('rug', 11, 1, 90, 6, 8);
         put('hill_giant', 1, 5, 0); put('stone_giant', 5, 5, 0); put('ancient_red_dragon', 1, 10, 0, 6, 6); put('goblin', 10, 11, 0);
         const gl = document.createElement('canvas').getContext('webgl'), x = gl && gl.getExtension('WEBGL_debug_renderer_info'), rows = [];
-        for (const styleId of ['tactical', 'parchment', 'painted', 'print']) for (const z of [32, 64]) {
+        for (const styleId of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) for (const z of [32, 64]) {
           let first = null, level = 0, pixels = 0, draws = 0;
           for (let n = 0; n < 10; n++) {
             const cv = document.createElement('canvas'); cv.width = 24 * z + 100; cv.height = 16 * z + 100; const c = cv.getContext('2d', { willReadFrequently: false });
@@ -176,7 +176,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
           const prev = L.cells[y][x]; L.cells[y][x] = Model.makeCell(prev.terrainId === 'water' ? 'stone' : 'water');
           return { dirty: { x0: x, y0: y, x1: x, y1: y }, undo: () => { L.cells[y][x] = prev; } };
         }]);
-        for (const style of ['tactical', 'parchment', 'painted', 'print']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
+        for (const style of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) for (const z of [32, 13.5]) for (const [what, edit] of plan) {
           const c = kept(map, L, li, style, z, edit), d = runs(c.a, c.b, c.W, c.H, RUN_LEVEL), key = style + '@' + z;
           differing += d.any; if (!d.any) exact++; edits++;
           if (measure) note(style, what, z, c, d, sid + ' L' + (li + 1) + ' ' + z + ' px, ' + what);
@@ -220,7 +220,7 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     const mk = () => { const cv = document.createElement('canvas'); cv.width = cv.height = W; return cv; };
     const data = (cv) => cv.getContext('2d').getImageData(0, 0, W, W).data;
     const pairs = [['a west door and a north door at one corner', [3, 3, 'w'], [3, 3, 'n']], ['a north door and a west door at one corner', [2, 3, 'n'], [3, 3, 'w']], ['two north doors side by side', [3, 3, 'n'], [4, 3, 'n']]];
-    for (const [name, first, second] of pairs) for (const type of ['door', 'wall']) for (const style of ['tactical', 'parchment', 'painted', 'print']) {
+    for (const [name, first, second] of pairs) for (const type of ['door', 'wall']) for (const style of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
       const map = Model.makeMap({ settingId: 'dungeon', width: 8, height: 8 }), L = map.levels[0];
       for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) L.cells[y][x] = Model.makeCell('stone');
       for (const [x, y, s] of [first, second]) Model.setEdge(L, x, y, s, type === 'door' ? { type, variant: 'barred', state: 'closed' } : { type });
@@ -236,8 +236,8 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     }
     return { n, bad };
   });
-  check('a change to one of two walls or barred doors that meet, then Undo, leaves the same picture and the same save at 64 px a cell (' + undone.n + ' cases)', undone.n === 24 && undone.bad.length === 0, undone.bad.slice(0, 8).concat([undone.bad.length + ' differ']));
-  check('no repaint leaves a line: in every sample map, four styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
+  check('a change to one of two walls or barred doors that meet, then Undo, leaves the same picture and the same save at 64 px a cell (' + undone.n + ' cases)', undone.n === 30 && undone.bad.length === 0, undone.bad.slice(0, 8).concat([undone.bad.length + ' differ']));
+  check('no repaint leaves a line: in every sample map, five styles and two zooms (' + r.edits + ' edits), the longest run of pixels differing by ' + RUN_LEVEL + ' levels or more stays within ' + JSON.stringify(RUN_MAX) + '; longest ' + Object.entries(r.longest).map(([k, v]) => k + ' ' + v.run).join(', '), r.bad.length === 0, r.bad.slice(0, 8).concat([r.bad.length + ' over']));
   for (const [k, v] of Object.entries(r.longest)) console.log('  longest run ' + k + ': ' + v.run + ', ' + v.what);
   check('the issue repro (village level 2, Tactical, 32 px a cell, move the counter): the column at the repaint\'s left edge differs from a fresh draw in at most ' + SEAM_MAX + ' pixels', r.seam && r.seam.n <= SEAM_MAX, r.seam);
   check('Painted: a paint that changes the order of the floor types already on the level matches a fresh draw exactly (' + r.orderEdits + ' edits)', r.orderEdits > 0 && r.orderBad.length === 0, r.orderBad.slice(0, 8).concat([r.orderBad.length + ' differ']));
