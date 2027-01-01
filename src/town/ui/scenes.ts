@@ -96,12 +96,12 @@ function span(q?: Item): number {
   if (q.list === 'fields' || q.list === 'woods') { const b = T.boxOf(q.item.shape); return Math.min(320, Math.max(60, (b[2] - b[0]) * 1.2, (b[3] - b[1]) * 1.9)) }
   return q.list === 'roads' ? 130 : 220
 }
-/** The place as it lies on the map now. Only the things near it are drawn, so that sixty places cost little, and a picture is made again only when one of
- *  those things has changed. */
+/** The place as it lies on the map now. It is drawn from the town itself, which the map on the screen has worked out already, so sixty pictures cost little. A
+ *  picture is made again only when something near the place has changed. */
 export function placePicture(id: string, q?: Item) {
   const doc = store.doc, wide = span(q), W = 118, H = 74, name = doc.names.find((n) => n.id === id), at = q ? T.centreOfItem(T.buildScene(doc), id) : name && !name.of ? [name.x!, name.y!] : null
   const [cx, cy] = at ?? [doc.size[0] / 2, doc.size[1] / 2], r = wide * .5 + 70, near = (b: readonly number[]) => b[2] > cx - r && b[0] < cx + r && b[3] > cy - r && b[1] < cy + r
   const line = (l: T.Point[]) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of l) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y) } return [a - 80, b - 80, c + 80, d + 80] }, spot = (o: { x: number; y: number }) => near([o.x, o.y, o.x, o.y])
-  const part: T.TownDocument = { ...doc, names: [], traces: [], buildings: doc.buildings.filter(spot), objects: doc.objects.filter(spot), roads: doc.roads.filter((o) => near(line(o.line))), waters: doc.waters.filter((o) => near(line(o.line))), walls: doc.walls.filter((o) => near(line(o.line))), fields: doc.fields.filter((o) => near(T.boxOf(o.shape))), woods: doc.woods.filter((o) => near(T.boxOf(o.shape))) }
-  return picture('place|' + id, W, H, wide, doc.style, () => ({ cx, cy, doc: part }), JSON.stringify([cx, cy, T.LISTS.map((l) => part[l])]))
+  const close = { buildings: doc.buildings.filter(spot), objects: doc.objects.filter(spot), roads: doc.roads.filter((o) => near(line(o.line))), waters: doc.waters.filter((o) => near(line(o.line))), walls: doc.walls.filter((o) => near(line(o.line))), fields: doc.fields.filter((o) => near(T.boxOf(o.shape))), woods: doc.woods.filter((o) => near(T.boxOf(o.shape))) }
+  return picture('place|' + id, W, H, wide, doc.style, () => ({ cx, cy, doc }), JSON.stringify([cx, cy, close]))
 }
