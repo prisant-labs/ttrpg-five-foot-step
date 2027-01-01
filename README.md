@@ -6,6 +6,7 @@ This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-
 |---|---|
 | `history/` | What the website serves at `/history/`: how the project was built, release by release. It is build output too |
 | `todo/` | What the website serves at `/todo/`: what the owner still has to try, review and decide. It is one page, made by a script on the owner's computer, so do not edit it by hand |
+| `tools/sitemap.mjs` | Writes `/sitemap.html`, the list of every page. The publish workflow runs it on the finished site, so nobody edits that page and it needs no update |
 | `tools/history/` | The text and the script behind the history page. [Its README](tools/history/README.md) says how to add a release |
 | `site/` | What the website serves at `/labs/`. It is build output, so do not edit it by hand |
 | `tools/catalog.mjs` | The list of entries, with their text, dates and pages |
