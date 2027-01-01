@@ -39,7 +39,7 @@ function createHistory(): HistoryApi {
     if (op.L && !level) return;
     switch (op.t) {
       case "cell":
-        level!.cells[op.y][op.x] = v ? Object.assign({}, v) : null;
+        level!.cells[op.y][op.x] = v ? { ...v } : null;
         break;
       case "edge":
         setEdge(level!, op.x, op.y, op.side, v);

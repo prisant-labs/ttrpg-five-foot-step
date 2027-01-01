@@ -1099,7 +1099,7 @@ const Raycaster: RaycasterSelf = (() => {
     // Too near along the look, or, for a look from the side, too near to the line itself: a door that closes on you holds you fast.
     if (e.state === "open" && (hit.dist < RADIUS + 0.12 || Math.abs(e.side === "n" ? P.y - e.y : P.x - e.x) < RADIUS)) { say("Step clear of the doorway to close\u00a0it."); return; }
     const opening = e.state !== "open", next = makeEdge(e.x, e.y, e.side, "door", opening ? "open" : "closed", e.variant);
-    History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: Object.assign({}, e), b: next });
+    History.exec(map, { t: "edge", L: lv!.L.id, x: e.x, y: e.y, side: e.side, a: { ...e }, b: { ...e, ...next } });
     IO.noteChange();
     startDoorAnim(lv!.L.id, e, opening);
     setLv(prepare(lv!.L)); stale = false; // edges, light through the doorway and the minimap all follow the new state

@@ -461,8 +461,8 @@ const IO: IOSelf = (() => {
     check("Undo then redo restores the same map", () => {
       const scratch = migrate(serialize(map)), L = scratch.levels[0], before = JSON.stringify(serialize(scratch)), H = createHistory(); // private history, the real one is untouched
       const ops: Op[] = [
-        { t: "cell", L: L.id, x: 0, y: 0, a: L.cells[0][0] ? Object.assign({}, L.cells[0][0]) : null, b: makeCell("water") },
-        { t: "edge", L: L.id, x: 0, y: 0, side: "n", a: getEdge(L, 0, 0, "n") ? Object.assign({}, getEdge(L, 0, 0, "n")) : null, b: makeEdge(0, 0, "n", "door", "locked", "iron") },
+        { t: "cell", L: L.id, x: 0, y: 0, a: L.cells[0][0], b: makeCell("water") },
+        { t: "edge", L: L.id, x: 0, y: 0, side: "n", a: getEdge(L, 0, 0, "n"), b: makeEdge(0, 0, "n", "door", "locked", "iron") },
         { t: "obj", L: L.id, id: "obj_selfcheck", idx: L.objects.length, a: null, b: Object.assign(makeObject("barrel", 1, 1, 90), { id: "obj_selfcheck" }) },
         { t: "prop", L: null, key: "name", a: scratch.name, b: "Renamed" },
       ];
@@ -671,7 +671,7 @@ const IO: IOSelf = (() => {
       return view;
     }
     const objects = level.objects.filter((o) => !CATALOG_BY_ID[o.typeId]?.creature);
-    return Object.assign({}, level, { objects, cells: level.cells.map((row) => row.slice()) });
+    return { ...level, objects, cells: level.cells.map((row) => row.slice()) };
   }
   const MAT_MARGIN = SB_MARGIN * PRINT_DPI, MAT_MIN = 0.3 * PRINT_DPI;
   const MAT_LEFT = MAT_MARGIN + 96, MAT_TOP = MAT_MARGIN + 214, MAT_LINE = 49;

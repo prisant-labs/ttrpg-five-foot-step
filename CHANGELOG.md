@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- When you open and save a map from a newer editor, the file keeps extra details this version cannot show. Player copies leave them out.
+
+### For developers
+
+- Schema 2 preserves sorted unknown fields on maps, levels, lighting, cells, edges and objects. Version 1 links for game masters still carry extra fields only in `props`.
+
 ## [0.11.0] - 2026-12-31
 
 This release gives Bird's-eye a new look, and keeps the way into the rooms of new maps clear.

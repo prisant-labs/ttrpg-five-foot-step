@@ -89,7 +89,9 @@ Versions 0.7.1 and 0.8.0 keep the field too, and draw the default. An object's `
 
 Version 0.7.1 and earlier wrote the unknown keys in the order in which they arrived, and lost a key named `__proto__`. A file with two or more unknown keys on one object may therefore list them in another order after its next save. This needs no `SCHEMA_VERSION` bump.
 
-Only `props` keeps unknown keys. `canonical()` drops an unknown key on the map, a level, its lighting, a cell, an edge or an object.
+Map files also keep unknown keys on the map, each level, its lighting, each cell, each edge and each object, without a warning. The same ordering and whole-number exception apply as in `props`. Known fields keep their usual order. The old map field `level` and edge field `open` stay retired, and `openEdges` is still written only when true. Replacing a square or wall can remove its extra details. Undo restores them.
+
+Player copies leave out all these extra fields, including unknown keys in `props`. The creature side and object finish remain available for drawing.
 
 ## Rules that are easy to get wrong
 
@@ -302,7 +304,7 @@ The text is `map=1.` and then the base64url form (no padding) of the zlib deflat
 
     [1, schemaVersion, name, settingId, gridFeetPerCell, seed, levels]
     level:    [name, elevation, width, height, lighting, floors, runs, edges, objects]
-    lighting: [ambient, fogColor, fogDensity, openSky], then an object with any further lighting key
+    lighting: [ambient, fogColor, fogDensity, openSky], then {openEdges: true} when on
     floors:   [[terrainId, passable, difficult, note]], each kind of square once, with 1 for true and 0 for false
     runs:     [floor, count, floor, count, ...] row by row, where floor -1 is no floor
     edges:    [[type, state, variant, steps]], one entry for each kind of edge
@@ -312,7 +314,7 @@ An edge's place is `(y * (width + 1) + x) * 2`, plus 1 for a `w` edge. `steps` h
 
 A chat app or a mail program can change a link a little. Before reading, the decoder takes out spaces, line breaks and characters that nobody sees, such as a soft hyphen. It also takes out these `%` forms: `%09`, `%0A`, `%0D`, `%20`, `%C2%A0`, `%C2%AD`, `%E2%80%8B` to `%E2%80%8F`, `%E2%81%A0` and `%EF%BB%BF`. Another kind of space in its `%` form, such as `%E2%80%AF`, damages the link. The decoder also takes away brackets, quotes and stars that stand before the link. It does not take them away between the `#` and the word `map`, and the editor then answers that the link is missing “v”. The decoder reads `%3D` as `=`, and lets the word `map` have capital letters. Then it reads the letters of the link from the front and stops at the first character that a link never has. So `&` and more, a full stop, a bracket, `%29` or a star behind a link does no harm. Letters, digits, `-` and `_` directly behind a link do, because they could be part of it: the checksum then refuses the link. The same is true for a word behind a space, because the space is taken out.
 
-Opening a link gives the map fresh ids and runs it through `migrate()`, so a link from an older schema is upgraded as a file is. Apart from the ids and a stair link whose target is gone, the map equals `canonical(map)`.
+Opening a link gives the map fresh ids and runs it through `migrate()`, so a link from an older schema is upgraded as a file is. The version 1 link for another game master carries unknown keys in `props` only. It omits other extra map, level, lighting, cell, edge and object fields. Use a map file to pass those details on. Apart from those fields, the ids and a stair link whose target is gone, the map equals `canonical(map)`.
 
 **A players' link** is the same form, of the map that `linkPlayerCopy(map, level)` builds. Everything in it is built anew from known values. It does carry the setting id, which gives the map its look. So the editor that opens the link shows the name of the setting, and the Share window says that players see it. It holds no more than the Player copy picture of that level shows, apart from a few numbers and the cases that are named further down. In some places it holds less:
 
