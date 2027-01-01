@@ -31,8 +31,8 @@
 // (the water and lava shots, and the ink outline of the Parchment style on the fixture and on thornwood-hollow).
 // Three more shots draw the lift (the plan-to-3D rise) on the creatures fixture, at 0.40, 0.80 and 1.15 s, the lift's clock pinned with Spike.lift.at(t). They
 // need Reduce motion off, so they are drawn with the page's own animated clock stepped at the one fixed timestamp. They catch a lift that reads a frozen copy
-// of its state (the creature standees tilt from the camera during the lift). No map has lava, and Photo mode is not drawn here (birdseye-photo.cjs tests it);
-// the lava shots therefore use the fixture. The sixteenth shot (R1.8 BE3) walks up to a torch one cell from a wall in a small room made here: the close point-light case no other shot covered.
+// of its state (the creature standees tilt from the camera during the lift). No map has lava, and Photo mode is not drawn here.
+// The lava shots therefore use the fixture. The sixteenth shot (R1.8 BE3) walks up to a torch one cell from a wall in a small room made here: the close point-light case no other shot covered.
 //
 // How it stays repeatable. Reduce motion is on (the page holds particles, smoke, flames, torch light and the water and lava clock at one fixed time, 6.5).
 // requestAnimationFrame is replaced before the page's script runs by a queue this script steps by hand, always at one timestamp (20000), so no frame depends on

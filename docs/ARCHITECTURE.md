@@ -169,7 +169,7 @@ Section 16 lists these in full. Section 17 says what is proposed and not approve
 | `tests/` | Vitest unit tests, with pinned fingerprints, the map sweep and the frozen content list. |
 | `e2e/` | Playwright scripts, and `reference/` screenshots. |
 | `scripts/` | The proof tools (`check-*.mjs`, `fp-ab.cjs`, `b3d-ab.cjs`, `gen-ab.mjs`), site assembly, and the screenshot and backlog helpers. |
-| `prototypes/spike3d/` | `index.html`, a redirect to `/birdseye/` that keeps old links working (the editor opens `birdseye/` itself since R1.9 X8), and three fixture scripts in `test/` that the Bird's-eye checks run (`make-creatures.cjs`, `make-every-object.cjs`, `make-photo.cjs`). The vendored three.js r128 and the folder's own `package.json` were deleted in R1.8 BE4. |
+| `prototypes/spike3d/` | `index.html`, a redirect to `/birdseye/` that keeps old links working (the editor opens `birdseye/` itself since R1.9 X8), and two fixture scripts in `test/` that the Bird's-eye checks run (`make-creatures.cjs` and `make-every-object.cjs`). The vendored three.js r128 and the folder's own `package.json` were deleted in R1.8 BE4. |
 | `prototypes/style-lab/` | The Style Lab, one self-contained page. |
 | `tests/fixtures/maps/` | The sample maps as JSON, read by `tests/core.test.ts`. |
 | `docs/` | Reference documents, plans, research and learning guides. |
