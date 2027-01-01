@@ -114,6 +114,14 @@ function openPrintDialog(kit: PrintDialogKit): void {
     const cv = h("canvas", { width: 200, height: 200, "aria-hidden": "true", style: "aspect-ratio:1" });
     const button = h("button", { type: "button", class: "setting-card compact", "data-style": id, onclick: () => { style = id; refresh(); } },
       cv, h("strong", {}, Render2D.STYLES[id].name, id === "print" ? [" ", h("span", { class: "beta", text: "Beta" })] : null)); // the space: a screen reader says "Print Beta", not one word
+    // On a narrow screen Firefox can tab to the second row behind the sticky footer.
+    // After the browser scrolls, leave the whole card and its focus ring above the buttons.
+    button.addEventListener("focus", () => requestAnimationFrame(() => {
+      const dialog = button.closest(".print-dialog");
+      if (!dialog || !button.matches(":focus-visible")) return;
+      const overlap = button.getBoundingClientRect().bottom + 4 - dialog.querySelector(".foot")!.getBoundingClientRect().top;
+      if (overlap > 0) dialog.scrollTop += Math.ceil(overlap);
+    }));
     return { id, cv, button };
   });
   function paintCards() {
