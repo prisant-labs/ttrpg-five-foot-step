@@ -14,7 +14,6 @@
 //   6. compare-screenshots.mjs --set birdseye   compares those pictures with e2e/reference/birdseye/ (Linux only; skipped elsewhere unless SCREENSHOTS=compare; a missing reference fails)
 //   7. birdseye-view-change.cjs      keys, messages, Reduce motion and the way back while the view opens, loads or closes (#178; about 2 minutes locally). After the pictures, so a stall here cannot cost them
 //   8. birdseye-steady.cjs           the overview holds still while you zoom: wall joints, flat layers at far zoom, and no head through the floor above (#179; about 15 seconds locally). It runs in the smoke-effects part
-// birdseye-photo.cjs is not run: it compares today's page with a saved copy of an older one-file page and loads the deleted vendor/three.min.js, so it cannot run on the Vite page (docs/TESTING.md says what replaced it).
 // Browsers: Playwright's own Chromium, the headless shell for steps 1 to 3 and 5, and full Chromium (channel "chromium") for steps 4 and 7. Never installed Edge.
 // FFS_E2E_PORT moves every script off its default port. The scripts run one at a time, so one port is enough.
 const { spawnSync } = require('child_process');
