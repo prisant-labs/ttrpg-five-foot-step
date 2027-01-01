@@ -1,5 +1,5 @@
 // A file can name any word as a kind of floor or object, also a name that every JavaScript object has ("constructor", "toString"). Such a map must behave
-// exactly as a map with a kind of a newer version does, which is a plain unknown kind: in all four styles of the map, in Walk, and in Bird's-eye (from above
+// exactly as a map with a kind of a newer version does, which is a plain unknown kind: in all five styles of the map, in Walk, and in Bird's-eye (from above
 // and walking). Pixels are compared inside one page. A control map (grass in place of the floor, or no object) must look different from the plain unknown
 // kind in Walk and in Bird's-eye, so equal pictures prove that the odd squares are in view. Bird's-eye needs WebGL; a browser without it skips those pictures.
 // Run `npm run build` first. Prints PASS/FAIL lines and exits non-zero on any failure. E2E_BROWSER picks chromium (default), firefox or webkit.
@@ -99,7 +99,7 @@ const broken = (p) => (p.startsWith('THROWS') ? p.slice(0, 200) : 'another pictu
     const webgl = await page.evaluate(() => { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; });
     if (!webgl) E2E.skip("Bird's-eye shows an oddly named kind as a plain unknown kind", 'the browser has no WebGL context');
 
-    /** Every picture of one file: the four styles, Walk, and the two of Bird's-eye. null when the file did not load. */
+    /** Every picture of one file: the five styles, Walk, and the two of Bird's-eye. null when the file did not load. */
     const draw = async (text) => {
       const map = await drawMap(page, text);
       if (!map.loaded) return null;
@@ -113,7 +113,7 @@ const broken = (p) => (p.startsWith('THROWS') ? p.slice(0, 200) : 'another pictu
       errors.length = 0;
       const plain = await draw(file(what, PLAIN));
       const views = Object.keys(plain || {});
-      report(a + ' of a plain unknown kind draws in every view', !!plain && views.length === (webgl ? 7 : 5) && views.every((v) => !plain[v].startsWith('THROWS')), views.map((v) => v + ' ' + plain[v].slice(0, 120)));
+      report(a + ' of a plain unknown kind draws in every view', !!plain && views.length === (webgl ? 8 : 6) && views.every((v) => !plain[v].startsWith('THROWS')), views.map((v) => v + ' ' + plain[v].slice(0, 120)));
       const control = await draw(file(what, what === 'floor' ? 'grass' : null));
       for (const v of views.filter((v) => /Walk|Bird/.test(v))) report('the odd ' + what + ' is in view in ' + v + ': the control map looks different', !!control && control[v] !== plain[v] && !control[v].startsWith('THROWS'), control && control[v].slice(0, 120));
       report(a + ' of a plain unknown kind gives no error in the console', !errors.length, errors.slice(0, 3));

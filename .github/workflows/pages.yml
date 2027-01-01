@@ -1,9 +1,10 @@
-# Publishes the GitHub Pages site. Everything but /labs/, /history/, /todo/ and /sitemap.html is built with `npm run build:site` from the latest GitHub release, whatever main holds,
+# Publishes the GitHub Pages site. Everything but /labs/, /history/, /todo/, /quick/ and /sitemap.html is built with `npm run build:site` from the latest GitHub release, whatever main holds,
 # so the site always shows a released version. /labs/ is copied from site/ on the `labs` branch, whose README says how to add an entry.
 #   /                        phase 1 editor (the Vite build, dist/)
 #   /labs/                   earlier versions, prototypes and work in progress, each with browser storage of its own
 #   /history/                how the project was built, release by release. It is copied from history/ on the same `labs` branch, so it can change without a release
 #   /todo/                   what the owner still has to try, review and decide. It is copied from todo/ on the same `labs` branch
+#   /quick/                  the short tour for a visitor, and how the editor works for an engineer. It is copied from quick/ on the same `labs` branch
 #   /sitemap.html            a tree of every page. tools/sitemap.mjs on the same `labs` branch writes it last, from the files it finds
 #   /birdseye/               the Bird's-eye view (the Vite build, dist/birdseye/)
 #   /next/                   a page that sends visitors to the editor (the phase 2 app is not published)
@@ -57,14 +58,16 @@ jobs:
         with:
           ref: refs/heads/labs
           path: labs-branch
-      - name: Add Labs, the history page and the to-do page
+      - name: Add Labs, the history page, the to-do page and the quick tour
         run: |
           test -f labs-branch/site/index.html
           test -f labs-branch/history/index.html
           test -f labs-branch/todo/index.html
+          test -f labs-branch/quick/index.html
           cp -r labs-branch/site _site/labs
           cp -r labs-branch/history _site/history
           cp -r labs-branch/todo _site/todo
+          cp -r labs-branch/quick _site/quick
       - name: Write the site map
         run: |
           node labs-branch/tools/sitemap.mjs _site

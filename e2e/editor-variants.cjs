@@ -1,6 +1,6 @@
 // Browser check of the colour or material of an object (#47), with the real mouse and keyboard. Run `npm run build` first (npm run e2e does).
 // Chooses before placing and after, for one object and for several, copies, reloads, and compares pixels: the same square with one choice, another, and the first again, so that a
-// drawing cache that forgets the choice fails here. Pictures to look at: x-variants-{tactical,parchment,painted,print}.png, x-variants-panel*.png, x-variants-fp*.png, x-variants-birdseye*.png.
+// drawing cache that forgets the choice fails here. Pictures to look at: x-variants-{tactical,parchment,painted,print,inkwash}.png, x-variants-panel*.png, x-variants-fp*.png, x-variants-birdseye*.png.
 // The rules without a browser are in tests/variants.test.ts.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs'), fs = require('fs');
@@ -149,7 +149,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const values = ['__proto__', 'toString', 'constructor', 7, null, ['blue'], { id: 'blue' }, 'jade', 'pine'];
       return { odd: JSON.stringify(make(values)), plain: JSON.stringify(make(values.map(() => undefined))) };
     });
-    const opened = (json) => G((json) => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Model.migrate(JSON.parse(json))); return { saved: JSON.stringify(Gridwalk.Model.serialize(E.state.map)), pics: ['tactical', 'parchment', 'painted', 'print'].map((styleId) => Gridwalk.Render2D.renderToCanvas(E.state.map, E.level(), 40, { styleId }).toDataURL()) }; }, json);
+    const opened = (json) => G((json) => { const E = Gridwalk.Editor; E.setMap(Gridwalk.Model.migrate(JSON.parse(json))); return { saved: JSON.stringify(Gridwalk.Model.serialize(E.state.map)), pics: ['tactical', 'parchment', 'painted', 'print', 'inkwash'].map((styleId) => Gridwalk.Render2D.renderToCanvas(E.state.map, E.level(), 40, { styleId }).toDataURL()) }; }, json);
     const oddly = await opened(odd.odd), plainly = await opened(odd.plain);
     check('values that this version does not know are kept, and drawn as the default in every look', oddly.saved === odd.odd && same(oddly.pics, plainly.pics), oddly.saved.slice(0, 200));
 
@@ -160,7 +160,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // 6. the looks. One square of the live map: one choice, another, and the first again; then the wheel out and back in, with the drawing cache warm.
     // near: the smallest mean difference between two choices, of 255 for each colour channel, over the pixels that differ at all; grey: the same after a black and white printer
     const SETS = { table: ['', 'pine', 'cherry', 'ebony'], round_table: ['', 'pine', 'cherry', 'ebony'], banner: ['', 'blue', 'green', 'yellow', 'black', 'white'], statue: ['', 'marble', 'bronze', 'obsidian'] };
-    const LEAST = { tactical: 12, painted: 12, parchment: 8, print: 1 };
+    const LEAST = { tactical: 12, painted: 12, parchment: 8, print: 1, inkwash: 8 };
     await floor('Looks', 9, 7); await page.mouse.move(...(await at(8.5, 6.5)));
     await G(() => {
       const M = Gridwalk.Model, E = Gridwalk.Editor;
@@ -176,7 +176,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       };
       window.apart = (p, q) => { let n = 0, s = 0, grey = 0; for (let i = 0; i < p.length; i += 4) { const d = [0, 1, 2].map((k) => p[i + k] - q[i + k]), t = Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]); if (t) { n++; s += t / 3; grey += Math.abs(0.3 * d[0] + 0.59 * d[1] + 0.11 * d[2]); } } return n > p.length / 4 * 0.08 ? { colour: Math.round(s / n), grey: Math.round(grey / n) } : { colour: 0, grey: 0 }; };
     });
-    for (const style of ['tactical', 'parchment', 'painted', 'print']) {
+    for (const style of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
       const seen = await G(async ([SETS, style]) => {
         const E = Gridwalk.Editor, kit = Gridwalk.Render2D.kit.cache; E.setOption('styleId', style); kit.clear();
         const out = { again: [], near: {}, grey: {}, cached: 0 };
@@ -214,7 +214,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // every choice in every look, to look at
     await G((SETS) => { const { Model: M, Editor: E } = Gridwalk, map = M.makeMap({ name: 'Every look', settingId: 'castle', width: 14, height: 10 }), L = map.levels[0]; for (let y = 0; y < 10; y++) for (let x = 0; x < 14; x++) L.cells[y][x] = M.makeCell('stone'); L.lighting.ambient = 0.9;
       Object.entries(SETS).forEach(([type, ids]) => ids.forEach((v, i) => { const o = M.makeObject(type, ...{ table: [1 + i * 3, 3], round_table: [1 + i * 3, 5], banner: [1 + i * 2, 0], statue: [2 + i * 3, 1] }[type]); if (v) o.props.variant = v; L.objects.push(o); })); L.objects.push(M.makeObject('player_start', 6, 8)); E.setOption('styleId', 'tactical'); E.setMap(map); }, SETS);
-    for (const style of ['tactical', 'parchment', 'painted', 'print']) save('x-variants-' + style + '.png', await G((styleId) => Gridwalk.Render2D.renderToCanvas(Gridwalk.Editor.state.map, Gridwalk.Editor.level(), 72, { styleId, labels: false }).toDataURL(), style));
+    for (const style of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) save('x-variants-' + style + '.png', await G((styleId) => Gridwalk.Render2D.renderToCanvas(Gridwalk.Editor.state.map, Gridwalk.Editor.level(), 72, { styleId, labels: false }).toDataURL(), style));
     const player = await G(() => { const M = Gridwalk.Model, E = Gridwalk.Editor, L = E.level(), pic = (L) => Gridwalk.Render2D.renderToCanvas(E.state.map, L, 40, { styleId: 'tactical', labels: false }).toDataURL(), copy = M.playerView(L), bare = structuredClone(copy); for (const o of bare.objects) delete o.props.variant; return { all: copy.objects.filter((o) => o.props.variant).length, seen: pic(copy) !== pic(bare) }; });
     check('the Player copy shows the same colours', player.all === 14 && player.seen, player);
 

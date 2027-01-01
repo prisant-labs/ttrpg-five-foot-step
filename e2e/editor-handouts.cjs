@@ -206,7 +206,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     const EDGES = [['ancient_red_dragon', 0, 0, 'Ancient red dragon 1'], ['ogre', 14, 0, 'Ogre 1'], ['ogre', 0, 10, 'Ogre 2'], ['ancient_red_dragon', 12, 8, 'Ancient red dragon 2'],
       ['ogre', 7, 10, 'Ogre 3'], ['goblin', 5, 11, 'Goblin 1'], ['goblin', 10, 11, 'Goblin 2'], ['goblin', 15, 5, 'Goblin 3'], ['goblin', 0, 5, 'Goblin 4'], ['goblin', 7, 0, 'Goblin 5']];
     await room(EDGES);
-    for (const styleId of ['tactical', 'parchment', 'painted', 'print']) {
+    for (const styleId of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
       const r = await G(async (styleId) => {
         const { Render2D, Editor } = Gridwalk, L = Editor.level();
         window.__drawn = [];
@@ -226,7 +226,7 @@ const creatureWords = (words) => [...new Set(words.filter((w) => /^\d+$|^(Goblin
     const direct = await G(() => { const { Render2D, Editor } = Gridwalk; return Render2D.renderToCanvas(Editor.state.map, Editor.level(), 70, { styleId: Editor.state.styleId, showGrid: Editor.state.showGrid, showLight: Editor.state.showLight, labels: true, dpr: 70 / 40, wholeTokens: true }).toDataURL('image/png'); });
     check('Export PNG draws the picture that way', exported.bytes.equals(Buffer.from(direct.split(',')[1], 'base64')));
     await room([['goblin', 1, 1, 'Goblin 1'], ['ogre', 3, 3, 'Ogre 2'], ['ancient_red_dragon', 6, 4, 'Ancient red dragon 1'], ['chest', 12, 8, 'Hoard']]);
-    const same = await G(() => ['tactical', 'parchment', 'painted', 'print'].filter((styleId) => {
+    const same = await G(() => ['tactical', 'parchment', 'painted', 'print', 'inkwash'].filter((styleId) => {
       const { Render2D, Editor } = Gridwalk, draw = (wholeTokens) => Render2D.renderToCanvas(Editor.state.map, Editor.level(), 70, { styleId, wholeTokens }).toDataURL();
       return draw(true) !== draw(false);
     }));

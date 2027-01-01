@@ -79,6 +79,7 @@ They print results and write screenshots to `e2e/out/`, including contact sheets
 | `/labs/` | Earlier versions, prototypes and work in progress. The files come from the [`labs` branch](https://github.com/prisant-labs/ttrpg-five-foot-step/tree/labs), not from `npm run build:site` |
 | `/history/` | How the project was built: every release, the need behind it, the work sessions and the technology. The files come from the `labs` branch too, so the page can change without a release |
 | `/todo/` | What the owner still has to try, review and decide. It comes from the `labs` branch too |
+| `/quick/` | A short tour for a visitor: the best things to try, and a page for engineers on how the editor works. It comes from the `labs` branch too |
 | `/sitemap.html` | A tree of every page on the website. It is written anew at each publish, from the pages that are there |
 
 To preview the site locally, serve `_site/` with any static server. For example, `npx serve _site` serves it at a root, which is enough to try every page.
@@ -87,7 +88,7 @@ To preview the site locally, serve `_site/` with any static server. For example,
 
 The site is live at **https://projects.prisantlabs.com/ttrpg-five-foot-step/**. It was first published on 2026-12-07. The repository has been public too since 2026-12-18.
 
-The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) checks out the latest GitHub release, runs the unit tests and `npm run build:site`, adds `/labs/`, `/history/` and `/todo/` from the `labs` branch, writes the site map, and deploys the result to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not change the editor on the site. Only a new release does.
+The workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) checks out the latest GitHub release, runs the unit tests and `npm run build:site`, adds `/labs/`, `/history/`, `/todo/` and `/quick/` from the `labs` branch, writes the site map, and deploys the result to GitHub Pages. It runs only when started by hand: in the **Actions** tab, open **Publish site** and choose **Run workflow**, or run `gh workflow run pages.yml`. A merge to `main` does not change the editor on the site. Only a new release does.
 
 To publish on every merge instead, add a `push` trigger. The comment at the top of `pages.yml` shows the lines to add.
 

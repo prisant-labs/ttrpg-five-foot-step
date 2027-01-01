@@ -4,12 +4,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Choose Inkwash for bold ink walls, pale colour on old paper and short pen shadows. Friends have double blue rings, foes solid red and neutral creatures broken gold.
+
 ### Changed
 
 - When you open and save a map from a newer editor, the file keeps extra details this version cannot show. Player copies leave them out.
 
 ### For developers
 
+- The new pen lives in `src/editor/inkwash.ts`. It shares the paper margin and uses its own icon cache key. The map format is unchanged.
 - Schema 2 preserves sorted unknown fields on maps, levels, lighting, cells, edges and objects. Version 1 links for game masters still carry extra fields only in `props`.
 
 ## [0.11.0] - 2026-12-31

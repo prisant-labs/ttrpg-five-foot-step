@@ -55,7 +55,7 @@ function wasted(level: Level, plan: PrintPlan, look: string): string[] {
   return print.filter((p) => !all.some((t) => { const part = cut(t, p.map); return part && !print.some((q) => q !== p && inside(part, q.map)); })).map((p) => p.label);
 }
 
-const LOOKS = ["print", "tactical", "painted", "parchment"];
+const LOOKS = ["print", "tactical", "painted", "parchment", "inkwash"];
 const paperOf = { paper: fc.constantFrom("letter" as const, "a4" as const), orientation: fc.constantFrom("portrait" as const, "landscape" as const), margin: fc.double({ min: 0.4, max: 2, noNaN: true }), overlap: fc.oneof(fc.constantFrom(0, 0.1, 0.25, 0.5), fc.double({ min: 0, max: 2, noNaN: true })), look: fc.constantFrom(...LOOKS) };
 /** Levels with a few rooms, lone walls, open doors and objects, most of them labelled. */
 const drawn = fc.record({

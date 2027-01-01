@@ -29,7 +29,7 @@ export type PrintOrientation = "portrait" | "landscape";
 /** What the planner needs to know. width and height are the level's size in squares. */
 export interface PrintPlanInput {
   width: number; height: number;
-  /** Squares the look draws beyond the level's edge on each side: 1 for Parchment (its frame), a little for walls in the others. See printExtra. The planner uses less where the whole band would cost a sheet. */
+  /** Squares the look draws beyond the level's edge on each side: 1 for Parchment and Inkwash, a little for walls in the others. See printExtra. The planner uses less where the whole band would cost a sheet. */
   extra: number;
   paper: PrintPaper; orientation: PrintOrientation;
   /** Inches. At least PRINT_MIN_MARGIN. */
@@ -122,9 +122,9 @@ function fewerPagesOrientation(inp: Omit<PrintPlanInput, "orientation">): PrintO
   return l < p || (l === p && inp.width > inp.height) ? "landscape" : "portrait";
 }
 
-/** Squares a look draws beyond the level's edge: Parchment draws its frame and rough edge in the square around the level (the same margin renderToCanvas adds), and the other looks
+/** Squares a look draws beyond the level's edge: Parchment and Inkwash draw their frames in the square around the level (the same margin renderToCanvas adds), and the other looks
     draw the outer wall's outer half and its halo, which are under a fifth of a square. */
-function printExtra(styleId: string): number { return styleId === "parchment" ? 1 : 0.15; }
+function printExtra(styleId: string): number { return Render2D.STYLES[styleId]?.sketch ? 1 : 0.15; }
 
 /** How far ink reaches past the square it belongs to: a wall's outer half and its halo, or the ring of a creature, which grows with it. */
 const REACH = 0.15, RING = 0.05;
