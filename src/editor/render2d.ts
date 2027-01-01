@@ -2683,6 +2683,10 @@ const Render2D: Render2DSelf = (() => {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
     LX = 0.707 * (Math.cos(a) + Math.sin(a)); LY = 0.707 * (Math.cos(a) - Math.sin(a)); // the kit's light stays top left on screen when the object turns
     SEED = o.x * 13 + o.y * 29 + 3;
+    // At overview scale the cost of making eight copies per turn of every tree
+    // outweighs the shorelines. Keep two pen variations on natural ground.
+    if (IW && !DETAIL && (name === "tree" || name === "dead_tree" || name === "bush")
+        && Ink.loose.has(PRINT_LV?.cells[o.y]?.[o.x]?.terrainId ?? "")) SEED %= 2;
     if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;

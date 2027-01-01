@@ -325,5 +325,5 @@ function frame(c: Ctx, w: number, h: number, z: number, px: number) {
   for (let y = 0; y < h; y += 2) for (const x of [-10 * p, w + 6 * p]) c.fillRect(x, y, 4 * p, 1);
 }
 
-const Ink = { style, sides, colour, shape, body, crown, floor, borders, marks, shadows, walls, frame };
+const Ink = { style, sides, colour, shape, body, crown, floor, loose, borders, marks, shadows, walls, frame };
 export { Ink };
