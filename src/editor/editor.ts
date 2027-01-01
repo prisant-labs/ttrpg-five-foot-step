@@ -422,7 +422,7 @@ const Editor: EditorSelf = (() => {
     const cur = L.cells[y][x];
     const next = erase || state.terrainId === VOID_BRUSH ? null : makeCell(state.terrainId, cur ? cur.note : "");
     if (cellsEqual(cur, next)) return;
-    History.exec(state.map, { t: "cell", L: L.id, x, y, a: cur ? Object.assign({}, cur) : null, b: next });
+    History.exec(state.map, { t: "cell", L: L.id, x, y, a: cur ? { ...cur } : null, b: next });
   }
   function stamp(cx: number, cy: number, erase: boolean) {
     const n = state.brushSize, off = Math.floor((n - 1) / 2);
@@ -453,7 +453,7 @@ const Editor: EditorSelf = (() => {
     const id = erase ? "" : state.doorTypeId, def = doorEdge(x, y, side), cur = getEdge(level(), x, y, side), again = !!putDoor && putDoor.id === id && putDoor.x === x && putDoor.y === y && putDoor.side === side && putDoor.step === History.newest() && twice(putDoor, h, true);
     if (again || (!erase && moved && def.state === "closed" && cur && cur.type === "door" && cur.variant === def.variant)) return; // the second press of a double click does nothing, so with Alt it leaves the fence of a gate
     // A click on a closed door of the chosen kind opens it, and the next one closes it.
-    const opens = !erase && !!cur && cur.state === "closed" && edgesEqual(cur, makeEdge(x, y, side, def.type, def.state, def.variant));
+    const opens = !erase && !!cur && cur.state === "closed" && edgesEqual(cur, { ...cur, ...makeEdge(x, y, side, def.type, def.state, def.variant) });
     History.begin(erase ? "Remove door" : opens ? "Open door" : "Place door");
     putEdge(x, y, side, erase ? leftBehind(x, y, side) : opens ? { ...def, state: "open" } : def);
     if (History.commit()) changed();
@@ -465,7 +465,7 @@ const Editor: EditorSelf = (() => {
     const cur = getEdge(L, x, y, side);
     const next = edge ? makeEdge(x, y, side, edge.type, edge.state, edge.variant) : null;
     if (edgesEqual(cur, next)) return;
-    History.exec(state.map, { t: "edge", L: L.id, x, y, side, a: cur ? Object.assign({}, cur) : null, b: next });
+    History.exec(state.map, { t: "edge", L: L.id, x, y, side, a: cur ? { ...cur } : null, b: next });
   }
   function addObjectTo(L: Level, o: MapObject) {
     clampObject(L, o);
@@ -513,15 +513,15 @@ const Editor: EditorSelf = (() => {
   function updateCell(x: number, y: number, mutate: (c: Cell) => void) {
     const L = level(), cur = getCell(L, x, y);
     if (!cur) return;
-    const b = Object.assign({}, cur); mutate(b);
+    const b = { ...cur }; mutate(b);
     if (cellsEqual(cur, b)) return;
-    History.exec(state.map, { t: "cell", L: L.id, x, y, a: Object.assign({}, cur), b });
+    History.exec(state.map, { t: "cell", L: L.id, x, y, a: { ...cur }, b });
     changed();
   }
   function updateEdge(x: number, y: number, side: EdgeSide, mutate: (e: Edge) => void) {
     const cur = getEdge(level(), x, y, side);
     if (!cur) return;
-    const b = Object.assign({}, cur); mutate(b);
+    const b = { ...cur }; mutate(b);
     edit(() => putEdge(x, y, side, b));
   }
   /** Set a property on the map (levelId = null) or on a level. */
@@ -603,7 +603,7 @@ const Editor: EditorSelf = (() => {
     const L = level(); w = clamp(Math.round(w), 1, MAX_SIZE); h = clamp(Math.round(h), 1, MAX_SIZE);
     if (w === L.width && h === L.height) return;
     const b = clone(L); b.width = w; b.height = h;
-    b.cells = []; for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push(y < L.height && x < L.width && L.cells[y][x] ? Object.assign({}, L.cells[y][x]) : null); b.cells.push(row); }
+    b.cells = []; for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) row.push(y < L.height && x < L.width && L.cells[y][x] ? { ...L.cells[y][x]! } : null); b.cells.push(row); }
     b.edges = b.edges.filter((e) => edgeValid(b, e.x, e.y, e.side));
     const gone = new Set(b.objects.filter((o) => o.x >= w || o.y >= h).map((o) => o.id)), loose = (o: MapObject) => !!o.props.linkedObjectId && gone.has(o.props.linkedObjectId); // led to stairs that go
     b.objects = b.objects.filter((o) => !gone.has(o.id)).map((o) => clampObject(b, o));
@@ -727,7 +727,7 @@ const Editor: EditorSelf = (() => {
     edit(() => {
       if (s.kind === "object") inTx("Delete", () => s.ids.slice().forEach(removeObject));
       else if (s.kind === "edge") putEdge(s.x, s.y, s.side, leftBehind(s.x, s.y, s.side));
-      else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: Object.assign({}, cur), b: null }); }
+      else if (s.kind === "cell") { const L = level(), cur = getCell(L, s.x, s.y); if (cur) History.exec(state.map, { t: "cell", L: L.id, x: s.x, y: s.y, a: { ...cur }, b: null }); }
     });
   }
   /** The objects that were cut last, and the level they stood on. */
@@ -756,9 +756,9 @@ const Editor: EditorSelf = (() => {
     History.begin("Paste");
     for (const o of src.objects) {
       if (typeof o.typeId !== "string") continue;
-      const n = makeObject(o.typeId, 0, 0, o.rotation);
-      n.w = o.w || n.w; n.h = o.h || n.h; n.x = (o.x - src.x0) + ax; n.y = (o.y - src.y0) + ay;
-      n.props = Object.assign(n.props, clone(o.props || {})); clearLink(n);
+      const base = makeObject(o.typeId, 0, 0, o.rotation), n = { ...clone(o), id: base.id };
+      n.w = o.w || base.w; n.h = o.h || base.h; n.rotation = base.rotation; n.x = (o.x - src.x0) + ax; n.y = (o.y - src.y0) + ay;
+      n.props = { ...base.props, ...n.props }; clearLink(n);
       if (back) { n.id = o.id; pushed.delete(n.id); }
       if (isAutoLabel(n.typeId, n.props.label) && !(kept.includes(o) && free(o))) n.props.label = creatureLabel(L, n.typeId, kept); // "Goblin 3" copied is "Goblin 4": never two with one number. A label the DM wrote is copied as it is.
       if (back && n.props.label !== o.props.label) renamed.push([o.props.label, n.props.label]);
@@ -908,13 +908,13 @@ const Editor: EditorSelf = (() => {
       const X = x0 + x, Y = y0 + y;
       if (!pf.cells[y][x] || !inBounds(L, X, Y)) continue;
       const cur = L.cells[Y][X], next = makeCell(pf.cells[y][x]!, cur ? cur.note : "");
-      if (!cellsEqual(cur, next)) History.exec(state.map, { t: "cell", L: L.id, x: X, y: Y, a: cur ? Object.assign({}, cur) : null, b: next });
+      if (!cellsEqual(cur, next)) History.exec(state.map, { t: "cell", L: L.id, x: X, y: Y, a: cur ? { ...cur } : null, b: next });
     }
     for (const e of pf.edges) putEdge(x0 + e.x, y0 + e.y, e.side, e.type === "none" ? null : (e as Edge));
     for (const q of pf.objects) {
       const [ew, eh] = effSize(q);
       if (q.x + x0 < 0 || q.y + y0 < 0 || q.x + x0 + ew > L.width || q.y + y0 + eh > L.height) continue;
-      const o = makeObject(q.typeId, q.x + x0, q.y + y0, q.rotation); Object.assign(o.props, clone(q.props)); addObject(o);
+      const o = makeObject(q.typeId, q.x + x0, q.y + y0, q.rotation); o.props = { ...o.props, ...clone(q.props) }; addObject(o);
     }
     if (History.commit()) { dirtyRect(x0 - 2, y0 - 2, x0 + pf.w + 2, y0 + pf.h + 2); changed(); }
     return true;
@@ -1076,7 +1076,7 @@ const Editor: EditorSelf = (() => {
           if (g && last && last.typeId === g.typeId && last.rotation === g.rotation && twice(putDown!, h, last.x === g.x && last.y === g.y)) {
             if (!creature) setJustPlaced(last.id); // the press took its rotate badge away
           } else if (g) {
-            const n = makeObject(g.typeId, g.x, g.y, g.rotation); Object.assign(n.props, g.props);
+            const n = makeObject(g.typeId, g.x, g.y, g.rotation); n.props = { ...n.props, ...g.props };
             if (creature) n.props.label = creatureLabel(L, g.typeId); // the label is part of the placing op, so one undo removes both
             addObject(n); changed(); putDown = { id: n.id, px: h.px, py: h.py, t: now };
             if (!creature) setJustPlaced(n.id);

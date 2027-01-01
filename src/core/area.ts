@@ -1,4 +1,4 @@
-import { CATALOG_BY_ID, cellsEqual, clampObject, clone, creatureLabel, edgeKey, edgesEqual, edgeValid, effSize, eraseTargets, getCell, getEdge, inBounds, isAutoLabel, isConnector, makeEdge, publicNumbers, setEdge, uid } from "./model";
+import { CATALOG_BY_ID, cellsEqual, clampObject, clone, creatureLabel, edgeKey, edgesEqual, edgeValid, effSize, eraseTargets, getCell, getEdge, inBounds, isAutoLabel, isConnector, publicNumbers, setEdge, uid } from "./model";
 import type { Cell, Edge, EdgeSide, GridMap, Level, MapObject, Op } from "./types";
 
 /* ======================================================================
@@ -52,7 +52,7 @@ const leads = (o: MapObject): boolean => isConnector(o) || !!o.props.linkedObjec
 /** The objects that belong to an area. */
 const within = (level: Level, r: Rect): MapObject[] => level.objects.filter((o) => covers(o, (x, y) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1));
 /** Whether the loader of maps would leave the object where it is. One that is larger than the level may stick out, from the first row or column. */
-function fits(level: Level, o: MapObject): boolean { const c = clampObject(level, Object.assign({}, o)); return c.x === o.x && c.y === o.y; }
+function fits(level: Level, o: MapObject): boolean { const c = clampObject(level, { ...o }); return c.x === o.x && c.y === o.y; }
 /** The same kind of object in the same place. */
 const twins = (a: MapObject, b: MapObject): boolean => a.typeId === b.typeId && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.rotation === b.rotation;
 /** Two objects are twins exactly when these are equal. A stamp looks thousands of objects up by it. */
@@ -70,7 +70,7 @@ function cutArea(level: Level, rect: Rect): { piece: Piece; ids: string[]; leftO
   if (!r) return null;
   const { x0, y0, x1, y1 } = r, w = x1 - x0 + 1, h = y1 - y0 + 1, piece: Piece = { w, h, cells: [], edges: [], objects: [] }, ids: string[] = [], leftOut: MapObject[] = [];
   for (let y = y0; y <= y1; y++) piece.cells.push(clone(level.cells[y].slice(x0, x1 + 1)));
-  eachEdge(w, h, (x, y, side) => { const e = getEdge(level, x0 + x, y0 + y, side); if (e) piece.edges.push(Object.assign({}, e, { x, y })); });
+  eachEdge(w, h, (x, y, side) => { const e = getEdge(level, x0 + x, y0 + y, side); if (e) piece.edges.push({ ...e, x, y }); });
   piece.edges.sort(byPlace);
   for (const o of within(level, r)) {
     if (leads(o)) { leftOut.push(clone(o)); continue; }
@@ -85,7 +85,7 @@ const pieceIsEmpty = (p: Piece): boolean => !p.edges.length && !p.objects.length
 function turnPiece(p: Piece): Piece {
   const cells: (Cell | null)[][] = [];
   for (let y = 0; y < p.w; y++) { const row: (Cell | null)[] = []; for (let x = 0; x < p.h; x++) row.push(clone(p.cells[p.h - 1 - x][y])); cells.push(row); }
-  const edges = p.edges.map((e): Edge => Object.assign({}, e, e.side === "n" ? { x: p.h - e.y, y: e.x, side: "w" as const } : { x: p.h - e.y - 1, y: e.x, side: "n" as const })).sort(byPlace);
+  const edges = p.edges.map((e): Edge => ({ ...e, ...(e.side === "n" ? { x: p.h - e.y, y: e.x, side: "w" as const } : { x: p.h - e.y - 1, y: e.x, side: "n" as const }) })).sort(byPlace);
   const objects = p.objects.map((o) => { const [, eh] = effSize(o), q = clone(o); q.x = p.h - o.y - eh; q.y = o.x; q.rotation = (o.rotation + 90) % 360; return q; });
   return { w: p.h, h: p.w, cells, edges, objects };
 }
@@ -125,7 +125,7 @@ function renumber(level: Level, kept: MapObject[], coming: MapObject[], back: bo
   const key = (typeId: string, label: string) => typeId + "|" + label, labels = new Set(kept.map((o) => key(o.typeId, o.props.label))), taken = new Set(labels), out: [string, string][] = [];
   for (const [o, n] of publicNumbers({ objects: kept })) if (n) taken.add(key(o.typeId, CATALOG_BY_ID[o.typeId].name + " " + n));
   const clashes = (o: MapObject) => isAutoLabel(o.typeId, o.props.label) && (back ? labels : taken).has(key(o.typeId, o.props.label)), changed = coming.filter(clashes);
-  const stay = coming.filter((o) => !clashes(o)), after = Object.assign({}, level, { objects: [...kept, ...stay] }), next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
+  const stay = coming.filter((o) => !clashes(o)), after = { ...level, objects: [...kept, ...stay] }, next = new Map<string, number>(); // creatureLabel reads every creature, so it is asked once for each type
   for (const o of stay) taken.add(key(o.typeId, o.props.label));
   for (const o of changed) {
     const name = CATALOG_BY_ID[o.typeId].name + " "; let n = next.get(o.typeId) ?? Number(creatureLabel(after, o.typeId).slice(name.length));
@@ -156,7 +156,7 @@ function layFloor(level: Level, piece: Piece, at: { x: number; y: number }): Op[
       if (!here && !there) return;
       if (!(here && there) && (here ? getCell(level, ox, oy) : getCell(level, x, y))) return;
     }
-    const a = clone(getEdge(level, x, y, side)), b = e ? makeEdge(x, y, side, e.type, e.state, e.variant) : null;
+    const a = clone(getEdge(level, x, y, side)), b = e ? { ...e, x, y, side } : null;
     if (!edgesEqual(a, b)) ops.push({ t: "edge", L, x, y, side, a, b });
   });
   return ops;
@@ -175,7 +175,7 @@ function layFloor(level: Level, piece: Piece, at: { x: number; y: number }): Op[
 function stampArea(map: GridMap, level: Level, piece: Piece, at: { x: number; y: number }, origin?: Origin): Stamped & { renamed: [string, string][] } {
   const ops: Op[] = [], leftOut: PieceObject[] = [], coming: MapObject[] = [], L = level.id, laid = floorOf(level, piece, at);
   piece.objects.forEach((q, i) => {
-    const o: MapObject = Object.assign({ id: origin ? origin.ids[i] : uid("obj") }, clone(q)); o.x += at.x; o.y += at.y;
+    const o: MapObject = { id: origin ? origin.ids[i] : uid("obj"), ...clone(q) }; o.x += at.x; o.y += at.y;
     if (fits(level, o)) coming.push(o); else leftOut.push(clone(q));
   });
   const stays = new Map<MapObject, MapObject>(), fresh = new Set(coming); // an object on the level, and the one of the piece that it is
@@ -222,7 +222,7 @@ function moveArea(map: GridMap, level: Level, rect: Rect, at: { x: number; y: nu
   for (const o of level.objects) if (gone.has(o.id)) remove(level, o.id);
 
   // The stamp has to see the level without the area. A square or an edge that both halves change gets one op.
-  const bare: Level = Object.assign({}, level, { cells: level.cells.map((row) => row.slice()), edges: level.edges.slice() }), changes = new Map<string, Op>();
+  const bare: Level = { ...level, cells: level.cells.map((row) => row.slice()), edges: level.edges.slice() }, changes = new Map<string, Op>();
   const note = (op: Op) => { if (op.t !== "cell" && op.t !== "edge") return; const k = op.t === "edge" ? edgeKey(op.x, op.y, op.side) : op.x + "," + op.y, was = changes.get(k); changes.set(k, (was ? Object.assign({}, was, { b: op.b }) : op) as Op); };
   for (const op of eraseArea(map, level, r)) { note(op); if (op.t === "cell") bare.cells[op.y][op.x] = null; else if (op.t === "edge") setEdge(bare, op.x, op.y, op.side, null); }
   for (const op of layFloor(bare, piece, at)) note(op);

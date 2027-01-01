@@ -123,7 +123,7 @@ const anyMap: fc.Arbitrary<GridMap> = fc.integer({ min: 1, max: 6 }).chain((widt
   });
   return fc.record({ name: word, settingId: fc.oneof(fc.constantFrom(...settingIds), word), seed: fc.option(word), gridFeetPerCell: fc.constantFrom(5, 10), levels: fc.array(level, { minLength: 1, maxLength: 2 }) }).map((m) => canonical({
     ...m,
-    levels: m.levels.map((L, i) => ({ ...L, id: "L" + i, width, height, objects: L.objects.map((o, j) => ({ ...o, id: "O" + i + "." + j, props: Object.fromEntries([...Object.entries(o.more), ...Object.entries(o.props)]) })) })),
+    levels: m.levels.map((L, i) => ({ ...L, id: "L" + i, width, height, objects: L.objects.map(({ more, ...o }, j) => ({ ...o, id: "O" + i + "." + j, props: Object.fromEntries([...Object.entries(more), ...Object.entries(o.props)]) })) })),
   }));
 }));
 

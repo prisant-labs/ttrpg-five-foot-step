@@ -67,7 +67,7 @@ const TOO_DEEP = "the map holds a value that is nested too deeply for a link";
 /* ---- The compact form -------------------------------------------------
    [1, schemaVersion, name, settingId, gridFeetPerCell, seed, levels]
    level:  [name, elevation, width, height, lighting, floors, runs, edges, objects]
-   lighting: [ambient, fogColor, fogDensity, openSky], then an object with any further key
+   lighting: [ambient, fogColor, fogDensity, openSky], then { openEdges: true } when on
    floors: [[terrainId, passable, difficult, note]], each kind of square once, 1 for true and 0 for false
    runs:   [floor, count, floor, count, ...] row by row, floor -1 for no floor
    edges:  [[type, state, variant, steps]], one entry for each kind of edge. An edge's place is (y * (width + 1) + x) * 2,
@@ -78,8 +78,7 @@ const TOO_DEEP = "the map holds a value that is nested too deeply for a link";
 function packLevel(L: Level, levelAt: Map<string, number>, objectAt: Map<string, [number, number]>): unknown[] {
   const { ambient, fogColor, fogDensity, openSky } = L.lighting;
   const lighting: unknown[] = [ambient, fogColor, fogDensity, openSky];
-  const more = Object.entries(L.lighting).filter(([k]) => !["ambient", "fogColor", "fogDensity", "openSky"].includes(k));
-  if (more.length) lighting.push(Object.fromEntries(more));
+  if (L.lighting.openEdges === true) lighting.push({ openEdges: true });
 
   const floors: unknown[] = [], numbers = new Map<string, number>(), runs: number[] = [];
   let last = -2, count = 0;

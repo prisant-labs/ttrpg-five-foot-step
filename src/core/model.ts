@@ -111,7 +111,7 @@ function makeObject(typeId: string, x: number, y: number, rotation?: number): Ma
 const inBounds = (level: Level, x: number, y: number): boolean => x >= 0 && y >= 0 && x < level.width && y < level.height;
 const getCell = (level: Level, x: number, y: number): Cell | null => (inBounds(level, x, y) ? level.cells[y][x] : null);
 const cellsEqual = (a: Cell | null, b: Cell | null): boolean => (!a && !b) || (!!a && !!b && a.terrainId === b.terrainId &&
-  a.passable === b.passable && a.difficult === b.difficult && a.note === b.note);
+  a.passable === b.passable && a.difficult === b.difficult && a.note === b.note && sameExtras(a, b, CELL_KEYS));
 
 /* ---- Edges ------------------------------------------------------------
    Edge "n" of cell (x,y) is the line between (x,y-1) and (x,y).
@@ -139,7 +139,7 @@ function setEdge(level: Level, x: number, y: number, side: EdgeSide, edge: EdgeS
   const m = edgeIndex(level), k = edgeKey(x, y, side), prev = m.get(k) || null;
   if (prev) level.edges.splice(level.edges.indexOf(prev), 1);
   if (edge && edge.type !== "none") {
-    const e = makeEdge(x, y, side, edge.type, edge.state, edge.variant);
+    const e = withExtras(makeEdge(x, y, side, edge.type, edge.state, edge.variant), edge, EDGE_KEYS);
     level.edges.push(e); m.set(k, e);
   } else m.delete(k);
   return prev;
@@ -153,7 +153,7 @@ function makeEdge(x: number, y: number, side: EdgeSide, type: EdgeType, state?: 
     variant: isDoor ? (WINDOW_VARIANTS.includes(variant!) || (!!variant && Object.hasOwn(FENCES, variant)) ? "wood" : variant || "wood") : type === "window" && typeof variant === "string" && variant && !DOOR_VARIANTS.includes(variant) ? variant : null,
   };
 }
-const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant);
+const edgesEqual = (a: Edge | null, b: Edge | null): boolean => (!a && !b) || (!!a && !!b && a.type === b.type && a.state === b.state && a.variant === b.variant && sameExtras(a, b, EDGE_KEYS));
 /** Edge closest to a world point (cell units), or null outside the level. */
 function nearestEdge(level: Level, wx: number, wy: number): NearestEdge | null {
   const cx = Math.floor(wx), cy = Math.floor(wy);
@@ -380,11 +380,52 @@ function sortKeys(v: unknown, depth: number): unknown {
   if (Object.getPrototypeOf(v) !== Object.prototype) return v;
   return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k], depth + 1)]));
 }
-/** An object's props as they are saved: the known keys in their own order, then every other key, sorted by name. None is dropped. */
-function withExtraProps(known: MapObject["props"], p: Record<string, unknown>): MapObject["props"] {
-  const extra = Object.keys(p).filter((k) => !Object.prototype.hasOwnProperty.call(known, k)).sort();
-  // Not Object.assign: it would take a key named "__proto__" as the new object's prototype, and the key would be lost.
-  return extra.length ? (Object.fromEntries([...Object.entries(known), ...extra.map((k) => [k, sortKeys(p[k], 1)])]) as MapObject["props"]) : known;
+// Include optional and retired names even when they are absent from the output.
+const MAP_KEYS = new Set(["schemaVersion", "id", "name", "settingId", "gridFeetPerCell", "seed", "levels", "level"]);
+const LEVEL_KEYS = new Set(["id", "name", "elevation", "width", "height", "cells", "edges", "objects", "lighting"]);
+const LIGHT_KEYS = new Set(["ambient", "fogColor", "fogDensity", "openSky", "openEdges"]);
+const CELL_KEYS = new Set(["terrainId", "passable", "difficult", "note"]);
+const EDGE_KEYS = new Set(["x", "y", "side", "type", "state", "variant", "open"]);
+const OBJECT_KEYS = new Set(["id", "typeId", "x", "y", "rotation", "w", "h", "props"]);
+const PROP_KEYS = new Set(["locked", "trapDC", "label", "linkedLevelId", "linkedObjectId"]);
+
+// Bird's-eye wraps player levels in a spread of the original map. Carry the audience through
+// withoutCovered's shallow copy so canonical also strips the map's own extras. JSON cannot set this flag.
+const PLAYER_LEVEL = Symbol("Player copy");
+
+function withExtras<T extends object>(known: T, source: object, keys: Set<string>): T {
+  if (!source || typeof source !== "object" || (Array.isArray(source) && keys !== PROP_KEYS)) return known;
+  const extra = Object.keys(source).filter((k) => !keys.has(k)).sort();
+  for (const k of extra) {
+    // Define an own property even for "__proto__".
+    Object.defineProperty(known, k, { value: sortKeys((source as Record<string, unknown>)[k], 1), writable: true, enumerable: true, configurable: true });
+  }
+  return known;
+}
+function sameExtras(a: object, b: object, keys: Set<string>): boolean {
+  const hasExtras = (value: object) => Object.keys(value).some((k) => !keys.has(k));
+  if (!hasExtras(a) && !hasExtras(b)) return true;
+  return JSON.stringify(withExtras({}, a, keys)) === JSON.stringify(withExtras({}, b, keys));
+}
+// Count without allocating a keys array for each of up to 120,000 cells.
+function fieldCount(value: object): number {
+  let count = 0;
+  for (const _key in value) count++;
+  return count;
+}
+function savedCell(c: LooseSave): Cell | null {
+  if (!c || typeof c !== "object" || typeof c.terrainId !== "string") return null;
+  // Avoid the terrain lookup and sorting on the common path through a full map.
+  if (typeof c.passable === "boolean" && typeof c.difficult === "boolean" && typeof c.note === "string" && fieldCount(c) === CELL_KEYS.size) {
+    return { terrainId: c.terrainId, passable: c.passable, difficult: c.difficult, note: c.note };
+  }
+  const t = TERRAIN_BY_ID[c.terrainId];
+  return withExtras({
+    terrainId: c.terrainId,
+    passable: typeof c.passable === "boolean" ? c.passable : t?.passable ?? true,
+    difficult: typeof c.difficult === "boolean" ? c.difficult : t?.difficult ?? false,
+    note: typeof c.note === "string" ? c.note : "",
+  }, c, CELL_KEYS);
 }
 function canonical(m: LooseSave, warnings?: string[]): GridMap {
   const warn = (msg: string) => { if (warnings) warnings.push(msg); };
@@ -424,19 +465,12 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
         ...(L.lighting && L.lighting.openEdges === true ? { openEdges: true as const } : {}), // written only when it is on, so a map without it saves as it always did
       },
     };
+    withExtras(level.lighting, L.lighting, LIGHT_KEYS);
     for (let y = 0; y < height; y++) {
       const src = Array.isArray(L.cells) && Array.isArray(L.cells[y]) ? L.cells[y] : [];
-      const row: (Cell | null)[] = [];
+      const row: (Cell | null)[] = new Array(width);
       for (let x = 0; x < width; x++) {
-        const c = src[x];
-        if (!c || typeof c !== "object" || typeof c.terrainId !== "string") { row.push(null); continue; }
-        const t = TERRAIN_BY_ID[c.terrainId] || { passable: true, difficult: false };
-        row.push({
-          terrainId: c.terrainId,
-          passable: typeof c.passable === "boolean" ? c.passable : t.passable,
-          difficult: typeof c.difficult === "boolean" ? c.difficult : t.difficult,
-          note: str(c.note, ""),
-        });
+        row[x] = savedCell(src[x]);
       }
       level.cells.push(row);
     }
@@ -445,7 +479,7 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
       if (!e || !EDGE_TYPES.includes(e.type)) continue; // "none" and unknown types are simply absent
       const x = int(e.x, -1), y = int(e.y, -1);
       if (!edgeValid(level, x, y, e.side)) { warn("Dropped an edge outside the level."); continue; }
-      edgeSeen.set(edgeKey(x, y, e.side), makeEdge(x, y, e.side, e.type, e.state, str(e.variant, null)));
+      edgeSeen.set(edgeKey(x, y, e.side), withExtras(makeEdge(x, y, e.side, e.type, e.state, str(e.variant, null)), e, EDGE_KEYS));
     }
     level.edges = [...edgeSeen.values()].sort((a, b) => a.y - b.y || a.x - b.x || (a.side < b.side ? -1 : a.side > b.side ? 1 : 0));
     for (const o of Array.isArray(L.objects) ? L.objects : []) {
@@ -458,16 +492,16 @@ function canonical(m: LooseSave, warnings?: string[]): GridMap {
         x: int(o.x, 0), y: int(o.y, 0),
         rotation: ((Math.round(int(o.rotation, 0) / 90) * 90) % 360 + 360) % 360,
         w: clamp(int(o.w, ce ? ce.footprint[0] : 1), 1, 20), h: clamp(int(o.h, ce ? ce.footprint[1] : 1), 1, 20),
-        props: withExtraProps({ // known keys first, then any extra keys kept for forward compatibility
+        props: withExtras({ // known keys first, then any extra keys kept for forward compatibility
           locked: !!p.locked, trapDC: numOrNull(p.trapDC), label: str(p.label, ""),
           linkedLevelId: str(p.linkedLevelId, null), linkedObjectId: str(p.linkedObjectId, null),
-        }, p),
+        }, p, PROP_KEYS),
       };
-      level.objects.push(clampObject(level, obj));
+      level.objects.push(withExtras(clampObject(level, obj), o, OBJECT_KEYS));
     }
-    out.levels.push(level);
+    out.levels.push(withExtras(level, L, LEVEL_KEYS));
   }
-  return out;
+  return levels.some((L: LooseSave) => L[PLAYER_LEVEL]) ? out : withExtras(out, m, MAP_KEYS);
 }
 
 /** In-memory map -> plain canonical object ready for JSON.stringify. */
@@ -724,16 +758,29 @@ function playerView(level: Level, opts?: { creatures?: boolean; named?: NamedCre
     let label = "";
     const n = ce.creature && numbers.get(o);
     if (n) label = ce.name + " " + n;
-    objects.push(Object.assign({}, o, { props: Object.assign({}, o.props, { label }) }));
+    const { id, typeId, x, y, rotation, w, h } = o;
+    const { locked, trapDC, linkedLevelId, linkedObjectId, side } = o.props;
+    const props: MapObject["props"] = { locked, trapDC, label, linkedLevelId, linkedObjectId };
+    if (side === "ally" || side === "neutral") props.side = side;
+    if (typeof o.props.variant === "string") props.variant = o.props.variant;
+    objects.push({ id, typeId, x, y, rotation, w, h, props });
   }
   const bare = bareSecrets(level), fenced = fencedSecrets(level, bare), edges: Edge[] = [];
   for (const e of level.edges) {
-    if (e.type !== "secret") { edges.push(Object.assign({}, e)); continue; }
+    if (e.type !== "secret") {
+      const { x, y, side, type, state, variant } = e;
+      edges.push({ x, y, side, type, state, variant });
+      continue;
+    }
     const look = fenced.has(e) ? fenced.get(e) : bare.has(e) ? null : "wall";
     if (look) edges.push(look === "wall" ? makeEdge(e.x, e.y, e.side, "wall") : makeEdge(e.x, e.y, e.side, "window", null, look));
   }
-  const cells = level.cells.map((row) => row.map((c) => (c ? Object.assign({}, c, { note: "" }) : c)));
-  return Object.assign({}, level, { cells, edges, objects });
+  const cells = level.cells.map((row) => row.map((c) => (c ? { terrainId: c.terrainId, passable: c.passable, difficult: c.difficult, note: "" } : c)));
+  const { id, name, elevation, width, height } = level;
+  const { ambient, fogColor, fogDensity, openSky, openEdges } = level.lighting;
+  const lighting = { ambient, fogColor, fogDensity, openSky, ...(openEdges === true ? { openEdges } : {}) };
+  const view = { id, name, elevation, width, height, cells, edges, objects, lighting, [PLAYER_LEVEL]: true };
+  return view;
 }
 
 /** Round-trip check: serialize -> JSON -> migrate -> serialize must be identical. */

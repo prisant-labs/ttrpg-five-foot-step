@@ -34,11 +34,15 @@ async function main() {
       }
       Model.setEdge(level,1,2,'n',{type:'secret'});
       level.objects.find(o => o.typeId === 'chest').props.label = 'Hidden ledger key';
+      const chest = level.objects.find(o => o.typeId === 'chest');
+      Model.setEdge(level,3,2,'n',{type:'wall'});
+      for (const part of [fixture, level, level.lighting, level.cells[1][1], level.edges[1], chest, chest.props]) part.futureKey = 'private value';
       Editor.setMap(fixture);
       try {
         if (!UI.handoff3d()) throw Error('Secrecy fixture hand-over failed');
         const hand = JSON.parse(localStorage.getItem('gridwalk.handoff3d'));
         const dm = JSON.parse(hand.json).levels[0], player = JSON.parse(hand.player).levels[0];
+        if (hand.json.split('private value').length !== 8 || /futureKey|private value/.test(hand.player)) throw Error('Extra details belong only in the DM copy');
         if (!dm.cells[1][1].note || dm.objects.length !== 8) throw Error('Secrecy fixture lost its controls');
         if (player.objects.map(o => o.typeId).join() !== 'chest,player_start' ||
             player.cells.some(row => row.some(cell => cell && cell.note))) throw Error('Player hand-over contains a secret or lost the chest');

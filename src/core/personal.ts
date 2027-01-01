@@ -132,7 +132,8 @@ function check(s: LooseStored): { ok: true; prebuilt: PersonalPrebuilt } | Refus
     if (isConnector(o) || o.props.linkedObjectId || o.props.linkedLevelId) return refuse("It holds stairs or another way between levels, which would lead nowhere.");
   }
   // The loader of maps puts the props in order. The margin keeps it from moving an object that sticks out.
-  const at = (o: MapObject, d: number) => Object.assign({}, o, { x: o.x + d, y: o.y + d });
+  // The library keeps only its own format's fields, even when the map loader understands more.
+  const at = ({ id, typeId, x, y, rotation, w, h, props }: MapObject, d: number) => ({ id, typeId, x: x + d, y: y + d, rotation, w, h, props });
   const { objects } = canonical({ levels: [{ width: w + 2 * OVERHANG, height: h + 2 * OVERHANG, objects: s.objects.map((o: MapObject) => at(o, OVERHANG)) }] }).levels[0];
 
   const prebuilt: PersonalPrebuilt = {

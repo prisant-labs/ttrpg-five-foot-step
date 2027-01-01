@@ -52,9 +52,9 @@ function change(fn: (library: PersonalLibrary) => { ok: true; library: PersonalL
 /** The level a picture of a piece is drawn from. pad: empty squares around it, for objects that stick out past it. */
 function pieceLevel(p: Piece): { level: Level; pad: number } {
   const o = overhang(p), pad = Math.max(o.left, o.top, o.right, o.bottom), level = makeLevel({ width: p.w + 2 * pad, height: p.h + 2 * pad });
-  p.cells.forEach((row, y) => row.forEach((c, x) => { if (c) level.cells[y + pad][x + pad] = Object.assign({}, c); }));
+  p.cells.forEach((row, y) => row.forEach((c, x) => { if (c) level.cells[y + pad][x + pad] = { ...c }; }));
   for (const e of p.edges) if (edgeValid(level, e.x + pad, e.y + pad, e.side)) setEdge(level, e.x + pad, e.y + pad, e.side, e);
-  p.objects.forEach((q, i) => level.objects.push(Object.assign({}, q, { id: "pf" + i, x: q.x + pad, y: q.y + pad })));
+  p.objects.forEach((q, i) => level.objects.push({ ...q, id: "pf" + i, x: q.x + pad, y: q.y + pad }));
   return { level, pad };
 }
 
