@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Choose Inkwash for bold ink walls, pale colour on old paper and short pen shadows. Friends have double blue rings, foes solid red and neutral creatures broken gold.
+
+### For developers
+
+- The new pen lives in `src/editor/inkwash.ts`. It shares the paper margin and uses its own icon cache key. The map format is unchanged.
+
 ## [0.11.0] - 2026-12-31
 
 This release gives Bird's-eye a new look, and keeps the way into the rooms of new maps clear.

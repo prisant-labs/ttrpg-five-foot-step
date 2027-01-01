@@ -243,8 +243,8 @@ async function main() {
     s = await state(page);
     check('starts upright, the way that needs fewer pages for this map (15 against 16)', s.orient === 'portrait' && s.total === '15 pages: 5 across and 3 down.', s);
     check('the preview names every page', s.pages.join() === 'A1,A2,A3,A4,A5,B1,B2,B3,B4,B5,C1,C2,C3,C4,C5' && !s.out.length, s.pages);
-    check('the four looks are pictures, Print marked Beta', (await page.$$eval('.print-looks button', (b) => b.map((x) => [x.dataset.style, !!x.querySelector('canvas'), x.textContent])))
-      .every(([id, pic, text]) => pic && (id === 'print') === text.endsWith('Beta')) && await page.locator('.print-looks button').count() === 4);
+    check('the five looks are pictures, Print marked Beta', (await page.$$eval('.print-looks button', (b) => b.map((x) => [x.dataset.style, !!x.querySelector('canvas'), x.textContent])))
+      .every(([id, pic, text]) => pic && (id === 'print') === text.endsWith('Beta')) && await page.locator('.print-looks button').count() === 5);
     await page.screenshot({ path: out + 'x-print-1440.png' });
     check('no one-word last line at 1440 by 900', !(await page.evaluate(runts)).length, await page.evaluate(runts));
 
@@ -267,13 +267,14 @@ async function main() {
     await typeIn(page, '#print-margin', '0.4'); await typeIn(page, '#print-overlap', '0.5');
 
     const pictures = new Set();
-    for (const id of ['tactical', 'parchment', 'painted', 'print']) {
+    for (const id of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
       await page.click('.print-looks [data-style="' + id + '"]');
       pictures.add(await hash(page));
       check(id + ' is selected', (await state(page)).style === id && await page.getAttribute('.print-looks [data-style="' + id + '"]', 'aria-pressed') === 'true');
       if (id !== 'print') await page.screenshot({ path: out + 'x-print-look-' + id + '.png' });
     }
-    check('each look draws its own preview', pictures.size === 4, pictures.size);
+    check('each look draws its own preview', pictures.size === 5, pictures.size);
+    await page.click('.print-looks [data-style="print"]'); // the page counts below use Print
     const gridOn = await hash(page); await page.click('#print-grid');
     check('Grid changes the preview', await hash(page) !== gridOn);
     await page.click('#print-grid');
@@ -390,7 +391,7 @@ async function main() {
     check('its ruler is one inch, 300 dots', nine.marks.ruler.some(([, len]) => Math.abs(len - 300) <= 2), nine.marks.ruler);
 
     // ---- names at the edge of the level ----
-    for (const look of ['print', 'tactical', 'painted', 'parchment']) {
+    for (const look of ['print', 'tactical', 'painted', 'parchment', 'inkwash']) {
       await page.evaluate(() => {
         const { Model: M, Editor } = window.Gridwalk, map = M.makeMap({ name: 'Edge', width: 6, height: 6 }), L = map.levels[0];
         for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) L.cells[y][x] = M.makeCell('stone');
@@ -400,8 +401,9 @@ async function main() {
       await openDM(page); await page.click('.print-looks [data-style="' + look + '"]');
       await page.evaluate(() => { window.places = []; });
       await printNow(page);
-      const names = (await page.evaluate(() => window.places)).filter((v) => /^Goblin/.test(v.text)), band = look === 'parchment' ? 255 : 45; // Letter leaves 0.85 of Parchment's frame beside 6 squares
-      const box = { x0: 1275 - 900 - band, x1: 1275 + 900 + band, y0: 120 + 1515 - 900 - (look === 'parchment' ? 300 : 45), y1: 120 + 1515 + 900 + (look === 'parchment' ? 300 : 45) };
+      const paperFrame = await page.evaluate((id) => Gridwalk.Render2D.STYLES[id].sketch, look);
+      const names = (await page.evaluate(() => window.places)).filter((v) => /^Goblin/.test(v.text)), band = paperFrame ? 255 : 45; // Letter leaves 0.85 of Parchment's frame beside 6 squares
+      const box = { x0: 1275 - 900 - band, x1: 1275 + 900 + band, y0: 120 + 1515 - 900 - (paperFrame ? 300 : 45), y1: 120 + 1515 + 900 + (paperFrame ? 300 : 45) };
       check(look + ': a name at the edge of the level prints whole', names.length === 4 && names.every((v) => v.x0 >= box.x0 && v.x1 <= box.x1 && v.y - 40 >= box.y0 && v.y + 40 <= box.y1), { box, names });
       if (look === 'print') fs.writeFileSync(out + 'x-print-edge-names.png', Buffer.from(await page.evaluate(async () => { const b = new Uint8Array(await (await fetch(document.querySelector('#printRoot img').src)).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }), 'base64'));
     }

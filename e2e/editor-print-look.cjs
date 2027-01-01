@@ -96,7 +96,7 @@ async function main() {
     }
     await page.click('#btnStyle');
     assert.equal(await page.locator('#styleMenu .style-row .beta').count(), 1);
-    assert.equal(await page.locator('#styleMenu .style-row').count(), 4);
+    assert.equal(await page.locator('#styleMenu .style-row').count(), 5);
     await page.keyboard.press('Escape');
     const widths = await page.evaluate(() => {
       const c = document.createElement('canvas').getContext('2d');
@@ -108,7 +108,7 @@ async function main() {
     await page.click('#btnFile');
     await page.click('#btnExportPlayer');
     assert.equal(await page.inputValue('#exp-style'), 'print');
-    assert.deepEqual(await page.locator('#exp-style option').allInnerTexts(), ['Tactical', 'Parchment', 'Painted', 'Print (beta)']);
+    assert.deepEqual(await page.locator('#exp-style option').allInnerTexts(), ['Tactical', 'Parchment', 'Painted', 'Print (beta)', 'Inkwash']);
     assert.ok(await page.isChecked('#exp-player'));
     await page.selectOption('#exp-ppc', '32');
     const dims = (await page.locator('#exp-size').innerText()).match(/(\d+) x (\d+) px/).slice(1).map(Number);

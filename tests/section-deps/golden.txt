@@ -5,6 +5,7 @@ load-time references between application sections or inside the core, outside 08
   01-model -> core/tables/terrains: TERRAINS, TERRAINS.map
   03-editor -> editor/area-tool: createAreaTool
   03-editor -> editor/dress-tool: createDressTool
+  04-render2d -> editor/inkwash: Ink.style
   05-raycaster -> editor/fp-shared: FIRE, FLICKER, RES
   editor/fp-render -> editor/fp-shared: T
   editor/sprites -> 04-render2d: Render2D.kit

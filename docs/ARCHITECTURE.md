@@ -202,7 +202,7 @@ The page shell is `index.html` at the repository root. The sections run in the o
 | `src/core/shapes.ts` | 282 | 18,317 | `measureShape`, `fitsShape`, `shapePick`, `openWays`, `layoutOf`, `layoutOverlap` and others | Twelve maps by shape (#405): reads a finished level, says whether it has a shape, and chooses the maps to show. It changes nothing. |
 | `src/core/types.ts`, `index.ts`, `nav.ts` | 117, 13, 49 | 10,480, 342, 3,141 | Types, re-exports, `buildNav` and `canStand` | The shared types, the door the tests normally use to reach the core, and the collision test. |
 | `src/editor/editor.ts` (was `03-editor.js`) | 1,267 | 87,320 | `Bus`, `Editor`, `TOOLS` | Editor state, tools, pointer input, selection, clipboard, levels. |
-| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,412 | 321,198 | `Render2D` | Canvas 2D drawing: icons, floor patterns, four styles, creature figures. |
+| `src/editor/render2d.ts` (was `04-render2d.js`) | 3,412 | 321,198 | `Render2D` | Canvas 2D drawing: icons, floor patterns, five styles, creature figures. |
 | `src/editor/raycaster.ts` (was `05-raycaster.js`) | 1,482 | 125,030 | `Raycaster` | First person: textures, doors, hazards, sound, movement. |
 | `src/editor/sprites.ts` (R1.9 X4) | 903 | 86,246 | `SPRITES`, `pg` | The billboard sprites: the sprite colours `K`, the shading helpers, one drawing function per object type (with the `#96` and `#46` lane blocks), and the creature loop. It imports only `src/core/`, `fp-shared.ts`, `render2d.ts` and types, and touches no `document` or `window`. |
 | `src/editor/fp-render.ts` (R1.9 X7) | 305 | 29,027 | `render`, `P`, `W`, `H` and the setters | `render()`, the door-animation and light helpers it calls, and the state they own. It imports only `src/core/`, `fp-shared.ts` and `render2d.ts`, and touches no `document` or `window`. |
@@ -490,15 +490,17 @@ Medium confidence: read by a helper agent from the numbered comments in `renderL
 12. Markers and creatures, on the top layer.
 13. The level's frame.
 
-On a level with `lighting.openEdges`, step 7 hatches no empty square that is beside a drop, beyond a fence, a railing, a hedge or a gate, or stands open to the sky (`skySquare`). The light pass of step 9 and the light holes of step 11 are clipped to the floor squares within each light's reach. At the start of step 10, before the fences, Print draws a thin line with ticks (`printDrops`) and Parchment draws tapered strokes (`hachureDrops`), in place of the outside wall.
+On a level with `lighting.openEdges`, step 7 hatches no empty square that is beside a drop, beyond a fence, a railing, a hedge or a gate, or stands open to the sky (`skySquare`). The light pass of step 9 and the light holes of step 11 are clipped to the floor squares within each light's reach. At the start of step 10, before the fences, Print draws a thin line with ticks (`printDrops`) and both Parchment and Inkwash draw tapered strokes (`hachureDrops`), in place of the outside wall.
 
 ### Styles
 
-A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment`, `painted` and `print`. Print is a beta look with white paper, pale floors and black walls, and with light pools off. The list below describes the first three. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
+A style is a view setting chosen by `scene.styleId`. `STYLES` holds `tactical`, `parchment`, `painted`, `print` and `inkwash`. Every drawing helper reads a small set of pen variables that `usePen()` sets from the style and the setting's palette.
 
 - **Tactical** draws flat colours, a device-pixel grid, feathered shadows and additive light pools.
 - **Parchment** draws a paper tile, wobbled double-stroked ink, a dashed grid and cross-hatching. It draws no darkness.
 - **Painted** draws generated 256-pixel textures, blurred shadows, and a darkness layer that lights cut holes in.
+- **Print** (beta) uses white paper, pale floors and black walls. Light pools stay off.
+- **Inkwash** draws a solid floor grid, short hatched shadows and a ruled frame. [The pen](../src/editor/inkwash.ts) anchors paper grain to the map and strokes to each square, wall or icon so a partial repaint keeps their positions. It shares Parchment's `sketch` flag for the paper margin and uses pen 4 in the icon cache.
 
 ### Icons and the shading kit
 

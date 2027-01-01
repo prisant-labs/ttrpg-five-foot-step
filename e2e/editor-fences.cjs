@@ -1,5 +1,5 @@
 // Browser check of the wooden fence, the iron railing and the hedge (#55), with the real mouse and keyboard. Run `npm run build` first (npm run e2e does).
-// Places all three with the Wall tool, changes one in the panel, draws them in the four looks (x-fences-{tactical,parchment,painted,print}.png), walks against one
+// Places all three with the Wall tool, changes one in the panel, draws them in the five looks (x-fences-{tactical,parchment,painted,print,inkwash}.png), walks against one
 // (x-fences-fp-*.png), and opens Bird's-eye on the same map (x-fences-birdseye-*.png). The rules without a browser are in tests/fences.test.ts.
 require('fs').mkdirSync('e2e/out', { recursive: true });
 const E2E = require('./browser.cjs'), fs = require('fs');
@@ -64,10 +64,10 @@ const check = (name, ok, detail) => { console.log((ok ? 'PASS' : 'FAIL') + ': ' 
     await page.selectOption('#prop-edge-fence', 'fence'); await wait();
 
     // 4. the looks: in each one a fence is told from bare floor, from a wall and from a window, and is thinner than a wall
-    for (const style of ['tactical', 'parchment', 'painted', 'print']) {
+    for (const style of ['tactical', 'parchment', 'painted', 'print', 'inkwash']) {
       save('x-fences-' + style + '.png', await G((style) => Gridwalk.Render2D.renderToCanvas(Gridwalk.Editor.state.map, Gridwalk.Editor.level(), 64, { styleId: style }).toDataURL(), style));
       const seen = await G((style) => { // a strip across one side in the middle of the floor: how many of its pixels each kind changes
-        const M = Gridwalk.Model, px = 60, m = style === 'parchment' ? px : 0, shot = (edge) => { const map = M.makeMap({ settingId: 'village', width: 3, height: 4 }), L = map.levels[0]; for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) L.cells[y][x] = M.makeCell('dirt'); L.lighting.ambient = 1; if (edge) M.setEdge(L, 1, 2, 'n', edge); return Gridwalk.Render2D.renderToCanvas(map, L, px, { styleId: style, showGrid: false }).getContext('2d').getImageData(m + px + 6, m + px * 2 - 24, px - 12, 48).data; };
+        const M = Gridwalk.Model, px = 60, m = Gridwalk.Render2D.STYLES[style].sketch ? px : 0, shot = (edge) => { const map = M.makeMap({ settingId: 'village', width: 3, height: 4 }), L = map.levels[0]; for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) L.cells[y][x] = M.makeCell('dirt'); L.lighting.ambient = 1; if (edge) M.setEdge(L, 1, 2, 'n', edge); return Gridwalk.Render2D.renderToCanvas(map, L, px, { styleId: style, showGrid: false }).getContext('2d').getImageData(m + px + 6, m + px * 2 - 24, px - 12, 48).data; };
         const bare = shot(null), dark = (d) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - bare[i]) + Math.abs(d[i + 1] - bare[i + 1]) + Math.abs(d[i + 2] - bare[i + 2]) > 90) n++; return n; }, of = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 90) n++; return n; };
         const wall = shot({ type: 'wall' }), win = shot({ type: 'window' }), out = { wall: dark(wall) }; // the numbers are pixels
         for (const variant of ['fence', 'railing', 'hedge']) { const d = shot({ type: 'window', variant }); out[variant] = { ink: dark(d), wall: of(d, wall), window: of(d, win) }; }

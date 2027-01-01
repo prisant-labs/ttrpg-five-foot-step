@@ -9,6 +9,7 @@ const BODY: Record<Role, string> = {
   History: "const History = { hooks: [], onApply(f) { History.hooks.push(f); } };\n",
   Generators: "function makeMap() { return migrate({ n: Object.keys(PREFABS) }); }\n",
   Editor: "const Editor = { state: {}, init() { Render2D.draw(); } };\nHistory.onApply(() => {});\n",
+  Ink: "const Ink = {};\n",
   Render2D: "const ICONS = {};\nconst Render2D = { kit: {}, draw() { return Raycaster.go; } };\n",
   Raycaster: "const Raycaster = { kit: Render2D.kit, go: 1 };\n",
   UI: "const UI = { init() { Editor.init(); } };\n",
@@ -51,7 +52,7 @@ const START_FN = "function start() { Editor.init(); IO.init(); }\n";
 const BOOTSTRAP_TAIL = "window.Gridwalk = { Editor, IO };\nstart();\n";
 const EXPORTS: Record<Role, string[]> = {
   Model: ["CATALOG", "migrate"], Library: ["PREFABS", "prefab"], History: ["History"], Generators: ["makeMap"],
-  Editor: ["Editor"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO", "start"],
+  Editor: ["Editor"], Ink: ["Ink"], Render2D: ["Render2D", "ICONS"], Raycaster: ["Raycaster"], UI: ["UI"], IO: ["IO", "start"],
   CoreIndex: ["coreIndex"], CoreTypes: ["coreTypes"], Nav: ["buildNav"], Catalog: ["catalogRows"], Settings: ["settingRows"], Terrains: ["terrainRows"],
   FpRender: ["drawFrame"], FpShared: ["TILE"], Sprites: ["SPRITES"], PrintMap: ["planPages"], PrintDialog: ["openPrintDialog"], TvMode: ["openTvMode"],
   EarlierMaps: ["Keeper"], HomeDialog: ["openHome"], 

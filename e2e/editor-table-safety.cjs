@@ -291,7 +291,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const clean = await room('b', false), cleanPics = await pictures(), cleanFile = await saved(), made = await room('b', true), pics = await pictures(), madeFile = await saved();
       report('8. The Brush paints the floor and the Wall tool puts one secret door on its edge', clean.floor === 32 && clean.other === 0 && !clean.secret && made.floor === 32 && made.secret === 1 && made.other === 0, { clean, made });
       const differ = Object.keys(pics).filter((k) => pics[k] !== cleanPics[k]);
-      report('8. The Player copy is the picture of a floor that never had the door, in every style', Object.keys(pics).length === 4 && !differ.length, differ);
+      report('8. The Player copy is the picture of a floor that never had the door, in every style', Object.keys(pics).length === 5 && !differ.length, differ);
       report('8. and so is the file that Export PNG saves', madeFile.equals(cleanFile));
       // both rooms had that one wall drawn again, because the order in which walls were drawn moves a few pixels by a shade of 3 in 255
       const cleanRoom = await room('m', true, true), roomPics = await pictures(), madeRoom = await room('m', true), madePics = await pictures();
@@ -306,7 +306,7 @@ const plain = (s) => (s || '').replace(/\s+/g, ' ').trim();
       const pictures = () => ev(page, () => { const { Render2D, Model, Editor } = Gridwalk, L = Model.playerView(Editor.level()); return { secret: Editor.level().edges.filter((e) => e.type === 'secret').length, pics: Object.keys(Render2D.STYLES).map((styleId) => Render2D.renderToCanvas(Editor.state.map, L, 70, { wholeTokens: true, styleId, showGrid: true, showLight: true, labels: false }).toDataURL()) }; });
       const same = async (name, draw, x, y) => {
         await blank(); await draw(); const clean = await pictures(); if (name.includes('corridor')) await shot(page, 'corridor-clean'); await secret(x, y); const made = await pictures();
-        report('8b. ' + name, made.secret === 1 && !clean.secret && clean.pics.length === 4 && clean.pics.every((p, i) => p === made.pics[i]), { secret: made.secret, differ: clean.pics.filter((p, i) => p !== made.pics[i]).length });
+        report('8b. ' + name, made.secret === 1 && !clean.secret && clean.pics.length === 5 && clean.pics.every((p, i) => p === made.pics[i]), { secret: made.secret, differ: clean.pics.filter((p, i) => p !== made.pics[i]).length });
       };
       await same('On the first square of a brushed corridor beside a drawn room, no style of the Player copy shows it', async () => { await page.keyboard.press('m'); await drag([1, 2], [5, 6]); await page.keyboard.press('b'); await drag([6, 4], [12, 4], 'Shift'); }, 6, 4);
       await same('nor where a brushed floor touches a drawn room at a corner', async () => { await page.keyboard.press('m'); await drag([1, 1], [4, 4]); await page.keyboard.press('b'); await drag([5, 5], [9, 7], 'Shift'); }, 5, 5);
