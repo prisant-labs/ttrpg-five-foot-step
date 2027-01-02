@@ -41,6 +41,10 @@ const fs = require('node:fs');
           const plain = variant ? { type: 'window', variant } : { type: 'wall' };
           for (let x = 1; x < 9; x++) M.setEdge(L, x, 2 + 2 * i, 'n', secret && x === 4 ? { type: 'secret' } : plain);
         });
+        // A missing or extra bank at a hidden opening would give it away.
+        for (const [i, terrain] of ['water', 'cobblestone', 'dirt', 'shallows'].entries()) {
+          for (let x = 2; x < 8; x++) L.cells[2 + 2 * i][x] = M.makeCell(terrain);
+        }
         const chest = M.makeObject('chest', 6, 9);
         L.objects.push(chest);
         if (secret) {

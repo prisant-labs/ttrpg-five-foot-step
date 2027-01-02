@@ -2683,6 +2683,10 @@ const Render2D: Render2DSelf = (() => {
     const entry = CATALOG_BY_ID[o.typeId], a = (o.rotation || 0) * Math.PI / 180, name = entry ? entry.icon2d : "unknown";
     LX = 0.707 * (Math.cos(a) + Math.sin(a)); LY = 0.707 * (Math.cos(a) - Math.sin(a)); // the kit's light stays top left on screen when the object turns
     SEED = o.x * 13 + o.y * 29 + 3;
+    // At overview scale the cost of making eight copies per turn of every tree
+    // outweighs the shorelines. Keep two pen variations on natural ground.
+    if (IW && !DETAIL && (name === "tree" || name === "dead_tree" || name === "bush")
+        && Ink.loose.has(PRINT_LV?.cells[o.y]?.[o.x]?.terrainId ?? "")) SEED %= 2;
     if (entry && entry.creature) { drawCreature(c, o, entry as CreatureEntry, alpha); return; }
     c.save(); objectFrame(c, o);
     c.lineWidth = DETAIL ? 0.045 : 0.075; c.lineJoin = "round"; c.lineCap = "round"; c.globalAlpha = alpha == null ? 1 : alpha;
@@ -2914,6 +2918,11 @@ const Render2D: Render2DSelf = (() => {
       }
     }
     // 3. terrain marks and cell flags
+    const flags = (x: number, y: number, cell: Cell) => {
+      if (!cell.passable) { c.lineWidth = 0.04; c.strokeStyle = sk ? rgba(pal.ink, 0.6) : "rgba(0,0,0,.5)"; c.beginPath(); c.moveTo(x + 0.15, y + 0.85); c.lineTo(x + 0.85, y + 0.15); c.moveTo(x + 0.15, y + 0.15); c.lineTo(x + 0.85, y + 0.85); c.stroke(); }
+      else if (cell.difficult) { c.fillStyle = sk ? rgba(pal.ink, 0.6) : "rgba(15,16,20,.6)"; c.beginPath(); c.moveTo(x + 0.74, y + 0.24); c.lineTo(x + 0.92, y + 0.24); c.lineTo(x + 0.83, y + 0.08); c.closePath(); c.fill(); }
+      if (cell.note) { c.lineWidth = 0.025; c.beginPath(); c.arc(x + 0.14, y + 0.14, 0.07, 0, TAU); c.fillStyle = PRINT ? "#ffffff" : "#ffd166"; c.fill(); c.strokeStyle = pal.ink; c.stroke(); }
+    };
     if (z >= (PRINT ? 8 : 14) * dpr) {
       c.lineCap = "round";
       const k = sk ? rgba(pal.ink, 0.35) : "rgba(0,0,0,.2)", k2 = sk ? rgba(pal.ink, 0.3) : "rgba(255,255,255,.2)", kt = sk ? rgba(pal.ink, 0.4) : "rgba(20,60,20,.4)";
@@ -2924,11 +2933,18 @@ const Render2D: Render2DSelf = (() => {
         c.lineWidth = 0.03;
         if (PRINT && t) printMark(c, x, y, t);
         else if (!pt && t && (!IW || !Ink.marks(c, level, x, y, t)) && PATTERNS[t.pattern]) PATTERNS[t.pattern](c, x, y, t.pattern === "tuft" ? kt : k, k2);
-        if (!cell.passable) { c.lineWidth = 0.04; c.strokeStyle = sk ? rgba(pal.ink, 0.6) : "rgba(0,0,0,.5)"; c.beginPath(); c.moveTo(x + 0.15, y + 0.85); c.lineTo(x + 0.85, y + 0.15); c.moveTo(x + 0.15, y + 0.15); c.lineTo(x + 0.85, y + 0.85); c.stroke(); }
-        else if (cell.difficult) { c.fillStyle = sk ? rgba(pal.ink, 0.6) : "rgba(15,16,20,.6)"; c.beginPath(); c.moveTo(x + 0.74, y + 0.24); c.lineTo(x + 0.92, y + 0.24); c.lineTo(x + 0.83, y + 0.08); c.closePath(); c.fill(); }
-        if (cell.note) { c.lineWidth = 0.025; c.beginPath(); c.arc(x + 0.14, y + 0.14, 0.07, 0, TAU); c.fillStyle = PRINT ? "#ffffff" : "#ffd166"; c.fill(); c.strokeStyle = pal.ink; c.stroke(); }
+        if (!IW) flags(x, y, cell);
       }
       c.lineCap = "butt";
+    }
+    if (IW) {
+      Ink.borders(c, level, x0, y0, x1, y1, z / dpr);
+      // The note dot and the difficult ground triangle stand in a corner, so they go on top of a rounded bank.
+      if (z >= 14 * dpr) {
+        c.lineCap = "round";
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const cell = level.cells[y][x]; if (cell) flags(x, y, cell); }
+        c.lineCap = "butt";
+      }
     }
     // Walls and doors that meet at a corner overlap there, so the order they are drawn in shows. It is the order a saved map holds them in, whatever order edits left the list in: an Undo
     // puts an edge back at the end (issue 182).
