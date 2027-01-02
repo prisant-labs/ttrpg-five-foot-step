@@ -1,5 +1,7 @@
 # What only the owner can set up for the accounts plan (proposed)
 
+> **Do not follow the Supabase steps.** The owner reopened the choice of backend on 2026-12-31, and no backend is chosen. Create no Supabase project or key for this plan until the owner has chosen.
+
 Run 1 of [the modernization run](../2026-12-13-modernization-run.md) needed none of this, and it was released as version 0.7.0 on 2026-12-21. Step 0 was the one step worth doing before that release, because it can move where browsers keep autosaved maps. [The accounts plan](../2026-12-18-accounts.md) (proposed) can be built without it, but then real sign-in stays "built, not proven". Each step below says what it unlocks.
 
 The outside services change their screens often. The names of buttons may differ from what is written here. The addresses to enter do not.

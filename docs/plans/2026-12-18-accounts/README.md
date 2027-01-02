@@ -1,5 +1,7 @@
 # Accounts plan: supporting files
 
+> **Backend reopened, 2026-12-31.** No backend is chosen. The workflow outlines and drafts in this folder name Supabase, which was the earlier choice. Do not run them until the owner has chosen.
+
 These files support [the accounts plan](../2026-12-18-accounts.md). The plan is proposed and not approved, and the owner has decisions to make first. Nothing here is scheduled.
 
 They were moved here from the modernization run's folder on 2026-12-18, when the two efforts were split. Their text is unchanged apart from links.

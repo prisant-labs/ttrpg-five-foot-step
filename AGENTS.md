@@ -14,6 +14,18 @@ The repository holds one app: the Five Foot Step editor, which includes the Bird
 
 Both views share one data core: the TypeScript modules `src/core/model.ts`, `library.ts`, `history.ts` and `generators.ts`, with the tables `model.ts` imports in `src/core/tables/`. `src/core/index.ts` re-exports the four modules, `types.ts` and `nav.ts`. Tests normally reach the core through it, by importing `../src/core`.
 
+## Sister app: Living Maps
+
+Five Foot Step has a sister app, [Living Maps](https://github.com/prisant-labs/ttrpg-living-maps). Five Foot Step makes and measures a place. Living Maps stages it for the party and remembers what the party has learned. Neither app needs the other to run.
+
+What not to break:
+
+1. **Each app works alone.** Do not add a dependency on the sister app to the build, the tests or the running app.
+2. **Change only this repository.** From here, read the sister repository and do not change it. Propose a change to it to the owner.
+3. **No copying.** Copy no code or art between the two repositories without the owner's yes. Their licences differ.
+4. **One shared agreement.** A link or file that joins the two apps is the one thing both must agree on. Change its format in both repositories in the same round, or not at all.
+5. **One browser storage.** Both websites are on the same web address, so they share one browser storage. Do not write or clear a key or database that belongs to the sister app.
+
 ## Commands
 
 ```
