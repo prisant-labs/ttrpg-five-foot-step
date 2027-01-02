@@ -223,9 +223,9 @@ function marks(c: Ctx, level: Level, x: number, y: number, t: Terrain) {
       }
       break;
     case "water": case "shallows": {
-      // Keep the original marks at the map boundary and beside empty space.
+      // borders() inks the bank beside other loose ground. Built floors, the map boundary and empty space keep these straight marks.
       const bank = (dx: number, dy: number) => {
-        if (level.cells[y + dy]?.[x + dx]) return;
+        if (loose.has(level.cells[y + dy]?.[x + dx]?.terrainId || "")) return;
         for (const d of [0.04, 0.13, 0.24]) {
           const u = x + 0.5 + dx * (0.5 - d), v = y + 0.5 + dy * (0.5 - d), length = d < 0.1 ? 0.48 : 0.43 - d * b;
           c.moveTo(u - dy * length, v - dx * length); c.quadraticCurveTo(u + dx * (a - 0.5) * 0.09, v + dy * (a - 0.5) * 0.09, u + dy * length, v + dx * length);
