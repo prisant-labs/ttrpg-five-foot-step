@@ -1879,119 +1879,6 @@
       "difficult": false,
       "note": ""
      },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
-     null
-    ],
-    [
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
      null,
      null,
      null,
@@ -2013,6 +1900,7 @@
      null,
      null,
      null,
+     null,
      {
       "terrainId": "gravel",
       "passable": true,
@@ -2055,18 +1943,24 @@
       "difficult": false,
       "note": ""
      },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "gravel",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
      null,
      null,
      null,
@@ -2081,6 +1975,102 @@
       "difficult": false,
       "note": ""
      },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "gravel",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
      null,
      null,
      null,
@@ -3827,12 +3817,7 @@
      null,
      null,
      null,
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
+     null,
      null,
      null,
      {
@@ -4463,179 +4448,6 @@
       "difficult": true,
       "note": ""
      },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "stone",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null
-    ],
-    [
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
      null,
      null,
      null,
@@ -4720,6 +4532,174 @@
      null,
      null,
      null,
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     {
+      "terrainId": "rubble",
+      "passable": true,
+      "difficult": true,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "stone",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
      null,
      {
       "terrainId": "dirt",
@@ -4921,12 +4901,7 @@
      null,
      null,
      null,
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
+     null,
      null,
      null,
      null,
@@ -6037,14 +6012,6 @@
     {
      "x": 50,
      "y": 15,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 51,
-     "y": 15,
      "side": "w",
      "type": "wall",
      "state": null,
@@ -6101,14 +6068,6 @@
     {
      "x": 50,
      "y": 16,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 50,
-     "y": 16,
      "side": "w",
      "type": "wall",
      "state": null,
@@ -6140,30 +6099,6 @@
     },
     {
      "x": 22,
-     "y": 17,
-     "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 30,
-     "y": 17,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 30,
-     "y": 17,
-     "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 31,
      "y": 17,
      "side": "w",
      "type": "wall",
@@ -6340,6 +6275,14 @@
     },
     {
      "x": 29,
+     "y": 18,
+     "side": "n",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
+     "x": 30,
      "y": 18,
      "side": "n",
      "type": "wall",
@@ -7371,30 +7314,6 @@
      "variant": null
     },
     {
-     "x": 29,
-     "y": 28,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 29,
-     "y": 28,
-     "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 30,
-     "y": 28,
-     "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
      "x": 32,
      "y": 28,
      "side": "n",
@@ -7484,6 +7403,14 @@
     },
     {
      "x": 28,
+     "y": 29,
+     "side": "n",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
+     "x": 29,
      "y": 29,
      "side": "n",
      "type": "wall",
@@ -7717,14 +7644,6 @@
     {
      "x": 33,
      "y": 32,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 34,
-     "y": 32,
      "side": "w",
      "type": "wall",
      "state": null,
@@ -7750,14 +7669,6 @@
      "x": 19,
      "y": 33,
      "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 33,
-     "y": 33,
-     "side": "n",
      "type": "wall",
      "state": null,
      "variant": null
@@ -7989,14 +7900,6 @@
     {
      "x": 29,
      "y": 36,
-     "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 30,
-     "y": 36,
      "side": "n",
      "type": "wall",
      "state": null,
@@ -8005,7 +7908,7 @@
     {
      "x": 30,
      "y": 36,
-     "side": "w",
+     "side": "n",
      "type": "wall",
      "state": null,
      "variant": null
@@ -8013,14 +7916,6 @@
     {
      "x": 31,
      "y": 36,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 29,
-     "y": 37,
      "side": "n",
      "type": "wall",
      "state": null,
@@ -16985,8 +16880,8 @@
      "y": 31,
      "side": "n",
      "type": "door",
-     "state": "open",
-     "variant": "archway"
+     "state": "locked",
+     "variant": "iron"
     },
     {
      "x": 48,
@@ -17833,7 +17728,7 @@
      "props": {
       "locked": false,
       "trapDC": null,
-      "label": "Starts the pump and lowers the river",
+      "label": "Starts the pump and opens the sealed door",
       "linkedLevelId": null,
       "linkedObjectId": null
      }
@@ -17874,7 +17769,7 @@
      "id": "anvil-deeps-52",
      "typeId": "glyph",
      "x": 47,
-     "y": 33,
+     "y": 32,
      "rotation": 0,
      "w": 1,
      "h": 1,

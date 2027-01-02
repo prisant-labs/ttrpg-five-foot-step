@@ -965,145 +965,6 @@
      null,
      null,
      null,
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "dirt",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
-     null
-    ],
-    [
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     null,
-     {
-      "terrainId": "grass",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "grass",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "grass",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     {
-      "terrainId": "grass",
-      "passable": true,
-      "difficult": false,
-      "note": ""
-     },
-     null,
-     null,
-     null,
-     null,
      null,
      {
       "terrainId": "dirt",
@@ -1233,6 +1094,135 @@
      null,
      null,
      null,
+     null,
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "dirt",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "grass",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     null,
+     null,
+     null,
+     null,
      {
       "terrainId": "gravel",
       "passable": true,
@@ -2178,12 +2168,7 @@
       "difficult": true,
       "note": ""
      },
-     {
-      "terrainId": "rubble",
-      "passable": true,
-      "difficult": true,
-      "note": ""
-     },
+     null,
      null,
      null,
      null,
@@ -3531,15 +3516,7 @@
      "variant": null
     },
     {
-     "x": 22,
-     "y": 11,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 22,
+     "x": 23,
      "y": 11,
      "side": "w",
      "type": "wall",
@@ -3548,14 +3525,6 @@
     },
     {
      "x": 36,
-     "y": 11,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 37,
      "y": 11,
      "side": "w",
      "type": "wall",
@@ -3579,25 +3548,9 @@
      "variant": null
     },
     {
-     "x": 22,
-     "y": 12,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
      "x": 23,
      "y": 12,
      "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 36,
-     "y": 12,
-     "side": "n",
      "type": "wall",
      "state": null,
      "variant": null
@@ -4101,14 +4054,6 @@
     {
      "x": 34,
      "y": 20,
-     "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 35,
-     "y": 20,
      "side": "w",
      "type": "wall",
      "state": null,
@@ -4158,14 +4103,6 @@
      "x": 31,
      "y": 21,
      "side": "w",
-     "type": "wall",
-     "state": null,
-     "variant": null
-    },
-    {
-     "x": 34,
-     "y": 21,
-     "side": "n",
      "type": "wall",
      "state": null,
      "variant": null
@@ -4950,6 +4887,22 @@
     },
     {
      "id": "gannets-notch-6",
+     "typeId": "brambles",
+     "x": 12,
+     "y": 26,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": null,
+      "label": "",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "gannets-notch-7",
      "typeId": "falling_rocks",
      "x": 22,
      "y": 25,
@@ -4965,7 +4918,7 @@
      }
     },
     {
-     "id": "gannets-notch-7",
+     "id": "gannets-notch-8",
      "typeId": "bonfire",
      "x": 28,
      "y": 10,
@@ -4981,7 +4934,7 @@
      }
     },
     {
-     "id": "gannets-notch-8",
+     "id": "gannets-notch-9",
      "typeId": "tent",
      "x": 25,
      "y": 7,
@@ -4997,7 +4950,7 @@
      }
     },
     {
-     "id": "gannets-notch-9",
+     "id": "gannets-notch-10",
      "typeId": "tent",
      "x": 31,
      "y": 13,
@@ -5013,7 +4966,7 @@
      }
     },
     {
-     "id": "gannets-notch-10",
+     "id": "gannets-notch-11",
      "typeId": "log",
      "x": 26,
      "y": 12,
@@ -5029,7 +4982,7 @@
      }
     },
     {
-     "id": "gannets-notch-11",
+     "id": "gannets-notch-12",
      "typeId": "weapon_rack",
      "x": 29,
      "y": 7,
@@ -5045,7 +4998,7 @@
      }
     },
     {
-     "id": "gannets-notch-12",
+     "id": "gannets-notch-13",
      "typeId": "cage",
      "x": 24,
      "y": 12,
@@ -5061,7 +5014,7 @@
      }
     },
     {
-     "id": "gannets-notch-13",
+     "id": "gannets-notch-14",
      "typeId": "barrel",
      "x": 30,
      "y": 8,
@@ -5077,7 +5030,7 @@
      }
     },
     {
-     "id": "gannets-notch-14",
+     "id": "gannets-notch-15",
      "typeId": "monster_spawn",
      "x": 27,
      "y": 13,
@@ -5093,7 +5046,7 @@
      }
     },
     {
-     "id": "gannets-notch-15",
+     "id": "gannets-notch-16",
      "typeId": "monster_spawn",
      "x": 30,
      "y": 11,
@@ -5109,7 +5062,7 @@
      }
     },
     {
-     "id": "gannets-notch-16",
+     "id": "gannets-notch-17",
      "typeId": "monster_spawn",
      "x": 26,
      "y": 9,
@@ -5125,7 +5078,7 @@
      }
     },
     {
-     "id": "gannets-notch-17",
+     "id": "gannets-notch-18",
      "typeId": "monster_spawn",
      "x": 32,
      "y": 10,
@@ -5141,7 +5094,7 @@
      }
     },
     {
-     "id": "gannets-notch-18",
+     "id": "gannets-notch-19",
      "typeId": "monster_spawn",
      "x": 36,
      "y": 5,
@@ -5157,7 +5110,7 @@
      }
     },
     {
-     "id": "gannets-notch-19",
+     "id": "gannets-notch-20",
      "typeId": "bedroll",
      "x": 38,
      "y": 5,
@@ -5173,7 +5126,7 @@
      }
     },
     {
-     "id": "gannets-notch-20",
+     "id": "gannets-notch-21",
      "typeId": "chest",
      "x": 37,
      "y": 3,
@@ -5189,7 +5142,7 @@
      }
     },
     {
-     "id": "gannets-notch-21",
+     "id": "gannets-notch-22",
      "typeId": "bones",
      "x": 35,
      "y": 4,
@@ -5205,7 +5158,7 @@
      }
     },
     {
-     "id": "gannets-notch-22",
+     "id": "gannets-notch-23",
      "typeId": "torch",
      "x": 34,
      "y": 6,
@@ -5221,7 +5174,7 @@
      }
     },
     {
-     "id": "gannets-notch-23",
+     "id": "gannets-notch-24",
      "typeId": "dead_tree",
      "x": 20,
      "y": 15,
@@ -5237,7 +5190,7 @@
      }
     },
     {
-     "id": "gannets-notch-24",
+     "id": "gannets-notch-25",
      "typeId": "bush",
      "x": 11,
      "y": 18,
@@ -5253,7 +5206,7 @@
      }
     },
     {
-     "id": "gannets-notch-25",
+     "id": "gannets-notch-26",
      "typeId": "dead_tree",
      "x": 22,
      "y": 18,
@@ -5269,7 +5222,7 @@
      }
     },
     {
-     "id": "gannets-notch-26",
+     "id": "gannets-notch-27",
      "typeId": "rocks",
      "x": 11,
      "y": 19,
@@ -5285,7 +5238,7 @@
      }
     },
     {
-     "id": "gannets-notch-27",
+     "id": "gannets-notch-28",
      "typeId": "dead_tree",
      "x": 13,
      "y": 21,
@@ -5301,7 +5254,7 @@
      }
     },
     {
-     "id": "gannets-notch-28",
+     "id": "gannets-notch-29",
      "typeId": "bush",
      "x": 12,
      "y": 23,

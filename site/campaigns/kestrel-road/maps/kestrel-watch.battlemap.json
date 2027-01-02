@@ -6630,14 +6630,6 @@
     {
      "x": 18,
      "y": 14,
-     "side": "n",
-     "type": "door",
-     "state": "open",
-     "variant": "archway"
-    },
-    {
-     "x": 18,
-     "y": 14,
      "side": "w",
      "type": "wall",
      "state": null,
@@ -6687,9 +6679,9 @@
      "x": 18,
      "y": 15,
      "side": "n",
-     "type": "wall",
-     "state": null,
-     "variant": null
+     "type": "door",
+     "state": "open",
+     "variant": "archway"
     },
     {
      "x": 19,
@@ -11067,8 +11059,8 @@
     {
      "id": "kestrel-watch-76",
      "typeId": "glyph",
-     "x": 12,
-     "y": 12,
+     "x": 13,
+     "y": 11,
      "rotation": 0,
      "w": 1,
      "h": 1,
@@ -11082,6 +11074,22 @@
     },
     {
      "id": "kestrel-watch-77",
+     "typeId": "glyph",
+     "x": 13,
+     "y": 12,
+     "rotation": 0,
+     "w": 1,
+     "h": 1,
+     "props": {
+      "locked": false,
+      "trapDC": 13,
+      "label": "Warding mark",
+      "linkedLevelId": null,
+      "linkedObjectId": null
+     }
+    },
+    {
+     "id": "kestrel-watch-78",
      "typeId": "urn",
      "x": 18,
      "y": 9,
@@ -11097,7 +11105,7 @@
      }
     },
     {
-     "id": "kestrel-watch-78",
+     "id": "kestrel-watch-79",
      "typeId": "cobweb",
      "x": 24,
      "y": 9,
@@ -11113,7 +11121,7 @@
      }
     },
     {
-     "id": "kestrel-watch-79",
+     "id": "kestrel-watch-80",
      "typeId": "bookshelf",
      "x": 18,
      "y": 19,
@@ -11129,7 +11137,7 @@
      }
     },
     {
-     "id": "kestrel-watch-80",
+     "id": "kestrel-watch-81",
      "typeId": "lectern",
      "x": 21,
      "y": 21,
@@ -11145,7 +11153,7 @@
      }
     },
     {
-     "id": "kestrel-watch-81",
+     "id": "kestrel-watch-82",
      "typeId": "chest",
      "x": 24,
      "y": 23,
@@ -11161,7 +11169,7 @@
      }
     },
     {
-     "id": "kestrel-watch-82",
+     "id": "kestrel-watch-83",
      "typeId": "monster_spawn",
      "x": 19,
      "y": 21,

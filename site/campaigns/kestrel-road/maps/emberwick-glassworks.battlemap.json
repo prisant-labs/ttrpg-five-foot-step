@@ -10984,7 +10984,7 @@
     {
      "id": "emberwick-glassworks-18",
      "typeId": "collapsing_floor",
-     "x": 25,
+     "x": 20,
      "y": 21,
      "rotation": 0,
      "w": 1,
@@ -11143,7 +11143,7 @@
     },
     {
      "id": "emberwick-glassworks-28",
-     "typeId": "trapdoor",
+     "typeId": "note_pin",
      "x": 30,
      "y": 22,
      "rotation": 0,
@@ -11152,9 +11152,9 @@
      "props": {
       "locked": false,
       "trapDC": null,
-      "label": "",
-      "linkedLevelId": "level-2",
-      "linkedObjectId": "emberwick-glassworks-30"
+      "label": "Trapdoor under the ash",
+      "linkedLevelId": null,
+      "linkedObjectId": null
      }
     },
     {
@@ -13005,14 +13005,24 @@
      null,
      null,
      null,
-     null,
      {
       "terrainId": "ash",
       "passable": true,
       "difficult": false,
       "note": ""
      },
-     null,
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
      null,
      null,
      null,
@@ -13054,14 +13064,24 @@
      null,
      null,
      null,
-     null,
      {
       "terrainId": "ash",
       "passable": true,
       "difficult": false,
       "note": ""
      },
-     null,
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
      null,
      null,
      null,
@@ -13103,14 +13123,24 @@
      null,
      null,
      null,
-     null,
      {
       "terrainId": "ash",
       "passable": true,
       "difficult": false,
       "note": ""
      },
-     null,
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
      null,
      null,
      null,
@@ -13152,14 +13182,24 @@
      null,
      null,
      null,
-     null,
      {
       "terrainId": "ash",
       "passable": true,
       "difficult": false,
       "note": ""
      },
-     null,
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
+     {
+      "terrainId": "ash",
+      "passable": true,
+      "difficult": false,
+      "note": ""
+     },
      null,
      null,
      null,
@@ -14151,7 +14191,15 @@
      "variant": null
     },
     {
-     "x": 20,
+     "x": 19,
+     "y": 18,
+     "side": "n",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
+     "x": 19,
      "y": 18,
      "side": "w",
      "type": "wall",
@@ -14161,13 +14209,21 @@
     {
      "x": 21,
      "y": 18,
+     "side": "n",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
+     "x": 22,
+     "y": 18,
      "side": "w",
      "type": "wall",
      "state": null,
      "variant": null
     },
     {
-     "x": 20,
+     "x": 19,
      "y": 19,
      "side": "w",
      "type": "wall",
@@ -14175,7 +14231,7 @@
      "variant": null
     },
     {
-     "x": 21,
+     "x": 22,
      "y": 19,
      "side": "w",
      "type": "wall",
@@ -14183,7 +14239,7 @@
      "variant": null
     },
     {
-     "x": 20,
+     "x": 19,
      "y": 20,
      "side": "w",
      "type": "wall",
@@ -14191,7 +14247,7 @@
      "variant": null
     },
     {
-     "x": 21,
+     "x": 22,
      "y": 20,
      "side": "w",
      "type": "wall",
@@ -14199,7 +14255,7 @@
      "variant": null
     },
     {
-     "x": 20,
+     "x": 19,
      "y": 21,
      "side": "w",
      "type": "wall",
@@ -14207,7 +14263,7 @@
      "variant": null
     },
     {
-     "x": 21,
+     "x": 22,
      "y": 21,
      "side": "w",
      "type": "wall",
@@ -14263,9 +14319,25 @@
      "variant": null
     },
     {
+     "x": 19,
+     "y": 22,
+     "side": "n",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
      "x": 20,
      "y": 22,
      "side": "w",
+     "type": "wall",
+     "state": null,
+     "variant": null
+    },
+    {
+     "x": 21,
+     "y": 22,
+     "side": "n",
      "type": "wall",
      "state": null,
      "variant": null
@@ -14587,9 +14659,9 @@
      "props": {
       "locked": false,
       "trapDC": null,
-      "label": "",
-      "linkedLevelId": "level-1",
-      "linkedObjectId": "emberwick-glassworks-28"
+      "label": "Up through the trapdoor",
+      "linkedLevelId": null,
+      "linkedObjectId": null
      }
     },
     {
