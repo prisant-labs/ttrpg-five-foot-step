@@ -1,5 +1,7 @@
 # Modernization run: one typed codebase for the website and the desktop app
 
+> **Backend reopened, 2026-12-31.** The owner reopened D19 (the choice of backend). No backend is chosen. Where this plan names Supabase, it records the earlier choice.
+
 **Status: Run 1 shipped as version 0.7.0 on 2026-12-21. Run 3 (the desktop app, #308) is proposed and not approved.** Written on 2026-12-13, amended on 2026-12-14, and split and re-measured on 2026-12-18. The tracking issue for Run 1 is #203 (modernization run). The text below is the plan as it stood before Run 1 started. [START-HERE.md](2026-12-13-modernization-run/START-HERE.md) is the record of how Run 1 was started.
 
 **What changed on 2026-12-18.** Accounts left this plan and became [the accounts plan](2026-12-18-accounts.md), a separate effort with its own approval. This plan now covers two runs: Run 1 (web modernization) and Run 3 (desktop app). Five sections are new: the starting state as re-measured, the corrections stage R1.0 applies, the forecast in section 4c, the measured CI history in section 5.3, and tooling and packages in section 5b. Every other section is copied word for word from the plan at commit `ad7b961`. ["What changed on 2026-12-18"](#what-changed-on-2026-12-18), at the end, lists each difference.
@@ -34,7 +36,7 @@ These are settled. The run records them in [docs/TRANSITION.md](../TRANSITION.md
 |---|---|---|
 | D17 | The single-file download is no longer a goal. | It reverses "no build step" in [AGENTS.md](../../AGENTS.md) and the "Phase 1 stays one file" reasoning in [docs/HISTORY.md](../HISTORY.md). The 1,500,000-byte budget of D15 (size budget) becomes a bundle-size budget. |
 | D18 | Modernize the phase 1 editor in place, with no React. Retire the phase 2 code and keep only what earns its place. | It changes the assumption behind D4 (phase 1 first): there is no later port to wait for. The four Phase 2 backlog rows close or change scope. |
-| D19 | The backend is Supabase. Sign-in is by email link, Google or Discord. There are no passwords. | Run 2 builds on it. OD-17 (email code or link) asks one follow-up question about the email. |
+| D19 | Backend reopened 2026-12-31. The backend is Supabase. Sign-in is by email link, Google or Discord. There are no passwords. | Run 2 builds on it. OD-17 (email code or link) asks one follow-up question about the email. |
 | D20 | Sharing means a read-only share link to any saved map, which viewers can copy, plus favorites. A public gallery and sharing with named people are out of scope. | It covers [#81 (share any map as a link)](https://github.com/prisant-labs/ttrpg-five-foot-step/issues/81). |
 | D21 | The desktop app works fully offline with no account. | Accounts stay optional everywhere. |
 | D22 | Bird's-eye moves into the Vite project and upgrades from three.js r128 on a CDN to the current npm three.js. The visual add-ons are follow-on work. | Run 1, stage R1.8 (Bird's-eye). |
