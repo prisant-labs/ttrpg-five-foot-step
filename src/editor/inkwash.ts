@@ -117,6 +117,8 @@ const floor = (id: string) => floors[id] || "#e2bad4";
 const loose = new Set(["water", "shallows", "swamp", "mud", "dirt", "sand", "cobblestone", "gravel",
   "grass", "moss", "snow", "ice", "leaves", "straw", "ash", "farmland", "cave", "rubble", "basalt"]);
 const wet = (id: string) => id === "water" || id === "shallows";
+// Solid colours: the pieces of a path line overlap where they meet, and a see-through ink printed a dark dot there.
+const PATH_INK = { cobbles: wash([42, 32, 25], 0.85), dirt: wash([42, 32, 25], 0.58) };
 const rank = (id: string) => wet(id) ? 3 : id === "cobblestone" ? 2 : id === "dirt" ? 1 : 0;
 const dx = [0, 1, 0, -1], dy = [-1, 0, 1, 0];
 
@@ -166,7 +168,7 @@ function borders(c: Ctx, level: Level, x0: number, y0: number, x1: number, y1: n
       }
       trace(0);
       c.setLineDash(pen === 1 ? [0.17, 0.09, 0.05, 0.09] : []); c.lineDashOffset = seed;
-      c.strokeStyle = bank ? INK : ink(pen === 2 ? 0.85 : 0.58);
+      c.strokeStyle = bank ? INK : pen === 2 ? PATH_INK.cobbles : PATH_INK.dirt;
       c.lineWidth = bank ? 0.072 + seed * 0.021 : pen === 2 ? 0.046 : 0.032;
       c.stroke();
     }
