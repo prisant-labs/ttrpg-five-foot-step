@@ -4040,7 +4040,7 @@
     {
      "id": "bramble-parlour-10",
      "typeId": "note_pin",
-     "x": 11,
+     "x": 12,
      "y": 12,
      "rotation": 0,
      "w": 1,
@@ -4057,7 +4057,7 @@
      "id": "bramble-parlour-11",
      "typeId": "glyph",
      "x": 11,
-     "y": 14,
+     "y": 12,
      "rotation": 0,
      "w": 1,
      "h": 1,
