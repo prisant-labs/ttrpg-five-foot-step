@@ -13,6 +13,7 @@ This branch holds the pages at https://projects.prisantlabs.com/ttrpg-five-foot-
 | `tools/catalog.mjs` | The list of entries, with their text, dates and pages |
 | `tools/assemble.mjs` | Copies each entry into `site/`, adds the storage guard and writes the index page |
 | `tools/guard.js` | The storage guard |
+| `tools/campaigns/` | The list of campaigns, and the script that writes `site/campaigns/`. Those pages store nothing, so they need no guard |
 | `tools/check.mjs` | The browser check, which also takes the pictures |
 | `tools/index.template.html` | The index page without its entries |
 
@@ -32,6 +33,12 @@ All pages under `projects.prisantlabs.com` share one browser storage. An old or 
 6. Commit, push, and start the workflow with `gh workflow run pages.yml --ref main`. A publish needs the owner's yes.
 
 The `town-editor` and `town-builder` entries also need `dist/town/` and `dist/assets/town-*.js` copied into their `_site/`, because their branches leave the town out of the website build. The picture of `town-builder` is taken by hand too, with a town on the map, so restore `site/shots/town-builder.jpg` after a run with `--shots`. The `heron-hook` entry needs the same, and `dist/suite/`. Its `start.html` is a page of its own, kept only here. Its picture is taken by hand, so restore `site/shots/heron-hook.jpg` after a run with `--shots`.
+
+## Adding a campaign or a map
+
+1. Put the map file in `site/campaigns/<campaign>/maps/` and its picture, 960 by 600, in `pictures/` beside it.
+2. Add it to `tools/campaigns/campaigns.mjs`. Only original maps may go there.
+3. Run `node tools/campaigns/build.mjs <folder of the latest release, with node_modules>`, and open every link once.
 
 ## What stays out
 
